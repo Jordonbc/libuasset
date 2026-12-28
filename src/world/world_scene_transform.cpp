@@ -6,13 +6,16 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "core/error.h"
 #include "package/package.h"
-#include "package/package_tables.h"
+#include "package/package_util.h"
+#include "world/world_scene_attachment.h"
 #include "world/world_scene_semantics.h"
+#include "world/world_semantic_constants.h"
 
 namespace libuasset {
 namespace {
@@ -21,8 +24,6 @@ using Quat = std::array<double, 4>;
 using Vec3 = std::array<double, 3>;
 
 constexpr const char* GSection = "world-scene-transform";
-constexpr const char* GSceneComponentClassPath = "/Script/Engine.SceneComponent";
-constexpr std::uint32_t GMaxTransformDepth = 1024U;
 constexpr double GUniformScaleRelativeTolerance = 1e-9;
 constexpr double GDegreesToRadians = 3.14159265358979323846 / 180.0;
 
@@ -35,20 +36,6 @@ struct Frame {
     bool complete = false;
 };
 
-struct ChainNode {
-    std::uint32_t export_index = 0U;
-    SceneTransformNode fields{};
-    bool cycle_detected = false;
-    bool limit_detected = false;
-};
-
-enum class ParentEdgeKind : std::uint8_t { null_root, absent, skipped, imported, local, invalid };
-
-struct ParentEdge {
-    ParentEdgeKind kind = ParentEdgeKind::absent;
-    std::uint32_t export_index = 0U;
-};
-
 bool is_finite(const Vec3& value) noexcept {
     return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]);
 }
@@ -58,7 +45,6 @@ bool is_finite(const Quat& value) noexcept {
            std::isfinite(value[3]);
 }
 
-/** Normalizes a Hamilton XYZW quaternion with overflow-safe scaling. */
 bool normalize_quat(const Quat& input, Quat& out) noexcept {
     if (!is_finite(input)) {
         return false;
@@ -85,7 +71,6 @@ bool normalize_quat(const Quat& input, Quat& out) noexcept {
     return is_finite(out);
 }
 
-/** Builds a Hamilton XYZW quaternion for a half-angle rotation about one axis. */
 Quat axis_half_quat(std::size_t axis, double half_angle_radians) noexcept {
     Quat result{0.0, 0.0, 0.0, std::cos(half_angle_radians)};
     result[axis] = std::sin(half_angle_radians);
@@ -99,7 +84,6 @@ Quat multiply_quat(const Quat& lhs, const Quat& rhs) noexcept {
             lhs[3] * rhs[3] - lhs[0] * rhs[0] - lhs[1] * rhs[1] - lhs[2] * rhs[2]};
 }
 
-/** Active rotation of v by a normalized Hamilton quaternion q. */
 Vec3 rotate_vector(const Quat& q, const Vec3& v) noexcept {
     const Vec3 qv{q[0], q[1], q[2]};
     const Vec3 cross1{qv[1] * v[2] - qv[2] * v[1], qv[2] * v[0] - qv[0] * v[2],
@@ -112,11 +96,6 @@ Vec3 rotate_vector(const Quat& q, const Vec3& v) noexcept {
             v[2] + q[3] * twice_cross1[2] + cross2[2]};
 }
 
-/**
- * Documented rotator-to-quaternion convention:
- * q = qZ(+Yaw) * qY(-Pitch) * qX(-Roll), degrees converted to radians.
- * This is an explicit offline profile, not an engine-verified runtime formula.
- */
 bool rotator_to_quat(const Vec3& pitch_yaw_roll_deg, Quat& out) noexcept {
     const double pitch = pitch_yaw_roll_deg[0] * GDegreesToRadians;
     const double yaw = pitch_yaw_roll_deg[1] * GDegreesToRadians;
@@ -208,97 +187,87 @@ SceneTransformField local_field(Channel channel) noexcept {
     return SceneTransformField::none;
 }
 
-Status block(SceneTransformOutcome& result, SceneTransformOutcome& out,
-             SceneTransformBlocker blocker, std::uint32_t export_index, SceneTransformField field) {
-    result.state = SceneTransformState::blocked;
-    result.blocker = blocker;
-    result.blocker_export_index = export_index;
-    result.blocker_field = field;
-    result.world_rotation = {0.0, 0.0, 0.0, 0.0};
-    result.world_translation = {0.0, 0.0, 0.0};
-    result.world_scale = {0.0, 0.0, 0.0};
-    out = result;
-    return {};
-}
-
-/** Classifies the stored AttachParent without blindly subtracting from the raw ref. */
-ParentEdge classify_parent_edge(const Package& package, const SceneTransformNode& fields) noexcept {
-    if (fields.parent_state != SceneFieldState::present) {
-        return {fields.parent_state == SceneFieldState::skipped ? ParentEdgeKind::skipped
-                                                                : ParentEdgeKind::absent,
-                0U};
+bool valid_boundary_object_path(std::string_view path) noexcept {
+    if (path.empty() || path.front() != '/' || path.back() == '/' || path.find("//") != path.npos ||
+        path.find("::") != path.npos || path.back() == ':') {
+        return false;
     }
-    const PackageIndexClassification classified = classify_reference(package, fields.parent_ref);
-    switch (classified.kind) {
-    case PackageIndexKind::null_reference:
-        return {ParentEdgeKind::null_root, 0U};
-    case PackageIndexKind::imported_reference:
-        return {ParentEdgeKind::imported, 0U};
-    case PackageIndexKind::local_export:
-        return {ParentEdgeKind::local, static_cast<std::uint32_t>(classified.resolved_index)};
-    case PackageIndexKind::invalid:
-        break;
+    const std::size_t dot = path.find('.');
+    if (dot == std::string_view::npos || dot <= 1U || dot + 1U >= path.size()) {
+        return false;
     }
-    return {ParentEdgeKind::invalid, 0U};
-}
-
-/** True when all three absolute flags are present and explicitly true. */
-bool all_channels_absolute(const SceneTransformNode& node) noexcept {
-    for (Channel channel : {Channel::translation, Channel::rotation, Channel::scale}) {
-        if (absolute_state(node, channel) != SceneFieldState::present ||
-            !absolute_value(node, channel)) {
+    const std::string_view package = path.substr(0U, dot);
+    if (package.empty() || package.back() == '/' || package.find(':') != std::string_view::npos) {
+        return false;
+    }
+    const std::string_view tail = path.substr(dot + 1U);
+    const std::size_t colon = tail.find(':');
+    const std::string_view object = colon == std::string_view::npos ? tail : tail.substr(0U, colon);
+    if (object.empty() || object.find('.') != std::string_view::npos ||
+        object.find(':') != std::string_view::npos) {
+        return false;
+    }
+    if (colon != std::string_view::npos) {
+        const std::string_view subobject = tail.substr(colon + 1U);
+        if (subobject.empty() || subobject.find('.') != std::string_view::npos ||
+            subobject.find(':') != std::string_view::npos ||
+            tail.find(':', colon + 1U) != std::string_view::npos) {
             return false;
         }
     }
     return true;
 }
 
-/** Only a non-null local parent edge needs chain traversal. */
-bool needs_parent_edge(const SceneTransformNode& node) noexcept {
-    return node.parent_state == SceneFieldState::present && node.parent_ref > 0 &&
-           !all_channels_absolute(node);
-}
-
-Status collect_chain(const Package& package, std::uint32_t start_export,
-                     const SceneTransformNodeReader& reader, std::vector<ChainNode>& chain) {
-    std::vector<std::uint32_t> visited;
-    std::uint32_t current = start_export;
-    while (true) {
-        ChainNode node;
-        node.export_index = current;
-        const Status status = reader(package, current, node.fields);
-        if (!status) {
-            return status;
-        }
-        chain.push_back(std::move(node));
-        visited.push_back(current);
-        if (!needs_parent_edge(chain.back().fields)) {
-            break;
-        }
-        const ParentEdge edge = classify_parent_edge(package, chain.back().fields);
-        if (edge.kind == ParentEdgeKind::invalid) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "AttachParent references outside the package tables",
+Status normalize_boundary_frames(const std::vector<SceneTransformBoundaryFrame>& input,
+                                 std::vector<SceneTransformBoundaryFrame>& output) {
+    output = input;
+    for (std::size_t index = 0U; index < output.size(); ++index) {
+        SceneTransformBoundaryFrame& frame = output[index];
+        if (!valid_boundary_object_path(frame.parent_object_path)) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Boundary parent object path is not canonical",
                                               GSection));
         }
-        if (edge.kind != ParentEdgeKind::local) {
-            break;
+        for (std::size_t other = 0U; other < index; ++other) {
+            if (object_paths_equal(frame.parent_object_path, output[other].parent_object_path)) {
+                return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                                  "Duplicate boundary parent object path",
+                                                  GSection));
+            }
         }
-        if (std::find(visited.begin(), visited.end(), edge.export_index) != visited.end()) {
-            chain.back().cycle_detected = true;
-            break;
+        if (!is_finite(frame.translation) || !is_finite(frame.rotation) ||
+            !is_finite(frame.scale)) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Boundary frame numeric value is not finite",
+                                              GSection));
         }
-        if (visited.size() >= GMaxTransformDepth) {
-            chain.back().limit_detected = true;
-            break;
+        Quat normalized{};
+        if (!normalize_quat(frame.rotation, normalized)) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Boundary rotation is not a valid quaternion",
+                                              GSection));
         }
-        current = edge.export_index;
+        frame.rotation = normalized;
     }
     return {};
 }
 
-Status read_scene_node(const Package& package, std::uint32_t export_index,
-                       SceneTransformNode& out) {
+SceneTransformProvenanceNode provenance_for(const SceneAttachmentNodeContext& node) {
+    SceneTransformProvenanceNode provenance;
+    provenance.kind =
+        node.package_id == 0U ? SceneTransformNodeKind::local : SceneTransformNodeKind::external;
+    provenance.package_id = node.package_id;
+    provenance.package = node.package;
+    provenance.handle = node.handle;
+    provenance.export_index = node.export_index;
+    provenance.path = node.package_path;
+    return provenance;
+}
+
+} // namespace
+
+Status read_scene_transform_node(const Package& package, std::uint32_t export_index,
+                                 SceneTransformNode& out) {
     ValueResult<SceneComponentFieldsDecode> decoded =
         decode_scene_component_fields(package, export_index);
     if (!decoded) {
@@ -307,6 +276,14 @@ Status read_scene_node(const Package& package, std::uint32_t export_index,
     SceneTransformNode node;
     node.parent_state = decoded->attach_parent_state;
     node.socket_state = decoded->attach_socket_name_state;
+    if (node.socket_state == SceneFieldState::present) {
+        node.socket_name = decoded->attach_socket_name;
+        ValueResult<std::string> text = resolve_name_ref(package, node.socket_name);
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        node.socket_name_text = std::move(*text);
+    }
     node.location_state = decoded->relative_location_state;
     node.rotation_state = decoded->relative_rotation_state;
     node.scale_state = decoded->relative_scale3d_state;
@@ -347,88 +324,137 @@ Status read_scene_node(const Package& package, std::uint32_t export_index,
     return {};
 }
 
-bool prove_scene_component(const Package& package, std::int32_t class_ref) {
-    return class_ref_proof(package, class_ref, GSceneComponentClassPath) == ClassProof::proved;
-}
-
-} // namespace
-
-Status resolve_scene_component_world_transform(const Package& package, std::uint32_t start_export,
-                                               const SceneTransformNodeReader& reader,
-                                               const SceneTransformClassProver& prover,
-                                               SceneTransformOutcome& out) {
+Status resolve_scene_component_world_transform_with_context(
+    const Package& package, const void* local_handle, std::uint32_t start_export,
+    const uasset_external_schema_context* context,
+    const std::vector<SceneTransformBoundaryFrame>& boundary_frames, SceneTransformExOutcome& out) {
     if (start_export >= package.exports.entries().size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
-    if (!reader || !prover) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Field reader and class prover are required", GSection));
+    std::vector<SceneTransformBoundaryFrame> frames;
+    const Status normalized = normalize_boundary_frames(boundary_frames, frames);
+    if (!normalized) {
+        return normalized;
     }
-    if (!prover(package, package.exports.entries()[start_export].class_index)) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Start export is not a proved local SceneComponent",
-                                          GSection));
+
+    SceneAttachmentNodeContext start;
+    start.package = &package;
+    start.handle = local_handle;
+    start.package_id = 0U;
+    start.export_index = start_export;
+    start.package_path = local_package_path(package);
+    const Status start_checked = prove_start_scene_component(start, context);
+    if (!start_checked) {
+        return start_checked;
+    }
+
+    SceneAttachmentTraversalOptions options;
+    options.follow_all_parent_edges = false;
+    options.prove_parents_immediately = true;
+    options.boundary_frames = boundary_frames.empty() ? nullptr : &frames;
+    std::vector<SceneAttachmentTraversalNode> chain;
+    const Status traversed = traverse_scene_attachment_chain(start, context, options, chain);
+    if (!traversed) {
+        return traversed;
+    }
+
+    std::vector<SceneTransformProvenanceNode> nodes;
+    for (const SceneAttachmentTraversalNode& item : chain) {
+        nodes.push_back(provenance_for(item.identity));
+        if (item.edge.boundary_applied) {
+            SceneTransformProvenanceNode boundary_node;
+            boundary_node.kind = SceneTransformNodeKind::caller_boundary;
+            boundary_node.package_id = GWorldNoPackageId;
+            boundary_node.package = nullptr;
+            boundary_node.handle = nullptr;
+            boundary_node.export_index = GWorldNoExport;
+            boundary_node.path = item.edge.boundary.parent_object_path;
+            nodes.push_back(std::move(boundary_node));
+        }
     }
 
     SceneTransformOutcome result;
-    std::vector<ChainNode> chain;
-    const Status collected = collect_chain(package, start_export, reader, chain);
-    if (!collected) {
-        return collected;
-    }
+    const SceneTransformNode& requested = chain.front().fields;
+    result.local_rotation = requested.local_rotation;
+    result.local_translation = requested.local_location;
+    result.local_scale = requested.local_scale;
+    result.rotation_kind = requested.rotation_kind;
+    result.has_local_rotation = requested.has_local_rotation;
+    result.has_local_location = requested.has_local_location;
+    result.has_local_scale = requested.has_local_scale;
 
-    const ChainNode& requested = chain.front();
-    result.local_rotation = requested.fields.local_rotation;
-    result.local_translation = requested.fields.local_location;
-    result.local_scale = requested.fields.local_scale;
-    result.rotation_kind = requested.fields.rotation_kind;
-    result.has_local_rotation = requested.fields.has_local_rotation;
-    result.has_local_location = requested.fields.has_local_location;
-    result.has_local_scale = requested.fields.has_local_scale;
+    const auto commit = [&](SceneTransformBlocker blocker, std::uint32_t export_index,
+                            SceneTransformField field, std::uint32_t node_index) -> Status {
+        result.state = SceneTransformState::blocked;
+        result.blocker = blocker;
+        result.blocker_export_index = export_index;
+        result.blocker_field = field;
+        result.world_rotation = {0.0, 0.0, 0.0, 0.0};
+        result.world_translation = {0.0, 0.0, 0.0};
+        result.world_scale = {0.0, 0.0, 0.0};
+        out.outcome = result;
+        out.nodes = std::move(nodes);
+        out.blocker_node_index = node_index;
+        return {};
+    };
 
     Frame parent_frame{};
     for (std::size_t reverse = chain.size(); reverse > 0U; --reverse) {
-        const ChainNode& node = chain[reverse - 1U];
+        const std::size_t node_index = reverse - 1U;
+        const SceneAttachmentTraversalNode& node = chain[node_index];
         const SceneTransformNode& fields = node.fields;
+        const SceneParentEdge& edge = node.edge;
 
-        // 1. Required local channels in Translation, Rotation, Scale order.
         for (Channel channel : {Channel::translation, Channel::rotation, Channel::scale}) {
             if (channel_state(fields, channel) != SceneFieldState::present) {
-                return block(result, out, SceneTransformBlocker::field_missing, node.export_index,
-                             local_field(channel));
+                return commit(SceneTransformBlocker::field_missing, node.identity.export_index,
+                              local_field(channel), static_cast<std::uint32_t>(node_index));
             }
         }
 
-        // 2. Parent edge existence / import classification (before absolute flags).
-        const ParentEdge edge = classify_parent_edge(package, fields);
-        if (edge.kind == ParentEdgeKind::invalid) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "AttachParent references outside the package tables",
-                                              GSection));
-        }
-        if (edge.kind == ParentEdgeKind::absent || edge.kind == ParentEdgeKind::skipped) {
-            if (!all_channels_absolute(fields)) {
-                const SceneTransformBlocker blocker = edge.kind == ParentEdgeKind::absent
-                                                          ? SceneTransformBlocker::parent_absent
-                                                          : SceneTransformBlocker::parent_skipped;
-                return block(result, out, blocker, node.export_index,
-                             SceneTransformField::attach_parent);
+        const bool all_absolute = all_channels_absolute(fields);
+        if (edge.state == SceneAttachmentState::absent) {
+            if (!all_absolute) {
+                return commit(SceneTransformBlocker::parent_absent, node.identity.export_index,
+                              SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
             }
-        } else if (edge.kind == ParentEdgeKind::imported) {
-            if (!all_channels_absolute(fields)) {
-                return block(result, out, SceneTransformBlocker::parent_imported, node.export_index,
-                             SceneTransformField::attach_parent);
+        } else if (edge.reason == SceneAttachmentReason::parent_tag_skipped) {
+            if (!all_absolute) {
+                return commit(SceneTransformBlocker::parent_skipped, node.identity.export_index,
+                              SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
+            }
+        } else if (edge.reason == SceneAttachmentReason::import_package_unregistered &&
+                   !edge.boundary_applied) {
+            if (!all_absolute) {
+                return commit(SceneTransformBlocker::parent_imported, node.identity.export_index,
+                              SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
+            }
+        } else if (edge.reason == SceneAttachmentReason::import_export_missing) {
+            if (!all_absolute) {
+                return commit(SceneTransformBlocker::parent_external_export_missing,
+                              node.identity.export_index, SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
+            }
+        } else if (edge.reason == SceneAttachmentReason::import_export_ambiguous) {
+            if (!all_absolute) {
+                return commit(SceneTransformBlocker::parent_external_export_ambiguous,
+                              node.identity.export_index, SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
             }
         }
 
+        const bool root_edge = edge.state == SceneAttachmentState::explicit_null;
         bool inherited[3] = {false, false, false};
-        if (edge.kind != ParentEdgeKind::null_root && !all_channels_absolute(fields)) {
-            // 3. Absolute flag presence on a non-null parent edge.
+        if (!root_edge && !all_absolute) {
             for (Channel channel : {Channel::translation, Channel::rotation, Channel::scale}) {
                 if (absolute_state(fields, channel) != SceneFieldState::present) {
-                    return block(result, out, SceneTransformBlocker::absolute_flag_absent,
-                                 node.export_index, absolute_field(channel));
+                    return commit(SceneTransformBlocker::absolute_flag_absent,
+                                  node.identity.export_index, absolute_field(channel),
+                                  static_cast<std::uint32_t>(node_index));
                 }
                 inherited[static_cast<std::size_t>(channel)] = !absolute_value(fields, channel);
             }
@@ -436,60 +462,80 @@ Status resolve_scene_component_world_transform(const Package& package, std::uint
         const bool any_inherited = inherited[0] || inherited[1] || inherited[2];
 
         if (any_inherited) {
-            // 4. Local parent class proof.
-            if (edge.kind == ParentEdgeKind::local &&
-                !prover(package, package.exports.entries()[edge.export_index].class_index)) {
-                return block(result, out, SceneTransformBlocker::parent_unproved, edge.export_index,
-                             SceneTransformField::attach_parent);
+            const bool proof_failed_ancestry =
+                edge.state == SceneAttachmentState::contradictory ||
+                (edge.state == SceneAttachmentState::unresolved &&
+                 (edge.reason == SceneAttachmentReason::ancestry_unresolved ||
+                  edge.reason == SceneAttachmentReason::ancestry_unsupported ||
+                  edge.reason == SceneAttachmentReason::ancestry_mismatch));
+            if (proof_failed_ancestry) {
+                return commit(SceneTransformBlocker::parent_unproved, edge.parent.export_index,
+                              SceneTransformField::attach_parent,
+                              static_cast<std::uint32_t>(node_index));
             }
-            // 5. Socket name.
             if (fields.socket_state != SceneFieldState::present || !fields.socket_is_none) {
-                return block(result, out, SceneTransformBlocker::socket_unknown, node.export_index,
-                             SceneTransformField::attach_socket_name);
+                return commit(SceneTransformBlocker::socket_unknown, node.identity.export_index,
+                              SceneTransformField::attach_socket_name,
+                              static_cast<std::uint32_t>(node_index));
             }
         }
 
-        // 6. Cycle / depth limit.
-        if (node.cycle_detected) {
-            return block(result, out, SceneTransformBlocker::cycle, node.export_index,
-                         SceneTransformField::attach_parent);
+        if (edge.state == SceneAttachmentState::cycle) {
+            return commit(SceneTransformBlocker::cycle, node.identity.export_index,
+                          SceneTransformField::attach_parent,
+                          static_cast<std::uint32_t>(node_index));
         }
-        if (node.limit_detected) {
-            return block(result, out, SceneTransformBlocker::limit, node.export_index,
-                         SceneTransformField::attach_parent);
+        if (edge.state == SceneAttachmentState::limit) {
+            return commit(SceneTransformBlocker::limit, node.identity.export_index,
+                          SceneTransformField::attach_parent,
+                          static_cast<std::uint32_t>(node_index));
         }
 
-        // 7. Unsupported basis composition.
+        Frame base{};
         if (any_inherited) {
-            if (reverse == chain.size() || !parent_frame.complete) {
+            bool have_base = false;
+            if (edge.boundary_applied) {
+                base.translation = edge.boundary.translation;
+                base.rotation = edge.boundary.rotation;
+                base.scale = edge.boundary.scale;
+                base.complete = true;
+                have_base = true;
+            } else if (reverse < chain.size() && parent_frame.complete) {
+                base = parent_frame;
+                have_base = true;
+            }
+            if (!have_base) {
                 return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                   "Inherited channel has no complete parent frame",
                                                   GSection));
             }
             if (inherited[1] || inherited[2]) {
-                if (!uniform_positive_scale(parent_frame.scale)) {
+                if (!uniform_positive_scale(base.scale)) {
                     const SceneTransformField field = inherited[1]
                                                           ? SceneTransformField::relative_rotation
                                                           : SceneTransformField::relative_scale;
-                    return block(result, out, SceneTransformBlocker::unsupported_composition,
-                                 node.export_index, field);
+                    return commit(SceneTransformBlocker::unsupported_composition,
+                                  node.identity.export_index, field,
+                                  static_cast<std::uint32_t>(node_index));
                 }
             }
         }
 
-        // 8. Numeric validity of local channels.
         if (!is_finite(fields.local_location)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_location);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_location,
+                          static_cast<std::uint32_t>(node_index));
         }
         if (!is_finite(fields.local_scale)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_scale);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_scale,
+                          static_cast<std::uint32_t>(node_index));
         }
         Quat local_quat{};
         if (!local_rotation_quat(fields, local_quat)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_rotation);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_rotation,
+                          static_cast<std::uint32_t>(node_index));
         }
 
         const Vec3 local_translation = fields.local_location;
@@ -500,52 +546,58 @@ Status resolve_scene_component_world_transform(const Package& package, std::uint
             frame.rotation = local_quat;
             frame.scale = local_scale;
         } else {
-            const Vec3 scaled_local{parent_frame.scale[0] * local_translation[0],
-                                    parent_frame.scale[1] * local_translation[1],
-                                    parent_frame.scale[2] * local_translation[2]};
-            const Vec3 rotated = rotate_vector(parent_frame.rotation, scaled_local);
-            const Vec3 translation = inherited[0] ? Vec3{parent_frame.translation[0] + rotated[0],
-                                                         parent_frame.translation[1] + rotated[1],
-                                                         parent_frame.translation[2] + rotated[2]}
+            const Vec3 scaled_local{base.scale[0] * local_translation[0],
+                                    base.scale[1] * local_translation[1],
+                                    base.scale[2] * local_translation[2]};
+            const Vec3 rotated = rotate_vector(base.rotation, scaled_local);
+            const Vec3 translation = inherited[0] ? Vec3{base.translation[0] + rotated[0],
+                                                         base.translation[1] + rotated[1],
+                                                         base.translation[2] + rotated[2]}
                                                   : local_translation;
             Quat rotation = local_quat;
             if (inherited[1] &&
-                !normalize_quat(multiply_quat(parent_frame.rotation, local_quat), rotation)) {
-                return block(result, out, SceneTransformBlocker::invalid_numerics,
-                             node.export_index, SceneTransformField::relative_rotation);
+                !normalize_quat(multiply_quat(base.rotation, local_quat), rotation)) {
+                return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                              SceneTransformField::relative_rotation,
+                              static_cast<std::uint32_t>(node_index));
             }
-            const Vec3 scale = inherited[2] ? Vec3{parent_frame.scale[0] * local_scale[0],
-                                                   parent_frame.scale[1] * local_scale[1],
-                                                   parent_frame.scale[2] * local_scale[2]}
-                                            : local_scale;
-            // 9. Derived numeric validity.
+            const Vec3 scale =
+                inherited[2] ? Vec3{base.scale[0] * local_scale[0], base.scale[1] * local_scale[1],
+                                    base.scale[2] * local_scale[2]}
+                             : local_scale;
             if (!is_finite(scaled_local) || !is_finite(rotated) || !is_finite(translation)) {
-                return block(result, out, SceneTransformBlocker::invalid_numerics,
-                             node.export_index, SceneTransformField::relative_location);
+                return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                              SceneTransformField::relative_location,
+                              static_cast<std::uint32_t>(node_index));
             }
             if (!is_finite(rotation)) {
-                return block(result, out, SceneTransformBlocker::invalid_numerics,
-                             node.export_index, SceneTransformField::relative_rotation);
+                return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                              SceneTransformField::relative_rotation,
+                              static_cast<std::uint32_t>(node_index));
             }
             if (!is_finite(scale)) {
-                return block(result, out, SceneTransformBlocker::invalid_numerics,
-                             node.export_index, SceneTransformField::relative_scale);
+                return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                              SceneTransformField::relative_scale,
+                              static_cast<std::uint32_t>(node_index));
             }
             frame.translation = translation;
             frame.rotation = rotation;
             frame.scale = scale;
         }
         if (!is_finite(frame.translation)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_location);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_location,
+                          static_cast<std::uint32_t>(node_index));
         }
         if (!is_finite(frame.rotation)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_rotation);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_rotation,
+                          static_cast<std::uint32_t>(node_index));
         }
         if (!is_finite(frame.scale)) {
-            return block(result, out, SceneTransformBlocker::invalid_numerics, node.export_index,
-                         SceneTransformField::relative_scale);
+            return commit(SceneTransformBlocker::invalid_numerics, node.identity.export_index,
+                          SceneTransformField::relative_scale,
+                          static_cast<std::uint32_t>(node_index));
         }
         frame.complete = true;
         parent_frame = frame;
@@ -553,19 +605,28 @@ Status resolve_scene_component_world_transform(const Package& package, std::uint
 
     result.state = SceneTransformState::complete;
     result.blocker = SceneTransformBlocker::none;
-    result.blocker_export_index = UINT32_MAX;
+    result.blocker_export_index = GWorldNoExport;
     result.blocker_field = SceneTransformField::none;
     result.world_rotation = parent_frame.rotation;
     result.world_translation = parent_frame.translation;
     result.world_scale = parent_frame.scale;
-    out = result;
+    out.outcome = result;
+    out.nodes = std::move(nodes);
+    out.blocker_node_index = GWorldNoExport;
     return {};
 }
 
 Status resolve_scene_component_world_transform(const Package& package, std::uint32_t start_export,
                                                SceneTransformOutcome& out) {
-    return resolve_scene_component_world_transform(package, start_export, read_scene_node,
-                                                   prove_scene_component, out);
+    static const std::vector<SceneTransformBoundaryFrame> GNoBoundaryFrames;
+    SceneTransformExOutcome extended;
+    const Status status = resolve_scene_component_world_transform_with_context(
+        package, nullptr, start_export, nullptr, GNoBoundaryFrames, extended);
+    if (!status) {
+        return status;
+    }
+    out = extended.outcome;
+    return {};
 }
 
 } // namespace libuasset

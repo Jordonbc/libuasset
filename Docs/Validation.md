@@ -105,7 +105,9 @@ mutating bytes:
   [`blueprint_validation.h`](../include/libuasset/advanced/blueprint/blueprint_validation.h)
   checks graph/pin/variable/property-GUID identities and references package-wide.
 - World/level/actor ownership:
-  [`world_ownership_validation.h`](../include/libuasset/advanced/world/world_ownership_validation.h).
+  [`world_ownership_validation.h`](../include/libuasset/advanced/world/world_ownership_validation.h)
+  (see [Worlds.md](Worlds.md) for world readers, class ancestry and
+  context-registered package resolution).
 - World Composition and level instances:
   [`world_validation.h`](../include/libuasset/advanced/world/world_validation.h).
 - World Partition/OFPA metadata and external packages (caller probe):

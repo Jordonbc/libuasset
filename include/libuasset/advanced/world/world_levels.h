@@ -5,6 +5,7 @@
 
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -555,6 +556,126 @@ UASSET_API uasset_status uasset_package_decode_level_reflected_actors(const uass
                                                                       uint32_t level_export_index,
                                                                       uasset_level_actor_list** out,
                                                                       uasset_error* error);
+
+/**
+ * Decodes the reflected ULevel Actors array with optional ancestry context.
+ *
+ * Identical to uasset_package_decode_level_reflected_actors except that the
+ * Level class ancestry proof may resolve imported classes through the borrowed
+ * external schema context. A NULL context is local-only. Context affects class
+ * ancestry proof only; reflected array decoding and outputs are unchanged. The
+ * context is borrowed for the duration of the call, is never retained or
+ * released by the library, and its registered packages must remain alive and
+ * immutable. On success the caller owns *out and must release it with
+ * uasset_level_actor_list_release; *out and error outputs are unchanged on
+ * failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param level_export_index Zero-based export index expected to be a Level.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param out Non-NULL destination receiving the decoded handle; unchanged on error.
+ * @param error Optional error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_level_reflected_actors_with_context(
+    const uasset_package* package, uint32_t level_export_index,
+    uasset_external_schema_context* context, uasset_level_actor_list** out, uasset_error* error);
+
+/** Provenance of ULevel reflected actors membership evidence. */
+typedef enum uasset_level_actor_provenance {
+    /** No membership evidence was recorded. */
+    UASSET_LEVEL_ACTOR_PROVENANCE_NONE = 0,
+    /** Stored reflected Actors array evidence. */
+    UASSET_LEVEL_ACTOR_PROVENANCE_REFLECTED = 1
+} uasset_level_actor_provenance;
+
+/** Availability of native ULevel actors membership evidence at package level. */
+typedef enum uasset_level_actor_native_state {
+    /** Native Actors byte ranges are not decoded without verified offsets. */
+    UASSET_LEVEL_ACTOR_NATIVE_STATE_UNAVAILABLE = 0
+} uasset_level_actor_native_state;
+
+/** Structured blocker explaining unavailable native ULevel actors evidence. */
+typedef enum uasset_level_actor_native_blocker {
+    /** No native blocker was recorded; not produced by current queries. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_NONE = 0,
+    /** Native byte ranges require verified package-specific offsets. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_VERIFIED_BYTE_RANGE_REQUIRED = 1,
+    /** Stock legacy TTransArray form remains unsupported. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_LEGACY_TRANS_ARRAY_UNSUPPORTED = 2,
+    /** FReleaseObjectVersion gate is absent, so package age is unproven. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_RELEASE_GATE_ABSENT = 3,
+    /** FReleaseObjectVersion gate appears more than once and contradicts itself. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_RELEASE_GATE_CONFLICT = 4,
+    /** FReleaseObjectVersion gate value is malformed or negative. */
+    UASSET_LEVEL_ACTOR_NATIVE_BLOCKER_RELEASE_GATE_INVALID = 5
+} uasset_level_actor_native_blocker;
+
+/**
+ * Fixed ULevel actor membership summary with independent evidence channels.
+ *
+ * Reflected and native membership are reported separately and never merged
+ * into a precedence or authority verdict. Reflected evidence preserves stored
+ * array order, multiplicity, null, import and unresolved references from the
+ * strict reflected decoder. Native actors evidence is always unavailable at
+ * package level: no native actor count is fabricated and refs zero; the native
+ * blocker identifies whether verified byte ranges, legacy TTransArray support,
+ * or a missing, conflicting or malformed FReleaseObjectVersion gate prevents
+ * native decoding. Non-authoritative local-export discovery is intentionally
+ * excluded from membership because exports within a Level are not membership.
+ * Callers may pass struct_size zero or a size of at least
+ * sizeof(uasset_level_actor_membership_info); a nonzero smaller size is
+ * rejected with UASSET_ERROR_INVALID_ARGUMENT and all outputs remain unchanged.
+ * On success the library sets struct_size to sizeof(uasset_level_actor_membership_info).
+ */
+typedef struct uasset_level_actor_membership_info {
+    /** Size of this structure in bytes, set by the library on success. */
+    uint32_t struct_size;
+    /** Reflected availability state (uasset_level_actor_list_state). */
+    uint32_t reflected_state;
+    /** Number of stored reflected actor package indices. */
+    uint32_t reflected_count;
+    /** Reflected provenance (uasset_level_actor_provenance). */
+    uint32_t reflected_provenance;
+    /** Native availability state (uasset_level_actor_native_state). */
+    uint32_t native_state;
+    /** Native blocker (uasset_level_actor_native_blocker). */
+    uint32_t native_blocker;
+    /** Native actor count; always zero, no count is fabricated. */
+    uint32_t native_count;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+} uasset_level_actor_membership_info;
+
+/**
+ * Queries reflected and native ULevel actor membership evidence.
+ *
+ * Reflected availability is obtained through the strict reflected Actors
+ * decoder after proving the Level class ancestry with the optional context.
+ * The reflected state reports STORED, ABSENT or SKIPPED with its count and
+ * REFLECTED provenance. Native availability is always UNAVAILABLE and the
+ * native count is zero; the blocker distinguishes FReleaseObjectVersion gate
+ * absence, conflict, invalidity, legacy TTransArray unsupported (< 3), or
+ * verified byte range required (>= 3). The two channels are independent and
+ * no merged authority or precedence field is reported. The context is borrowed
+ * for the duration of the call, is never retained or released by the library,
+ * and its registered packages must remain alive and immutable; NULL is
+ * local-only. Callers may pass struct_size zero or a size of at least
+ * sizeof(uasset_level_actor_membership_info); a nonzero smaller size is
+ * rejected with UASSET_ERROR_INVALID_ARGUMENT. On any failure *out is
+ * unchanged.
+ *
+ * @param package Non-NULL package handle.
+ * @param level_export_index Zero-based export index expected to be a Level.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param out Non-NULL destination; unchanged on error.
+ * @param error Optional error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_query_level_actor_membership(
+    const uasset_package* package, uint32_t level_export_index,
+    uasset_external_schema_context* context, uasset_level_actor_membership_info* out,
+    uasset_error* error);
 
 /**
  * Copies the fixed summary of a decoded reflected ULevel Actors list.

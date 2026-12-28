@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
-#include "package/package.h"
+#include "package/package_paths_internal.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -19,13 +19,16 @@
 namespace libuasset {
 namespace {
 
-constexpr std::size_t kMaxOuterChainDepth = 1024;
-
 /// Clamps a table size to the signed package-index count range without narrowing.
 std::int32_t bounded_index_count(std::size_t count) noexcept {
     constexpr std::size_t kMax = static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
     return count > kMax ? std::numeric_limits<std::int32_t>::max()
                         : static_cast<std::int32_t>(count);
+}
+
+/// Builds one object-reference section malformed error.
+Error object_path_error(std::string message) {
+    return make_error(ErrorCategory::malformed_structure, std::move(message), "object-reference");
 }
 
 } // namespace
@@ -34,29 +37,19 @@ ValueResult<std::string> resolve_name_ref(const Package& package, const NameRef&
     return package.names.resolve_utf8(reference);
 }
 
-/// Resolves a package index to its canonical object path.
-///
-/// Export chains use the local package segment from `package_path_hint`, falling
-/// back to the package summary name. Import chains derive the package segment
-/// from an explicit non-`None` import `PackageName` or from a top-level package
-/// import's `ObjectName`, while continuing to collect outer import and export
-/// object names. A local export reached through an import outer chain contributes
-/// its own object path components, and an explicit import `PackageName` supplies
-/// the package segment without discarding those outer names.
-ValueResult<std::string> resolve_object_path(const Package& package, std::int32_t package_index,
-                                             std::string_view package_path_hint) {
+ValueResult<ObjectPathDerivation> derive_object_path(const Package& package,
+                                                     std::int32_t package_index,
+                                                     std::string_view package_path_hint) {
     const std::int32_t export_count = bounded_index_count(package.exports.entries().size());
     const std::int32_t import_count = bounded_index_count(package.imports.entries().size());
     const PackageIndexClassification classification =
         classify_package_index(package_index, export_count, import_count);
     if (!classification.valid) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_structure,
-                       "Package index " + std::to_string(package_index) + " is out of range",
-                       "object-reference"));
+        return std::unexpected(object_path_error("Package index " + std::to_string(package_index) +
+                                                 " is out of range"));
     }
     if (classification.kind == PackageIndexKind::null_reference) {
-        return std::string();
+        return ObjectPathDerivation{};
     }
 
     std::vector<std::string> names; // leaf to root
@@ -66,18 +59,14 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
 
     std::int32_t current = package_index;
     while (current != 0) {
-        if (visited.size() >= kMaxOuterChainDepth) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Outer chain exceeds supported depth",
-                                              "object-reference"));
+        if (visited.size() >= GPackageObjectPathMaxDepth) {
+            return std::unexpected(object_path_error("Outer chain exceeds supported depth"));
         }
         if (current > 0) {
             const std::size_t index = static_cast<std::size_t>(current - 1);
             const std::pair<bool, std::uint32_t> node{true, static_cast<std::uint32_t>(index)};
             if (index >= package.exports.entries().size() || visited.count(node) != 0) {
-                return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Invalid or cyclic export outer chain",
-                                                  "object-reference"));
+                return std::unexpected(object_path_error("Invalid or cyclic export outer chain"));
             }
             visited.insert(node);
             const ExportEntry& entry = package.exports.entries()[index];
@@ -92,9 +81,7 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
                 static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
             const std::pair<bool, std::uint32_t> node{false, static_cast<std::uint32_t>(index)};
             if (index >= package.imports.entries().size() || visited.count(node) != 0) {
-                return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Invalid or cyclic import outer chain",
-                                                  "object-reference"));
+                return std::unexpected(object_path_error("Invalid or cyclic import outer chain"));
             }
             visited.insert(node);
             const ImportEntry& entry = package.imports.entries()[index];
@@ -143,20 +130,34 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
     }
 
     std::reverse(names.begin(), names.end());
+    ObjectPathDerivation derivation;
+    derivation.package_segment = package_segment;
+    derivation.components = std::move(names);
     std::string result;
-    if (!package_segment.empty()) {
-        result = package_segment;
-        if (!names.empty()) {
+    if (!derivation.package_segment.empty()) {
+        result = derivation.package_segment;
+        if (!derivation.components.empty()) {
             result.push_back('.');
         }
     }
-    for (std::size_t index = 0; index < names.size(); ++index) {
+    for (std::size_t index = 0; index < derivation.components.size(); ++index) {
         if (index > 0) {
             result.push_back(':');
         }
-        result += names[index];
+        result += derivation.components[index];
     }
-    return result;
+    derivation.object_path = std::move(result);
+    return derivation;
+}
+
+ValueResult<std::string> resolve_object_path(const Package& package, std::int32_t package_index,
+                                             std::string_view package_path_hint) {
+    const ValueResult<ObjectPathDerivation> derived =
+        derive_object_path(package, package_index, package_path_hint);
+    if (!derived) {
+        return std::unexpected(derived.error());
+    }
+    return derived->object_path;
 }
 
 /// Resolves one local export to its stored canonical object path.

@@ -35,6 +35,7 @@ using libuasset::ActorContainmentDecode;
 using libuasset::ActorRootDecode;
 using libuasset::ComponentOwnerDecode;
 using libuasset::LevelActorListDecode;
+using libuasset::LevelActorMembershipDecode;
 using libuasset::Package;
 using libuasset::PackageIndexClassification;
 using libuasset::PackageIndexKind;
@@ -87,6 +88,13 @@ uasset_status uasset_package_decode_level_reflected_actors(const uasset_package*
                                                            uint32_t level_export_index,
                                                            uasset_level_actor_list** out,
                                                            uasset_error* error) {
+    return uasset_package_decode_level_reflected_actors_with_context(package, level_export_index,
+                                                                     nullptr, out, error);
+}
+
+uasset_status uasset_package_decode_level_reflected_actors_with_context(
+    const uasset_package* package, uint32_t level_export_index,
+    uasset_external_schema_context* context, uasset_level_actor_list** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -98,7 +106,8 @@ uasset_status uasset_package_decode_level_reflected_actors(const uasset_package*
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             const ValueResult<LevelActorListDecode> decoded =
-                libuasset::decode_level_reflected_actors(package->package, level_export_index);
+                libuasset::decode_level_reflected_actors_with_context(package->package,
+                                                                      level_export_index, context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -111,6 +120,47 @@ uasset_status uasset_package_decode_level_reflected_actors(const uasset_package*
             return UASSET_OK;
         },
         GSection, "Unexpected reflected level actors decode failure");
+}
+
+uasset_status uasset_package_query_level_actor_membership(const uasset_package* package,
+                                                          uint32_t level_export_index,
+                                                          uasset_external_schema_context* context,
+                                                          uasset_level_actor_membership_info* out,
+                                                          uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out == nullptr) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
+            }
+            if (level_export_index >= package->package.exports.entries().size()) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
+            }
+            if (!accept_input_size(out->struct_size, sizeof(*out))) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Level actor membership struct_size is too small");
+            }
+            const ValueResult<LevelActorMembershipDecode> decoded =
+                libuasset::query_level_actor_membership(package->package, level_export_index,
+                                                        context);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            uasset_level_actor_membership_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.reflected_state = static_cast<std::uint32_t>(decoded->reflected.state);
+            result.reflected_count =
+                static_cast<std::uint32_t>(decoded->reflected.actor_refs.size());
+            result.reflected_provenance = static_cast<std::uint32_t>(decoded->reflected_provenance);
+            result.native_state = static_cast<std::uint32_t>(decoded->native_state);
+            result.native_blocker = static_cast<std::uint32_t>(decoded->native_blocker);
+            result.native_count = 0U;
+            *out = result;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected level actor membership query failure");
 }
 
 uasset_status uasset_level_actor_list_get_info(const uasset_level_actor_list* list,
@@ -159,6 +209,14 @@ uasset_status uasset_package_query_actor_containment(const uasset_package* packa
                                                      uint32_t actor_export_index,
                                                      uasset_actor_containment_info* out,
                                                      uasset_error* error) {
+    return uasset_package_query_actor_containment_with_context(package, actor_export_index, nullptr,
+                                                               out, error);
+}
+
+uasset_status uasset_package_query_actor_containment_with_context(
+    const uasset_package* package, uint32_t actor_export_index,
+    uasset_external_schema_context* context, uasset_actor_containment_info* out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -174,7 +232,8 @@ uasset_status uasset_package_query_actor_containment(const uasset_package* packa
                             "Actor containment struct_size is too small");
             }
             const ValueResult<ActorContainmentDecode> decoded =
-                libuasset::query_actor_containment(package->package, actor_export_index);
+                libuasset::query_actor_containment_with_context(package->package,
+                                                                actor_export_index, context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -195,6 +254,14 @@ uasset_status uasset_package_query_component_owner(const uasset_package* package
                                                    uint32_t component_export_index,
                                                    uasset_component_owner_info* out,
                                                    uasset_error* error) {
+    return uasset_package_query_component_owner_with_context(package, component_export_index,
+                                                             nullptr, out, error);
+}
+
+uasset_status uasset_package_query_component_owner_with_context(
+    const uasset_package* package, uint32_t component_export_index,
+    uasset_external_schema_context* context, uasset_component_owner_info* out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -210,7 +277,8 @@ uasset_status uasset_package_query_component_owner(const uasset_package* package
                             "Component owner struct_size is too small");
             }
             const ValueResult<ComponentOwnerDecode> decoded =
-                libuasset::query_component_owner(package->package, component_export_index);
+                libuasset::query_component_owner_with_context(package->package,
+                                                              component_export_index, context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -231,6 +299,13 @@ uasset_status uasset_package_resolve_actor_root_component(const uasset_package* 
                                                           uint32_t actor_export_index,
                                                           uasset_actor_root_info* out,
                                                           uasset_error* error) {
+    return uasset_package_resolve_actor_root_component_with_context(package, actor_export_index,
+                                                                    nullptr, out, error);
+}
+
+uasset_status uasset_package_resolve_actor_root_component_with_context(
+    const uasset_package* package, uint32_t actor_export_index,
+    uasset_external_schema_context* context, uasset_actor_root_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -246,7 +321,8 @@ uasset_status uasset_package_resolve_actor_root_component(const uasset_package* 
                             "Actor root struct_size is too small");
             }
             const ValueResult<ActorRootDecode> decoded =
-                libuasset::resolve_actor_root_component(package->package, actor_export_index);
+                libuasset::resolve_actor_root_component_with_context(package->package,
+                                                                     actor_export_index, context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }

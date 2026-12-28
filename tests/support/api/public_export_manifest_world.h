@@ -10,7 +10,7 @@
 namespace public_export_manifest::world_family {
 
 /** World-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 66U> GSweptExports = {
+inline constexpr std::array<ExportClassification, 76U> GSweptExports = {
     ExportClassification{"uasset_actor_is_main_package_actor",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_actor_metadata_classify_descriptor",
@@ -143,13 +143,33 @@ inline constexpr std::array<ExportClassification, 66U> GSweptExports = {
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_wp_runtime_cell_data_decode",
                          "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_decode_level_reflected_actors_with_context",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_inspect_external_actor_package",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_actor_containment_with_context",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_component_owner_with_context",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_level_actor_membership",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_scene_component_attachment_chain",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_actor_root_component_with_context",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_class_ancestry",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_export_class_ancestry",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_scene_component_world_transform_with_context",
+                         "invoked under injected allocation failure"},
 };
 
 /** World-family allocation-free suffix/prefix rules. */
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** World-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 89U> GExactAllocationFreeExports = {
+inline constexpr std::array<ExportClassification, 106U> GExactAllocationFreeExports = {
     ExportClassification{"uasset_world_partition_cityhash64",
                          "hashes caller data into caller output without allocating"},
     ExportClassification{"uasset_world_partition_cityhash64_with_seed",
@@ -328,6 +348,48 @@ inline constexpr std::array<ExportClassification, 89U> GExactAllocationFreeExpor
                          "copies a stored actor reference without allocating"},
     ExportClassification{"uasset_level_actor_list_release",
                          "frees stored handle without allocating"},
+    ExportClassification{"uasset_external_actor_inspection_get_actor_fields",
+                         "borrows stored actor fields handle without allocating"},
+    ExportClassification{"uasset_external_actor_inspection_get_descriptor",
+                         "borrows stored descriptor handle without allocating"},
+    ExportClassification{"uasset_external_actor_inspection_get_info",
+                         "copies stored inspection summary without allocating"},
+    ExportClassification{"uasset_external_actor_inspection_get_unresolved_candidate",
+                         "copies stored candidate summary without allocating"},
+    ExportClassification{"uasset_scene_attachment_chain_get_edge",
+                         "copies stored attachment edge summary without allocating"},
+    ExportClassification{"uasset_scene_attachment_chain_get_info",
+                         "copies stored attachment chain summary without allocating"},
+    ExportClassification{"uasset_scene_component_world_transform_result_get_blocker_node",
+                         "copies stored blocker node index without allocating"},
+    ExportClassification{"uasset_scene_component_world_transform_result_get_info",
+                         "copies stored transform result summary without allocating"},
+    ExportClassification{"uasset_scene_component_world_transform_result_get_node",
+                         "copies stored transform provenance node without allocating"},
+    ExportClassification{"uasset_external_actor_inspection_get_actor_identity",
+                         "copies stored identity text; the C ABI result buffers use malloc outside "
+                         "tracked C++ allocation"},
+    ExportClassification{"uasset_external_actor_inspection_get_actor_label",
+                         "copies stored label text; the C ABI result buffer uses malloc outside "
+                         "tracked C++ allocation"},
+    ExportClassification{"uasset_external_actor_inspection_get_class_evidence",
+                         "copies stored class evidence text; the C ABI result buffers use malloc "
+                         "outside tracked C++ allocation"},
+    ExportClassification{"uasset_external_actor_inspection_get_package_name",
+                         "copies stored package name text; the C ABI result buffer uses malloc "
+                         "outside tracked C++ allocation"},
+    ExportClassification{"uasset_scene_attachment_chain_get_edge_parent_object_path",
+                         "copies stored parent object path text; the C ABI result buffer uses "
+                         "malloc outside tracked C++ allocation"},
+    ExportClassification{"uasset_scene_attachment_chain_get_edge_parent_package_path",
+                         "copies stored parent package path text; the C ABI result buffer uses "
+                         "malloc outside tracked C++ allocation"},
+    ExportClassification{"uasset_scene_attachment_chain_get_edge_socket_name",
+                         "copies stored socket name text; the C ABI result buffer uses malloc "
+                         "outside tracked C++ allocation"},
+    ExportClassification{"uasset_scene_component_world_transform_result_get_node_path",
+                         "copies stored provenance node path text; the C ABI result buffer uses "
+                         "malloc outside tracked C++ allocation"},
 };
 
 } // namespace public_export_manifest::world_family

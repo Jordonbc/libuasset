@@ -21,21 +21,16 @@
 #include "property/property_values.h"
 #include "property/property_values_detail.h"
 #include "property/typed_property_access.h"
+#include "world/class_ancestry.h"
 #include "world/level_property_access.h"
 #include "world/world_partition_ofpa_references.h"
 #include "world/world_partition_validation.h"
+#include "world/world_semantic_constants.h"
 
 namespace libuasset {
 namespace {
 
 constexpr const char* GSection = GWorldSceneSemanticsSection;
-constexpr std::size_t GMaxClassChainDepth = 128U;
-constexpr std::size_t GMaxOuterChainDepth = 256U;
-constexpr std::string_view GLevelClassPath = "/Script/Engine.Level";
-constexpr std::string_view GActorClassPath = "/Script/Engine.Actor";
-constexpr std::string_view GActorComponentClassPath = "/Script/Engine.ActorComponent";
-constexpr std::string_view GSceneComponentClassPath = "/Script/Engine.SceneComponent";
-constexpr std::string_view GCoreUObjectOwner = "/Script/CoreUObject";
 constexpr std::string_view GActorsField = "Actors";
 constexpr std::string_view GRootComponentField = "RootComponent";
 constexpr std::string_view GAttachParentField = "AttachParent";
@@ -148,7 +143,7 @@ Status validate_stock_struct_type(const Package& package, const TaggedPropertyTa
     }
     if (tag.modern) {
         if (struct_node.children.size() != 1U ||
-            struct_node.children[0U].name != GCoreUObjectOwner ||
+            struct_node.children[0U].name != GWorldCoreUObjectPackagePath ||
             !struct_node.children[0U].children.empty()) {
             return std::unexpected(fail(ErrorCategory::schema_unresolved,
                                         "Modern StructProperty lacks CoreUObject stock owner"));
@@ -379,85 +374,94 @@ Status validate_outer_chain(const Package& package, std::int32_t start_ref) {
 
 } // namespace
 
-ClassProof class_ref_proof(const Package& package, std::int32_t class_ref,
-                           std::string_view base_path) {
-    if (class_ref == 0) {
+namespace {
+
+/** Maps an authoritative ancestry outcome onto the local class proof tristate. */
+ClassProof proof_from_ancestry(const ClassAncestryResult& result) {
+    switch (result.state) {
+    case ClassAncestryState::confirmed_compatible:
+        return ClassProof::proved;
+    case ClassAncestryState::confirmed_incompatible:
         return ClassProof::mismatch;
-    }
-    std::set<std::int32_t> visited;
-    std::int32_t current = class_ref;
-    while (visited.size() < GMaxClassChainDepth) {
-        if (!visited.insert(current).second) {
-            return ClassProof::unproved;
-        }
-        const PackageIndexClassification classified = classify_reference(package, current);
-        if (!classified.valid) {
-            return ClassProof::unproved;
-        }
-        const ValueResult<std::string> path = resolve_object_path(package, current, {});
-        if (!path) {
-            return ClassProof::unproved;
-        }
-        if (package_ascii_name_equal(*path, base_path)) {
-            return ClassProof::proved;
-        }
-        if (classified.kind == PackageIndexKind::imported_reference) {
-            return ClassProof::unproved;
-        }
-        if (classified.kind != PackageIndexKind::local_export) {
-            return ClassProof::mismatch;
-        }
-        current = package.exports.entries()[static_cast<std::size_t>(classified.resolved_index)]
-                      .super_index;
-        if (current == 0) {
-            return ClassProof::mismatch;
-        }
+    case ClassAncestryState::unresolved:
+    case ClassAncestryState::unsupported:
+        return ClassProof::unproved;
     }
     return ClassProof::unproved;
 }
 
+/** Counts stored custom-version entries matching one key. */
+std::size_t count_custom_version_entries(const Package& package, const Guid& key) {
+    std::size_t count = 0U;
+    for (const CustomVersionEntry& entry : package.summary.custom_versions.entries()) {
+        if (entry.key == key) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+/** Classifies native ULevel actors evidence availability without decoding ranges. */
+LevelActorNativeBlocker native_actor_blocker(const Package& package) {
+    const std::size_t matches = count_custom_version_entries(package, kReleaseObjectVersionKey);
+    if (matches == 0U) {
+        return LevelActorNativeBlocker::release_gate_absent;
+    }
+    if (matches > 1U) {
+        return LevelActorNativeBlocker::release_gate_conflict;
+    }
+    const CustomVersionContainer& versions = package.summary.custom_versions;
+    const std::optional<std::int32_t> version = versions.version(kReleaseObjectVersionKey);
+    if (!version.has_value()) {
+        return LevelActorNativeBlocker::release_gate_invalid;
+    }
+    if (*version < 0) {
+        return LevelActorNativeBlocker::release_gate_invalid;
+    }
+    if (*version < custom_version::kReleaseLevelTransArrayConvertedToTArray) {
+        return LevelActorNativeBlocker::legacy_trans_array_unsupported;
+    }
+    return LevelActorNativeBlocker::verified_byte_range_required;
+}
+
+} // namespace
+
+ClassProof class_ref_proof(const Package& package, std::int32_t class_ref,
+                           std::string_view base_path) {
+    const ValueResult<ClassProof> proof =
+        class_ref_proof_with_context(package, class_ref, base_path, nullptr);
+    return proof ? *proof : ClassProof::unproved;
+}
+
 ClassProof export_class_proof(const Package& package, std::uint32_t export_index,
                               std::string_view base_path) {
-    if (export_index >= package.exports.entries().size()) {
-        return ClassProof::unproved;
+    const ValueResult<ClassProof> proof =
+        export_class_proof_with_context(package, export_index, base_path, nullptr);
+    return proof ? *proof : ClassProof::unproved;
+}
+
+ValueResult<ClassProof>
+class_ref_proof_with_context(const Package& package, std::int32_t class_ref,
+                             std::string_view base_path,
+                             const uasset_external_schema_context* context) {
+    const ClassAncestryResult resolved =
+        resolve_class_ancestry(package, nullptr, class_ref, base_path, context);
+    if (resolved.error.category != ErrorCategory::none) {
+        return std::unexpected(resolved.error);
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
-    // The export's class_index is the class object itself. For an imported
-    // metaclass-style class this is an import; for local exported subclass
-    // classes the first local chain link is the export's own super_index.
-    std::int32_t current = entry.class_index;
-    std::set<std::int32_t> visited;
-    if (current < 0 && entry.super_index != 0) {
-        current = entry.super_index;
+    return proof_from_ancestry(resolved);
+}
+
+ValueResult<ClassProof>
+export_class_proof_with_context(const Package& package, std::uint32_t export_index,
+                                std::string_view base_path,
+                                const uasset_external_schema_context* context) {
+    const ClassAncestryResult resolved =
+        resolve_export_instance_class_ancestry(package, nullptr, export_index, base_path, context);
+    if (resolved.error.category != ErrorCategory::none) {
+        return std::unexpected(resolved.error);
     }
-    while (visited.size() < GMaxClassChainDepth) {
-        if (!visited.insert(current).second) {
-            return ClassProof::unproved;
-        }
-        const PackageIndexClassification classified = classify_reference(package, current);
-        if (!classified.valid) {
-            return ClassProof::unproved;
-        }
-        const ValueResult<std::string> path = resolve_object_path(package, current, {});
-        if (!path) {
-            return ClassProof::unproved;
-        }
-        if (package_ascii_name_equal(*path, base_path)) {
-            return ClassProof::proved;
-        }
-        if (classified.kind == PackageIndexKind::imported_reference) {
-            return ClassProof::unproved;
-        }
-        if (classified.kind != PackageIndexKind::local_export) {
-            return ClassProof::mismatch;
-        }
-        current = package.exports.entries()[static_cast<std::size_t>(classified.resolved_index)]
-                      .super_index;
-        if (current == 0) {
-            return ClassProof::mismatch;
-        }
-    }
-    return ClassProof::unproved;
+    return proof_from_ancestry(resolved);
 }
 
 PackageIndexClassification classify_reference(const Package& package, std::int32_t raw) {
@@ -504,12 +508,22 @@ ValueResult<ExportPropertyFrame> read_authoritative_property_frame(const Package
 
 ValueResult<LevelActorListDecode> decode_level_reflected_actors(const Package& package,
                                                                 std::uint32_t export_index) {
-    const ClassProof level = export_class_proof(package, export_index, GLevelClassPath);
-    if (level == ClassProof::unproved) {
+    return decode_level_reflected_actors_with_context(package, export_index, nullptr);
+}
+
+ValueResult<LevelActorListDecode>
+decode_level_reflected_actors_with_context(const Package& package, std::uint32_t export_index,
+                                           const uasset_external_schema_context* context) {
+    const ValueResult<ClassProof> level =
+        export_class_proof_with_context(package, export_index, GWorldLevelClassPath, context);
+    if (!level) {
+        return std::unexpected(level.error());
+    }
+    if (*level == ClassProof::unproved) {
         return std::unexpected(
             fail(ErrorCategory::schema_unresolved, "Level class ancestry is unresolved"));
     }
-    if (level != ClassProof::proved) {
+    if (*level != ClassProof::proved) {
         return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                     "Export is not /Script/Engine.Level or a local subclass"));
     }
@@ -543,14 +557,40 @@ ValueResult<LevelActorListDecode> decode_level_reflected_actors(const Package& p
     return result;
 }
 
+ValueResult<LevelActorMembershipDecode>
+query_level_actor_membership(const Package& package, std::uint32_t export_index,
+                             const uasset_external_schema_context* context) {
+    const ValueResult<LevelActorListDecode> reflected =
+        decode_level_reflected_actors_with_context(package, export_index, context);
+    if (!reflected) {
+        return std::unexpected(reflected.error());
+    }
+    LevelActorMembershipDecode result;
+    result.reflected = *reflected;
+    result.reflected_provenance = LevelActorProvenance::reflected;
+    result.native_state = LevelActorNativeState::unavailable;
+    result.native_blocker = native_actor_blocker(package);
+    return result;
+}
+
 ValueResult<ActorContainmentDecode> query_actor_containment(const Package& package,
                                                             std::uint32_t export_index) {
-    const ClassProof actor = export_class_proof(package, export_index, GActorClassPath);
-    if (actor == ClassProof::unproved) {
+    return query_actor_containment_with_context(package, export_index, nullptr);
+}
+
+ValueResult<ActorContainmentDecode>
+query_actor_containment_with_context(const Package& package, std::uint32_t export_index,
+                                     const uasset_external_schema_context* context) {
+    const ValueResult<ClassProof> actor =
+        export_class_proof_with_context(package, export_index, GWorldActorClassPath, context);
+    if (!actor) {
+        return std::unexpected(actor.error());
+    }
+    if (*actor == ClassProof::unproved) {
         return std::unexpected(
             fail(ErrorCategory::schema_unresolved, "Actor class ancestry is unresolved"));
     }
-    if (actor != ClassProof::proved) {
+    if (*actor != ClassProof::proved) {
         return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                     "Export is not /Script/Engine.Actor or a local subclass"));
     }
@@ -569,13 +609,16 @@ ValueResult<ActorContainmentDecode> query_actor_containment(const Package& packa
     }
     if (outer.kind == PackageIndexKind::local_export) {
         result.outer_export_index = static_cast<std::uint32_t>(outer.resolved_index);
-        const ClassProof level =
-            export_class_proof(package, result.outer_export_index, GLevelClassPath);
-        if (level == ClassProof::unproved) {
+        const ValueResult<ClassProof> level = export_class_proof_with_context(
+            package, result.outer_export_index, GWorldLevelClassPath, context);
+        if (!level) {
+            return std::unexpected(level.error());
+        }
+        if (*level == ClassProof::unproved) {
             return std::unexpected(
                 fail(ErrorCategory::schema_unresolved, "Outer Level class ancestry is unresolved"));
         }
-        if (level == ClassProof::proved) {
+        if (*level == ClassProof::proved) {
             result.state = ActorContainmentState::local_level;
             result.has_local_level_outer = true;
             return result;
@@ -598,38 +641,33 @@ ValueResult<ActorContainmentDecode> query_actor_containment(const Package& packa
 
 namespace {
 
-/** Checks a class proof against either accepted component base identity. */
-ClassProof component_base_proof(const Package& package, std::int32_t class_ref) {
-    const ClassProof actor_component =
-        class_ref_proof(package, class_ref, GActorComponentClassPath);
-    if (actor_component == ClassProof::proved) {
+/** Combines two component base proof outcomes, propagating structured errors. */
+ValueResult<ClassProof> export_component_base_proof(const Package& package,
+                                                    std::uint32_t export_index,
+                                                    const uasset_external_schema_context* context) {
+    const ValueResult<ClassProof> actor_component = export_class_proof_with_context(
+        package, export_index, GWorldActorComponentClassPath, context);
+    const ValueResult<ClassProof> scene = export_class_proof_with_context(
+        package, export_index, GWorldSceneComponentClassPath, context);
+    if (!actor_component) {
+        return actor_component;
+    }
+    if (!scene) {
+        return scene;
+    }
+    if (*actor_component == ClassProof::proved || *scene == ClassProof::proved) {
         return ClassProof::proved;
     }
-    const ClassProof scene = class_ref_proof(package, class_ref, GSceneComponentClassPath);
-    if (scene == ClassProof::proved) {
-        return ClassProof::proved;
-    }
-    if (actor_component == ClassProof::mismatch && scene == ClassProof::mismatch) {
+    if (*actor_component == ClassProof::mismatch && *scene == ClassProof::mismatch) {
         return ClassProof::mismatch;
     }
     return ClassProof::unproved;
 }
 
-ClassProof export_component_base_proof(const Package& package, std::uint32_t export_index) {
-    if (export_index >= package.exports.entries().size()) {
-        return ClassProof::unproved;
-    }
-    const ExportEntry& entry = package.exports.entries()[export_index];
-    std::int32_t current = entry.class_index;
-    if (current < 0 && entry.super_index != 0) {
-        current = entry.super_index;
-    }
-    return component_base_proof(package, current);
-}
-
 /** Walks one validated outer chain to its nearest proved Actor or stopping result. */
-ValueResult<ComponentOwnerDecode> walk_component_outer_chain(const Package& package,
-                                                             std::uint32_t export_index) {
+ValueResult<ComponentOwnerDecode>
+walk_component_outer_chain(const Package& package, std::uint32_t export_index,
+                           const uasset_external_schema_context* context) {
     const std::int32_t start_ref = static_cast<std::int32_t>(export_index) + 1;
     const Status chain = validate_outer_chain(package, start_ref);
     if (!chain) {
@@ -639,7 +677,7 @@ ValueResult<ComponentOwnerDecode> walk_component_outer_chain(const Package& pack
     std::int32_t current = package.exports.entries()[export_index].outer_index;
     bool has_unproved_candidate = false;
     std::int32_t unproved_candidate_ref = 0;
-    while (visited.size() < GMaxOuterChainDepth) {
+    while (visited.size() < GWorldMaxOuterChainDepth) {
         const PackageIndexClassification classified = classify_reference(package, current);
         if (!classified.valid || !visited.insert(current).second) {
             return std::unexpected(fail(ErrorCategory::malformed_structure,
@@ -661,8 +699,12 @@ ValueResult<ComponentOwnerDecode> walk_component_outer_chain(const Package& pack
             return result;
         }
         const std::uint32_t current_export = static_cast<std::uint32_t>(classified.resolved_index);
-        const ClassProof actor = export_class_proof(package, current_export, GActorClassPath);
-        if (actor == ClassProof::proved) {
+        const ValueResult<ClassProof> actor =
+            export_class_proof_with_context(package, current_export, GWorldActorClassPath, context);
+        if (!actor) {
+            return std::unexpected(actor.error());
+        }
+        if (*actor == ClassProof::proved) {
             ComponentOwnerDecode result;
             result.state = ComponentOwnerState::local_actor;
             result.has_actor_export = true;
@@ -670,7 +712,7 @@ ValueResult<ComponentOwnerDecode> walk_component_outer_chain(const Package& pack
             result.actor_ref = current;
             return result;
         }
-        if (actor == ClassProof::unproved && !has_unproved_candidate) {
+        if (*actor == ClassProof::unproved && !has_unproved_candidate) {
             has_unproved_candidate = true;
             unproved_candidate_ref = current;
         }
@@ -684,27 +726,47 @@ ValueResult<ComponentOwnerDecode> walk_component_outer_chain(const Package& pack
 
 ValueResult<ComponentOwnerDecode> query_component_owner(const Package& package,
                                                         std::uint32_t export_index) {
-    const ClassProof component = export_component_base_proof(package, export_index);
-    if (component == ClassProof::unproved) {
+    return query_component_owner_with_context(package, export_index, nullptr);
+}
+
+ValueResult<ComponentOwnerDecode>
+query_component_owner_with_context(const Package& package, std::uint32_t export_index,
+                                   const uasset_external_schema_context* context) {
+    const ValueResult<ClassProof> component =
+        export_component_base_proof(package, export_index, context);
+    if (!component) {
+        return std::unexpected(component.error());
+    }
+    if (*component == ClassProof::unproved) {
         return std::unexpected(
             fail(ErrorCategory::schema_unresolved, "Component class ancestry is unresolved"));
     }
-    if (component != ClassProof::proved) {
+    if (*component != ClassProof::proved) {
         return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                     "Export is not /Script/Engine.ActorComponent or "
                                     "/Script/Engine.SceneComponent or a local subclass"));
     }
-    return walk_component_outer_chain(package, export_index);
+    return walk_component_outer_chain(package, export_index, context);
 }
 
 ValueResult<ActorRootDecode> resolve_actor_root_component(const Package& package,
                                                           std::uint32_t export_index) {
-    const ClassProof actor = export_class_proof(package, export_index, GActorClassPath);
-    if (actor == ClassProof::unproved) {
+    return resolve_actor_root_component_with_context(package, export_index, nullptr);
+}
+
+ValueResult<ActorRootDecode>
+resolve_actor_root_component_with_context(const Package& package, std::uint32_t export_index,
+                                          const uasset_external_schema_context* context) {
+    const ValueResult<ClassProof> actor =
+        export_class_proof_with_context(package, export_index, GWorldActorClassPath, context);
+    if (!actor) {
+        return std::unexpected(actor.error());
+    }
+    if (*actor == ClassProof::unproved) {
         return std::unexpected(
             fail(ErrorCategory::schema_unresolved, "Actor class ancestry is unresolved"));
     }
-    if (actor != ClassProof::proved) {
+    if (*actor != ClassProof::proved) {
         return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                     "Export is not /Script/Engine.Actor or a local subclass"));
     }
@@ -746,13 +808,17 @@ ValueResult<ActorRootDecode> resolve_actor_root_component(const Package& package
         return result;
     }
     const std::uint32_t root_export = static_cast<std::uint32_t>(classified.resolved_index);
-    const ClassProof scene = export_class_proof(package, root_export, GSceneComponentClassPath);
-    if (scene != ClassProof::proved) {
+    const ValueResult<ClassProof> scene = export_class_proof_with_context(
+        package, root_export, GWorldSceneComponentClassPath, context);
+    if (!scene) {
+        return std::unexpected(scene.error());
+    }
+    if (*scene != ClassProof::proved) {
         result.state = ActorRootState::local_unproved;
         return result;
     }
     const ValueResult<ComponentOwnerDecode> owner =
-        walk_component_outer_chain(package, root_export);
+        walk_component_outer_chain(package, root_export, context);
     if (!owner) {
         return std::unexpected(owner.error());
     }

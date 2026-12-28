@@ -4,6 +4,7 @@
 #define LIBUASSET_ADVANCED_WORLD_WORLD_ACTOR_MEMBERS_H
 
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -221,6 +222,32 @@ UASSET_API uasset_status uasset_package_query_actor_containment(const uasset_pac
                                                                 uasset_actor_containment_info* out,
                                                                 uasset_error* error);
 
+/**
+ * Queries the stored outer containment of a proved Actor export with context.
+ *
+ * Identical to uasset_package_query_actor_containment except that class
+ * ancestry proofs may resolve imported classes through the borrowed external
+ * schema context. A NULL context is local-only. Context affects class ancestry
+ * proof only: imported outer references remain UNKNOWN and malformed or cyclic
+ * outer chains remain errors. The context is borrowed for the duration of the
+ * call, is never retained or released by the library, and its registered
+ * packages must remain alive and immutable. The destination accepts
+ * struct_size 0 or at least sizeof(uasset_actor_containment_info); a nonzero
+ * smaller size fails with UASSET_ERROR_INVALID_ARGUMENT. All outputs are
+ * unchanged on failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param actor_export_index Zero-based export index expected to be an Actor.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param out Non-NULL destination; unchanged on error.
+ * @param error Optional error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_query_actor_containment_with_context(
+    const uasset_package* package, uint32_t actor_export_index,
+    uasset_external_schema_context* context, uasset_actor_containment_info* out,
+    uasset_error* error);
+
 /** Ownership classification for one component export. */
 typedef enum uasset_component_owner_state {
     /** The outer chain ended at null with no proved or candidate local Actor. */
@@ -271,6 +298,31 @@ UASSET_API uasset_status uasset_package_query_component_owner(const uasset_packa
                                                               uasset_component_owner_info* out,
                                                               uasset_error* error);
 
+/**
+ * Queries the owning Actor of a proved UActorComponent export with context.
+ *
+ * Identical to uasset_package_query_component_owner except that class ancestry
+ * proofs may resolve imported classes through the borrowed external schema
+ * context. A NULL context is local-only. Context affects class ancestry proof
+ * only: imported outer references remain UNRESOLVED_IMPORT, malformed or cyclic
+ * outer chains remain errors, and attachment or child arrays are never used.
+ * The context is borrowed for the duration of the call, is never retained or
+ * released by the library, and its registered packages must remain alive and
+ * immutable. The destination accepts struct_size 0 or at least
+ * sizeof(uasset_component_owner_info); a nonzero smaller size fails with
+ * UASSET_ERROR_INVALID_ARGUMENT. All outputs are unchanged on failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param component_export_index Zero-based export index expected to be a component.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param out Non-NULL destination; unchanged on error.
+ * @param error Optional error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_query_component_owner_with_context(
+    const uasset_package* package, uint32_t component_export_index,
+    uasset_external_schema_context* context, uasset_component_owner_info* out, uasset_error* error);
+
 /** Root-component resolution state for one proved Actor export. */
 typedef enum uasset_actor_root_state {
     /** No top-level RootComponent tag was present. */
@@ -319,6 +371,31 @@ UASSET_API uasset_status uasset_package_resolve_actor_root_component(const uasse
                                                                      uint32_t actor_export_index,
                                                                      uasset_actor_root_info* out,
                                                                      uasset_error* error);
+
+/**
+ * Resolves the strict reflected RootComponent of a proved Actor with context.
+ *
+ * Identical to uasset_package_resolve_actor_root_component except that class
+ * ancestry proofs may resolve imported classes through the borrowed external
+ * schema context. A NULL context is local-only. Context affects class ancestry
+ * proof only: imported RootComponent references remain IMPORT and attachment
+ * or child arrays are never substituted. The context is borrowed for the
+ * duration of the call, is never retained or released by the library, and its
+ * registered packages must remain alive and immutable. The destination accepts
+ * struct_size 0 or at least sizeof(uasset_actor_root_info); a nonzero smaller
+ * size fails with UASSET_ERROR_INVALID_ARGUMENT. All outputs are unchanged on
+ * failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param actor_export_index Zero-based export index expected to be an Actor.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param out Non-NULL destination; unchanged on error.
+ * @param error Optional error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_resolve_actor_root_component_with_context(
+    const uasset_package* package, uint32_t actor_export_index,
+    uasset_external_schema_context* context, uasset_actor_root_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

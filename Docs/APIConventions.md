@@ -116,10 +116,14 @@ stack-allocated. Release functions accept `NULL`/zeroed values where documented.
 
 ## External I/O and validation boundaries
 
-- The library never loads, resolves or traverses external packages referenced
-  by a package. Dependency reads and reference queries inspect only the supplied
-  package bytes; open/write functions only touch explicit paths, memory buffers
-  or caller callbacks.
+- The library never opens, loads or scans external packages, tile files,
+  runtime projects or filesystem paths, and performs no hidden I/O. Dependency
+  reads and reference queries inspect only supplied package bytes; open/write
+  functions only touch explicit paths, memory buffers or caller callbacks.
+  Advanced APIs that resolve imported schemas/classes or scene attachments may
+  consult only borrowed packages the caller already registered in an
+  `uasset_external_schema_context` (see [Worlds.md](Worlds.md) and
+  [AssetReaders.md](AssetReaders.md)).
 - Validation inspects effective in-memory structure and semantics and never
   writes. Opt-in `SavedHash` verification is available on supported inputs;
   modified/programmatic packages cannot claim an original stored hash.

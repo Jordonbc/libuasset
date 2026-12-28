@@ -14,6 +14,9 @@
 #include "property/properties.h"
 #include "property/property_values.h"
 
+/** Opaque public external schema context used for optional package lookup. */
+struct uasset_external_schema_context;
+
 namespace libuasset {
 
 /** Strict decoder section name shared by world scene semantics errors. */
@@ -36,6 +39,30 @@ enum class LevelActorListState : std::uint32_t { stored = 1U, absent = 2U, skipp
 struct LevelActorListDecode {
     LevelActorListState state = LevelActorListState::absent;
     std::vector<std::int32_t> actor_refs;
+};
+
+/** Provenance of reflected ULevel actors membership evidence. */
+enum class LevelActorProvenance : std::uint32_t { none = 0U, reflected = 1U };
+
+/** Availability of native ULevel actors membership evidence at package level. */
+enum class LevelActorNativeState : std::uint32_t { unavailable = 0U };
+
+/** Structured blocker for native ULevel actors membership evidence. */
+enum class LevelActorNativeBlocker : std::uint32_t {
+    none = 0U,
+    verified_byte_range_required = 1U,
+    legacy_trans_array_unsupported = 2U,
+    release_gate_absent = 3U,
+    release_gate_conflict = 4U,
+    release_gate_invalid = 5U
+};
+
+/** Combined reflected and native ULevel actor membership summary. */
+struct LevelActorMembershipDecode {
+    LevelActorListDecode reflected;
+    LevelActorProvenance reflected_provenance = LevelActorProvenance::none;
+    LevelActorNativeState native_state = LevelActorNativeState::unavailable;
+    LevelActorNativeBlocker native_blocker = LevelActorNativeBlocker::none;
 };
 
 /** Stored containment classification for a proved Actor export. */
@@ -159,6 +186,33 @@ ClassProof class_ref_proof(const Package& package, std::int32_t class_ref,
                            std::string_view base_path);
 
 /**
+ * Resolves an export class ancestry against a base path with an optional context.
+ *
+ * @param package Source package.
+ * @param export_index Local export whose class is proved.
+ * @param base_path Expected base class object path.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Proved, mismatch or unproved outcome, or a structured malformed error.
+ */
+ValueResult<ClassProof>
+export_class_proof_with_context(const Package& package, std::uint32_t export_index,
+                                std::string_view base_path,
+                                const uasset_external_schema_context* context);
+
+/**
+ * Resolves a raw class reference ancestry against a base path with an optional context.
+ *
+ * @param package Source package.
+ * @param class_ref Class package index (import or local export).
+ * @param base_path Expected base class object path.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Proved, mismatch or unproved outcome, or a structured malformed error.
+ */
+ValueResult<ClassProof> class_ref_proof_with_context(const Package& package, std::int32_t class_ref,
+                                                     std::string_view base_path,
+                                                     const uasset_external_schema_context* context);
+
+/**
  * Reads and validates the authoritative tagged frame of one export.
  *
  * @param package Source package.
@@ -179,6 +233,30 @@ ValueResult<LevelActorListDecode> decode_level_reflected_actors(const Package& p
                                                                 std::uint32_t export_index);
 
 /**
+ * Decodes reflected-level actors with optional external class ancestry context.
+ *
+ * @param package Source package.
+ * @param export_index Export index expected to be a proved Level.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Decoded snapshot or a classified error.
+ */
+ValueResult<LevelActorListDecode>
+decode_level_reflected_actors_with_context(const Package& package, std::uint32_t export_index,
+                                           const uasset_external_schema_context* context);
+
+/**
+ * Queries independent reflected and native ULevel actor membership evidence.
+ *
+ * @param package Source package.
+ * @param export_index Export index expected to be a proved Level.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Membership summary or a classified error.
+ */
+ValueResult<LevelActorMembershipDecode>
+query_level_actor_membership(const Package& package, std::uint32_t export_index,
+                             const uasset_external_schema_context* context);
+
+/**
  * Queries the containment of a proved Actor export.
  *
  * @param package Source package.
@@ -187,6 +265,18 @@ ValueResult<LevelActorListDecode> decode_level_reflected_actors(const Package& p
  */
 ValueResult<ActorContainmentDecode> query_actor_containment(const Package& package,
                                                             std::uint32_t export_index);
+
+/**
+ * Queries Actor containment with optional external class ancestry context.
+ *
+ * @param package Source package.
+ * @param export_index Export index expected to be a proved Actor.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Decoded containment result or a classified error.
+ */
+ValueResult<ActorContainmentDecode>
+query_actor_containment_with_context(const Package& package, std::uint32_t export_index,
+                                     const uasset_external_schema_context* context);
 
 /**
  * Queries the owning Actor of a proved ActorComponent export.
@@ -199,6 +289,18 @@ ValueResult<ComponentOwnerDecode> query_component_owner(const Package& package,
                                                         std::uint32_t export_index);
 
 /**
+ * Queries component ownership with optional external class ancestry context.
+ *
+ * @param package Source package.
+ * @param export_index Export index expected to be a proved ActorComponent.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Decoded owner result or a classified error.
+ */
+ValueResult<ComponentOwnerDecode>
+query_component_owner_with_context(const Package& package, std::uint32_t export_index,
+                                   const uasset_external_schema_context* context);
+
+/**
  * Resolves the strict reflected RootComponent of a proved Actor export.
  *
  * @param package Source package.
@@ -207,6 +309,18 @@ ValueResult<ComponentOwnerDecode> query_component_owner(const Package& package,
  */
 ValueResult<ActorRootDecode> resolve_actor_root_component(const Package& package,
                                                           std::uint32_t export_index);
+
+/**
+ * Resolves Actor root with optional external class ancestry context.
+ *
+ * @param package Source package.
+ * @param export_index Export index expected to be a proved Actor.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @return Decoded root resolution or a classified error.
+ */
+ValueResult<ActorRootDecode>
+resolve_actor_root_component_with_context(const Package& package, std::uint32_t export_index,
+                                          const uasset_external_schema_context* context);
 
 /**
  * Decodes the documented reflected scene component field profile.

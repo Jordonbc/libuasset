@@ -5,10 +5,15 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <vector>
 
 #include "core/error.h"
 #include "package/package.h"
 #include "world/world_scene_semantics.h"
+#include "world/world_semantic_constants.h"
+
+struct uasset_external_schema_context;
 
 namespace libuasset {
 
@@ -40,6 +45,10 @@ struct SceneTransformNode {
     SceneFieldState scale_state = SceneFieldState::absent;
     /** Stored AttachParent signed package index when parent_state is present. */
     std::int32_t parent_ref = 0;
+    /** Stored AttachSocketName FName reference when socket_state is present. */
+    NameRef socket_name{};
+    /** Resolved AttachSocketName text when socket_state is present. */
+    std::string socket_name_text;
     /** True when AttachSocketName is the unnumbered FName "None". */
     bool socket_is_none = false;
     /** Decoded bAbsoluteLocation value. */
@@ -97,7 +106,11 @@ enum class SceneTransformBlocker : std::uint8_t {
     /** Attachment chain exceeds the supported depth. */
     limit = 10,
     /** A decoded or derived numeric value is invalid. */
-    invalid_numerics = 11
+    invalid_numerics = 11,
+    /** Registered external package has no matching parent export. */
+    parent_external_export_missing = 12,
+    /** Registered external package has multiple matching parent exports. */
+    parent_external_export_ambiguous = 13
 };
 
 /** Channel or field identity reported with a blocker. */
@@ -155,52 +168,91 @@ struct SceneTransformOutcome {
 };
 
 /**
- * Reads discrete scene component fields for one export along the attachment chain.
+ * Resolves one local scene component's offline world transform using the shared
+ * reflected scene decoder, attachment traversal, and live-instance class proof.
+ *
+ * @param package Package to read.
+ * @param start_export Requested local export index.
+ * @param out Receives the resolution outcome on success.
+ * @return Empty Status for COMPLETE or BLOCKED outcomes, or an error for
+ * malformed data actually read, an unproved start class, or invalid arguments.
+ */
+Status resolve_scene_component_world_transform(const Package& package, std::uint32_t start_export,
+                                               SceneTransformOutcome& out);
+
+/**
+ * Reads one scene component export into discrete transform and socket fields.
  *
  * @param package Package owning the export.
  * @param export_index Local export index to decode.
  * @param out Receives the decoded discrete fields on success.
- * @return Empty Status on success, or a malformed data/allocation error.
+ * @return Empty Status on success, or a malformed data error.
  */
-using SceneTransformNodeReader =
-    std::function<Status(const Package&, std::uint32_t, SceneTransformNode&)>;
+Status read_scene_transform_node(const Package& package, std::uint32_t export_index,
+                                 SceneTransformNode& out);
+
+/** Validated caller boundary parent frame. */
+struct SceneTransformBoundaryFrame {
+    /** Canonical imported parent object path. */
+    std::string parent_object_path;
+    /** Parent world translation (X, Y, Z). */
+    std::array<double, 3> translation{};
+    /** Normalized Hamilton XYZW parent world rotation. */
+    std::array<double, 4> rotation{0.0, 0.0, 0.0, 1.0};
+    /** Parent world scale (X, Y, Z). */
+    std::array<double, 3> scale{1.0, 1.0, 1.0};
+};
+
+/** Kind of one recorded transform provenance node. */
+enum class SceneTransformNodeKind : std::uint32_t {
+    /** Export in the local package. */
+    local = 1,
+    /** Export in a registered external package. */
+    external = 2,
+    /** Caller boundary parent frame. */
+    caller_boundary = 3
+};
+
+/** Provenance of one transform chain node. */
+struct SceneTransformProvenanceNode {
+    /** Node kind. */
+    SceneTransformNodeKind kind = SceneTransformNodeKind::local;
+    /** Context package identity, or GWorldNoPackageId for a boundary node. */
+    std::uint64_t package_id = GWorldNoPackageId;
+    /** Borrowed internal package, or nullptr for a boundary node. */
+    const Package* package = nullptr;
+    /** Borrowed public package handle, or nullptr for a boundary node. */
+    const void* handle = nullptr;
+    /** Export index, or GWorldNoExport for a boundary node. */
+    std::uint32_t export_index = GWorldNoExport;
+    /** Package path spelling, or the matched boundary object path. */
+    std::string path;
+};
+
+/** Complete context-aware world-transform result with provenance. */
+struct SceneTransformExOutcome {
+    /** Fixed transform outcome using the documented composition profile. */
+    SceneTransformOutcome outcome;
+    /** Recorded provenance nodes in start-to-root completion order. */
+    std::vector<SceneTransformProvenanceNode> nodes;
+    /** Blocker provenance node index, or UINT32_MAX when none. */
+    std::uint32_t blocker_node_index = UINT32_MAX;
+};
 
 /**
- * Proves that one class reference resolves to a local SceneComponent hierarchy.
+ * Resolves one local scene component world transform with external context.
  *
- * @param package Package owning the class reference.
- * @param class_ref Stored class reference of an export.
- * @return True when the class chain is fully resolvable and reaches SceneComponent.
- */
-using SceneTransformClassProver = std::function<bool(const Package&, std::int32_t)>;
-
-/**
- * Resolves one local scene component's offline world transform from discrete fields.
- *
- * @param package Package to read.
+ * @param package Package owning the starting export.
+ * @param local_handle Borrowed public local package handle.
  * @param start_export Requested local export index.
- * @param reader Decoder supplying discrete scene component fields.
- * @param prover Class hierarchy proof for local SceneComponent exports.
- * @param out Receives the resolution outcome on success.
- * @return Empty Status for COMPLETE or BLOCKED outcomes, or an error for
- * malformed data actually read, an unproved start class, or invalid arguments.
+ * @param context Optional borrowed external schema context.
+ * @param boundary_frames Caller boundary frames applied at unresolved imports.
+ * @param out Receives the context-aware outcome on success.
+ * @return Empty Status for COMPLETE or BLOCKED outcomes, or a structured error.
  */
-Status resolve_scene_component_world_transform(const Package& package, std::uint32_t start_export,
-                                               const SceneTransformNodeReader& reader,
-                                               const SceneTransformClassProver& prover,
-                                               SceneTransformOutcome& out);
-
-/**
- * Resolves one local scene component's offline world transform using the shared
- * reflected scene decoder and class proof walk.
- *
- * @param package Package to read.
- * @param start_export Requested local export index.
- * @param out Receives the resolution outcome on success.
- * @return Empty Status for COMPLETE or BLOCKED outcomes, or an error for
- * malformed data actually read, an unproved start class, or invalid arguments.
- */
-Status resolve_scene_component_world_transform(const Package& package, std::uint32_t start_export,
-                                               SceneTransformOutcome& out);
+Status resolve_scene_component_world_transform_with_context(
+    const Package& package, const void* local_handle, std::uint32_t start_export,
+    const uasset_external_schema_context* context,
+    const std::vector<SceneTransformBoundaryFrame>& boundary_frames, SceneTransformExOutcome& out);
 
 } // namespace libuasset

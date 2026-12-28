@@ -53,7 +53,9 @@
 #include <libuasset/advanced/world/data_layers.h>
 #include <libuasset/advanced/world/verse_cells.h>
 #include <libuasset/advanced/world/world_actor_members.h>
+#include <libuasset/advanced/world/world_class_ancestry.h>
 #include <libuasset/advanced/world/world_composition.h>
+#include <libuasset/advanced/world/world_external_actor.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_ownership_validation.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
@@ -578,6 +580,40 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_query_actor_containment),
     reinterpret_cast<PublicFunction>(&uasset_package_query_component_owner),
     reinterpret_cast<PublicFunction>(&uasset_package_resolve_actor_root_component),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_class_ancestry),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_export_class_ancestry),
+    reinterpret_cast<PublicFunction>(&uasset_package_inspect_external_actor_package),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_release),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_unresolved_candidate_count),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_unresolved_candidate),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_package_name),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_actor_identity),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_class_evidence),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_actor_label),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_descriptor),
+    reinterpret_cast<PublicFunction>(&uasset_external_actor_inspection_get_actor_fields),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_actor_containment_with_context),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_component_owner_with_context),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_actor_root_component_with_context),
+    reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected_actors_with_context),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_level_actor_membership),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_scene_component_attachment_chain),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_get_edge),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_get_edge_socket_name),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_get_edge_parent_package_path),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_get_edge_parent_object_path),
+    reinterpret_cast<PublicFunction>(&uasset_scene_attachment_chain_release),
+    reinterpret_cast<PublicFunction>(
+        &uasset_package_resolve_scene_component_world_transform_with_context),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_world_transform_result_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_world_transform_result_node_count),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_world_transform_result_get_node),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_world_transform_result_get_node_path),
+    reinterpret_cast<PublicFunction>(
+        &uasset_scene_component_world_transform_result_get_blocker_node),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_world_transform_result_release),
 };
 
 constexpr std::size_t GPublicFunctionCount = sizeof(GPublicFunctions) / sizeof(GPublicFunctions[0]);

@@ -3,6 +3,7 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_WORLD_SCENE_TRANSFORM_H
 #define LIBUASSET_ADVANCED_WORLD_WORLD_SCENE_TRANSFORM_H
 
+#include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/advanced/world/world_scene_components.h>
 #include <libuasset/libuasset.h>
 
@@ -85,7 +86,11 @@ typedef enum uasset_scene_transform_blocker {
     UASSET_SCENE_TRANSFORM_BLOCKER_LIMIT = 10,
     /** A decoded local or derived numeric value is non-finite, overflowing, or a zero-norm
        quaternion. */
-    UASSET_SCENE_TRANSFORM_BLOCKER_INVALID_NUMERICS = 11
+    UASSET_SCENE_TRANSFORM_BLOCKER_INVALID_NUMERICS = 11,
+    /** AttachParent names a registered external package whose export is missing. */
+    UASSET_SCENE_TRANSFORM_BLOCKER_PARENT_EXTERNAL_EXPORT_MISSING = 12,
+    /** AttachParent names a registered external package whose export is ambiguous. */
+    UASSET_SCENE_TRANSFORM_BLOCKER_PARENT_EXTERNAL_EXPORT_AMBIGUOUS = 13
 } uasset_scene_transform_blocker;
 
 /**
@@ -97,6 +102,10 @@ typedef enum uasset_scene_transform_blocker {
  * profile below.
  *
  * Profile:
+ * - The strict reflected scene field decoder validates all present named scene
+ *   fields (including AttachParent candidates and value-dependent fields whose
+ *   channel may not be needed under absolute-flag precedence), so malformed
+ *   present fields return a structured error rather than being ignored.
  * - Local relative translation is (X, Y, Z); local relative scale is (X, Y, Z).
  * - Rotation representation matches uasset_scene_rotation_representation:
  *   1 means an FRotator3d-style (Pitch, Yaw, Roll) in degrees stored in
@@ -119,7 +128,11 @@ typedef enum uasset_scene_transform_blocker {
  *   scale (relative tolerance 1e-9 on pairwise differences); nonuniform,
  *   mirrored, singular, or non-finite parent scale blocks rotation/scale
  *   inheritance. Translation-only inheritance permits nonuniform parent scale
- *   when the full parent frame is determinable.
+ *   when the full parent frame is determinable. These scale blockers remain
+ *   because a nonuniform parent scale composed with child rotation produces
+ *   shear that cannot be represented by the documented pure translation,
+ *   rotation, and scale model, and mirrored or singular scales have no unique
+ *   pure-TRS decomposition.
  * - AttachSocketName must be present as the unnumbered FName "None" whenever
  *   any channel is inherited; named sockets are not resolved offline.
  * - Parent traversal uses AttachParent only, bounded to 1024 chain nodes (the
@@ -209,6 +222,220 @@ typedef struct uasset_scene_component_world_transform_info {
 UASSET_API uasset_status uasset_package_resolve_scene_component_world_transform(
     const uasset_package* package, uint32_t export_index,
     uasset_scene_component_world_transform_info* out, uasset_error* error);
+
+/**
+ * Caller-asserted parent world frame applied at an unresolved imported edge.
+ *
+ * parent_object_path is a borrowed NUL-terminated canonical imported parent
+ * object path (package.object or package.object:subobject), compared ASCII
+ * case-insensitively like object paths. translation is XYZ world translation,
+ * rotation is a Hamilton XYZW quaternion (finite, nonzero norm; normalized
+ * before composition), and scale is XYZ world scale. The frame is caller input
+ * for the call duration only and is not retained after the call. struct_size
+ * must be zero or at least sizeof(uasset_scene_component_boundary_frame) and
+ * reserved must be zero.
+ */
+typedef struct uasset_scene_component_boundary_frame {
+    /** Size of this structure in bytes; zero or at least sizeof this structure. */
+    uint32_t struct_size;
+    /** Reserved; must be zero. */
+    uint32_t reserved;
+    /** Borrowed canonical imported parent object path. */
+    const char* parent_object_path;
+    /** Parent world translation (X, Y, Z). */
+    double translation[3];
+    /** Parent world rotation Hamilton XYZW quaternion. */
+    double rotation[4];
+    /** Parent world scale (X, Y, Z). */
+    double scale[3];
+} uasset_scene_component_boundary_frame;
+
+/** Kind of one recorded transform provenance node. */
+typedef enum uasset_scene_transform_node_kind {
+    /** Export in the caller's local package. */
+    UASSET_SCENE_TRANSFORM_NODE_LOCAL = 1,
+    /** Export in a registered external package. */
+    UASSET_SCENE_TRANSFORM_NODE_EXTERNAL = 2,
+    /** Caller boundary parent frame applied at an imported edge. */
+    UASSET_SCENE_TRANSFORM_NODE_CALLER_BOUNDARY = 3
+} uasset_scene_transform_node_kind;
+
+/**
+ * Fixed provenance description of one recorded transform node.
+ *
+ * package_id is zero for the local package, the context registration identity
+ * for external packages, and UINT64_MAX for a caller boundary node. package
+ * borrows the local or registered package handle and is NULL for a caller
+ * boundary node. export_index is UINT32_MAX for a caller boundary node. For a
+ * caller boundary node package_path holds the matched caller boundary parent
+ * object path; otherwise it holds the package path spelling used for that
+ * package.
+ *
+ * On success struct_size is set by the library. For a destination structure
+ * passed to uasset_scene_component_world_transform_result_get_node, struct_size
+ * may be zero or at least sizeof(uasset_scene_transform_node_info); a nonzero
+ * smaller size is rejected with UASSET_ERROR_INVALID_ARGUMENT. Outputs remain
+ * unchanged on error.
+ */
+typedef struct uasset_scene_transform_node_info {
+    /** Size of this structure in bytes, set by the library on success. */
+    uint32_t struct_size;
+    /** uasset_scene_transform_node_kind value. */
+    uint32_t kind;
+    /** Export index, or UINT32_MAX for a caller boundary node. */
+    uint32_t export_index;
+    /** Reserved; zero. */
+    uint32_t reserved;
+    /** Package identity, or UINT64_MAX for a caller boundary node. */
+    uint64_t package_id;
+    /** Borrowed package handle, or NULL for a caller boundary node. */
+    const uasset_package* package;
+} uasset_scene_transform_node_info;
+
+/** Opaque owned context-aware transform result with provenance. */
+typedef struct uasset_scene_component_world_transform_result
+    uasset_scene_component_world_transform_result;
+
+/**
+ * Resolves one local SceneComponent export's world transform with context.
+ *
+ * This extends uasset_package_resolve_scene_component_world_transform with the
+ * same offline composition profile, strict field/flag/socket rules, and blocker
+ * model, while resolving local and registered external AttachParent chains
+ * through the authoritative class ancestry engine with context at every node.
+ * Cycles and the 1024-node bound are keyed by (package identity, export index).
+ * The start export must be proved SceneComponent with context.
+ *
+ * Imported edges behave as follows. An imported edge whose package is absent
+ * from the context (or when context is NULL) may be satisfied by an exact
+ * case-insensitive caller boundary frame matching its canonical imported object
+ * path; the matched caller frame is composed at that edge as an explicitly
+ * caller-asserted parent world frame. A boundary frame is never applied to a
+ * local edge, never overrides a registered package whose export is missing or
+ * ambiguous, and never overrides a resolved export whose ancestry is unproved
+ * or mismatched. Without a matching boundary frame such an edge blocks with
+ * PARENT_IMPORTED. Registered packages with missing or ambiguous exports block
+ * with PARENT_EXTERNAL_EXPORT_MISSING and
+ * PARENT_EXTERNAL_EXPORT_AMBIGUOUS respectively. When all three absolute flags
+ * are explicitly true, parent package registration, class proof, and frame
+ * composition are not required, but the stored AttachParent reference and
+ * import chain structural shape are still validated and malformed references
+ * return structured errors. All child-side field, flag,
+ * socket, and numeric checks still apply; inherited rotation or scale still
+ * requires positive uniform parent world scale because the documented pure-TRS
+ * offline profile cannot represent shear produced by nonuniform parent scale
+ * with child rotation, and mirrored or singular parent scale is unsupported.
+ * Named AttachSocketName blocks inheritance with SOCKET_UNKNOWN; no socket
+ * transform semantics are invented.
+ *
+ * Boundary frame struct_size, reserved value, canonical parent object path
+ * shape, duplicate paths, and finite numeric values (including nonzero-norm
+ * rotation) are validated; invalid boundary input returns
+ * UASSET_ERROR_INVALID_ARGUMENT with *out unchanged. Malformed stored refs or
+ * properties along the read path return structured errors with *out unchanged.
+ * On success *out receives an owned result handle released with
+ * uasset_scene_component_world_transform_result_release.
+ *
+ * @param package Non-NULL local package handle.
+ * @param export_index Local export index of the scene component.
+ * @param context Optional borrowed external schema context; NULL is local-only.
+ * @param boundary_frames Optional caller boundary frame array; NULL requires
+ *        boundary_frame_count zero.
+ * @param boundary_frame_count Number of caller boundary frames.
+ * @param out Receives the owned result handle on success; unchanged on failure.
+ * @param error Optional structured error output.
+ * @return UASSET_OK for COMPLETE or BLOCKED results, or a structured error.
+ */
+UASSET_API uasset_status uasset_package_resolve_scene_component_world_transform_with_context(
+    const uasset_package* package, uint32_t export_index, uasset_external_schema_context* context,
+    const uasset_scene_component_boundary_frame* boundary_frames, uint32_t boundary_frame_count,
+    uasset_scene_component_world_transform_result** out, uasset_error* error);
+
+/**
+ * Copies the fixed transform result info from a context-aware result handle.
+ *
+ * The copied structure uses the same uasset_scene_component_world_transform_info
+ * layout and semantics as the local-only API. out->struct_size on input must be
+ * zero or at least sizeof(uasset_scene_component_world_transform_info); a
+ * nonzero smaller size is rejected with UASSET_ERROR_INVALID_ARGUMENT. Outputs
+ * remain unchanged on error.
+ *
+ * @param result Owned result handle.
+ * @param out Destination fixed transform info; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a classified failure status.
+ */
+UASSET_API uasset_status uasset_scene_component_world_transform_result_get_info(
+    const uasset_scene_component_world_transform_result* result,
+    uasset_scene_component_world_transform_info* out, uasset_error* error);
+
+/**
+ * Returns the number of recorded provenance nodes in start-to-root order, or
+ * zero for NULL.
+ *
+ * A caller boundary node, when applied, is recorded after the child export
+ * whose imported edge it satisfied.
+ *
+ * @param result Owned result handle, or NULL.
+ * @return Recorded provenance node count, or zero for NULL.
+ */
+UASSET_API uint32_t uasset_scene_component_world_transform_result_node_count(
+    const uasset_scene_component_world_transform_result* result);
+
+/**
+ * Copies one provenance node descriptor by index.
+ *
+ * out->struct_size on input may be zero or at least
+ * sizeof(uasset_scene_transform_node_info); a nonzero smaller size is rejected
+ * with UASSET_ERROR_INVALID_ARGUMENT and out is unchanged. Outputs remain
+ * unchanged on error.
+ *
+ * @param result Owned result handle.
+ * @param node_index Zero-based provenance node index.
+ * @param out Destination node descriptor; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for bad index/arguments.
+ */
+UASSET_API uasset_status uasset_scene_component_world_transform_result_get_node(
+    const uasset_scene_component_world_transform_result* result, uint32_t node_index,
+    uasset_scene_transform_node_info* out, uasset_error* error);
+
+/**
+ * Copies one provenance node's package path or boundary object path spelling.
+ *
+ * @param result Owned result handle.
+ * @param node_index Zero-based provenance node index.
+ * @param out_path Receives owned UTF-8 path released with uasset_string_release.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for bad index/arguments.
+ */
+UASSET_API uasset_status uasset_scene_component_world_transform_result_get_node_path(
+    const uasset_scene_component_world_transform_result* result, uint32_t node_index,
+    uasset_string* out_path, uasset_error* error);
+
+/**
+ * Reports the provenance node index identified as the blocker identity.
+ *
+ * On success *out_node_index receives the provenance node index of the export
+ * whose evaluation produced the blocker, or UINT32_MAX when the result is
+ * COMPLETE or no node identity applies. Outputs remain unchanged on error.
+ *
+ * @param result Owned result handle.
+ * @param out_node_index Receives the blocker node index or UINT32_MAX.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a classified failure status.
+ */
+UASSET_API uasset_status uasset_scene_component_world_transform_result_get_blocker_node(
+    const uasset_scene_component_world_transform_result* result, uint32_t* out_node_index,
+    uasset_error* error);
+
+/**
+ * Releases a context-aware world-transform result handle. NULL is accepted.
+ *
+ * @param result Handle to release, or NULL.
+ */
+UASSET_API void uasset_scene_component_world_transform_result_release(
+    uasset_scene_component_world_transform_result* result);
 
 #ifdef __cplusplus
 }
