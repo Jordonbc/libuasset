@@ -20,7 +20,6 @@ using blueprint_encode::PinDesc;
 using blueprint_encode::PinRef;
 
 constexpr const char* GSection = "blueprint-graph-write";
-constexpr std::size_t GGuidBytes = 16U;
 constexpr std::uint64_t GMaxPins = 65536U;
 
 Error input_error(const char* message) {

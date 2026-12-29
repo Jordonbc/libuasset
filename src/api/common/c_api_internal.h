@@ -265,9 +265,9 @@ make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_s
  * @param error Optional error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
  */
-uasset_status
-make_uasset_strings_stack(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                          uasset_error* error);
+uasset_status make_uasset_strings_stack(
+    std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+    uasset_error* error);
 
 /**
  * Fills a public export info aggregate from a parsed export entry.

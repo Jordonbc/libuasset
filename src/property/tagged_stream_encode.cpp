@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/numeric_types.h"
+#include "property/property_tag_wire.h"
 #include "property/property_values.h"
 #include "property/tagged_reconstruction_proof.h"
 #include "property/tagged_stream_constants.h"
@@ -15,7 +16,6 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "property-tag";
-constexpr std::uint64_t GNameRefWidth = 8U;
 
 Error stream_encode_error(ErrorCategory category, const char* message) {
     return make_error(category, message, GSection);
@@ -60,22 +60,23 @@ encode_tagged_stream(const TaggedStreamInput& input, const PropertyTagEncodingCo
         return std::unexpected(stream_encode_error(
             ErrorCategory::invalid_argument, "Name table has no conventional None terminator"));
     }
-    const bool root_gate = input.class_stream && package.summary.versions.ue5_at_least(
-                                                     ue5_version::kPropertyTagExtension);
+    const bool root_gate =
+        tag_class_stream_has_root_control(input.class_stream, package.summary.versions);
     if (!root_gate && input.root_control.has_overridden_operation) {
         return std::unexpected(
             stream_encode_error(ErrorCategory::invalid_argument,
                                 "Root control is unavailable for this stream/version"));
     }
     if (input.root_control.has_overridden_operation &&
-        input.root_control.overridden_property_operation > GMaxOverriddenPropertyOperation) {
+        !overridden_property_operation_is_valid(input.root_control.overridden_property_operation)) {
         return std::unexpected(stream_encode_error(
             ErrorCategory::invalid_argument, "Root OverriddenPropertyOperation is outside 0..6"));
     }
     std::vector<std::vector<std::uint8_t>> encoded;
     encoded.reserve(input.entries.size());
-    std::uint64_t total = root_gate ? (input.root_control.has_overridden_operation ? 2U : 1U) : 0U;
-    total += GNameRefWidth;
+    std::uint64_t total =
+        root_gate ? root_control_wire_bytes(input.root_control.has_overridden_operation) : 0U;
+    total += GTagNameRefWireBytes;
     for (const PropertyEntryInput& entry : input.entries) {
         const Status valid = validate_tagged_entry_value(package, entry.tag, entry.value);
         if (!valid) {
@@ -100,11 +101,13 @@ encode_tagged_stream(const TaggedStreamInput& input, const PropertyTagEncodingCo
     out.reserve(static_cast<std::size_t>(total));
     BinaryWriter prefix(package.byte_swapped);
     if (root_gate) {
-        if (input.root_control.has_overridden_operation) {
-            prefix.write_u8(GRootControlMaskOverridden);
-            prefix.write_u8(input.root_control.overridden_property_operation);
-        } else {
-            prefix.write_u8(0U);
+        SaveArchive prefix_archive(prefix);
+        PropertyRootControlWire wire;
+        wire.has_overridden_operation = input.root_control.has_overridden_operation;
+        wire.overridden_operation = input.root_control.overridden_property_operation;
+        const Status prefix_status = transfer_root_control(prefix_archive, wire, TagWireNoHooks{});
+        if (!prefix_status) {
+            return std::unexpected(prefix_status.error());
         }
     }
     out.insert(out.end(), prefix.bytes().begin(), prefix.bytes().end());
@@ -140,11 +143,11 @@ Status validate_tagged_entry_value(const Package& package, const PropertyTagDesc
     proxy.has_extensions = descriptor.has_extensions;
     proxy.extension_mask = descriptor.extension_mask;
     proxy.has_overridable_information =
-        descriptor.has_extensions && (descriptor.extension_mask & 0x02U) != 0U;
+        descriptor.has_extensions && extension_mask_is_overridable(descriptor.extension_mask);
     proxy.overridden_property_operation = descriptor.overridden_property_operation;
     proxy.experimental_overridable_logic = descriptor.experimental_overridable_logic;
     proxy.has_external_objects =
-        descriptor.has_extensions && (descriptor.extension_mask & 0x04U) != 0U;
+        descriptor.has_extensions && extension_mask_has_external_objects(descriptor.extension_mask);
     proxy.experimental_external_objects = descriptor.experimental_external_objects;
     if (layout->modern) {
         const ValueResult<std::string> root = package.names.resolve_utf8(descriptor.type_tree.name);
@@ -191,7 +194,7 @@ Status validate_tagged_entry_value(const Package& package, const PropertyTagDesc
 
 Status validate_tagged_source_value(const Package& package, const TaggedPropertyTag& tag,
                                     std::span<const std::uint8_t> value) {
-    if (tag.root_type_name == "BoolProperty") {
+    if (tag_type_is_bool_property(tag.root_type_name)) {
         if (!value.empty()) {
             return std::unexpected(stream_encode_error(ErrorCategory::invalid_argument,
                                                        "BoolProperty value is stored in the tag"));

@@ -38,8 +38,8 @@ uasset_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t si
                                  uint8_t has_json_blob_gate, uasset_string* out_json,
                                  size_t* out_consumed, uasset_error* error) {
     const ValueResult<std::string> json = libuasset::asset_wire::decode_import_data_json(
-        swapped != 0U, std::span<const std::uint8_t>(data, size),
-        has_json_blob_gate != 0U, *out_consumed, GMaterialSection);
+        swapped != 0U, std::span<const std::uint8_t>(data, size), has_json_blob_gate != 0U,
+        *out_consumed, GMaterialSection);
     if (!json) {
         return set_error(error, json.error());
     }
@@ -176,8 +176,7 @@ uasset_status uasset_package_decode_material_shader_maps(
                 return set_error(error, decoded.error());
             }
             if (out_blocks != nullptr && capacity != 0U) {
-                const std::uint32_t written =
-                    std::min(decoded->block_count, capacity);
+                const std::uint32_t written = std::min(decoded->block_count, capacity);
                 for (std::uint32_t index = 0U; index < written; ++index) {
                     out_blocks[index].offset =
                         frame.native_tail_offset + decoded->blocks[index].offset;
@@ -193,8 +192,7 @@ uasset_status uasset_package_decode_material_shader_maps(
             result.native_tail_size = static_cast<std::uint64_t>(tail.size());
             result.consumed_size = decoded->consumed;
             result.opaque_tail_offset = frame.native_tail_offset + decoded->consumed;
-            result.opaque_tail_size =
-                static_cast<std::uint64_t>(tail.size()) - decoded->consumed;
+            result.opaque_tail_size = static_cast<std::uint64_t>(tail.size()) - decoded->consumed;
             *out = result;
             return UASSET_OK;
         },

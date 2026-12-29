@@ -47,8 +47,7 @@ Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blo
         bool needs_raise = summary.names_referenced_from_export_data_count < 0 ||
                            summary.names_referenced_from_export_data_count > summary.name_count;
         const bool names_changed = package.loaded_name_count != package.names.size();
-        const bool exports_changed =
-            final_exports.size() != package.original_export_offsets.size();
+        const bool exports_changed = final_exports.size() != package.original_export_offsets.size();
         bool payload_overridden = false;
         for (const std::optional<std::vector<std::uint8_t>>& override :
              package.export_payload_overrides) {

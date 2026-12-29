@@ -163,7 +163,6 @@ static void test_numeric_and_string_conversions(void) {
     const pv_type_node int8_type[] = {{N_INT8, 0U}};
     const pv_type_node int64_type[] = {{N_INT64, 0U}};
     const pv_type_node int_type[] = {{N_INT, 0U}};
-    const pv_type_node uint32_type[] = {{N_UINT32, 0U}};
     const pv_type_node double_type[] = {{N_DOUBLE, 0U}};
     const pv_type_node str_type[] = {{N_STR, 0U}};
     const pv_type_node utf8_type[] = {{N_UTF8, 0U}};
@@ -449,7 +448,6 @@ static void test_struct_variant_conversion(void) {
     size_t n = 0U;
     uint8_t value[64] = {0};
     const pv_type_node struct3f_type[] = {{N_STRUCT, 1U}, {N_VEC3F, 1U}, {PV_CORE, 0U}};
-    const pv_type_node struct_type[] = {{N_STRUCT, 1U}, {N_VEC, 1U}, {PV_CORE, 0U}};
     value[0] = 0U;
     size_t v = 0U;
     v = pv_float(value, v, 1.5f);

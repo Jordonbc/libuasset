@@ -4,162 +4,261 @@
 
 #include <limits>
 
+#include "property/property_tag_wire.h"
 #include "property/tagged_stream_constants.h"
 
 namespace libuasset {
 
 namespace {
 
-constexpr std::uint64_t GUint8Width = 1;
-constexpr std::uint64_t GInt32Width = 4;
-constexpr std::uint32_t GLegacyBoolTrueValue = 1U;
+struct TypeTreeParseHooks {
+    const NameTable& names;
+    const ParseLimits& limits;
+    std::size_t& node_count;
 
-constexpr std::size_t GMinTypeNameNodeBytes = GInt32Width + 8U;
-
-ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView& versions,
-                                         const NameTable& names, const ParseLimits& limits,
-                                         std::size_t depth, std::size_t& node_count) {
-    (void)versions;
-    const std::size_t max_depth = effective_max_nesting_depth(limits);
-    const std::size_t max_nodes = effective_max_type_tree_nodes(limits);
-    if (depth > max_depth) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Property type-name tree exceeds nesting limit",
-                                          "property-type-tree", reader.position()));
-    }
-    if (node_count >= max_nodes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Property type-name tree exceeds node limit",
-                                          "property-type-tree", reader.position()));
-    }
-    ++node_count;
-    TypeNameNode node;
-    Status status = reader.read_name_ref(node.name);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = names.validate_reference(node.name, limits);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    ValueResult<std::string> name_text = names.resolve_utf8(node.name);
-    if (!name_text) {
-        return std::unexpected(name_text.error());
-    }
-    node.name_text = std::move(*name_text);
-    status = reader.read_i32(node.inner_count);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    if (node.inner_count < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Property type-name node has negative InnerCount",
-                                          "property-type-tree", reader.position() - GInt32Width));
-    }
-    const std::uint64_t inner_count = static_cast<std::uint64_t>(node.inner_count);
-    const std::uint64_t remaining_nodes = max_nodes - node_count;
-    if (inner_count > static_cast<std::uint64_t>(max_nodes) || inner_count > remaining_nodes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Property type-name node has excessive InnerCount",
-                                          "property-type-tree", reader.position() - GInt32Width));
-    }
-    if (inner_count > reader.remaining() / GMinTypeNameNodeBytes) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_property,
-                       "Property type-name node InnerCount exceeds remaining input",
-                       "property-type-tree", reader.position() - GInt32Width));
-    }
-    node.children.reserve(static_cast<std::size_t>(inner_count));
-    for (std::int32_t index = 0; index < node.inner_count; ++index) {
-        ValueResult<TypeNameNode> child =
-            read_type_node(reader, versions, names, limits, depth + 1, node_count);
-        if (!child) {
-            return std::unexpected(child.error());
+    Status before_type_node(LoadArchive& archive, std::size_t depth) {
+        const std::size_t max_depth = effective_max_nesting_depth(limits);
+        const std::size_t max_nodes = effective_max_type_tree_nodes(limits);
+        if (depth > max_depth) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property type-name tree exceeds nesting limit",
+                                              "property-type-tree", archive.position()));
         }
-        node.children.push_back(std::move(*child));
+        if (node_count >= max_nodes) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property type-name tree exceeds node limit",
+                                              "property-type-tree", archive.position()));
+        }
+        ++node_count;
+        return {};
+    }
+
+    Status after_type_node_name(LoadArchive&, TypeNameNode& node) {
+        const Status status = names.validate_reference(node.name, limits);
+        if (!status) {
+            return status;
+        }
+        ValueResult<std::string> name_text = names.resolve_utf8(node.name);
+        if (!name_text) {
+            return std::unexpected(name_text.error());
+        }
+        node.name_text = std::move(*name_text);
+        return {};
+    }
+
+    Status after_type_node_inner_count(LoadArchive& archive, TypeNameNode& node) {
+        if (node.inner_count < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property type-name node has negative InnerCount",
+                                              "property-type-tree",
+                                              archive.position() - GTagInt32WireBytes));
+        }
+        const std::size_t max_nodes = effective_max_type_tree_nodes(limits);
+        const std::uint64_t inner_count = static_cast<std::uint64_t>(node.inner_count);
+        const std::uint64_t remaining_nodes = max_nodes - node_count;
+        if (inner_count > static_cast<std::uint64_t>(max_nodes) || inner_count > remaining_nodes) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property type-name node has excessive InnerCount",
+                                              "property-type-tree",
+                                              archive.position() - GTagInt32WireBytes));
+        }
+        if (inner_count > archive.remaining() / GPropertyTypeNodeWireBytes) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "Property type-name node InnerCount exceeds remaining input",
+                           "property-type-tree", archive.position() - GTagInt32WireBytes));
+        }
+        return {};
+    }
+};
+
+ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const NameTable& names,
+                                         const ParseLimits& limits, std::size_t depth,
+                                         std::size_t& node_count) {
+    LoadArchive archive(reader);
+    TypeNameNode node;
+    TypeTreeParseHooks hooks{names, limits, node_count};
+    const Status status = transfer_type_name_node(archive, node, hooks, depth);
+    if (!status) {
+        return std::unexpected(status.error());
     }
     return node;
 }
 
-/** Reads an optional tag ArrayIndex; nonnegative validation occurs on value decode. */
-Status read_tag_array_index(BinaryReader& reader, TaggedPropertyTag& tag) {
-    tag.has_array_index = true;
-    return reader.read_i32(tag.array_index);
-}
-
-Status read_extension_block(BinaryReader& reader, TaggedPropertyTag& tag,
-                            const ParseLimits& limits) {
-    (void)limits;
-    std::uint8_t mask = 0;
-    Status status = reader.read_u8(mask);
-    if (!status) {
-        return status;
-    }
-    tag.has_extensions = true;
-    tag.extension_mask = mask;
-    if ((mask & GExtensionMaskReserved) != 0U) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_property,
-                       "Property extension mask bit 0 is reserved and has unknown payload length",
-                       "property-extensions", reader.position() - GUint8Width));
-    }
-    if ((mask & ~GExtensionMaskKnown) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Property extension mask contains unknown bits; payload length is indeterminate",
-            "property-extensions", reader.position() - GUint8Width));
-    }
-    if ((mask & GExtensionMaskOverridable) != 0U) {
-        tag.has_overridable_information = true;
-        status = reader.read_u8(tag.overridden_property_operation);
-        if (!status) {
-            return status;
-        }
-        if (tag.overridden_property_operation > GMaxOverriddenPropertyOperation) {
+struct ExtensionParseHooks {
+    Status after_extension_mask(LoadArchive& archive, PropertyExtensionWire& wire) {
+        if (extension_mask_is_reserved(wire.mask)) {
             return std::unexpected(make_error(
-                ErrorCategory::malformed_property, "OverriddenPropertyOperation is outside 0..6",
-                "property-extensions", reader.position() - GUint8Width));
+                ErrorCategory::malformed_property,
+                "Property extension mask bit 0 is reserved and has unknown payload length",
+                "property-extensions", archive.position() - GTagByteWireBytes));
         }
-        status = reader.read_bool32(tag.experimental_overridable_logic);
-        if (!status) {
-            return status;
+        if (extension_mask_has_unknown_bits(wire.mask)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property,
+                "Property extension mask contains unknown bits; payload length is indeterminate",
+                "property-extensions", archive.position() - GTagByteWireBytes));
         }
-    }
-    if ((mask & GExtensionMaskExternalObjects) != 0U) {
-        tag.has_external_objects = true;
-        return reader.read_bool32(tag.experimental_external_objects);
-    }
-    return {};
-}
-
-Status read_root_control(BinaryReader& reader, TaggedPropertyStream& stream) {
-    std::uint8_t mask = 0;
-    Status status = reader.read_u8(mask);
-    if (!status) {
-        return status;
-    }
-    stream.has_root_class_control = true;
-    stream.root_control_mask = mask;
-    if (mask == 0U) {
         return {};
     }
-    if ((mask & ~GRootControlMaskOverridden) != 0U) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Root class-control mask contains unknown extension bits",
-                                          "property-stream", reader.position() - GUint8Width));
+
+    Status after_extension_operation(LoadArchive& archive, PropertyExtensionWire& wire) {
+        if (!overridden_property_operation_is_valid(wire.overridden_property_operation)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property, "OverriddenPropertyOperation is outside 0..6",
+                "property-extensions", archive.position() - GTagByteWireBytes));
+        }
+        return {};
     }
-    status = reader.read_u8(stream.root_overridden_operation);
+};
+
+void apply_extension_wire(TaggedPropertyTag& tag, const PropertyExtensionWire& wire) {
+    tag.has_extensions = true;
+    tag.extension_mask = wire.mask;
+    tag.has_overridable_information = extension_mask_is_overridable(wire.mask);
+    tag.overridden_property_operation = wire.overridden_property_operation;
+    tag.experimental_overridable_logic = wire.experimental_overridable_logic;
+    tag.has_external_objects = extension_mask_has_external_objects(wire.mask);
+    tag.experimental_external_objects = wire.experimental_external_objects;
+}
+
+struct RootControlParseHooks {
+    Status after_root_control_mask(LoadArchive& archive, PropertyRootControlWire& wire) {
+        if (root_control_mask_has_unknown_bits(wire.mask)) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "Root class-control mask contains unknown extension bits",
+                           "property-stream", archive.position() - GTagByteWireBytes));
+        }
+        return {};
+    }
+
+    Status after_root_control_operation(LoadArchive& archive, PropertyRootControlWire& wire) {
+        if (!overridden_property_operation_is_valid(wire.overridden_operation)) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Root OverriddenPropertyOperation is outside 0..6",
+                                              "property-stream",
+                                              archive.position() - GTagByteWireBytes));
+        }
+        return {};
+    }
+};
+
+Status read_root_control(BinaryReader& reader, TaggedPropertyStream& stream) {
+    LoadArchive archive(reader);
+    PropertyRootControlWire wire;
+    RootControlParseHooks hooks;
+    const Status status = transfer_root_control(archive, wire, hooks);
     if (!status) {
         return status;
     }
-    if (stream.root_overridden_operation > GMaxOverriddenPropertyOperation) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Root OverriddenPropertyOperation is outside 0..6",
-                                          "property-stream", reader.position() - GUint8Width));
-    }
-    stream.root_has_overridden_operation = true;
+    stream.has_root_class_control = wire.has_root_class_control;
+    stream.root_control_mask = wire.mask;
+    stream.root_has_overridden_operation = wire.has_overridden_operation;
+    stream.root_overridden_operation = wire.overridden_operation;
     return {};
 }
+
+struct ModernTagParseHooks : ExtensionParseHooks {
+    ModernTagParseHooks(TaggedPropertyTag& tag_value, std::uint64_t start)
+        : tag(tag_value), tag_start(start) {}
+
+    Status after_modern_tag_size(LoadArchive& archive, ModernTagHeaderWire& wire) {
+        tag.size_field_offset =
+            static_cast<std::int32_t>(archive.position() - GTagInt32WireBytes - tag_start);
+        if (wire.size < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property tag Size is negative", "property-tag",
+                                              archive.position() - GTagInt32WireBytes));
+        }
+        return {};
+    }
+
+    TaggedPropertyTag& tag;
+    std::uint64_t tag_start = 0U;
+};
+
+struct LegacyTagParseHooks : ExtensionParseHooks {
+    LegacyTagParseHooks(const NameTable& names_value, const ParseLimits& limits_value,
+                        TaggedPropertyTag& tag_value, std::uint64_t start)
+        : names(names_value), limits(limits_value), tag(tag_value), tag_start(start) {}
+
+    Status after_legacy_tag_type(LoadArchive&, LegacyTagHeaderWire& wire,
+                                 std::string& root_type_name) {
+        const Status status = names.validate_reference(wire.legacy_type, limits);
+        if (!status) {
+            return status;
+        }
+        ValueResult<std::string> type_text = names.resolve_utf8(wire.legacy_type);
+        if (!type_text) {
+            return std::unexpected(type_text.error());
+        }
+        root_type_name = std::move(*type_text);
+        return {};
+    }
+
+    Status after_legacy_tag_size(LoadArchive& archive, LegacyTagHeaderWire& wire) {
+        tag.size_field_offset =
+            static_cast<std::int32_t>(archive.position() - GTagInt32WireBytes - tag_start);
+        if (wire.size < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property tag Size is negative", "property-tag",
+                                              archive.position() - GTagInt32WireBytes));
+        }
+        return {};
+    }
+
+    Status after_legacy_tag_extra(LoadArchive& archive, const LegacyTagExtras& extras,
+                                  LegacyTagExtraField field, LegacyTagExtrasWire& wire) {
+        switch (field) {
+        case LegacyTagExtraField::struct_name:
+            return names.validate_reference(wire.struct_name, limits);
+        case LegacyTagExtraField::struct_guid:
+            return {};
+        case LegacyTagExtraField::bool_value:
+            if (wire.bool_value > GLegacyBoolTrueByte) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_property, "Legacy BoolProperty BoolVal is not 0/1",
+                    "property-tag", archive.position() - GTagByteWireBytes));
+            }
+            tag.has_legacy_bool_value = true;
+            tag.legacy_bool_value = wire.bool_value == GLegacyBoolTrueByte;
+            tag.bool_true = tag.legacy_bool_value;
+            tag.bool_wire_offset = archive.position() - GTagByteWireBytes;
+            tag.bool_wire_mask = tag_bool_wire_mask(false);
+            return {};
+        case LegacyTagExtraField::enum_name:
+            return names.validate_reference(wire.enum_name, limits);
+        case LegacyTagExtraField::inner_type:
+            if (extras.value_type) {
+                return {};
+            }
+            return names.validate_reference(wire.inner_type, limits);
+        case LegacyTagExtraField::value_type: {
+            const Status inner = names.validate_reference(wire.inner_type, limits);
+            if (!inner) {
+                return inner;
+            }
+            return names.validate_reference(wire.value_type, limits);
+        }
+        }
+        return {};
+    }
+
+    Status after_legacy_property_guid_flag(LoadArchive& archive, LegacyTagHeaderWire& wire) {
+        if (wire.has_property_guid_byte > GLegacyBoolTrueByte) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Legacy HasPropertyGuid is not 0/1", "property-tag",
+                                              archive.position() - GTagByteWireBytes));
+        }
+        return {};
+    }
+
+    const NameTable& names;
+    const ParseLimits& limits;
+    TaggedPropertyTag& tag;
+    std::uint64_t tag_start = 0U;
+};
 
 ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool modern,
                                                 const VersionView& versions, const NameTable& names,
@@ -188,61 +287,37 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
     }
     if (modern) {
         std::size_t node_count = 0;
-        ValueResult<TypeNameNode> root_node =
-            read_type_node(reader, versions, names, limits, 0, node_count);
+        ValueResult<TypeNameNode> root_node = read_type_node(reader, names, limits, 0, node_count);
         if (!root_node) {
             return std::unexpected(root_node.error());
         }
         tag.root_type_name = root_node->name_text;
         tag.type_tree.push_back(std::move(*root_node));
-        tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
-        status = reader.read_i32(tag.size);
-        if (!status) {
-            return std::unexpected(status.error());
+        ModernTagHeaderWire wire;
+        ModernTagParseHooks hooks(tag, tag_start);
+        LoadArchive archive(reader);
+        const Status tail_status = transfer_modern_tag_tail(archive, wire, hooks);
+        if (!tail_status) {
+            return std::unexpected(tail_status.error());
         }
-        if (tag.size < 0) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Property tag Size is negative", "property-tag",
-                                              reader.position() - GInt32Width));
+        tag.size = wire.size;
+        tag.flags = wire.flags;
+        if (tag_type_is_bool_property(tag.root_type_name)) {
+            tag.bool_wire_offset =
+                tag_start + static_cast<std::uint64_t>(tag.size_field_offset) + GTagInt32WireBytes;
+            tag.bool_wire_mask = tag_bool_wire_mask(true);
         }
-        const std::uint64_t flags_offset = reader.position();
-        status = reader.read_u8(tag.flags);
-        if (!status) {
-            return std::unexpected(status.error());
+        tag.has_array_index = tag_flags_have_array_index(tag.flags);
+        tag.array_index = wire.array_index;
+        tag.has_property_guid = tag_flags_have_property_guid(tag.flags);
+        tag.property_guid = wire.property_guid;
+        if (tag_flags_have_extensions(tag.flags)) {
+            apply_extension_wire(tag, wire.extensions);
         }
-        if (tag.root_type_name == "BoolProperty") {
-            tag.bool_wire_offset = flags_offset;
-            tag.bool_wire_mask = GTagFlagBoolTrue;
-        }
-        if ((tag.flags & GTagFlagHasArrayIndex) != 0U) {
-            status = read_tag_array_index(reader, tag);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if ((tag.flags & GTagFlagHasPropertyGuid) != 0U) {
-            tag.has_property_guid = true;
-            status = reader.read_guid(tag.property_guid);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if ((tag.flags & GTagFlagHasExtensions) != 0U) {
-            status = read_extension_block(reader, tag, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if ((tag.flags & GTagFlagHasBinaryOrNativeSerialize) != 0U) {
-            tag.has_binary_or_native_serialize = true;
-        }
-        if ((tag.flags & GTagFlagBoolTrue) != 0U) {
-            tag.bool_true = true;
-        }
-        if ((tag.flags & GTagFlagSkippedSerialize) != 0U) {
-            tag.skipped_serialize = true;
-        }
-        if ((tag.flags & GTagFlagUnknownMask) != 0U) {
+        tag.has_binary_or_native_serialize = tag_flags_have_binary_or_native(tag.flags);
+        tag.bool_true = tag_flags_have_bool_true(tag.flags);
+        tag.skipped_serialize = tag_flags_have_skipped_serialize(tag.flags);
+        if (tag_flags_have_unknown_bits(tag.flags)) {
             tag.has_unknown_flags = true;
             diagnostics.warning(ErrorCategory::none,
                                 "Property tag has unknown flag bits 0x" +
@@ -250,158 +325,39 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
                                 "property-tag", true, tag_start);
         }
     } else {
-        status = reader.read_name_ref(tag.legacy_type);
-        if (!status) {
-            return std::unexpected(status.error());
+        LegacyTagHeaderWire wire;
+        std::string root_type_name;
+        LegacyTagParseHooks hooks(names, limits, tag, tag_start);
+        LoadArchive archive(reader);
+        const Status header_status =
+            transfer_legacy_tag_header(archive, wire, root_type_name, versions, hooks);
+        if (!header_status) {
+            return std::unexpected(header_status.error());
         }
-        status = names.validate_reference(tag.legacy_type, limits);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        ValueResult<std::string> type_text = names.resolve_utf8(tag.legacy_type);
-        if (!type_text) {
-            return std::unexpected(type_text.error());
-        }
-        tag.root_type_name = std::move(*type_text);
-        tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
-        status = reader.read_i32(tag.size);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (tag.size < 0) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Property tag Size is negative", "property-tag",
-                                              reader.position() - GInt32Width));
-        }
-        status = read_tag_array_index(reader, tag);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (tag.root_type_name == "StructProperty") {
-            tag.has_legacy_struct_name = true;
-            status = reader.read_name_ref(tag.legacy_struct_name);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_struct_name, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
-                tag.has_legacy_struct_guid = true;
-                status = reader.read_guid(tag.legacy_struct_guid);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-        } else if (tag.root_type_name == "BoolProperty") {
-            const std::uint64_t bool_offset = reader.position();
-            std::uint8_t bool_byte = 0;
-            status = reader.read_u8(bool_byte);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (bool_byte > GLegacyBoolTrueValue) {
-                return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                  "Legacy BoolProperty BoolVal is not 0/1",
-                                                  "property-tag", reader.position() - GUint8Width));
-            }
-            tag.has_legacy_bool_value = true;
-            tag.legacy_bool_value = bool_byte == GLegacyBoolTrueValue;
-            tag.bool_true = tag.legacy_bool_value;
-            tag.bool_wire_offset = bool_offset;
-            tag.bool_wire_mask = GLegacyBoolTrueValue;
-        } else if (tag.root_type_name == "ByteProperty" || tag.root_type_name == "EnumProperty") {
-            tag.has_legacy_enum_name = true;
-            status = reader.read_name_ref(tag.legacy_enum_name);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_enum_name, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else if (tag.root_type_name == "ArrayProperty" &&
-                   versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
-            tag.has_legacy_inner_type = true;
-            status = reader.read_name_ref(tag.legacy_inner_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_inner_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else if (tag.root_type_name == "OptionalProperty") {
-            tag.has_legacy_inner_type = true;
-            status = reader.read_name_ref(tag.legacy_inner_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_inner_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else if (tag.root_type_name == "SetProperty" &&
-                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-            tag.has_legacy_inner_type = true;
-            status = reader.read_name_ref(tag.legacy_inner_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_inner_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else if (tag.root_type_name == "MapProperty" &&
-                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-            tag.has_legacy_inner_type = true;
-            tag.has_legacy_value_type = true;
-            status = reader.read_name_ref(tag.legacy_inner_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = reader.read_name_ref(tag.legacy_value_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_inner_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_value_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
-            std::uint8_t has_guid = 0;
-            status = reader.read_u8(has_guid);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (has_guid > GLegacyBoolTrueValue) {
-                return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                  "Legacy HasPropertyGuid is not 0/1",
-                                                  "property-tag", reader.position() - GUint8Width));
-            }
-            if (has_guid == GLegacyBoolTrueValue) {
-                tag.has_property_guid = true;
-                status = reader.read_guid(tag.property_guid);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
-            status = read_extension_block(reader, tag, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
+        const LegacyTagExtras extras = legacy_tag_extras_for(root_type_name, versions);
+        tag.legacy_type = wire.legacy_type;
+        tag.root_type_name = std::move(root_type_name);
+        tag.size = wire.size;
+        tag.has_array_index = true;
+        tag.array_index = wire.array_index;
+        tag.has_legacy_struct_name = extras.struct_name;
+        tag.legacy_struct_name = wire.extras.struct_name;
+        tag.has_legacy_struct_guid = extras.struct_guid;
+        tag.legacy_struct_guid = wire.extras.struct_guid;
+        tag.has_legacy_enum_name = extras.enum_name;
+        tag.legacy_enum_name = wire.extras.enum_name;
+        tag.has_legacy_inner_type = extras.inner_type;
+        tag.legacy_inner_type = wire.extras.inner_type;
+        tag.has_legacy_value_type = extras.value_type;
+        tag.legacy_value_type = wire.extras.value_type;
+        tag.has_property_guid = wire.has_property_guid;
+        tag.property_guid = wire.property_guid;
+        if (wire.has_extensions) {
+            apply_extension_wire(tag, wire.extensions);
         }
     }
     tag.tag_size = reader.position() - tag_start;
-    const bool tagged_bool = tag.root_type_name == "BoolProperty";
+    const bool tagged_bool = tag_type_is_bool_property(tag.root_type_name);
     if (modern && tag.skipped_serialize) {
         tag.has_value_bytes = false;
         if (tag.size != 0) {
@@ -455,13 +411,13 @@ parse_tagged_property_stream(std::span<const std::uint8_t> bytes, bool class_str
     BinaryReader reader(bytes, byte_swapped);
     TaggedPropertyStream stream;
     stream.byte_swapped = reader.byte_swapped();
-    if (class_stream && versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
+    if (tag_class_stream_has_root_control(class_stream, versions)) {
         const Status status = read_root_control(reader, stream);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
-    const bool modern = versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
+    const bool modern = tag_encoding_is_modern(versions);
     while (true) {
         const std::uint64_t tag_start = reader.position();
         ValueResult<TaggedPropertyTag> parsed =
@@ -520,8 +476,8 @@ replace_tagged_property_value(const TaggedPropertyStream& stream, std::size_t pr
     if (tag.tag_offset > stream.raw.size() || tag.tag_size > stream.raw.size() - tag.tag_offset ||
         tag.value_offset != tag.tag_offset + tag.tag_size ||
         tag.value_size > stream.raw.size() - tag.value_offset || tag.size_field_offset < 0 ||
-        tag.tag_size < GInt32Width ||
-        static_cast<std::uint64_t>(tag.size_field_offset) > tag.tag_size - GInt32Width) {
+        tag.tag_size < GTagInt32WireBytes ||
+        static_cast<std::uint64_t>(tag.size_field_offset) > tag.tag_size - GTagInt32WireBytes) {
         return std::unexpected(
             make_error(ErrorCategory::internal_error, "Tagged property offsets exceed raw stream"));
     }

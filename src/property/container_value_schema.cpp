@@ -10,6 +10,7 @@
 #include "core/numeric_types.h"
 #include "core/parse_limits.h"
 #include "core/versioning.h"
+#include "property/container_value_wire.h"
 #include "property/properties.h"
 
 namespace libuasset::container_detail {
@@ -18,8 +19,7 @@ namespace {
 constexpr std::uint32_t GAllowedStepFlags = GStepAllFlags;
 
 bool is_container_kind(ContainerValueKind kind) noexcept {
-    return kind == ContainerValueKind::array || kind == ContainerValueKind::set ||
-           kind == ContainerValueKind::map || kind == ContainerValueKind::optional;
+    return is_container_value_kind(kind);
 }
 
 bool is_known_kind(ContainerValueKind kind) noexcept {
@@ -332,14 +332,10 @@ Status build_node(const TypeSpec& type, std::span<const ContainerNodeValue> node
     out.flags = node.flags;
     out.member_flags = node.member_flags;
     if (is_container_kind(type.kind)) {
-        const std::uint32_t map_root_flags =
-            static_cast<std::uint32_t>(GValueFlagMapReplaceSentinel) |
-            static_cast<std::uint32_t>(GValueFlagOverrideDelta);
-        const std::uint32_t array_root_flags = static_cast<std::uint32_t>(GValueFlagOverrideDelta);
         const std::uint32_t allowed_root_flags =
             type.kind == ContainerValueKind::map
-                ? map_root_flags
-                : (type.kind == ContainerValueKind::array ? array_root_flags : 0U);
+                ? (GValueFlagMapReplaceSentinel | GValueFlagOverrideDelta)
+                : (type.kind == ContainerValueKind::array ? GValueFlagOverrideDelta : 0U);
         if ((node.flags & ~allowed_root_flags) != 0U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Container node has invalid flags"));

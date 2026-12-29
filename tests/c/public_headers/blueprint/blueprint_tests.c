@@ -9,6 +9,9 @@ int main(void) {
     pin_type.struct_size = sizeof pin_type;
     pin.struct_size = sizeof pin;
     entry.is_null = 1U;
+    (void)pin_type;
+    (void)pin;
+    (void)entry;
     (void)uasset_blueprint_encode_terminal_type;
     (void)uasset_blueprint_encode_pin_type;
     (void)uasset_blueprint_encode_pin_ref;

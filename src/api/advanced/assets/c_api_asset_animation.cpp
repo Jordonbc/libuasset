@@ -326,8 +326,7 @@ uasset_status uasset_package_decode_anim_sequence_compressed(
             const ValueResult<bool> compressed_flag =
                 libuasset::asset_wire::decode_anim_sequence_compressed_flag(
                     source.byte_swapped,
-                    payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
-                    GSection);
+                    payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)), GSection);
             if (!compressed_flag) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "AnimSequence bSerializeCompressedData is invalid", GSection);

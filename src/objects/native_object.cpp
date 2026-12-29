@@ -2,13 +2,17 @@
 
 #include "objects/native_object.h"
 
-#include <cstring>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string_view>
+#include <utility>
 
+#include "core/versioning.h"
 #include "format/binary_io.h"
-#include "package/package_export_metadata.h"
+#include "format/serialization_archive.h"
+#include "objects/native_object_wire.h"
 #include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
@@ -20,9 +24,6 @@ namespace {
 
 constexpr const char* GSection = "native-object";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
-constexpr std::uint32_t GFunctionFlagNet = 0x00000040U;
-constexpr std::size_t GNameBytes = 8U;
-constexpr std::size_t GCountMinimumBytes = 4U;
 constexpr std::string_view GClassPath = "/Script/CoreUObject.Class";
 constexpr std::string_view GFieldPath = "/Script/CoreUObject.Field";
 constexpr std::string_view GStructPath = "/Script/CoreUObject.ScriptStruct";
@@ -34,97 +35,6 @@ constexpr std::string_view GFieldObjectName = "Field";
 constexpr std::string_view GScriptStructObjectName = "ScriptStruct";
 constexpr std::string_view GFunctionObjectName = "Function";
 constexpr std::string_view GBlueprintGeneratedClassObjectName = "BlueprintGeneratedClass";
-
-/** Reads a signed count and bounds it against remaining bytes. */
-ValueResult<std::int32_t> read_count(BinaryReader& reader, const ParseLimits& limits,
-                                     std::uint64_t minimum_bytes, const char* field) {
-    const std::uint64_t offset = reader.position();
-    std::int32_t count = 0;
-    const Status read = reader.read_i32(count);
-    if (!read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " is truncated", GSection, offset));
-    }
-    if (count < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " is negative", GSection, offset));
-    }
-    const std::uint64_t unsigned_count = static_cast<std::uint64_t>(count);
-    if (unsigned_count > limits.max_section_entries) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " exceeds configured limits",
-                                          GSection, offset));
-    }
-    if (minimum_bytes != 0U && unsigned_count > reader.remaining() / minimum_bytes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " exceeds remaining bytes", GSection,
-                                          offset));
-    }
-    return count;
-}
-
-/** Reads and validates one package index field. */
-Status read_package_ref(const Package& package, BinaryReader& reader, const char* field,
-                        std::int32_t& out) {
-    const std::uint64_t offset = reader.position();
-    const Status read = reader.read_i32(out);
-    if (!read) {
-        Error error = make_error(ErrorCategory::malformed_property,
-                                 std::string(field) + " is truncated", GSection, offset);
-        error.path = field;
-        return std::unexpected(error);
-    }
-    const PackageIndexClassification classified = classify_package_index_for(package, out);
-    if (!classified.valid) {
-        Error error =
-            make_error(ErrorCategory::malformed_property,
-                       std::string(field) + " package index is out of range", GSection, offset);
-        error.path = field;
-        return std::unexpected(error);
-    }
-    return {};
-}
-
-/** Reads and validates one FName reference field. */
-Status read_name_field(const Package& package, BinaryReader& reader, const char* field,
-                       NameRef& out) {
-    const std::uint64_t offset = reader.position();
-    const Status read = reader.read_name_ref(out);
-    if (!read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " is truncated", GSection, offset));
-    }
-    const Status valid = package.names.validate_reference(out, package.limits);
-    if (!valid) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " name index is out of range",
-                                          GSection, offset));
-    }
-    return {};
-}
-
-/** Reads a strict 32-bit archive boolean field. */
-Status read_bool_field(BinaryReader& reader, const char* field, bool& out) {
-    const std::uint64_t offset = reader.position();
-    const Status read = reader.read_bool32(out);
-    if (!read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " is malformed", GSection, offset));
-    }
-    return {};
-}
-
-/** Reads the lazy GUID marker and returns its offset and optional GUID words. */
-ValueResult<LazyObjectMarker> read_lazy_marker(std::span<const std::uint8_t> payload,
-                                               std::uint64_t start_offset, bool byte_swapped) {
-    constexpr LazyMarkerMessages kMessages{GSection,
-                                           "Lazy GUID marker starts beyond payload",
-                                           "Missing or malformed lazy GUID marker",
-                                           "Truncated lazy GUID annotation",
-                                           "Lazy GUID annotation is zero",
-                                           false};
-    return read_lazy_object_marker(payload, start_offset, byte_swapped, kMessages);
-}
 
 /** Maps an internal native decode error category to a structured failure. */
 NativeDecodeFailure failure_from_error(const Error& error) noexcept {
@@ -196,280 +106,111 @@ ValueResult<NativeObjectKind> classify_export(const Package& package, const Expo
     return unsupported_native_class();
 }
 
-/** Reads a count of package-index child references into the snapshot. */
-Status read_children(const Package& package, BinaryReader& reader, const ParseLimits& limits,
-                     NativeObjectSnapshot& out) {
-    const ValueResult<std::int32_t> count =
-        read_count(reader, limits, GCountMinimumBytes, "UStruct Children count");
-    if (!count) {
-        return std::unexpected(count.error());
+/** Hooks used by the lazy marker decoder. */
+struct MarkerDecodeHooks {
+    /** Maps a malformed lazy marker bool32 to the original diagnostic. */
+    Status marker_bool_failed(const Status& /*status*/, std::uint64_t offset) const {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Missing or malformed lazy GUID marker", GSection,
+                                          offset));
     }
-    out.children.reserve(static_cast<std::size_t>(*count));
-    for (std::int32_t index = 0; index < *count; ++index) {
-        std::int32_t reference = 0;
-        const Status status =
-            read_package_ref(package, reader, "UStruct Children reference", reference);
-        if (!status) {
-            return status;
-        }
-        out.children.push_back(reference);
-    }
-    return {};
-}
 
-/** Reads UStruct base fields shared by structs, classes and functions. */
-Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
-                                const ParseLimits& limits, const VersionView& versions,
-                                NativeObjectSnapshot& out, std::span<const std::uint8_t> payload,
-                                const SchemaRegistry* registry, NativeDecodeFailure& out_failure) {
-    if (!versions.ue5_at_least(ue5_version::kInitial)) {
-        out_failure = NativeDecodeFailure::unsupported_version;
+    /** No load-side pre-GUID validation is required. */
+    Status before_marker_guid(const native_wire::LazyMarkerWire& /*marker*/,
+                              std::uint64_t /*offset*/) const {
+        return {};
+    }
+
+    /** Maps a truncated lazy GUID read to the original diagnostic. */
+    Status marker_guid_failed(const Status& /*status*/, std::uint64_t offset) const {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Truncated lazy GUID annotation", GSection, offset));
+    }
+
+    /** Rejects a zero lazy GUID annotation after it is read. */
+    Status after_marker_guid(const native_wire::LazyMarkerWire& marker,
+                             std::uint64_t offset) const {
+        if (marker.guid.is_zero()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Lazy GUID annotation is zero", GSection, offset));
+        }
+        return {};
+    }
+};
+
+/** Hooks used by shared load-direction native layout codecs. */
+struct DecodeWireHooks {
+    /** Logical section recorded on errors. */
+    static constexpr const char* section = GSection;
+    /** Package supplying tables and versions. */
+    const Package& package;
+    /** Optional external schema registry. */
+    const SchemaRegistry* registry = nullptr;
+    /** Full export payload for schema-list decoding. */
+    std::span<const std::uint8_t> payload;
+    /** Snapshot receiving decoded schema state. */
+    NativeObjectSnapshot& snapshot;
+    /** Receives a structured gate failure when set by a hook. */
+    NativeDecodeFailure* base_failure = nullptr;
+
+    /** Builds the pre-UE5 rejection and records its structured failure. */
+    Status pre_ue5_struct_base_error() {
+        if (base_failure != nullptr) {
+            *base_failure = NativeDecodeFailure::unsupported_version;
+        }
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "Pre-UE5 UStruct native layout requires an unspecified FFrameworkObjectVersion gate",
             GSection));
     }
-    Status status = read_package_ref(package, reader, "UStruct SuperStruct", out.info.super_struct);
-    if (!status) {
-        return status;
-    }
-    status = read_children(package, reader, limits, out);
-    if (!status) {
-        return status;
-    }
-    out.info.child_count = static_cast<std::uint32_t>(out.children.size());
 
-    const std::optional<std::int32_t> core_version = versions.custom_version(kCoreObjectVersionKey);
-    if (core_version.has_value() && *core_version < custom_version::kCoreFProperties) {
-        out_failure = NativeDecodeFailure::legacy_layout;
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_operation,
-                       "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
-    }
-    if (reader.position() > payload.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Schema list starts beyond payload", GSection));
-    }
-    const std::span<const std::uint8_t> remaining =
-        payload.subspan(static_cast<std::size_t>(reader.position()));
-    ValueResult<ParsedSchemaList> schema = decode_schema_list(package, remaining, true, registry);
-    if (!schema) {
-        return std::unexpected(schema.error());
-    }
-    out.info.has_schema_list = true;
-    out.info.property_count = static_cast<std::uint32_t>(
-        schema->nodes.size() > 0U ? schema->nodes[0].info.property_count : 0U);
-    const Status skip = reader.skip(schema->consumed);
-    if (!skip) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_property, "Schema list exceeds payload", GSection));
-    }
-    out.schema = std::move(*schema);
-
-    const std::uint64_t sizes_offset = reader.position();
-    std::int32_t bytecode_size = 0;
-    std::int32_t serialized_size = 0;
-    if (!reader.read_i32(bytecode_size) || !reader.read_i32(serialized_size)) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Truncated UStruct script size fields", GSection,
-                                          sizes_offset));
-    }
-    if (bytecode_size < 0 || serialized_size < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UStruct script size field is negative", GSection,
-                                          sizes_offset));
-    }
-    const std::uint64_t unsigned_serialized = static_cast<std::uint64_t>(serialized_size);
-    if (unsigned_serialized > reader.remaining()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UStruct script bytecode exceeds payload", GSection,
-                                          reader.position()));
-    }
-    const ValueResult<std::span<const std::uint8_t>> bytes = reader.read_span(unsigned_serialized);
-    if (!bytes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Truncated UStruct script bytecode", GSection,
-                                          reader.position()));
-    }
-    out.bytecode.assign(bytes->begin(), bytes->end());
-    out.info.has_script_bytecode = true;
-    out.info.script_bytecode_size = static_cast<std::uint32_t>(bytecode_size);
-    out.info.serialized_script_size = static_cast<std::uint32_t>(serialized_size);
-    return {};
-}
-
-/** Reads UFunction-specific fields after the UStruct base. */
-Status read_function_fields(const Package& package, BinaryReader& reader,
-                            const VersionView& versions, NativeObjectSnapshot& out,
-                            bool duplicate_archive) {
-    const std::uint64_t flags_offset = reader.position();
-    std::uint32_t function_flags = 0U;
-    const Status flags_read = reader.read_u32(function_flags);
-    if (!flags_read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UFunction FunctionFlags is truncated", GSection,
-                                          flags_offset));
-    }
-    out.info.has_function_flags = true;
-    out.info.function_flags = function_flags;
-    if ((function_flags & GFunctionFlagNet) != 0U) {
-        std::int16_t rep_offset = 0;
-        const std::uint64_t offset = reader.position();
-        if (!reader.read_i16(rep_offset)) {
+    /** Decodes the embedded schema list after the child references. */
+    Status serialize_schema(LoadArchive& archive, NativeObjectInfo& info) {
+        if (native_wire::legacy_schema_layout(archive)) {
+            if (base_failure != nullptr) {
+                *base_failure = NativeDecodeFailure::legacy_layout;
+            }
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_operation,
+                "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
+        }
+        if (archive.position() > payload.size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "UFunction RepOffset is truncated", GSection,
-                                              offset));
+                                              "Schema list starts beyond payload", GSection));
         }
-        out.info.has_rep_offset = true;
-        out.info.rep_offset = rep_offset;
-    }
-    if (versions.ue4_at_least(ue4_version::kSerializeBlueprintEventGraphFastCallsInUFunction)) {
-        std::int32_t event_function = 0;
-        Status status =
-            read_package_ref(package, reader, "UFunction EventGraphFunction", event_function);
-        if (!status) {
-            return status;
+        const std::span<const std::uint8_t> remaining =
+            payload.subspan(static_cast<std::size_t>(archive.position()));
+        ValueResult<ParsedSchemaList> schema =
+            decode_schema_list(package, remaining, true, registry);
+        if (!schema) {
+            return std::unexpected(schema.error());
         }
-        std::int32_t call_offset = 0;
-        const std::uint64_t offset = reader.position();
-        if (!reader.read_i32(call_offset)) {
+        info.has_schema_list = true;
+        info.property_count = static_cast<std::uint32_t>(
+            schema->nodes.size() > 0U ? schema->nodes[0].info.property_count : 0U);
+        const Status skip = archive.skip(schema->consumed);
+        if (!skip) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "UFunction EventGraphCallOffset is truncated",
-                                              GSection, offset));
+                                              "Schema list exceeds payload", GSection));
         }
-        out.info.has_event_graph = true;
-        out.info.event_graph_function = event_function;
-        out.info.event_graph_call_offset = call_offset;
+        snapshot.schema = std::move(*schema);
+        return {};
     }
-    if (duplicate_archive) {
-        const std::uint64_t duplicate_offset = reader.position();
-        if (!reader.read_i32(out.info.num_parms) || !reader.read_i32(out.info.parms_size) ||
-            !reader.read_i32(out.info.return_value_offset)) {
-            return std::unexpected(
-                make_error(ErrorCategory::malformed_property,
-                           "UFunction duplication-only integer fields are truncated", GSection,
-                           duplicate_offset));
-        }
-        Status status = read_package_ref(package, reader, "UFunction FirstPropertyToInit",
-                                         out.info.first_property_to_init);
-        if (!status) {
-            return status;
-        }
-        out.info.has_duplicate_fields = true;
-    }
-    return {};
-}
+};
 
-/** Reads UClass-specific fields after the UStruct base. */
-Status read_class_fields(const Package& package, BinaryReader& reader, const ParseLimits& limits,
-                         const VersionView& versions, NativeObjectSnapshot& out) {
-    const ValueResult<std::int32_t> func_count =
-        read_count(reader, limits, GNameBytes + 4U, "UClass FuncMap count");
-    if (!func_count) {
-        return std::unexpected(func_count.error());
-    }
-    out.func_map.reserve(static_cast<std::size_t>(*func_count));
-    for (std::int32_t index = 0; index < *func_count; ++index) {
-        NameRef function_name;
-        Status status = read_name_field(package, reader, "UClass FuncMap name", function_name);
-        if (!status) {
-            return status;
-        }
-        std::int32_t function_ref = 0;
-        status =
-            read_package_ref(package, reader, "UClass FuncMap function reference", function_ref);
-        if (!status) {
-            return status;
-        }
-        out.func_map.push_back({function_name, function_ref});
-    }
-    out.info.func_map_count = static_cast<std::uint32_t>(out.func_map.size());
-
-    const std::uint64_t class_flags_offset = reader.position();
-    if (!reader.read_u32(out.info.class_flags)) {
+/** Decodes the lazy marker at an explicit payload offset. */
+Status decode_lazy_marker(LoadArchive& archive, std::span<const std::uint8_t> payload,
+                          std::uint64_t offset, native_wire::LazyMarkerWire& marker) {
+    if (offset > payload.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UClass ClassFlags is truncated", GSection,
-                                          class_flags_offset));
+                                          "Lazy GUID marker starts beyond payload", GSection));
     }
-    Status status = read_package_ref(package, reader, "UClass ClassWithin", out.info.class_within);
-    if (!status) {
-        return status;
+    const Status seek = archive.seek(offset);
+    if (!seek) {
+        return std::unexpected(seek.error());
     }
-    NameRef config_name;
-    status = read_name_field(package, reader, "UClass ClassConfigName", config_name);
-    if (!status) {
-        return status;
-    }
-    out.info.class_config_name = config_name;
-
-    if (versions.ue4_at_least(ue4_version::kSerializeInterfacesAfterLinking)) {
-        const ValueResult<std::int32_t> interface_count =
-            read_count(reader, limits, 12U, "UClass Interfaces count");
-        if (!interface_count) {
-            return std::unexpected(interface_count.error());
-        }
-        out.interfaces.reserve(static_cast<std::size_t>(*interface_count));
-        for (std::int32_t index = 0; index < *interface_count; ++index) {
-            NativeObjectInterfaceEntry entry{};
-            status = read_package_ref(package, reader, "UClass interface class",
-                                      entry.interface_class_ref);
-            if (!status) {
-                return status;
-            }
-            const std::uint64_t offset = reader.position();
-            if (!reader.read_i32(entry.pointer_offset)) {
-                return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                  "UClass interface pointer offset is truncated",
-                                                  GSection, offset));
-            }
-            bool implemented = false;
-            status = read_bool_field(reader, "UClass interface bImplementedByK2", implemented);
-            if (!status) {
-                return status;
-            }
-            entry.implemented_by_k2 = implemented;
-            out.interfaces.push_back(entry);
-        }
-    }
-    out.info.interface_count = static_cast<std::uint32_t>(out.interfaces.size());
-
-    status =
-        read_package_ref(package, reader, "UClass ClassGeneratedBy", out.info.class_generated_by);
-    if (!status) {
-        return status;
-    }
-    out.info.has_class_generated_by = true;
-
-    bool deprecated_flag = false;
-    status = read_bool_field(reader, "UClass bDeprecatedForceScriptOrder", deprecated_flag);
-    if (!status) {
-        return status;
-    }
-    out.info.has_deprecated_force_script_order = true;
-    out.info.deprecated_force_script_order = deprecated_flag;
-    NameRef dummy_name;
-    status = read_name_field(package, reader, "UClass dummy FName", dummy_name);
-    if (!status) {
-        return status;
-    }
-    out.uclass_dummy_name = dummy_name;
-    if (versions.ue4_at_least(ue4_version::kAddedCookedToUClass)) {
-        bool cooked = false;
-        status = read_bool_field(reader, "UClass bCooked", cooked);
-        if (!status) {
-            return status;
-        }
-        out.info.has_is_cooked = true;
-        out.info.is_cooked = cooked;
-    }
-    status = read_package_ref(package, reader, "UClass ClassDefaultObject",
-                              out.info.class_default_object);
-    if (!status) {
-        return status;
-    }
-    out.info.has_class_default_object = true;
-    out.info.has_cdo_body = reader.remaining() != 0U;
-    return {};
+    MarkerDecodeHooks hooks{};
+    return native_wire::serialize_lazy_marker(archive, marker, hooks);
 }
 
 } // namespace
@@ -512,8 +253,17 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
             "Native UStruct-family decoding requires a supported UE5 package", GSection));
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    native_wire::ReferenceResolverContext resolver_context{&package, false};
+    const ArchiveReferenceResolver resolver{&resolver_context,
+                                            &native_wire::validate_name_reference,
+                                            &native_wire::validate_package_index_reference};
+    SerializationContext context(versions, package.limits);
+    context.set_references(&resolver);
+    BinaryReader reader(payload, package.byte_swapped);
+    LoadArchive archive(reader, context);
+
     std::uint64_t native_offset = 0U;
-    LazyObjectMarker lazy_marker;
+    native_wire::LazyMarkerWire lazy_marker{};
     std::span<const std::uint8_t> script_stream_bytes;
     if (exact_uclass) {
         const bool has_offsets =
@@ -526,14 +276,12 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
                                               "Exact UClass export has unexpected script bounds",
                                               GSection));
         }
-        const ValueResult<LazyObjectMarker> marker =
-            read_lazy_marker(payload, 0U, package.byte_swapped);
-        if (!marker) {
+        const Status marker_status = decode_lazy_marker(archive, payload, 0U, lazy_marker);
+        if (!marker_status) {
             out_failure = NativeDecodeFailure::malformed;
-            return std::unexpected(marker.error());
+            return std::unexpected(marker_status.error());
         }
-        lazy_marker = *marker;
-        native_offset = lazy_marker.end_offset;
+        native_offset = archive.position();
     } else {
         if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
             !entry.has_script_offsets) {
@@ -551,29 +299,27 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         }
         script_stream_bytes =
             payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
-        const std::span<const std::uint8_t>& script_bytes = script_stream_bytes;
         Diagnostics diagnostics;
         const ValueResult<TaggedPropertyStream> parsed =
-            parse_tagged_property_stream(script_bytes, true, versions, package.names,
+            parse_tagged_property_stream(script_stream_bytes, true, versions, package.names,
                                          package.limits, diagnostics, package.byte_swapped, false);
         if (!parsed) {
             out_failure = failure_from_error(parsed.error());
             return std::unexpected(parsed.error());
         }
-        if (parsed->consumed_size != script_bytes.size()) {
+        if (parsed->consumed_size != script_stream_bytes.size()) {
             out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Export script stream does not end at None",
                                               GSection));
         }
-        const ValueResult<LazyObjectMarker> marker =
-            read_lazy_marker(payload, static_cast<std::uint64_t>(end), package.byte_swapped);
-        if (!marker) {
+        const Status marker_status =
+            decode_lazy_marker(archive, payload, static_cast<std::uint64_t>(end), lazy_marker);
+        if (!marker_status) {
             out_failure = NativeDecodeFailure::malformed;
-            return std::unexpected(marker.error());
+            return std::unexpected(marker_status.error());
         }
-        lazy_marker = *marker;
-        native_offset = lazy_marker.end_offset;
+        native_offset = archive.position();
     }
     NativeObjectSnapshot result;
     result.exact_uclass = exact_uclass;
@@ -583,26 +329,27 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
 
     result.info.kind = *class_kind;
     result.info.native_tail_offset = native_offset;
-    result.info.has_lazy_guid = lazy_marker.has_guid;
-    for (std::size_t index = 0U; index < 4U; ++index) {
-        result.info.lazy_guid_words[index] = lazy_marker.words[index];
-    }
-    BinaryReader reader(payload, package.byte_swapped);
-    const Status seek = reader.seek(native_offset);
+    result.info.has_lazy_guid = lazy_marker.present;
+    result.info.lazy_guid_words[0] = lazy_marker.guid.a;
+    result.info.lazy_guid_words[1] = lazy_marker.guid.b;
+    result.info.lazy_guid_words[2] = lazy_marker.guid.c;
+    result.info.lazy_guid_words[3] = lazy_marker.guid.d;
+    const Status seek = archive.seek(native_offset);
     if (!seek) {
         out_failure = NativeDecodeFailure::malformed;
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native field offset is beyond payload", GSection));
     }
+    NativeDecodeFailure base_failure = NativeDecodeFailure::malformed;
+    DecodeWireHooks hooks{package, registry, payload, result, &base_failure};
     if (*class_kind != NativeObjectKind::field) {
-        NativeDecodeFailure base_failure = NativeDecodeFailure::malformed;
-        Status status = read_uobject_struct_base(package, reader, package.limits, versions, result,
-                                                 payload, registry, base_failure);
-        if (!status) {
+        const Status base_status = native_wire::serialize_uobject_struct_base(
+            archive, result.info, result.children, result.bytecode, hooks);
+        if (!base_status) {
             out_failure = base_failure == NativeDecodeFailure::malformed
-                              ? failure_from_error(status.error())
+                              ? failure_from_error(base_status.error())
                               : base_failure;
-            return std::unexpected(status.error());
+            return std::unexpected(base_status.error());
         }
     }
     Status status;
@@ -610,25 +357,31 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
     case NativeObjectKind::field:
         break;
     case NativeObjectKind::struct_type: {
-        const std::uint64_t offset = reader.position();
-        if (!reader.read_u32(result.info.struct_flags)) {
+        const std::uint64_t offset = archive.position();
+        std::uint32_t struct_flags = 0U;
+        const Status flags_status = archive.u32(struct_flags);
+        if (!flags_status) {
             out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "UScriptStruct StructFlags is truncated", GSection,
                                               offset));
         }
+        result.info.struct_flags = struct_flags;
         result.info.has_struct_flags = true;
         break;
     }
     case NativeObjectKind::class_type:
-        status = read_class_fields(package, reader, package.limits, versions, result);
+        status =
+            native_wire::serialize_class_fields(archive, result.info, result.func_map,
+                                                result.interfaces, result.uclass_dummy_name, hooks);
         if (!status) {
             out_failure = failure_from_error(status.error());
             return std::unexpected(status.error());
         }
         break;
     case NativeObjectKind::function:
-        status = read_function_fields(package, reader, versions, result, duplicate_archive);
+        status =
+            native_wire::serialize_function_fields(archive, result.info, duplicate_archive, hooks);
         if (!status) {
             out_failure = failure_from_error(status.error());
             return std::unexpected(status.error());
@@ -639,8 +392,8 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Unknown native object kind", GSection));
     }
-    result.info.trailing_offset = reader.position();
-    result.info.trailing_size = reader.remaining();
+    result.info.trailing_offset = archive.position();
+    result.info.trailing_size = archive.remaining();
     if (result.info.trailing_size != 0U) {
         const std::size_t start = static_cast<std::size_t>(result.info.trailing_offset);
         result.trailing_bytes.assign(payload.begin() + static_cast<std::ptrdiff_t>(start),

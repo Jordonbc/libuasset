@@ -10,8 +10,8 @@
 
 namespace libuasset::c_api_detail {
 
-ValueResult<std::vector<std::uint8_t>>
-translate_fstring_wire(const uasset_fstring_value* value, bool swapped) {
+ValueResult<std::vector<std::uint8_t>> translate_fstring_wire(const uasset_fstring_value* value,
+                                                              bool swapped) {
     if (value == nullptr) {
         return {};
     }
@@ -107,9 +107,9 @@ translate_struct_codec(const uasset_typed_container_struct_codec& codec) {
             const uasset_typed_container_struct_codec* source =
                 static_cast<const uasset_typed_container_struct_codec*>(user);
             uasset_error error{};
-            const uasset_status status = source->decode(
-                source->user, reinterpret_cast<const uasset_package*>(package), swapped, schema,
-                data, size, out_consumed, &error);
+            const uasset_status status =
+                source->decode(source->user, reinterpret_cast<const uasset_package*>(package),
+                               swapped, schema, data, size, out_consumed, &error);
             if (status != UASSET_OK) {
                 return std::unexpected(
                     hook_error_from_status(status, error, "container-semantics", 0U));
@@ -124,9 +124,9 @@ translate_struct_codec(const uasset_typed_container_struct_codec& codec) {
             const uasset_typed_container_struct_codec* source =
                 static_cast<const uasset_typed_container_struct_codec*>(user);
             uasset_error error{};
-            const uasset_status status = source->encode(
-                source->user, reinterpret_cast<const uasset_package*>(package), swapped, schema,
-                context, out_data, out_size, &error);
+            const uasset_status status =
+                source->encode(source->user, reinterpret_cast<const uasset_package*>(package),
+                               swapped, schema, context, out_data, out_size, &error);
             if (status != UASSET_OK) {
                 return std::unexpected(
                     hook_error_from_status(status, error, "container-semantics", 0U));

@@ -38,10 +38,11 @@ enum class CollectionCountWording {
  * @param wording Diagnostic terminology for collection/array callers.
  * @return Empty Status on success, or malformed_structure Error.
  */
-Status read_bounded_collection_count(
-    BinaryReader& reader, std::int32_t& count, std::uint64_t min_element_bytes,
-    std::size_t max_entries, std::string_view section,
-    CollectionCountWording wording = CollectionCountWording::collection);
+Status
+read_bounded_collection_count(BinaryReader& reader, std::int32_t& count,
+                              std::uint64_t min_element_bytes, std::size_t max_entries,
+                              std::string_view section,
+                              CollectionCountWording wording = CollectionCountWording::collection);
 
 /**
  * Combines a high byte and low uint32 into a 40-bit unsigned value.

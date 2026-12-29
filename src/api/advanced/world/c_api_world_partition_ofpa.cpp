@@ -25,15 +25,15 @@ constexpr const char* GDoNotLoadObjectsTag = "DontLoadExternalObjectsTag";
 constexpr const char* GDoNotLoadFoldersTag = "DontLoadExternalFoldersTag";
 
 static_assert(static_cast<std::uint32_t>(libuasset::OfpaPackageKind::none) ==
-                  UASSET_OFPA_PACKAGE_NONE &&
-              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_actors) ==
-                  UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS &&
-              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_objects) ==
-                  UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS &&
-              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::content_bundle) ==
-                  UASSET_OFPA_PACKAGE_CONTENT_BUNDLE &&
-              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::edl) ==
-                  UASSET_OFPA_PACKAGE_EDL,
+                      UASSET_OFPA_PACKAGE_NONE &&
+                  static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_actors) ==
+                      UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS &&
+                  static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_objects) ==
+                      UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS &&
+                  static_cast<std::uint32_t>(libuasset::OfpaPackageKind::content_bundle) ==
+                      UASSET_OFPA_PACKAGE_CONTENT_BUNDLE &&
+                  static_cast<std::uint32_t>(libuasset::OfpaPackageKind::edl) ==
+                      UASSET_OFPA_PACKAGE_EDL,
               "private OFPA package kind values must match the public ABI");
 
 } // namespace

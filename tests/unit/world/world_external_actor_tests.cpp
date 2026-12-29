@@ -853,8 +853,7 @@ void test_malformed_reflected_fields_and_descriptor_paths(bool swapped) {
         const std::uint32_t base_name_index = spec.base_class_asset;
         add_descriptor_tags(fixture.builder, make_descriptor_payload(fixture.builder, spec));
         // Decoder name validation succeeds; later evidence resolution fails on empty text.
-        fixture.builder.package->package.names[base_name_index].name =
-            libuasset::FString{};
+        fixture.builder.package->package.names[base_name_index].name = libuasset::FString{};
         const uasset_world_partition_versions versions = descriptor_versions();
         InspectionOwner owner;
         CHECK(inspect(fixture.builder.package.get(), &versions, nullptr, owner) == UASSET_OK);
@@ -878,8 +877,7 @@ void test_malformed_reflected_fields_and_descriptor_paths(bool swapped) {
         DescriptorSpec spec = make_descriptor_spec(fixture.builder);
         const std::uint32_t native_name_index = spec.native_class_asset;
         add_descriptor_tags(fixture.builder, make_descriptor_payload(fixture.builder, spec));
-        fixture.builder.package->package.names[native_name_index].name =
-            libuasset::FString{};
+        fixture.builder.package->package.names[native_name_index].name = libuasset::FString{};
         const uasset_world_partition_versions versions = descriptor_versions();
         InspectionOwner owner;
         CHECK(inspect(fixture.builder.package.get(), &versions, nullptr, owner) == UASSET_OK);

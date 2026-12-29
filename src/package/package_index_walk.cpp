@@ -16,21 +16,18 @@ namespace {
 std::int32_t package_index_outer(const Package& package,
                                  const PackageIndexClassification& classification) noexcept {
     if (classification.kind == PackageIndexKind::local_export) {
-        return package.exports[static_cast<std::size_t>(classification.resolved_index)]
-            .outer_index;
+        return package.exports[static_cast<std::size_t>(classification.resolved_index)].outer_index;
     }
-    return package.imports[static_cast<std::size_t>(classification.resolved_index)]
-        .outer_index;
+    return package.imports[static_cast<std::size_t>(classification.resolved_index)].outer_index;
 }
 
 } // namespace
 
-PackageIndexWalkStep package_index_walk_step(const Package& package,
-                                             std::int32_t index) noexcept {
+PackageIndexWalkStep package_index_walk_step(const Package& package, std::int32_t index) noexcept {
     PackageIndexWalkStep step;
     step.classification = classify_package_index_for(package, index);
-    step.is_node = step.classification.valid &&
-                   step.classification.kind != PackageIndexKind::null_reference;
+    step.is_node =
+        step.classification.valid && step.classification.kind != PackageIndexKind::null_reference;
     if (step.is_node) {
         step.outer = package_index_outer(package, step.classification);
     }

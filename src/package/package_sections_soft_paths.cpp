@@ -2,22 +2,16 @@
 
 #include "package/package_sections.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <utility>
 
-#include "format/section_parse_util.h"
 #include "format/section_util.h"
-#include "package/package_section_validation.h"
+#include "format/serialization_archive.h"
+#include "package/package_sections_archive.h"
 
 namespace libuasset {
-
-namespace {
-
-/** Serialized size of a name reference (package index and name index). */
-constexpr std::uint64_t GNameRefSize = 8U;
-
-} // namespace
 
 Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
                                       std::int32_t section_offset, const NameTable& names,
@@ -50,22 +44,20 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
         reader, static_cast<std::uint64_t>(section_offset), header_limit, "soft-package-references",
-        static_cast<std::uint64_t>(count) * GNameRefSize, section_reader);
+        static_cast<std::uint64_t>(count) * package_sections_archive::GNameRefSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
+    LoadArchive archive(section_reader, package_sections_archive::make_limits_context(limits));
     parsed.references.resize(static_cast<std::size_t>(count));
-    for (NameRef& reference : parsed.references) {
-        Status status = section_reader.read_name_ref(reference);
-        if (!status) {
-            return status;
-        }
-        status = names.validate_reference(reference, limits);
+    for (std::size_t index = 0; index < parsed.references.size(); ++index) {
+        const Status status = package_sections_archive::archive_name_ref_validated(
+            archive, parsed.references[index], names, limits);
         if (!status) {
             return status;
         }
     }
-    end_offset = static_cast<std::uint64_t>(section_offset) + section_reader.position();
+    end_offset = static_cast<std::uint64_t>(section_offset) + archive.position();
     *this = std::move(parsed);
     return {};
 }
@@ -75,8 +67,15 @@ Status SoftPackageReferenceList::write(BinaryWriter& writer) const {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Soft package reference list too large"));
     }
+    SaveArchive archive(writer, SerializationContext{});
+    const NameTable unused_names;
+    const ParseLimits write_limits;
     for (const NameRef& reference : references) {
-        writer.write_name_ref(reference);
+        const Status status = package_sections_archive::archive_name_ref_validated(
+            archive, reference, unused_names, write_limits);
+        if (!status) {
+            return status;
+        }
     }
     return {};
 }

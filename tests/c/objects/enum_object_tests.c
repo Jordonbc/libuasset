@@ -178,7 +178,7 @@ static int test_user_defined_enum(void) {
     }
     uasset_string_release(&path);
     memset(&prop, 0, sizeof(prop));
-    const uint32_t name_indices[2] = {8U, 10U};
+    const int32_t name_indices[2] = {8, 10};
     if (uasset_enum_object_get_property(object, 0U, &prop, &error) != UASSET_OK ||
         prop.property_ordinal != 0U || prop.name.index != name_indices[0] ||
         !prop.has_value_bytes || prop.value_size != 25U ||

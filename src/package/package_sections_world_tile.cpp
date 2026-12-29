@@ -2,14 +2,18 @@
 
 #include "package/package_sections.h"
 
+#include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <utility>
 
-#include "format/section_parse_util.h"
 #include "format/section_util.h"
+#include "format/serialization_archive.h"
 #include "package/package_section_validation.h"
+#include "package/package_sections_archive.h"
 
 namespace libuasset {
 
@@ -59,6 +63,108 @@ Status validate_world_tile_string(const FString& value, const ParseLimits& limit
     return {};
 }
 
+/**
+ * Transfers the world tile info record through one ordered layout.
+ *
+ * The field order and LOD gate are shared between the load and save paths; the
+ * count helper and string limit context provide the direction-specific checks.
+ *
+ * @tparam Archive Shared archive type.
+ * @tparam Info Mutable or const world tile info type.
+ * @param archive Shared archive.
+ * @param info World tile info record to transfer.
+ * @param limits Parsing limits for count validation and strings on load.
+ * @return Empty Status or the first error.
+ */
+template <SerializationArchive Archive, typename Info>
+Status archive_world_tile_info(Archive& archive, Info& info, const ParseLimits& limits)
+    requires std::same_as<std::remove_cvref_t<Info>, WorldTileInfo>
+{
+    Status status = archive.i32(info.position_x);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.position_y);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.position_z);
+    if (!status) {
+        return status;
+    }
+    for (std::size_t bound_index = 0; bound_index < info.bounds.size(); ++bound_index) {
+        status = archive.f32(info.bounds[bound_index]);
+        if (!status) {
+            return status;
+        }
+    }
+    status = archive.fstring(info.layer.name);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.layer.reserved0);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.layer.reserved1_x);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.layer.reserved1_y);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(info.layer.streaming_distance);
+    if (!status) {
+        return status;
+    }
+    status = archive.bool32(info.layer.distance_streaming_enabled);
+    if (!status) {
+        return status;
+    }
+    status = archive.bool32(info.hide_in_tile_view);
+    if (!status) {
+        return status;
+    }
+    status = archive.fstring(info.parent_tile_package_name);
+    if (!status) {
+        return status;
+    }
+    std::int32_t lod_count = 0;
+    status = package_sections_archive::serialize_collection_count(
+        archive, lod_count, GWorldTileLodEntrySize, limits.max_container_elements,
+        GWorldTileSection, info.lod_info.size(), "World tile LOD list exceeds int32");
+    if (!status) {
+        return status;
+    }
+    if constexpr (Archive::is_loading) {
+        info.lod_info.resize(static_cast<std::size_t>(lod_count));
+    }
+    for (std::size_t lod_index = 0; lod_index < info.lod_info.size(); ++lod_index) {
+        status = archive.i32(info.lod_info[lod_index].relative_streaming_distance);
+        if (!status) {
+            return status;
+        }
+        status = archive.f32(info.lod_info[lod_index].reserved0);
+        if (!status) {
+            return status;
+        }
+        status = archive.f32(info.lod_info[lod_index].reserved1);
+        if (!status) {
+            return status;
+        }
+        status = archive.i32(info.lod_info[lod_index].reserved2);
+        if (!status) {
+            return status;
+        }
+        status = archive.i32(info.lod_info[lod_index].reserved3);
+        if (!status) {
+            return status;
+        }
+    }
+    return archive.i32(info.z_order);
+}
+
 } // namespace
 
 Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_offset,
@@ -74,7 +180,7 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
         return {};
     }
     const Status offset_status = validate_section_field_offset(
-        section_offset, header_limit, "world-tile-info", "WorldTileInfoDataOffset");
+        section_offset, header_limit, GWorldTileSection, GWorldTileOffsetPath);
     if (!offset_status) {
         return offset_status;
     }
@@ -83,96 +189,16 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, parsed.offset, header_limit, "world-tile-info", GWorldTileMinSize, section_reader);
+        reader, parsed.offset, header_limit, GWorldTileSection, GWorldTileMinSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
-    Status status = section_reader.read_i32(parsed.info.position_x);
+    LoadArchive archive(section_reader, SerializationContext(versions, limits, nullptr));
+    const Status status = archive_world_tile_info(archive, parsed.info, limits);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(parsed.info.position_y);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_i32(parsed.info.position_z);
-    if (!status) {
-        return status;
-    }
-    for (float& value : parsed.info.bounds) {
-        status = section_reader.read_f32(value);
-        if (!status) {
-            return status;
-        }
-    }
-    ValueResult<FString> layer_name = section_reader.read_fstring(limits);
-    if (!layer_name) {
-        return std::unexpected(layer_name.error());
-    }
-    parsed.info.layer.name = std::move(*layer_name);
-    status = section_reader.read_i32(parsed.info.layer.reserved0);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_i32(parsed.info.layer.reserved1_x);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_i32(parsed.info.layer.reserved1_y);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_i32(parsed.info.layer.streaming_distance);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_bool32(parsed.info.layer.distance_streaming_enabled);
-    if (!status) {
-        return status;
-    }
-    status = section_reader.read_bool32(parsed.info.hide_in_tile_view);
-    if (!status) {
-        return status;
-    }
-    ValueResult<FString> parent_name = section_reader.read_fstring(limits);
-    if (!parent_name) {
-        return std::unexpected(parent_name.error());
-    }
-    parsed.info.parent_tile_package_name = std::move(*parent_name);
-    std::int32_t lod_count = 0;
-    status = read_bounded_collection_count(section_reader, lod_count, GWorldTileLodEntrySize,
-                                           limits.max_container_elements, "world-tile-info");
-    if (!status) {
-        return status;
-    }
-    parsed.info.lod_info.resize(static_cast<std::size_t>(lod_count));
-    for (WorldTileLodInfo& lod : parsed.info.lod_info) {
-        status = section_reader.read_i32(lod.relative_streaming_distance);
-        if (!status) {
-            return status;
-        }
-        status = section_reader.read_f32(lod.reserved0);
-        if (!status) {
-            return status;
-        }
-        status = section_reader.read_f32(lod.reserved1);
-        if (!status) {
-            return status;
-        }
-        status = section_reader.read_i32(lod.reserved2);
-        if (!status) {
-            return status;
-        }
-        status = section_reader.read_i32(lod.reserved3);
-        if (!status) {
-            return status;
-        }
-    }
-    status = section_reader.read_i32(parsed.info.z_order);
-    if (!status) {
-        return status;
-    }
-    parsed.end_offset = parsed.offset + section_reader.position();
+    parsed.end_offset = parsed.offset + archive.position();
     *this = std::move(parsed);
     return {};
 }
@@ -215,35 +241,11 @@ Status WorldTileInfoSection::write(BinaryWriter& writer, const PackageFileVersio
         return status;
     }
     BinaryWriter staged(writer.byte_swapped());
-    staged.write_i32(info.position_x);
-    staged.write_i32(info.position_y);
-    staged.write_i32(info.position_z);
-    for (const float value : info.bounds) {
-        staged.write_f32(value);
-    }
-    status = staged.write_fstring(info.layer.name);
+    SaveArchive archive(staged, SerializationContext(versions, limits, nullptr));
+    status = archive_world_tile_info(archive, info, limits);
     if (!status) {
         return status;
     }
-    staged.write_i32(info.layer.reserved0);
-    staged.write_i32(info.layer.reserved1_x);
-    staged.write_i32(info.layer.reserved1_y);
-    staged.write_i32(info.layer.streaming_distance);
-    staged.write_bool32(info.layer.distance_streaming_enabled);
-    staged.write_bool32(info.hide_in_tile_view);
-    status = staged.write_fstring(info.parent_tile_package_name);
-    if (!status) {
-        return status;
-    }
-    staged.write_i32(static_cast<std::int32_t>(info.lod_info.size()));
-    for (const WorldTileLodInfo& lod : info.lod_info) {
-        staged.write_i32(lod.relative_streaming_distance);
-        staged.write_f32(lod.reserved0);
-        staged.write_f32(lod.reserved1);
-        staged.write_i32(lod.reserved2);
-        staged.write_i32(lod.reserved3);
-    }
-    staged.write_i32(info.z_order);
     if (staged.size() < GWorldTileMinSize) {
         return std::unexpected(
             make_error(ErrorCategory::internal_error, "World tile writer emitted a short section"));

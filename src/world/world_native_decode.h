@@ -81,10 +81,6 @@ Status read_lwc_floats(BinaryReader& reader, double* out, std::size_t count, boo
 Status read_transform_wire(BinaryReader& reader, double rotation[4], double translation[3],
                            double scale[3], bool wide);
 
-/** Reads an FName or FTopLevelAssetPath into name references. */
-Status read_class_path_wire(BinaryReader& reader, const Package& package, bool top_level,
-                            NameRef& package_name, NameRef& asset_name);
-
 /** Decoded FWorldPartitionRuntimeCell DataLayers (bool flag plus name array). */
 struct DataLayersWire {
     /** Stored DataLayers bool flag. */

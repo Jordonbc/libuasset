@@ -158,8 +158,7 @@ void test_modified_loaded_explicit_unsupported_without_serialization() {
     std::span<const std::uint8_t> effective_payload;
     CHECK(package->package.get_export_payload(0U, effective_payload));
     CHECK(effective_payload.size() == expanded.size());
-    CHECK(package->package.exports[0].serial_size ==
-          static_cast<std::int64_t>(expanded.size()));
+    CHECK(package->package.exports[0].serial_size == static_cast<std::int64_t>(expanded.size()));
 
     uasset_validation_report_options options;
     uasset_validation_report_options_init(&options);

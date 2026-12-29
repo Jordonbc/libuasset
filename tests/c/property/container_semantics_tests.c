@@ -76,15 +76,6 @@ static int fail(const step_t* schema, size_t sc, const node_t* nodes, size_t nc,
     return status == want && out == &marker && got == 89U && marker == 0xA9U;
 }
 
-static node_t int_node(int32_t v) {
-    node_t n;
-    memset(&n, 0, sizeof n);
-    n.kind = I;
-    n.value.numeric.kind = UASSET_NUMERIC_INT32;
-    n.value.numeric.value.i32 = v;
-    return n;
-}
-
 static int map_and_set_vectors(void) {
     const step_t map_schema[] = {{M, 0, 0, "MapProperty", NULL, NULL},
                                  {I, UASSET_NUMERIC_INT32, 0, NULL, NULL, NULL},

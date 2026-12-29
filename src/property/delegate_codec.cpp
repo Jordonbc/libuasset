@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package.h"
 #include "package/package_lookup.h"
 
@@ -16,6 +17,10 @@ constexpr std::int32_t GCompactPayloadVersion = 263;
 constexpr std::size_t GMinDelegateBytes = 12U;
 constexpr std::size_t GPayloadMarkerBytes = 4U;
 constexpr std::string_view GPayloadSuffix = "[bHasPayload]";
+constexpr const char* GPackageIndexOutsideMessage =
+    "Delegate object package index is outside the package tables";
+constexpr const char* GFunctionNameOutsideMessage =
+    "Delegate function FName is outside the name table";
 
 Error context_error(const DelegateErrorContext& context, ErrorCategory category,
                     std::string message) {
@@ -26,6 +31,34 @@ Error context_error(const DelegateErrorContext& context, ErrorCategory category,
 
 Error malformed(const DelegateErrorContext& context, const char* message) {
     return context_error(context, ErrorCategory::malformed_property, message);
+}
+
+SerializationContext archive_context(const Package& package) {
+    return SerializationContext(package.summary.versions, package.summary.custom_versions,
+                                package.limits);
+}
+
+/** Shared validated FScriptDelegate header fields and classifications. */
+struct DelegateHeader {
+    std::int32_t package_index = 0;
+    NameRef function{};
+    PackageIndexClassification classification;
+    bool has_function = false;
+    bool is_unbound = false;
+    bool is_compactable = false;
+};
+
+/** Classifies one stored package index and function name pair. */
+DelegateHeader classify_delegate_header(const Package& package, std::int32_t package_index,
+                                        const NameRef& function) {
+    DelegateHeader header;
+    header.package_index = package_index;
+    header.function = function;
+    header.classification = classify_package_index_for(package, package_index);
+    header.has_function = !package.names.is_none(function);
+    header.is_unbound = package_index == 0 && !header.has_function;
+    header.is_compactable = package_index == 0 || !header.has_function;
+    return header;
 }
 
 /** True when the function FName string carries the compact payload suffix. */
@@ -40,6 +73,38 @@ bool has_payload_suffix(const Package& package, const NameRef& function, bool& e
     return base.size() >= GPayloadSuffix.size() &&
            base.compare(base.size() - GPayloadSuffix.size(), GPayloadSuffix.size(),
                         GPayloadSuffix) == 0;
+}
+
+/** Reads and validates the shared object-index/function-name record header. */
+ValueResult<DelegateHeader> read_delegate_header(const Package& package, LoadArchive& archive,
+                                                 const DelegateErrorContext& context) {
+    std::int32_t object_index = 0;
+    if (!archive.i32(object_index)) {
+        return std::unexpected(
+            malformed(context, "Truncated FScriptDelegate object package index"));
+    }
+    DelegateHeader header = classify_delegate_header(package, object_index, {});
+    if (!header.classification.valid) {
+        return std::unexpected(malformed(context, GPackageIndexOutsideMessage));
+    }
+    NameRef function{};
+    if (!archive.name_ref(function)) {
+        return std::unexpected(malformed(context, "Truncated FScriptDelegate function FName"));
+    }
+    if (!package.names.validate_reference(function, package.limits)) {
+        return std::unexpected(malformed(context, GFunctionNameOutsideMessage));
+    }
+    return classify_delegate_header(package, object_index, function);
+}
+
+/** Writes the shared object-index/function-name record header. */
+Status write_delegate_header(SaveArchive& archive, std::int32_t package_index,
+                             const NameRef& function) {
+    const Status index_status = archive.i32(package_index);
+    if (!index_status) {
+        return index_status;
+    }
+    return archive.name_ref(function);
 }
 
 Status decode_payload(const DelegateErrorContext& context, DelegatePayloadDecoder* payload_decoder,
@@ -80,39 +145,25 @@ Status decode_payload(const DelegateErrorContext& context, DelegatePayloadDecode
     return {};
 }
 
-Status decode_record_into(const Package& package, BinaryReader& reader, const VersionView& versions,
+Status decode_record_into(const Package& package, LoadArchive& archive, const VersionView& versions,
                           DelegatePayloadDecoder* payload_decoder,
                           const DelegateErrorContext& context, DecodedDelegateRecord& result) {
-    const std::uint64_t record_start = reader.position();
-    std::int32_t object_index = 0;
-    if (!reader.read_i32(object_index))
-        return std::unexpected(
-            malformed(context, "Truncated FScriptDelegate object package index"));
-    const PackageIndexClassification classified =
-        classify_package_index_for(package, object_index);
-    if (!classified.valid) {
-        return std::unexpected(
-            malformed(context, "Delegate object package index is outside the package tables"));
+    const std::uint64_t record_start = archive.position();
+    const ValueResult<DelegateHeader> header = read_delegate_header(package, archive, context);
+    if (!header) {
+        return std::unexpected(header.error());
     }
-    NameRef function{};
-    if (!reader.read_name_ref(function))
-        return std::unexpected(malformed(context, "Truncated FScriptDelegate function FName"));
-    if (!package.names.validate_reference(function, package.limits)) {
-        return std::unexpected(
-            malformed(context, "Delegate function FName is outside the name table"));
-    }
-    result.package_index = object_index;
-    result.classification = classified;
-    result.function = function;
-    const bool has_function = !package.names.is_none(function);
-    result.has_function_name = has_function ? 1U : 0U;
-    result.is_unbound = (object_index == 0 && !has_function) ? 1U : 0U;
-    result.is_compactable = (object_index == 0 || !has_function) ? 1U : 0U;
+    result.package_index = header->package_index;
+    result.classification = header->classification;
+    result.function = header->function;
+    result.has_function_name = header->has_function ? 1U : 0U;
+    result.is_unbound = header->is_unbound ? 1U : 0U;
+    result.is_compactable = header->is_compactable ? 1U : 0U;
 
     const std::int32_t payload_version = versions.delegate_payload_version();
     if (payload_version == GPayloadMarkerVersion) {
         bool has_payload = false;
-        if (!reader.read_bool32(has_payload)) {
+        if (!archive.bool32(has_payload)) {
             return std::unexpected(
                 malformed(context, "Missing or invalid v262 delegate payload marker"));
         }
@@ -120,25 +171,25 @@ Status decode_record_into(const Package& package, BinaryReader& reader, const Ve
         result.payload_marker = has_payload ? 1U : 0U;
         if (has_payload) {
             const Status decoded =
-                decode_payload(context, payload_decoder, reader, record_start, result);
+                decode_payload(context, payload_decoder, archive.reader(), record_start, result);
             if (!decoded)
                 return std::unexpected(decoded.error());
         }
     } else if (payload_version >= GCompactPayloadVersion) {
         bool entry_missing = false;
-        const bool suffix = has_payload_suffix(package, function, entry_missing);
+        const bool suffix = has_payload_suffix(package, header->function, entry_missing);
         if (entry_missing) {
             return std::unexpected(malformed(context, "Delegate function FName entry is missing"));
         }
         if (suffix) {
             result.compact_payload_suffix = 1U;
             const Status decoded =
-                decode_payload(context, payload_decoder, reader, record_start, result);
+                decode_payload(context, payload_decoder, archive.reader(), record_start, result);
             if (!decoded)
                 return std::unexpected(decoded.error());
         }
     }
-    result.wire_size = static_cast<std::size_t>(reader.position() - record_start);
+    result.wire_size = static_cast<std::size_t>(archive.position() - record_start);
     return {};
 }
 
@@ -147,9 +198,10 @@ Status decode_record_into(const Package& package, BinaryReader& reader, const Ve
 ValueResult<DecodedDelegateRecord>
 decode_delegate_record(const Package& package, BinaryReader& reader, const VersionView& versions,
                        DelegatePayloadDecoder* payload_decoder, const DelegateErrorContext& error) {
+    LoadArchive archive(reader, archive_context(package));
     DecodedDelegateRecord result{};
     const Status decoded =
-        decode_record_into(package, reader, versions, payload_decoder, error, result);
+        decode_record_into(package, archive, versions, payload_decoder, error, result);
     if (!decoded)
         return std::unexpected(decoded.error());
     return result;
@@ -161,8 +213,9 @@ ValueResult<DecodedDelegateExtent> decode_delegate_single(const Package& package
                                                           DelegatePayloadDecoder* payload_decoder,
                                                           const DelegateDecodeOptions& options) {
     BinaryReader reader(bytes, package.byte_swapped);
+    LoadArchive archive(reader, archive_context(package));
     DecodedDelegateExtent extent;
-    const Status decoded = decode_record_into(package, reader, versions, payload_decoder,
+    const Status decoded = decode_record_into(package, archive, versions, payload_decoder,
                                               options.error, extent.record);
     if (!decoded)
         return std::unexpected(decoded.error());
@@ -179,8 +232,9 @@ decode_multicast_delegate(const Package& package, std::span<const std::uint8_t> 
                           const VersionView& versions, DelegatePayloadDecoder* payload_decoder,
                           const MulticastDecodeOptions& options) {
     BinaryReader reader(bytes, package.byte_swapped);
+    LoadArchive archive(reader, archive_context(package));
     std::int32_t count = 0;
-    if (!reader.read_i32(count)) {
+    if (!archive.i32(count)) {
         return std::unexpected(
             malformed(options.error, "Truncated multicast delegate invocation count"));
     }
@@ -192,7 +246,7 @@ decode_multicast_delegate(const Package& package, std::span<const std::uint8_t> 
                                            ? GMinDelegateBytes + GPayloadMarkerBytes
                                            : GMinDelegateBytes;
     if (static_cast<std::uint64_t>(count) > package.limits.max_container_elements ||
-        static_cast<std::uint64_t>(count) > reader.remaining() / minimum_record) {
+        static_cast<std::uint64_t>(count) > archive.remaining() / minimum_record) {
         return std::unexpected(
             malformed(options.error, "Multicast delegate count exceeds remaining wire bounds"));
     }
@@ -200,8 +254,8 @@ decode_multicast_delegate(const Package& package, std::span<const std::uint8_t> 
     entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         DecodedMulticastEntry record;
-        record.wire_offset = static_cast<std::size_t>(reader.position());
-        const Status decoded = decode_record_into(package, reader, versions, payload_decoder,
+        record.wire_offset = static_cast<std::size_t>(archive.position());
+        const Status decoded = decode_record_into(package, archive, versions, payload_decoder,
                                                   options.error, record.record);
         if (!decoded)
             return std::unexpected(decoded.error());
@@ -233,24 +287,22 @@ Status validate_delegate_spec(const Package& package, const DelegateEncodeSpec& 
         return std::unexpected(context_error(error, ErrorCategory::invalid_argument,
                                              "Invalid delegate function or payload description"));
     }
-    const PackageIndexClassification classified =
-        classify_package_index_for(package, value.package_index);
-    if (!classified.valid) {
+    const DelegateHeader header =
+        classify_delegate_header(package, value.package_index, value.function);
+    if (!header.classification.valid) {
         return std::unexpected(
-            context_error(error, ErrorCategory::invalid_argument,
-                          "Delegate object package index is outside the package tables"));
+            context_error(error, ErrorCategory::invalid_argument, GPackageIndexOutsideMessage));
     }
     if (!package.names.validate_reference(value.function, package.limits)) {
-        return std::unexpected(context_error(error, ErrorCategory::invalid_argument,
-                                             "Delegate function FName is outside the name table"));
+        return std::unexpected(
+            context_error(error, ErrorCategory::invalid_argument, GFunctionNameOutsideMessage));
     }
-    const bool is_none = package.names.is_none(value.function);
-    if (value.has_function_name == is_none) {
+    if (value.has_function_name == !header.has_function) {
         return std::unexpected(
             context_error(error, ErrorCategory::invalid_argument,
                           "Delegate function name flag disagrees with its stored FName"));
     }
-    if (value.payload_present && (value.package_index == 0 || is_none)) {
+    if (value.payload_present && header.is_compactable) {
         return std::unexpected(
             context_error(error, ErrorCategory::invalid_argument,
                           "An unbound or None-function delegate cannot carry payload bytes"));
@@ -261,13 +313,23 @@ Status validate_delegate_spec(const Package& package, const DelegateEncodeSpec& 
 Status encode_delegate_record(const Package& package, const DelegateEncodeSpec& value,
                               const VersionView& versions, BinaryWriter& writer,
                               const DelegateErrorContext& error) {
-    writer.write_i32(value.package_index);
-    writer.write_name_ref(value.function);
+    SaveArchive archive(writer, archive_context(package));
+    const Status header = write_delegate_header(archive, value.package_index, value.function);
+    if (!header) {
+        return header;
+    }
     const std::int32_t payload_version = versions.delegate_payload_version();
     if (payload_version == GPayloadMarkerVersion) {
-        writer.write_bool32(value.payload_present);
-        if (value.payload_present && !value.payload.empty())
-            writer.write_bytes(value.payload);
+        const Status marker = archive.bool32(value.payload_present);
+        if (!marker) {
+            return marker;
+        }
+        if (value.payload_present && !value.payload.empty()) {
+            const Status payload = archive.bytes(value.payload);
+            if (!payload) {
+                return payload;
+            }
+        }
         return {};
     }
     if (payload_version >= GCompactPayloadVersion) {
@@ -282,8 +344,12 @@ Status encode_delegate_record(const Package& package, const DelegateEncodeSpec& 
                 error, ErrorCategory::invalid_argument,
                 "Compact delegate payload presence disagrees with the function name suffix"));
         }
-        if (value.payload_present && !value.payload.empty())
-            writer.write_bytes(value.payload);
+        if (value.payload_present && !value.payload.empty()) {
+            const Status payload = archive.bytes(value.payload);
+            if (!payload) {
+                return payload;
+            }
+        }
         return {};
     }
     if (value.payload_present || !value.payload.empty()) {
@@ -305,13 +371,20 @@ Status encode_multicast_delegate(const Package& package,
         const Status valid = validate_delegate_spec(package, entry, error);
         if (!valid)
             return std::unexpected(valid.error());
-        const bool has_function = !package.names.is_none(entry.function);
-        if (entry.package_index == 0 || !has_function)
+        const DelegateHeader header =
+            classify_delegate_header(package, entry.package_index, entry.function);
+        if (header.is_compactable)
             continue;
         kept.push_back(&entry);
         ++emitted;
     }
-    writer.write_i32(emitted);
+    {
+        SaveArchive archive(writer, archive_context(package));
+        const Status count = archive.i32(emitted);
+        if (!count) {
+            return count;
+        }
+    }
     for (const DelegateEncodeSpec* entry : kept) {
         const Status encoded = encode_delegate_record(package, *entry, versions, writer, error);
         if (!encoded)

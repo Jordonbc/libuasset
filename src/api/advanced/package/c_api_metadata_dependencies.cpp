@@ -89,7 +89,8 @@ uasset_status uasset_package_get_dependency(const uasset_package* package,
     }
     return collect_dependency_set_status(
         package, error, [&](const libuasset::PackageDependencySet& set) -> uasset_status {
-            const std::underlying_type_t<uasset_dependency_class> kind_bits = enum_storage_bits(kind);
+            const std::underlying_type_t<uasset_dependency_class> kind_bits =
+                enum_storage_bits(kind);
             const std::vector<std::string>* names = select_dependency_names(set, kind_bits);
             if (names == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,

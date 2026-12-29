@@ -165,7 +165,7 @@ static int test_graph(void) {
     if (uasset_object_graph_get_export_node(graph, 0U, &node, &error) != UASSET_OK ||
         node.is_export != 1U || node.package_index != 1 || node.class_ref != -2 ||
         node.outer_ref != 0 || node.has_outer || node.is_subobject ||
-        node.object_name.index != ni[6] || node.script_scanned != 1U ||
+        node.object_name.index != (int32_t)ni[6] || node.script_scanned != 1U ||
         node.is_class_default_object || !node.has_lazy_guid_marker || !node.has_lazy_guid ||
         node.lazy_guid_words[0] != 0x11111111U || node.lazy_guid_words[1] != 0x22222222U ||
         node.lazy_guid_words[2] != 0x33333333U || node.lazy_guid_words[3] != 0x44444444U) {
@@ -180,14 +180,15 @@ static int test_graph(void) {
     memset(&node, 0, sizeof(node));
     if (uasset_object_graph_get_export_node(graph, 1U, &node, &error) != UASSET_OK ||
         node.package_index != 2 || node.outer_ref != 1 || !node.has_outer || !node.is_subobject ||
-        node.object_name.index != ni[7]) {
+        node.object_name.index != (int32_t)ni[7]) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
     if (uasset_object_graph_get_import_node(graph, 1U, &node, &error) != UASSET_OK ||
         node.is_export != 0U || node.package_index != -2 || node.outer_ref != -1 ||
-        node.object_name.index != ni[4] || node.import_class_name.index != ni[3] ||
-        node.import_class_package.index != ni[1]) {
+        node.object_name.index != (int32_t)ni[4] ||
+        node.import_class_name.index != (int32_t)ni[3] ||
+        node.import_class_package.index != (int32_t)ni[1]) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
@@ -248,7 +249,8 @@ static int test_graph(void) {
     memset(&edge, 0, sizeof(edge));
     if (uasset_object_graph_get_export_edge(graph, 0U, 0U, &edge, &error) != UASSET_OK ||
         edge.kind != UASSET_OBJECT_GRAPH_REF_OBJECT || edge.target_package_index != -2 ||
-        !edge.target_is_valid || edge.property_name.index != ni[9] || edge.property_ordinal != 0U) {
+        !edge.target_is_valid || edge.property_name.index != (int32_t)ni[9] ||
+        edge.property_ordinal != 0U) {
         fprintf(stderr, "edge mismatch\n");
         goto fail;
     }
@@ -433,11 +435,12 @@ static int test_soft_edges(void) {
 
     memset(&edge, 0, sizeof(edge));
     if (uasset_object_graph_get_edge(graph, 0U, &edge, &error) != UASSET_OK ||
-        edge.kind != UASSET_OBJECT_GRAPH_REF_SOFT_OBJECT || edge.property_name.index != ni[6] ||
-        edge.target_package_index != 0 || !edge.target_is_valid ||
-        edge.soft_path_table_index != -1 || edge.has_soft_path_table_index ||
-        !edge.has_soft_path_names || edge.soft_package_name.index != ni[10] ||
-        edge.soft_asset_name.index != ni[11])
+        edge.kind != UASSET_OBJECT_GRAPH_REF_SOFT_OBJECT ||
+        edge.property_name.index != (int32_t)ni[6] || edge.target_package_index != 0 ||
+        !edge.target_is_valid || edge.soft_path_table_index != -1 ||
+        edge.has_soft_path_table_index || !edge.has_soft_path_names ||
+        edge.soft_package_name.index != (int32_t)ni[10] ||
+        edge.soft_asset_name.index != (int32_t)ni[11])
         goto fail;
     memset(&text, 0, sizeof(text));
     if (uasset_object_graph_get_edge_reference_path(graph, 0U, &text, &error) != UASSET_OK ||
@@ -449,10 +452,11 @@ static int test_soft_edges(void) {
     uasset_string_release(&text);
     memset(&edge, 0, sizeof(edge));
     if (uasset_object_graph_get_export_edge(graph, 0U, 1U, &edge, &error) != UASSET_OK ||
-        edge.kind != UASSET_OBJECT_GRAPH_REF_SOFT_CLASS || edge.property_name.index != ni[7] ||
-        edge.target_package_index != 0 || !edge.target_is_valid ||
-        edge.soft_path_table_index != -1 || !edge.has_soft_path_names ||
-        edge.soft_package_name.index != ni[12] || edge.soft_asset_name.index != ni[13])
+        edge.kind != UASSET_OBJECT_GRAPH_REF_SOFT_CLASS ||
+        edge.property_name.index != (int32_t)ni[7] || edge.target_package_index != 0 ||
+        !edge.target_is_valid || edge.soft_path_table_index != -1 || !edge.has_soft_path_names ||
+        edge.soft_package_name.index != (int32_t)ni[12] ||
+        edge.soft_asset_name.index != (int32_t)ni[13])
         goto fail;
     memset(&text, 0, sizeof(text));
     if (uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, &error) !=

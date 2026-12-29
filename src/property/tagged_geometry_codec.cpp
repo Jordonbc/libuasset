@@ -2,7 +2,6 @@
 
 #include "property/tagged_geometry_codec.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -13,9 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include "format/binary_io.h"
-#include "format/wire_bits.h"
 #include "property/tagged_stock_struct.h"
+#include "property/tagged_stock_struct_access.h"
 
 namespace libuasset::property_detail {
 namespace {
@@ -40,15 +38,16 @@ constexpr const char* GFloatPropertyName = "FloatProperty";
 constexpr const char* GDoublePropertyName = "DoubleProperty";
 constexpr std::uint32_t GBinary32 = 4U;
 constexpr std::uint32_t GBinary64 = 8U;
-
-/** One parsed tagged stream anchored at its absolute export payload offset. */
-struct LocatedStream {
-    std::span<const std::uint8_t> payload;
-    TaggedPropertyStream stream;
-    std::uint64_t offset = 0U;
-    std::uint32_t export_index = 0U;
-    const TaggedPropertyTag* tag = nullptr;
-};
+constexpr std::uint32_t GVectorLanes = 3U;
+constexpr std::uint32_t GQuatLanes = 4U;
+constexpr std::uint32_t GVector2Lanes = 2U;
+constexpr StockMemberAccess GBoundsMemberAccess{
+    GBoundsSection, "Stock struct member has no value bytes",
+    "Stock struct member offset overflows", "Stock struct member exceeds the export payload", 0U};
+constexpr StockMemberAccess GTransformMemberAccess{
+    GTransformSection, "Stock struct member has no value bytes",
+    "Transform member exceeds the export payload", "Transform member exceeds the export payload",
+    0U};
 
 /** Maps one stock transform member name to its presence bit and native codecs. */
 struct TransformField {
@@ -70,38 +69,11 @@ constexpr TransformField GTransformFields[] = {
      FloatStructKind::Vector3f, &DecodedTaggedTransform::scale3d}};
 
 Error fail(const char* section, ErrorCategory category, const char* message) {
-    return make_error(category, message, section);
+    return stock_struct_error(section, category, message);
 }
 
 Error float_error(ErrorCategory category, const char* message) {
     return make_error(category, message, GFloatSection);
-}
-
-Error framing_error(Error source) {
-    if (source.category == ErrorCategory::malformed_structure) {
-        source.category = ErrorCategory::malformed_property;
-    }
-    return source;
-}
-
-/** True when a modern or legacy child tag is array-indexed. */
-bool array_indexed(const TaggedPropertyTag& tag) noexcept {
-    return tag.modern ? tag.has_array_index : tag.array_index != 0;
-}
-
-/** True when a modern or legacy tag names one exact scalar property type. */
-bool scalar_property_named(const TaggedPropertyTag& tag, std::string_view type_name) noexcept {
-    if (tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag)) {
-        return false;
-    }
-    if (!tag.modern) {
-        return tag.root_type_name == type_name;
-    }
-    if (tag.type_tree.size() != 1U) {
-        return false;
-    }
-    const TypeNameNode& scalar = tag.type_tree.front();
-    return scalar.name.number == 0 && scalar.name_text == type_name && scalar.children.empty();
 }
 
 /** Validates that a member is the exact stock native-serialized struct. */
@@ -117,28 +89,19 @@ bool stock_member_identity(const Package& package, const TaggedPropertyTag& fiel
 }
 
 /** Parses the outer stream and accepts either named stock tagged struct. */
-ValueResult<LocatedStream> open_outer_choice(const Package& package, PropertyStreamRange outer,
-                                             std::uint32_t ordinal, std::string_view first_name,
-                                             std::string_view second_name, bool& matched_first) {
-    ValueResult<ParsedPropertyStreamView> parsed = parse_property_stream_range(package, outer);
-    if (!parsed) {
-        return std::unexpected(framing_error(parsed.error()));
+ValueResult<LocatedStockStream>
+open_outer_choice(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
+                  std::string_view first_name, std::string_view second_name, bool& matched_first) {
+    ValueResult<LocatedStockStream> out = open_stock_struct_property(
+        package, outer, ordinal, GBoundsSection, "Property ordinal outside the stock tagged stream",
+        "Selected property is not a supported stock tagged struct");
+    if (!out) {
+        return std::unexpected(out.error());
     }
-    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
-    if (ordinal >= tags.size() || tags[ordinal].terminator) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::invalid_argument,
-                                    "Property ordinal outside the stock tagged stream"));
-    }
-    const TaggedPropertyTag& tag = tags[ordinal];
-    if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
-        tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
-        tag.root_type_name != "StructProperty") {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::unsupported_operation,
-                                    "Selected property is not a supported stock tagged struct"));
-    }
-    if (tag.array_index < 0) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Stock struct property array index is negative"));
+    const TaggedPropertyTag& tag = *out->tag;
+    const Status index_status = validate_stock_array_index(tag, GBoundsSection);
+    if (!index_status) {
+        return std::unexpected(index_status.error());
     }
     std::string identity_storage;
     std::string_view identity;
@@ -166,74 +129,22 @@ ValueResult<LocatedStream> open_outer_choice(const Package& package, PropertyStr
             fail(GBoundsSection, ErrorCategory::unsupported_operation,
                  "Selected property is not a supported stock tagged struct variant"));
     }
-    LocatedStream out;
-    out.payload = parsed->payload;
-    out.stream = std::move(parsed->stream);
-    out.offset = outer.offset;
-    out.export_index = outer.export_index;
-    out.tag = &out.stream.properties[ordinal];
     return out;
 }
 
 /** Parses one nested struct field value as its own tagged stream. */
-ValueResult<LocatedStream> open_nested_value(const Package& package, const LocatedStream& parent,
-                                             const TaggedPropertyTag& field) {
-    if (!field.has_value_bytes) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Nested struct field has no value bytes"));
-    }
-    PropertyStreamRange range{parent.offset + field.value_offset, field.value_size,
-                              parent.export_index, 0U};
-    ValueResult<ParsedPropertyStreamView> parsed = parse_property_stream_range(package, range);
-    if (!parsed) {
-        return std::unexpected(framing_error(parsed.error()));
-    }
-    if (!understood_struct_framing(parsed->stream)) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::unsupported_operation,
-                                    "Unknown property tag flags in stock nested struct"));
-    }
-    LocatedStream out;
-    out.payload = parsed->payload;
-    out.stream = std::move(parsed->stream);
-    out.offset = parent.offset + field.value_offset;
-    out.export_index = parent.export_index;
-    return out;
-}
-
-/** Returns the exact stored value bytes of one validated member. */
-ValueResult<std::span<const std::uint8_t>> member_wire(const LocatedStream& parent,
-                                                       const TaggedPropertyTag& field) {
-    if (!field.has_value_bytes) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Stock struct member has no value bytes"));
-    }
-    if (field.value_offset > std::numeric_limits<std::uint64_t>::max() - parent.offset) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Stock struct member offset overflows"));
-    }
-    const std::uint64_t start = parent.offset + field.value_offset;
-    if (start > parent.payload.size() || field.value_size > parent.payload.size() - start) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Stock struct member exceeds the export payload"));
-    }
-    return parent.payload.subspan(static_cast<std::size_t>(start),
-                                  static_cast<std::size_t>(field.value_size));
+ValueResult<LocatedStockStream> open_nested_value(const Package& package,
+                                                  const LocatedStockStream& parent,
+                                                  const TaggedPropertyTag& field) {
+    return open_nested_stock_stream(package, parent, field, GBoundsSection,
+                                    "Unknown property tag flags in stock nested struct");
 }
 
 /** Finds one recognized nested member and returns its export-absolute value window. */
-ValueResult<std::size_t> locate_member(const LocatedStream& parent, const TaggedPropertyTag& field,
+ValueResult<std::size_t> locate_member(const LocatedStockStream& parent,
+                                       const TaggedPropertyTag& field,
                                        std::span<const std::uint8_t> replacement) {
-    ValueResult<std::span<const std::uint8_t>> wire = member_wire(parent, field);
-    if (!wire) {
-        return std::unexpected(wire.error());
-    }
-    const std::uint64_t start = parent.offset + field.value_offset;
-    if (start > replacement.size() ||
-        field.value_size > replacement.size() - static_cast<std::size_t>(start)) {
-        return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
-                                    "Stock struct member exceeds the export payload"));
-    }
-    return static_cast<std::size_t>(start);
+    return locate_stock_member_offset(parent, field, replacement, GBoundsMemberAccess);
 }
 
 /** Resolves exact lanes and component width for one recognized native float kind. */
@@ -243,25 +154,25 @@ Status float_layout(FloatStructKind kind, const PackageFileVersion& versions,
     bool lwc = false;
     switch (kind) {
     case FloatStructKind::Vector:
-        lanes = 3U;
+        lanes = GVectorLanes;
         lwc = true;
         break;
     case FloatStructKind::Vector3f:
-        lanes = 3U;
+        lanes = GVectorLanes;
         break;
     case FloatStructKind::Quat:
-        lanes = 4U;
+        lanes = GQuatLanes;
         lwc = true;
         break;
     case FloatStructKind::Quat4f:
-        lanes = 4U;
+        lanes = GQuatLanes;
         break;
     case FloatStructKind::Vector2d:
-        lanes = 2U;
+        lanes = GVector2Lanes;
         lwc = true;
         break;
     case FloatStructKind::Vector2f:
-        lanes = 2U;
+        lanes = GVector2Lanes;
         break;
     }
     if (lanes == 0U) {
@@ -283,19 +194,14 @@ Status float_layout(FloatStructKind kind, const PackageFileVersion& versions,
 
 /** Decodes one native float-struct member into exact IEEE-754 component bits. */
 ValueResult<FloatStructWords> decode_float_words(const Package& package,
-                                                 const LocatedStream& nested,
-                                                 const TaggedPropertyTag& field,
+                                                 std::span<const std::uint8_t> wire,
                                                  FloatStructKind kind) {
-    ValueResult<std::span<const std::uint8_t>> wire = member_wire(nested, field);
-    if (!wire) {
-        return std::unexpected(wire.error());
-    }
     FloatStructLayout layout;
     const Status layout_status = float_layout(kind, package.summary.versions, layout);
     if (!layout_status) {
         return std::unexpected(layout_status.error());
     }
-    if (wire->size() != layout.lanes * layout.width) {
+    if (wire.size() != layout.lanes * layout.width) {
         return std::unexpected(
             float_error(ErrorCategory::malformed_property, "Incorrect value length"));
     }
@@ -303,11 +209,13 @@ ValueResult<FloatStructWords> decode_float_words(const Package& package,
     value.kind = static_cast<std::uint32_t>(kind);
     value.width = layout.width;
     for (std::uint32_t lane = 0; lane < layout.lanes; ++lane) {
-        const std::uint8_t* word = wire->data() + lane * layout.width;
-        value.bits[lane] = layout.width == GBinary64
-                               ? read_wire_word<std::uint64_t>(word, package.byte_swapped)
-                               : static_cast<std::uint64_t>(
-                                     read_wire_word<std::uint32_t>(word, package.byte_swapped));
+        const ValueResult<std::uint64_t> word = read_stock_member_word(
+            wire.subspan(static_cast<std::size_t>(lane * layout.width), layout.width),
+            package.byte_swapped, layout.width);
+        if (!word) {
+            return std::unexpected(word.error());
+        }
+        value.bits[lane] = *word;
     }
     return value;
 }
@@ -329,15 +237,16 @@ Status encode_float_words(const Package& package, std::span<std::uint8_t> out, F
     std::array<std::uint8_t, 32> buffer{};
     for (std::uint32_t lane = 0; lane < layout.lanes; ++lane) {
         std::uint8_t* word = buffer.data() + lane * layout.width;
-        if (layout.width == GBinary64) {
-            write_wire_word(word, value.bits[lane], package.byte_swapped);
-        } else {
-            if (value.bits[lane] > std::numeric_limits<std::uint32_t>::max()) {
-                return std::unexpected(float_error(ErrorCategory::invalid_argument,
-                                                   "Binary32 component has nonzero high bits"));
-            }
-            write_wire_word(word, static_cast<std::uint32_t>(value.bits[lane]),
-                            package.byte_swapped);
+        if (layout.width != GBinary64 &&
+            value.bits[lane] > std::numeric_limits<std::uint32_t>::max()) {
+            return std::unexpected(float_error(ErrorCategory::invalid_argument,
+                                               "Binary32 component has nonzero high bits"));
+        }
+        const Status encoded =
+            write_stock_member_word(std::span<std::uint8_t>(word, layout.width),
+                                    package.byte_swapped, layout.width, value.bits[lane]);
+        if (!encoded) {
+            return std::unexpected(encoded.error());
         }
     }
     std::memcpy(out.data(), buffer.data(), out.size());
@@ -345,10 +254,12 @@ Status encode_float_words(const Package& package, std::span<std::uint8_t> out, F
 }
 
 /** Decodes one stored SphereRadius scalar into exact IEEE-754 bits. */
-ValueResult<BoundsScalar> decode_radius_member(const Package& package, const LocatedStream& nested,
+ValueResult<BoundsScalar> decode_radius_member(const Package& package,
+                                               const LocatedStockStream& nested,
                                                const TaggedPropertyTag& field,
                                                std::uint32_t width) {
-    ValueResult<std::span<const std::uint8_t>> wire = member_wire(nested, field);
+    const ValueResult<std::span<const std::uint8_t>> wire =
+        locate_stock_member_span(nested, field, GBoundsMemberAccess);
     if (!wire) {
         return std::unexpected(wire.error());
     }
@@ -356,44 +267,27 @@ ValueResult<BoundsScalar> decode_radius_member(const Package& package, const Loc
         return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
                                     "SphereRadius member byte width is incorrect"));
     }
-    BinaryReader reader(*wire, package.byte_swapped);
-    std::uint64_t bits = 0U;
-    if (width == GBinary32) {
-        std::uint32_t low = 0U;
-        Status read = reader.read_u32(low);
-        if (!read) {
-            return std::unexpected(framing_error(read.error()));
-        }
-        bits = static_cast<std::uint64_t>(low);
-    } else {
-        std::uint64_t full = 0U;
-        Status read = reader.read_u64(full);
-        if (!read) {
-            return std::unexpected(framing_error(read.error()));
-        }
-        bits = full;
+    const ValueResult<std::uint64_t> bits =
+        read_stock_member_word(*wire, package.byte_swapped, width);
+    if (!bits) {
+        return std::unexpected(bits.error());
     }
-    return BoundsScalar{width, bits};
+    return BoundsScalar{width, *bits};
 }
 
 /** Writes one staged same-size replacement into the export payload. */
 Status apply_replacement(Package& package, std::uint32_t export_index,
                          std::vector<std::uint8_t>& replacement,
                          std::span<const std::uint8_t> original) {
-    if (std::equal(replacement.begin(), replacement.end(), original.begin())) {
-        return {};
-    }
-    const ExportEntry& entry = package.exports[export_index];
-    return package.set_export_payload(export_index, replacement,
-                                      entry.script_serialization_start_offset,
-                                      entry.script_serialization_end_offset);
+    return apply_stock_replacement(package, export_index, replacement, original);
 }
 
 /** Opens the selected outer property and its nested tagged struct value. */
-ValueResult<LocatedStream> open_property_nested(const Package& package, PropertyStreamRange outer,
-                                                std::uint32_t ordinal, std::string_view first_name,
-                                                std::string_view second_name, bool& matched_first) {
-    ValueResult<LocatedStream> property =
+ValueResult<LocatedStockStream>
+open_property_nested(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
+                     std::string_view first_name, std::string_view second_name,
+                     bool& matched_first) {
+    ValueResult<LocatedStockStream> property =
         open_outer_choice(package, outer, ordinal, first_name, second_name, matched_first);
     if (!property) {
         return std::unexpected(property.error());
@@ -402,7 +296,7 @@ ValueResult<LocatedStream> open_property_nested(const Package& package, Property
 }
 
 /** Patches the recognized Box2D/Box2f members in one staged nested payload. */
-Status patch_box2d_members(const Package& package, const LocatedStream& nested,
+Status patch_box2d_members(const Package& package, const LocatedStockStream& nested,
                            const DecodedTaggedBox2D& value, std::uint32_t high_precision,
                            std::vector<std::uint8_t>& replacement) {
     const char* member_struct = high_precision != 0U ? GVector2DName : GVector2fName;
@@ -422,7 +316,7 @@ Status patch_box2d_members(const Package& package, const LocatedStream& nested,
             continue;
         }
         const std::uint32_t member = is_min ? GTaggedBox2DMin : GTaggedBox2DMax;
-        if ((stored_present & member) != 0U || array_indexed(tag)) {
+        if ((stored_present & member) != 0U || stock_member_array_indexed(tag)) {
             return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
                                         "Duplicate or array-indexed Box2D member"));
         }
@@ -461,7 +355,7 @@ Status patch_box2d_members(const Package& package, const LocatedStream& nested,
 ValueResult<DecodedTaggedBox2D>
 read_box2d_property(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal) {
     bool high_precision = true;
-    ValueResult<LocatedStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GBox2DName, GBox2fName, high_precision);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -484,7 +378,7 @@ read_box2d_property(const Package& package, PropertyStreamRange outer, std::uint
             continue;
         }
         const std::uint32_t member = is_min ? GTaggedBox2DMin : GTaggedBox2DMax;
-        if ((seen & member) != 0U || array_indexed(tag)) {
+        if ((seen & member) != 0U || stock_member_array_indexed(tag)) {
             return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
                                         "Duplicate or array-indexed Box2D member"));
         }
@@ -496,8 +390,12 @@ read_box2d_property(const Package& package, PropertyStreamRange outer, std::uint
         if (tag.skipped_serialize) {
             continue;
         }
-        ValueResult<FloatStructWords> decoded =
-            decode_float_words(package, *nested, tag, float_kind);
+        const ValueResult<std::span<const std::uint8_t>> wire =
+            locate_stock_member_span(*nested, tag, GBoundsMemberAccess);
+        if (!wire) {
+            return std::unexpected(wire.error());
+        }
+        ValueResult<FloatStructWords> decoded = decode_float_words(package, *wire, float_kind);
         if (!decoded) {
             return std::unexpected(decoded.error());
         }
@@ -514,7 +412,7 @@ read_box2d_property(const Package& package, PropertyStreamRange outer, std::uint
 Status write_box2d_property(Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
                             const DecodedTaggedBox2D& value) {
     bool matched_first = true;
-    ValueResult<LocatedStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GBox2DName, GBox2fName, matched_first);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -533,7 +431,7 @@ Status write_box2d_property(Package& package, PropertyStreamRange outer, std::ui
 }
 
 /** Patches the recognized BoxSphereBounds members in one staged nested payload. */
-Status patch_bounds_members(const Package& package, const LocatedStream& nested,
+Status patch_bounds_members(const Package& package, const LocatedStockStream& nested,
                             const DecodedBoxSphereBounds& value, std::uint32_t high_precision,
                             std::vector<std::uint8_t>& replacement) {
     const bool lwc = high_precision != 0U &&
@@ -561,7 +459,7 @@ Status patch_bounds_members(const Package& package, const LocatedStream& nested,
         const std::uint32_t member = is_origin   ? GTaggedBoundsOrigin
                                      : is_extent ? GTaggedBoundsBoxExtent
                                                  : GTaggedBoundsSphereRadius;
-        if ((stored_present & member) != 0U || array_indexed(tag)) {
+        if ((stored_present & member) != 0U || stock_member_array_indexed(tag)) {
             return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
                                         "Duplicate or array-indexed bounds member"));
         }
@@ -574,7 +472,7 @@ Status patch_bounds_members(const Package& package, const LocatedStream& nested,
             continue;
         }
         if (is_radius) {
-            if (!scalar_property_named(tag, radius_type)) {
+            if (!stock_scalar_property_named(tag, radius_type)) {
                 return std::unexpected(fail(GBoundsSection, ErrorCategory::unsupported_operation,
                                             "Unsupported SphereRadius member type or flags"));
             }
@@ -591,14 +489,12 @@ Status patch_bounds_members(const Package& package, const LocatedStream& nested,
             if (!offset) {
                 return std::unexpected(offset.error());
             }
-            BinaryWriter writer(package.byte_swapped);
-            if (radius_width == GBinary32) {
-                writer.write_u32(static_cast<std::uint32_t>(value.sphere_radius.bits));
-            } else {
-                writer.write_u64(value.sphere_radius.bits);
+            const Status written = write_stock_member_word(
+                std::span<std::uint8_t>(replacement.data() + *offset, radius_width),
+                package.byte_swapped, radius_width, value.sphere_radius.bits);
+            if (!written) {
+                return std::unexpected(written.error());
             }
-            std::copy(writer.view().begin(), writer.view().end(),
-                      replacement.begin() + static_cast<std::ptrdiff_t>(*offset));
         } else {
             if (!stock_member_identity(package, tag, member_struct)) {
                 return std::unexpected(fail(GBoundsSection, ErrorCategory::unsupported_operation,
@@ -629,7 +525,7 @@ ValueResult<DecodedBoxSphereBounds> read_box_sphere_bounds_property(const Packag
                                                                     PropertyStreamRange outer,
                                                                     std::uint32_t ordinal) {
     bool high_precision = true;
-    ValueResult<LocatedStream> nested = open_property_nested(
+    ValueResult<LocatedStockStream> nested = open_property_nested(
         package, outer, ordinal, GBoxSphereBoundsName, GBoxSphereBounds3fName, high_precision);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -660,13 +556,13 @@ ValueResult<DecodedBoxSphereBounds> read_box_sphere_bounds_property(const Packag
         const std::uint32_t member = is_origin   ? GTaggedBoundsOrigin
                                      : is_extent ? GTaggedBoundsBoxExtent
                                                  : GTaggedBoundsSphereRadius;
-        if ((seen & member) != 0U || array_indexed(tag)) {
+        if ((seen & member) != 0U || stock_member_array_indexed(tag)) {
             return std::unexpected(fail(GBoundsSection, ErrorCategory::malformed_property,
                                         "Duplicate or array-indexed bounds member"));
         }
         seen |= member;
         if (is_radius) {
-            if (!scalar_property_named(tag, radius_type)) {
+            if (!stock_scalar_property_named(tag, radius_type)) {
                 return std::unexpected(fail(GBoundsSection, ErrorCategory::unsupported_operation,
                                             "Unsupported SphereRadius member type or flags"));
             }
@@ -687,8 +583,12 @@ ValueResult<DecodedBoxSphereBounds> read_box_sphere_bounds_property(const Packag
             if (tag.skipped_serialize) {
                 continue;
             }
-            ValueResult<FloatStructWords> decoded =
-                decode_float_words(package, *nested, tag, float_kind);
+            const ValueResult<std::span<const std::uint8_t>> wire =
+                locate_stock_member_span(*nested, tag, GBoundsMemberAccess);
+            if (!wire) {
+                return std::unexpected(wire.error());
+            }
+            ValueResult<FloatStructWords> decoded = decode_float_words(package, *wire, float_kind);
             if (!decoded) {
                 return std::unexpected(decoded.error());
             }
@@ -707,7 +607,7 @@ Status write_box_sphere_bounds_property(Package& package, PropertyStreamRange ou
                                         std::uint32_t ordinal, std::uint32_t high_precision,
                                         const DecodedBoxSphereBounds& value) {
     bool matched_first = true;
-    ValueResult<LocatedStream> nested = open_property_nested(
+    ValueResult<LocatedStockStream> nested = open_property_nested(
         package, outer, ordinal, GBoxSphereBoundsName, GBoxSphereBounds3fName, matched_first);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -725,8 +625,9 @@ Status write_box_sphere_bounds_property(Package& package, PropertyStreamRange ou
 }
 
 /** Validates and decodes all recognized transform members before trusting offsets. */
-ValueResult<DecodedTaggedTransform>
-read_transform_members(const Package& package, const LocatedStream& nested, bool high_precision) {
+ValueResult<DecodedTaggedTransform> read_transform_members(const Package& package,
+                                                           const LocatedStockStream& nested,
+                                                           bool high_precision) {
     DecodedTaggedTransform result;
     result.high_precision = high_precision ? 1U : 0U;
     result.payload = nested.payload;
@@ -760,15 +661,14 @@ read_transform_members(const Package& package, const LocatedStream& nested, bool
                     fail(GTransformSection, ErrorCategory::unsupported_operation,
                          "Transform member does not contain a native struct value"));
             }
-            if (tag.value_offset > std::numeric_limits<std::uint64_t>::max() - nested.offset ||
-                nested.offset + tag.value_offset > nested.payload.size() ||
-                tag.value_size > nested.payload.size() - nested.offset - tag.value_offset) {
-                return std::unexpected(fail(GTransformSection, ErrorCategory::malformed_property,
-                                            "Transform member exceeds the export payload"));
+            const ValueResult<std::span<const std::uint8_t>> wire =
+                locate_stock_member_span(nested, tag, GTransformMemberAccess);
+            if (!wire) {
+                return std::unexpected(wire.error());
             }
             const std::size_t offset = static_cast<std::size_t>(nested.offset + tag.value_offset);
             const FloatStructKind kind = high_precision ? field.stock_kind : field.float_kind;
-            ValueResult<FloatStructWords> decoded = decode_float_words(package, nested, tag, kind);
+            ValueResult<FloatStructWords> decoded = decode_float_words(package, *wire, kind);
             if (!decoded) {
                 return std::unexpected(decoded.error());
             }
@@ -785,13 +685,10 @@ read_transform_members(const Package& package, const LocatedStream& nested, bool
 /** Parses only the caller-supplied outer range and the selected nested tag. */
 ValueResult<DecodedTaggedTransform>
 locate_transform(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal) {
-    ValueResult<ParsedPropertyStreamView> parsed = parse_property_stream_range(package, outer);
+    ValueResult<LocatedStockStream> parsed =
+        open_stock_stream(package, outer, GTransformSection, "Unknown outer property tag flags");
     if (!parsed) {
-        return std::unexpected(framing_error(parsed.error()));
-    }
-    if (!understood_struct_framing(parsed->stream)) {
-        return std::unexpected(fail(GTransformSection, ErrorCategory::unsupported_operation,
-                                    "Unknown outer property tag flags"));
+        return std::unexpected(parsed.error());
     }
     const std::vector<TaggedPropertyTag>& properties = parsed->stream.properties;
     if (ordinal >= properties.size() || properties[ordinal].terminator) {
@@ -823,22 +720,14 @@ locate_transform(const Package& package, PropertyStreamRange outer, std::uint32_
             fail(GTransformSection, ErrorCategory::unsupported_operation,
                  "Selected property is not a supported stock nested tagged transform"));
     }
-    PropertyStreamRange range{outer.offset + tag.value_offset, tag.value_size, outer.export_index,
-                              0U};
-    ValueResult<ParsedPropertyStreamView> nested = parse_property_stream_range(package, range);
-    if (!nested) {
-        return std::unexpected(framing_error(nested.error()));
+    const PropertyStreamRange range{outer.offset + tag.value_offset, tag.value_size,
+                                    outer.export_index, 0U};
+    ValueResult<LocatedStockStream> located =
+        open_stock_stream(package, range, GTransformSection, "Unknown nested property tag flags");
+    if (!located) {
+        return std::unexpected(located.error());
     }
-    if (!understood_struct_framing(nested->stream)) {
-        return std::unexpected(fail(GTransformSection, ErrorCategory::unsupported_operation,
-                                    "Unknown nested property tag flags"));
-    }
-    LocatedStream located;
-    located.payload = nested->payload;
-    located.stream = std::move(nested->stream);
-    located.offset = nested->offset;
-    located.export_index = outer.export_index;
-    return read_transform_members(package, located, high_precision);
+    return read_transform_members(package, *located, high_precision);
 }
 
 ValueResult<DecodedTaggedTransform>

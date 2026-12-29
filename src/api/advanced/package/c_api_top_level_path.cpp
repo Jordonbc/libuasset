@@ -29,8 +29,9 @@ uasset_status uasset_package_get_top_level_asset_path_property(
             if (!package || !outer || !out)
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing package, stream or output");
-            const ValueResult<DecodedTopLevelAssetPath> decoded = read_top_level_asset_path_property(
-                package->package, translate_tagged_range(*outer), ordinal);
+            const ValueResult<DecodedTopLevelAssetPath> decoded =
+                read_top_level_asset_path_property(package->package, translate_tagged_range(*outer),
+                                                   ordinal);
             if (!decoded)
                 return set_error(error, decoded.error());
             uasset_top_level_path_value result{};

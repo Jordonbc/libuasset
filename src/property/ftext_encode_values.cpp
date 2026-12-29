@@ -17,7 +17,6 @@ namespace {
 
 using libuasset::value_detail::DecodeState;
 
-constexpr std::uint8_t GGateAuto = ftext_detail::kGateAuto;
 constexpr std::uint8_t GGateAbsent = ftext_detail::kGateAbsent;
 constexpr std::uint8_t GGatePresent = ftext_detail::kGatePresent;
 

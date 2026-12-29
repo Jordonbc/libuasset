@@ -103,8 +103,7 @@ Status assign_name_text(DecodeState& state, ValueTextSpan& slot, const NameRef& 
 /** Reads a validated package index and stores its canonical path text. */
 Status decode_package_reference(DecodeState& state, std::int32_t index, std::uint64_t offset,
                                 DecodedValueNode& node, std::string& path_out) {
-    const PackageIndexClassification classified =
-        classify_package_index_for(state.package, index);
+    const PackageIndexClassification classified = classify_package_index_for(state.package, index);
     if (!classified.valid) {
         return std::unexpected(
             state.malformed("Property package index is outside the package tables", offset));

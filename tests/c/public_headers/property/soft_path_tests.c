@@ -5,6 +5,7 @@
 int main(void) {
     uasset_soft_path_value value;
     value.table_index = -1;
+    (void)value;
     (void)uasset_package_decode_soft_path_value;
     (void)uasset_package_get_soft_path_property;
     (void)uasset_package_set_soft_path_property_index;

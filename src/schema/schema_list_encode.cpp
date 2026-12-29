@@ -10,79 +10,18 @@
 #include <string_view>
 #include <vector>
 
+#include "core/versioning.h"
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package_lookup.h"
 #include "package/package_tables.h"
+#include "schema/schema_list_wire.h"
 #include "schema/schema_registry.h"
 
 namespace libuasset {
 namespace {
 
-constexpr const char* GSection = "schema-list";
-constexpr std::uint64_t GMaxSchemaNodes = 65536ULL;
-constexpr std::size_t GMaxNestingDepth = 64U;
-constexpr std::int32_t GMinArrayDim = 1;
-
-/**
- * Maps a public property kind to its exact serialized field type FName.
- */
-struct PropertyKindEntry {
-    /** Decoded property kind. */
-    SchemaPropertyKind kind;
-    /** Core field type FName text. */
-    std::string_view name;
-};
-
-constexpr PropertyKindEntry GPropertyKindNames[] = {
-    {GSchemaPropertyInt8, "Int8Property"},
-    {GSchemaPropertyInt16, "Int16Property"},
-    {GSchemaPropertyInt32, "IntProperty"},
-    {GSchemaPropertyInt64, "Int64Property"},
-    {GSchemaPropertyUInt16, "UInt16Property"},
-    {GSchemaPropertyUInt32, "UInt32Property"},
-    {GSchemaPropertyUInt64, "UInt64Property"},
-    {GSchemaPropertyFloat, "FloatProperty"},
-    {GSchemaPropertyDouble, "DoubleProperty"},
-    {GSchemaPropertyBool, "BoolProperty"},
-    {GSchemaPropertyByte, "ByteProperty"},
-    {GSchemaPropertyEnum, "EnumProperty"},
-    {GSchemaPropertyName, "NameProperty"},
-    {GSchemaPropertyStr, "StrProperty"},
-    {GSchemaPropertyUtf8Str, "Utf8StrProperty"},
-    {GSchemaPropertyAnsiStr, "AnsiStrProperty"},
-    {GSchemaPropertyText, "TextProperty"},
-    {GSchemaPropertyObject, "ObjectProperty"},
-    {GSchemaPropertyWeakObject, "WeakObjectProperty"},
-    {GSchemaPropertyLazyObject, "LazyObjectProperty"},
-    {GSchemaPropertyInterface, "InterfaceProperty"},
-    {GSchemaPropertyClass, "ClassProperty"},
-    {GSchemaPropertySoftObject, "SoftObjectProperty"},
-    {GSchemaPropertySoftClass, "SoftClassProperty"},
-    {GSchemaPropertyStruct, "StructProperty"},
-    {GSchemaPropertyArray, "ArrayProperty"},
-    {GSchemaPropertySet, "SetProperty"},
-    {GSchemaPropertyOptional, "OptionalProperty"},
-    {GSchemaPropertyMap, "MapProperty"},
-    {GSchemaPropertyDelegate, "DelegateProperty"},
-    {GSchemaPropertyMulticastInlineDelegate, "MulticastInlineDelegateProperty"},
-    {GSchemaPropertyMulticastSparseDelegate, "MulticastSparseDelegateProperty"},
-    {GSchemaPropertyFieldPath, "FieldPathProperty"},
-    {GSchemaPropertyVerseClass, "VerseClassProperty"},
-    {GSchemaPropertyVerseString, "VerseStringProperty"},
-    {GSchemaPropertyVerseDynamic, "VerseDynamicProperty"},
-    {GSchemaPropertyVerseCell, "VCellProperty"},
-    {GSchemaPropertyVerseValue, "VValueProperty"},
-    {GSchemaPropertyVerseRestValue, "VRestValueProperty"}};
-
-/** Looks up the exact type FName for a built-in property kind. */
-std::string_view kind_type_name(SchemaPropertyKind kind) noexcept {
-    for (const PropertyKindEntry& entry : GPropertyKindNames) {
-        if (entry.kind == kind) {
-            return entry.name;
-        }
-    }
-    return {};
-}
+constexpr const char* GSection = schema_wire::GSection;
 
 /**
  * Encodes one validated schema node snapshot into wire bytes.
@@ -93,8 +32,9 @@ class SchemaEncoder {
      * Constructs an encoder over a validated node vector with package byte order.
      */
     SchemaEncoder(const Package& package, const std::vector<SchemaNodeRecord>& nodes)
-        : writer_(package.byte_swapped), package_(package), nodes_(nodes), limits_(package.limits) {
-    }
+        : writer_(package.byte_swapped),
+          context_(package.summary.versions, package.summary.custom_versions, package.limits),
+          archive_(writer_, context_), package_(package), nodes_(nodes), limits_(package.limits) {}
 
     /**
      * Encodes the complete property list and returns its bytes.
@@ -110,17 +50,23 @@ class SchemaEncoder {
         if (nodes_[0].info.role != GSchemaRoleRoot) {
             return fail("Schema root node has an invalid role");
         }
-        if (static_cast<std::uint64_t>(nodes_.size()) > GMaxSchemaNodes) {
+        if (static_cast<std::uint64_t>(nodes_.size()) > schema_wire::GMaxSchemaNodes) {
             return fail("Schema node count exceeds limit");
         }
         const std::uint32_t property_count = nodes_[0].info.property_count;
         if (property_count != nodes_[0].info.child_count) {
             return fail("Schema root property_count disagrees with child_count");
         }
-        if (property_count > limits_.max_section_entries || property_count > GMaxSchemaNodes) {
+        if (property_count > limits_.max_section_entries ||
+            property_count > schema_wire::GMaxSchemaNodes) {
             return fail("Schema property_count exceeds configured limit");
         }
-        write_i32(static_cast<std::int32_t>(property_count));
+        std::int32_t header_count = static_cast<std::int32_t>(property_count);
+        const Status header_status =
+            schema_wire::serialize_header_property_count(archive_, header_count);
+        if (!header_status) {
+            return std::unexpected(header_status.error());
+        }
         std::uint32_t child = nodes_[0].info.first_child;
         std::uint32_t seen = 0U;
         while (child != GSchemaNoIndex) {
@@ -145,10 +91,9 @@ class SchemaEncoder {
         return writer_.take_bytes();
     }
 
-  private:
     /** Builds a malformed-property error with schema section context. */
     Error error(const std::string& message) const {
-        return make_error(ErrorCategory::malformed_property, message, GSection, writer_.size());
+        return schema_wire::schema_error(message, archive_.position());
     }
 
     /** Returns an unexpected error for message. */
@@ -156,21 +101,95 @@ class SchemaEncoder {
         return std::unexpected(error(message));
     }
 
-    /** Appends an int32 in package byte order. */
-    void write_i32(std::int32_t value) {
-        writer_.write_i32(value);
-    }
-
-    /** Appends a validated FName reference. */
-    Status write_name(const NameRef& reference, const char* field) {
-        const NameRef& internal = reference;
-        if (!package_.names.is_valid_index(internal.index)) {
-            return std::unexpected(error(std::string(field) + " FName index is out of range"));
+    /** Validates an FName reference before writing it. */
+    Status validate_name(const NameRef& reference, const char* field, std::uint64_t offset) const {
+        if (!package_.names.is_valid_index(reference.index)) {
+            return std::unexpected(schema_wire::schema_error(
+                std::string(field) + " FName index is out of range", offset));
         }
-        writer_.write_name_ref(internal);
         return {};
     }
 
+    /** Validates a package index before writing it. */
+    Status validate_package_ref(std::int32_t value, const char* field, std::uint64_t offset) const {
+        const PackageIndexClassification classification =
+            classify_package_index_for(package_, value);
+        if (!classification.valid) {
+            return std::unexpected(schema_wire::schema_error(
+                std::string(field) + " package index is out of range", offset));
+        }
+        return {};
+    }
+
+    /** Per-field hook adapter used by shared schema wire layout blocks. */
+    struct FieldHooks {
+        /** Owning encoder. */
+        SchemaEncoder& encoder;
+        /** Current field node index. */
+        std::uint32_t field_index = 0U;
+        /** Current field descriptor snapshot. */
+        const SchemaNodeDescriptor& info;
+        /** Collected metadata child indices during metadata save. */
+        const std::vector<std::uint32_t>* metadata = nullptr;
+
+        /** Forwards FName validation to the encoder. */
+        Status validate_name(const NameRef& reference, const char* field, std::uint64_t offset) {
+            return encoder.validate_name(reference, field, offset);
+        }
+        /** Forwards package-index validation to the encoder. */
+        Status validate_package_ref(std::int32_t value, const char* field, std::uint64_t offset) {
+            return encoder.validate_package_ref(value, field, offset);
+        }
+        /** Validates node boolean fields before writing the FField prefix. */
+        Status prepare_field_prefix(std::uint64_t offset) {
+            if (info.has_metadata > 1U || info.has_bool_layout > 1U || info.has_verse_flags > 1U ||
+                info.verse_requires_concrete > 1U || info.verse_requires_castable > 1U) {
+                return std::unexpected(
+                    schema_wire::schema_error("Schema boolean field is not 0 or 1", offset));
+            }
+            return {};
+        }
+        /** Validates and sizes the metadata pair count before writing it. */
+        Status prepare_metadata_save(std::int32_t& pair_count, std::uint64_t offset) {
+            const std::size_t count = metadata == nullptr ? 0U : metadata->size();
+            if (count > encoder.limits_.max_metadata_entries ||
+                static_cast<std::uint64_t>(count) > schema_wire::GMaxSchemaNodes) {
+                return std::unexpected(schema_wire::schema_error(
+                    "Metadata pair count exceeds configured limit", offset));
+            }
+            pair_count = static_cast<std::int32_t>(count);
+            return {};
+        }
+        /** Validates one metadata child and supplies its key and string value. */
+        Status prepare_metadata_entry(std::int32_t index, schema_wire::MetadataSaveEntry& entry,
+                                      std::uint64_t offset) {
+            if (metadata == nullptr || index < 0 ||
+                static_cast<std::size_t>(index) >= metadata->size()) {
+                return std::unexpected(
+                    schema_wire::schema_error("Metadata node has an invalid kind", offset));
+            }
+            const std::uint32_t child = (*metadata)[static_cast<std::size_t>(index)];
+            const SchemaNodeDescriptor meta = encoder.nodes_[child].info;
+            if (meta.kind != GSchemaKindMetadata) {
+                return std::unexpected(
+                    schema_wire::schema_error("Metadata node has an invalid kind", offset));
+            }
+            if (meta.role != GSchemaRoleMetadata || meta.parent_index != field_index) {
+                return std::unexpected(schema_wire::schema_error(
+                    "Invalid metadata node in field metadata map", offset));
+            }
+            entry.key = meta.name;
+            const SchemaNodeRecord& record = encoder.nodes_[child];
+            if (record.has_metadata_wire) {
+                entry.wire_value = &record.metadata_wire;
+            } else {
+                entry.text_value = &record.metadata_value;
+            }
+            return {};
+        }
+    };
+
+  private:
     /** Collects direct child indices, verifying parent links, counts and order. */
     Status collect_children(std::uint32_t index, std::vector<std::uint32_t>& out) {
         if (index >= nodes_.size()) {
@@ -219,9 +238,9 @@ class SchemaEncoder {
     /** Writes one serialized field entry (type FName plus body) recursively. */
     Status encode_field(std::uint32_t index, std::uint32_t role, std::size_t depth,
                         bool allow_none) {
-        const std::size_t max_depth = limits_.max_nesting_depth < GMaxNestingDepth
+        const std::size_t max_depth = limits_.max_nesting_depth < schema_wire::GMaxNestingDepth
                                           ? limits_.max_nesting_depth
-                                          : GMaxNestingDepth;
+                                          : schema_wire::GMaxNestingDepth;
         if (depth > max_depth) {
             return std::unexpected(error("Schema nesting depth exceeds configured limit"));
         }
@@ -229,6 +248,7 @@ class SchemaEncoder {
             return std::unexpected(error("Schema field index is out of range"));
         }
         const SchemaNodeDescriptor info = nodes_[index].info;
+        FieldHooks hooks{*this, index, info, nullptr};
         if (info.kind != GSchemaKindField) {
             return std::unexpected(error("Schema node has an invalid kind"));
         }
@@ -247,7 +267,9 @@ class SchemaEncoder {
                 info.type_name.number != 0) {
                 return std::unexpected(error("External field type FName is invalid"));
             }
-            const Status name_status = write_name(info.type_name, "field type");
+            NameRef type_ref = info.type_name;
+            const Status name_status =
+                schema_wire::serialize_name_ref_field(archive_, type_ref, "field type", hooks);
             if (!name_status) {
                 return name_status;
             }
@@ -265,9 +287,10 @@ class SchemaEncoder {
                 info.has_verse_flags != 0U || info.has_field_path_property_class != 0U) {
                 return std::unexpected(error("Null nested field carries body metadata"));
             }
-            return write_name(info.type_name, "field type");
+            NameRef type_ref = info.type_name;
+            return schema_wire::serialize_name_ref_field(archive_, type_ref, "field type", hooks);
         }
-        const std::string_view type_name = kind_type_name(kind);
+        const std::string_view type_name = schema_wire::type_name_from_kind(kind);
         if (type_name.empty()) {
             return std::unexpected(error("Unknown schema property kind"));
         }
@@ -275,7 +298,9 @@ class SchemaEncoder {
         if (!type_status) {
             return type_status;
         }
-        const Status name_status = write_name(info.type_name, "field type");
+        NameRef type_ref = info.type_name;
+        const Status name_status =
+            schema_wire::serialize_name_ref_field(archive_, type_ref, "field type", hooks);
         if (!name_status) {
             return name_status;
         }
@@ -285,16 +310,15 @@ class SchemaEncoder {
     /** Writes FField base, metadata map, FProperty base and type extras. */
     Status encode_field_body(std::uint32_t index, SchemaPropertyKind kind, std::size_t depth) {
         const SchemaNodeDescriptor info = nodes_[index].info;
-        if (info.has_metadata > 1U || info.has_bool_layout > 1U || info.has_verse_flags > 1U ||
-            info.verse_requires_concrete > 1U || info.verse_requires_castable > 1U) {
-            return std::unexpected(error("Schema boolean field is not 0 or 1"));
+        FieldHooks hooks{*this, index, info, nullptr};
+        schema_wire::FFieldPrefixWire prefix{};
+        prefix.name = info.name;
+        prefix.flags_dummy = info.field_flags_dummy;
+        prefix.has_metadata = info.has_metadata != 0U;
+        Status status = schema_wire::serialize_ffield_prefix(archive_, prefix, hooks);
+        if (!status) {
+            return status;
         }
-        const Status name_status = write_name(info.name, "field NamePrivate");
-        if (!name_status) {
-            return name_status;
-        }
-        writer_.write_u32(info.field_flags_dummy);
-        writer_.write_bool32(info.has_metadata != 0U);
         std::vector<std::uint32_t> children;
         const Status collected = collect_children(index, children);
         if (!collected) {
@@ -319,68 +343,27 @@ class SchemaEncoder {
             return std::unexpected(error("Metadata nodes present without presence flag"));
         }
         if (info.has_metadata != 0U) {
-            const Status meta = encode_metadata(index, metadata);
-            if (!meta) {
-                return meta;
+            hooks.metadata = &metadata;
+            status = schema_wire::serialize_metadata_map(archive_, hooks);
+            if (!status) {
+                return status;
             }
         }
-        if (info.array_dim < GMinArrayDim) {
-            return std::unexpected(error("ArrayDim must be at least 1"));
+        schema_wire::FPropertyBaseWire base{};
+        base.array_dim = info.array_dim;
+        base.element_size = info.element_size;
+        base.property_flags = info.property_flags;
+        base.default_rep_index = info.default_rep_index;
+        base.rep_notify_func = info.rep_notify_func;
+        base.blueprint_replication_condition = info.blueprint_replication_condition;
+        status = schema_wire::serialize_fproperty_base(archive_, base, hooks);
+        if (!status) {
+            return status;
         }
-        if (info.element_size < 0) {
-            return std::unexpected(error("ElementSize is negative"));
-        }
-        write_i32(info.array_dim);
-        write_i32(info.element_size);
-        writer_.write_u64(info.property_flags);
-        writer_.write_u16(info.default_rep_index);
-        const Status rep_status = write_name(info.rep_notify_func, "RepNotifyFunc");
-        if (!rep_status) {
-            return rep_status;
-        }
-        writer_.write_u8(info.blueprint_replication_condition);
         if (nodes_[index].external_field) {
-            return encode_external_extras(index, fields, depth);
+            return encode_external_extras(index, fields, depth, hooks);
         }
-        return encode_extras(index, kind, fields, depth);
-    }
-
-    /** Writes metadata pairs in the stored sibling order. */
-    Status encode_metadata(std::uint32_t field_index, const std::vector<std::uint32_t>& metadata) {
-        if (metadata.size() > limits_.max_metadata_entries ||
-            static_cast<std::uint64_t>(metadata.size()) > GMaxSchemaNodes) {
-            return std::unexpected(error("Metadata pair count exceeds configured limit"));
-        }
-        write_i32(static_cast<std::int32_t>(metadata.size()));
-        for (const std::uint32_t child : metadata) {
-            const SchemaNodeDescriptor meta = nodes_[child].info;
-            if (meta.kind != GSchemaKindMetadata) {
-                return std::unexpected(error("Metadata node has an invalid kind"));
-            }
-            if (meta.role != GSchemaRoleMetadata || meta.parent_index != field_index) {
-                return std::unexpected(error("Invalid metadata node in field metadata map"));
-            }
-            const Status key_status = write_name(meta.name, "metadata key");
-            if (!key_status) {
-                return key_status;
-            }
-            const SchemaNodeRecord& record = nodes_[child];
-            if (record.has_metadata_wire) {
-                const Status str_status = writer_.write_fstring(record.metadata_wire);
-                if (!str_status) {
-                    return std::unexpected(error("Metadata FString encoding failed"));
-                }
-            } else {
-                FString value;
-                value.encoding = FString::Encoding::ansi;
-                value.ansi.assign(record.metadata_value.begin(), record.metadata_value.end());
-                const Status str_status = writer_.write_fstring(value);
-                if (!str_status) {
-                    return std::unexpected(error("Metadata FString encoding failed"));
-                }
-            }
-        }
-        return {};
+        return encode_extras(index, kind, fields, depth, hooks);
     }
 
     /** Verifies an unsigned value fits its declared wire width. */
@@ -400,7 +383,8 @@ class SchemaEncoder {
 
     /** Writes extras for a registered external field type from decoded records. */
     Status encode_external_extras(std::uint32_t field_index,
-                                  const std::vector<std::uint32_t>& fields, std::size_t depth) {
+                                  const std::vector<std::uint32_t>& fields, std::size_t depth,
+                                  FieldHooks& hooks) {
         const std::vector<SchemaExtraRecord>& extras = nodes_[field_index].external_extras;
         std::size_t cursor = 0U;
         for (const SchemaExtraRecord& extra : extras) {
@@ -412,53 +396,85 @@ class SchemaEncoder {
                 if (!fits_unsigned(extra.unsigned_value, 8U)) {
                     return std::unexpected(error("External uint8 extra overflows"));
                 }
-                writer_.write_u8(static_cast<std::uint8_t>(extra.unsigned_value));
+                if (const Status status =
+                        archive_.u8(static_cast<std::uint8_t>(extra.unsigned_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::int16:
                 if (!fits_signed(extra.signed_value, 16U)) {
                     return std::unexpected(error("External int16 extra overflows"));
                 }
-                writer_.write_i16(static_cast<std::int16_t>(extra.signed_value));
+                if (const Status status =
+                        archive_.i16(static_cast<std::int16_t>(extra.signed_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::uint16:
                 if (!fits_unsigned(extra.unsigned_value, 16U)) {
                     return std::unexpected(error("External uint16 extra overflows"));
                 }
-                writer_.write_u16(static_cast<std::uint16_t>(extra.unsigned_value));
+                if (const Status status =
+                        archive_.u16(static_cast<std::uint16_t>(extra.unsigned_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::int32:
                 if (!fits_signed(extra.signed_value, 32U)) {
                     return std::unexpected(error("External int32 extra overflows"));
                 }
-                writer_.write_i32(static_cast<std::int32_t>(extra.signed_value));
+                if (const Status status =
+                        archive_.i32(static_cast<std::int32_t>(extra.signed_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::uint32:
                 if (!fits_unsigned(extra.unsigned_value, 32U)) {
                     return std::unexpected(error("External uint32 extra overflows"));
                 }
-                writer_.write_u32(static_cast<std::uint32_t>(extra.unsigned_value));
+                if (const Status status =
+                        archive_.u32(static_cast<std::uint32_t>(extra.unsigned_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::int64:
-                writer_.write_i64(extra.signed_value);
+                if (const Status status = archive_.i64(extra.signed_value); !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::uint64:
-                writer_.write_u64(extra.unsigned_value);
+                if (const Status status = archive_.u64(extra.unsigned_value); !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::float32:
-                writer_.write_f32(static_cast<float>(extra.floating_value));
+                if (const Status status = archive_.f32(static_cast<float>(extra.floating_value));
+                    !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::float64:
-                writer_.write_f64(extra.floating_value);
+                if (const Status status = archive_.f64(extra.floating_value); !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::bool32:
-                writer_.write_bool32(extra.bool_value);
+                if (const Status status = archive_.bool32(extra.bool_value); !status) {
+                    return status;
+                }
                 break;
             case SchemaExtraKind::fname: {
                 if (!extra.has_name) {
                     return std::unexpected(error("External FName extra is missing"));
                 }
-                const Status name_status =
-                    write_name({extra.name.index, extra.name.number}, "external extra FName");
+                NameRef name{extra.name.index, extra.name.number};
+                const Status name_status = schema_wire::serialize_name_ref_field(
+                    archive_, name, "external extra FName", hooks);
                 if (!name_status) {
                     return name_status;
                 }
@@ -473,7 +489,9 @@ class SchemaEncoder {
                 if (!classification.valid) {
                     return std::unexpected(error("External package index is out of range"));
                 }
-                writer_.write_i32(extra.package_ref);
+                if (const Status status = archive_.i32(extra.package_ref); !status) {
+                    return status;
+                }
                 break;
             }
             case SchemaExtraKind::nested_field: {
@@ -533,7 +551,8 @@ class SchemaEncoder {
 
     /** Writes concrete type-specific extras after the FProperty base. */
     Status encode_extras(std::uint32_t field_index, SchemaPropertyKind kind,
-                         const std::vector<std::uint32_t>& fields, std::size_t depth) {
+                         const std::vector<std::uint32_t>& fields, std::size_t depth,
+                         FieldHooks& hooks) {
         const SchemaNodeDescriptor info = nodes_[field_index].info;
         std::size_t cursor = 0U;
         const auto finish = [&]() -> Status {
@@ -542,16 +561,27 @@ class SchemaEncoder {
             }
             return {};
         };
-        switch (kind) {
-        case GSchemaPropertyByte: {
-            const Status primary = encode_primary_ref(info, "ByteProperty Enum");
+        switch (schema_wire::extras_shape(kind)) {
+        case schema_wire::ExtrasShape::primary_ref: {
+            const char* field = "Object-family package index";
+            switch (kind) {
+            case GSchemaPropertyByte:
+                field = "ByteProperty Enum";
+                break;
+            case GSchemaPropertyEnum:
+                field = "EnumProperty Enum";
+                break;
+            default:
+                break;
+            }
+            const Status primary = encode_primary_ref(info, field, hooks);
             if (!primary) {
                 return primary;
             }
             return finish();
         }
-        case GSchemaPropertyEnum: {
-            const Status primary = encode_primary_ref(info, "EnumProperty Enum");
+        case schema_wire::ExtrasShape::enum_ref_nested: {
+            const Status primary = encode_primary_ref(info, "EnumProperty Enum", hooks);
             if (!primary) {
                 return primary;
             }
@@ -562,46 +592,35 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case GSchemaPropertyBool: {
+        case schema_wire::ExtrasShape::bool_layout: {
             if (info.has_bool_layout == 0U) {
                 return std::unexpected(error("BoolProperty lacks its layout bytes"));
             }
-            writer_.write_u8(info.bool_field_size);
-            writer_.write_u8(info.bool_byte_offset);
-            writer_.write_u8(info.bool_byte_mask);
-            writer_.write_u8(info.bool_field_mask);
-            writer_.write_u8(info.bool_bool_size);
-            writer_.write_u8(info.bool_native_bool);
-            return finish();
-        }
-        case GSchemaPropertyObject:
-        case GSchemaPropertyWeakObject:
-        case GSchemaPropertyLazyObject:
-        case GSchemaPropertyInterface:
-        case GSchemaPropertySoftObject:
-        case GSchemaPropertyStruct: {
-            const Status primary = encode_primary_ref(info, "Object-family package index");
-            if (!primary) {
-                return primary;
+            schema_wire::BoolLayoutWire wire{};
+            wire.field_size = info.bool_field_size;
+            wire.byte_offset = info.bool_byte_offset;
+            wire.byte_mask = info.bool_byte_mask;
+            wire.field_mask = info.bool_field_mask;
+            wire.bool_size = info.bool_bool_size;
+            wire.native_bool = info.bool_native_bool;
+            const Status layout_status = schema_wire::serialize_bool_layout(archive_, wire);
+            if (!layout_status) {
+                return layout_status;
             }
             return finish();
         }
-        case GSchemaPropertyClass:
-        case GSchemaPropertySoftClass: {
-            const Status primary = encode_primary_ref(info, "PropertyClass");
+        case schema_wire::ExtrasShape::class_refs: {
+            const Status primary = encode_primary_ref(info, "PropertyClass", hooks);
             if (!primary) {
                 return primary;
             }
-            const Status secondary = encode_secondary_ref(info, "MetaClass");
+            const Status secondary = encode_secondary_ref(info, "MetaClass", hooks);
             if (!secondary) {
                 return secondary;
             }
             return finish();
         }
-        case GSchemaPropertyArray:
-        case GSchemaPropertySet:
-        case GSchemaPropertyOptional:
-        case GSchemaPropertyVerseString: {
+        case schema_wire::ExtrasShape::nested_inner: {
             const Status nested =
                 encode_nested(field_index, GSchemaRoleInner, fields, cursor, depth);
             if (!nested) {
@@ -609,7 +628,7 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case GSchemaPropertyMap: {
+        case schema_wire::ExtrasShape::map_key_value: {
             const Status key = encode_nested(field_index, GSchemaRoleKey, fields, cursor, depth);
             if (!key) {
                 return key;
@@ -621,60 +640,47 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case GSchemaPropertyDelegate:
-        case GSchemaPropertyMulticastInlineDelegate:
-        case GSchemaPropertyMulticastSparseDelegate: {
-            const Status primary = encode_primary_ref(info, "Delegate SignatureFunction");
+        case schema_wire::ExtrasShape::delegate_ref: {
+            const Status primary = encode_primary_ref(info, "Delegate SignatureFunction", hooks);
             if (!primary) {
                 return primary;
             }
             return finish();
         }
-        case GSchemaPropertyFieldPath: {
+        case schema_wire::ExtrasShape::field_path_name: {
             if (info.has_field_path_property_class == 0U) {
                 return std::unexpected(error("FieldPathProperty lacks its PropertyClass FName"));
             }
-            const Status name_status =
-                write_name(info.field_path_property_class, "FieldPathProperty PropertyClass");
+            NameRef property_class = info.field_path_property_class;
+            const Status name_status = schema_wire::serialize_name_ref_field(
+                archive_, property_class, "FieldPathProperty PropertyClass", hooks);
             if (!name_status) {
                 return name_status;
             }
             return finish();
         }
-        case GSchemaPropertyVerseClass: {
-            const Status primary = encode_primary_ref(info, "PropertyClass");
+        case schema_wire::ExtrasShape::verse_class: {
+            const Status primary = encode_primary_ref(info, "PropertyClass", hooks);
             if (!primary) {
                 return primary;
             }
-            const Status secondary = encode_secondary_ref(info, "MetaClass");
+            const Status secondary = encode_secondary_ref(info, "MetaClass", hooks);
             if (!secondary) {
                 return secondary;
             }
             if (info.has_verse_flags == 0U) {
                 return std::unexpected(error("VerseClassProperty lacks its boolean flags"));
             }
-            writer_.write_bool32(info.verse_requires_concrete != 0U);
-            writer_.write_bool32(info.verse_requires_castable != 0U);
+            bool requires_concrete = info.verse_requires_concrete != 0U;
+            bool requires_castable = info.verse_requires_castable != 0U;
+            const Status flags_status =
+                schema_wire::serialize_verse_flags(archive_, requires_concrete, requires_castable);
+            if (!flags_status) {
+                return flags_status;
+            }
             return finish();
         }
-        case GSchemaPropertyInt8:
-        case GSchemaPropertyInt16:
-        case GSchemaPropertyInt32:
-        case GSchemaPropertyInt64:
-        case GSchemaPropertyUInt16:
-        case GSchemaPropertyUInt32:
-        case GSchemaPropertyUInt64:
-        case GSchemaPropertyFloat:
-        case GSchemaPropertyDouble:
-        case GSchemaPropertyName:
-        case GSchemaPropertyStr:
-        case GSchemaPropertyUtf8Str:
-        case GSchemaPropertyAnsiStr:
-        case GSchemaPropertyText:
-        case GSchemaPropertyVerseDynamic:
-        case GSchemaPropertyVerseCell:
-        case GSchemaPropertyVerseValue:
-        case GSchemaPropertyVerseRestValue:
+        case schema_wire::ExtrasShape::none:
             return finish();
         default:
             return std::unexpected(error("Unsupported schema property kind"));
@@ -682,30 +688,31 @@ class SchemaEncoder {
     }
 
     /** Writes a validated package index extra. */
-    Status write_package_ref(std::uint32_t has_value, std::int32_t value, const char* field) {
+    Status write_package_ref(std::uint32_t has_value, std::int32_t value, const char* field,
+                             FieldHooks& hooks) {
         if (has_value == 0U) {
             return std::unexpected(error(std::string(field) + " is missing its package index"));
         }
-        const PackageIndexClassification classification =
-            classify_package_index_for(package_, value);
-        if (!classification.valid) {
-            return std::unexpected(error(std::string(field) + " package index is out of range"));
-        }
-        writer_.write_i32(value);
-        return {};
+        std::int32_t raw = value;
+        return schema_wire::serialize_package_ref_field(archive_, raw, field, hooks);
     }
 
     /** Writes a primary package index extra. */
-    Status encode_primary_ref(const SchemaNodeDescriptor& info, const char* field) {
-        return write_package_ref(info.has_object_ref, info.object_ref, field);
+    Status encode_primary_ref(const SchemaNodeDescriptor& info, const char* field,
+                              FieldHooks& hooks) {
+        return write_package_ref(info.has_object_ref, info.object_ref, field, hooks);
     }
 
     /** Writes a secondary package index extra. */
-    Status encode_secondary_ref(const SchemaNodeDescriptor& info, const char* field) {
-        return write_package_ref(info.has_secondary_object_ref, info.secondary_object_ref, field);
+    Status encode_secondary_ref(const SchemaNodeDescriptor& info, const char* field,
+                                FieldHooks& hooks) {
+        return write_package_ref(info.has_secondary_object_ref, info.secondary_object_ref, field,
+                                 hooks);
     }
 
     BinaryWriter writer_;
+    SerializationContext context_;
+    SaveArchive archive_;
     const Package& package_;
     const std::vector<SchemaNodeRecord>& nodes_;
     ParseLimits limits_;

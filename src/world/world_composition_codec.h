@@ -18,59 +18,59 @@
 namespace libuasset {
 
 struct WorldCompositionTileDecoded {
-  NameRef package_name{};
-  std::int32_t position_x = 0;
-  std::int32_t position_y = 0;
-  std::int32_t position_z = 0;
-  std::array<float, 6> bounds{};
-  std::string layer_name;
-  std::int32_t layer_reserved0 = 0;
-  std::int32_t layer_reserved1_x = 0;
-  std::int32_t layer_reserved1_y = 0;
-  std::int32_t layer_streaming_distance = 0;
-  std::uint32_t lod_count = 0U;
-  bool layer_distance_streaming_enabled = false;
-  bool has_3d_position = false;
-  bool hide_in_tile_view = false;
-  std::string parent_name;
-  std::vector<std::uint32_t> lod_words;
-  std::int32_t z_order = 0;
-  std::vector<NameRef> lod_names;
+    NameRef package_name{};
+    std::int32_t position_x = 0;
+    std::int32_t position_y = 0;
+    std::int32_t position_z = 0;
+    std::array<float, 6> bounds{};
+    std::string layer_name;
+    std::int32_t layer_reserved0 = 0;
+    std::int32_t layer_reserved1_x = 0;
+    std::int32_t layer_reserved1_y = 0;
+    std::int32_t layer_streaming_distance = 0;
+    std::uint32_t lod_count = 0U;
+    bool layer_distance_streaming_enabled = false;
+    bool has_3d_position = false;
+    bool hide_in_tile_view = false;
+    std::string parent_name;
+    std::vector<std::uint32_t> lod_words;
+    std::int32_t z_order = 0;
+    std::vector<NameRef> lod_names;
 };
 
 struct WorldCompositionTilesDecoded {
-  std::vector<WorldCompositionTileDecoded> tiles;
+    std::vector<WorldCompositionTileDecoded> tiles;
 };
 
 struct WorldCompositionTileDecodeResult {
-  WorldCompositionTileDecoded tile;
-  std::size_t consumed = 0U;
+    WorldCompositionTileDecoded tile;
+    std::size_t consumed = 0U;
 };
 
 struct WorldCompositionTilesDecodeResult {
-  WorldCompositionTilesDecoded tiles;
-  std::size_t consumed = 0U;
+    WorldCompositionTilesDecoded tiles;
+    std::size_t consumed = 0U;
 };
 
 struct WorldCompositionTileEncodeInput {
-  NameRef package_name{};
-  std::int32_t position_x = 0;
-  std::int32_t position_y = 0;
-  std::int32_t position_z = 0;
-  std::array<float, 6> bounds{};
-  FString layer_name;
-  FString parent_name;
-  std::int32_t layer_reserved0 = 0;
-  std::int32_t layer_reserved1_x = 0;
-  std::int32_t layer_reserved1_y = 0;
-  std::int32_t layer_streaming_distance = 0;
-  bool layer_distance_streaming_enabled = false;
-  std::int32_t z_order = 0;
-  std::uint32_t lod_count = 0U;
-  bool has_3d_position = false;
-  bool hide_in_tile_view = false;
-  std::vector<std::uint32_t> lod_words;
-  std::vector<NameRef> lod_names;
+    NameRef package_name{};
+    std::int32_t position_x = 0;
+    std::int32_t position_y = 0;
+    std::int32_t position_z = 0;
+    std::array<float, 6> bounds{};
+    FString layer_name;
+    FString parent_name;
+    std::int32_t layer_reserved0 = 0;
+    std::int32_t layer_reserved1_x = 0;
+    std::int32_t layer_reserved1_y = 0;
+    std::int32_t layer_streaming_distance = 0;
+    bool layer_distance_streaming_enabled = false;
+    std::int32_t z_order = 0;
+    std::uint32_t lod_count = 0U;
+    bool has_3d_position = false;
+    bool hide_in_tile_view = false;
+    std::vector<std::uint32_t> lod_words;
+    std::vector<NameRef> lod_names;
 };
 
 /** Gate flags for the current FWorldCompositionTile layout. */
@@ -84,13 +84,11 @@ Status validate_world_composition_flags(std::uint32_t flags);
 
 /** Decodes one FWorldCompositionTile from reader state. */
 Status decode_world_composition_tile(BinaryReader& reader, std::uint32_t flags,
-                                     const ParseLimits& limits,
-                                     WorldCompositionTileDecoded& out);
+                                     const ParseLimits& limits, WorldCompositionTileDecoded& out);
 
 /** Decodes a persisted TArray<FWorldCompositionTile>. */
 Status decode_world_composition_tiles(BinaryReader& reader, std::uint32_t flags,
-                                      const ParseLimits& limits,
-                                      WorldCompositionTilesDecoded& out);
+                                      const ParseLimits& limits, WorldCompositionTilesDecoded& out);
 
 /** Decodes one standalone FWorldCompositionTile wire region. */
 ValueResult<WorldCompositionTileDecodeResult>

@@ -7,26 +7,24 @@
 #include "core/parse_limits.h"
 #include "core/versioning.h"
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "world/world_package_reference.h"
+#include "world/world_prefix_layout.h"
 
 namespace libuasset {
 
 namespace {
 
-constexpr const char* GSection = "world-levels";
+using world_prefix_layout::GMaxEntries;
+using world_prefix_layout::GNameRefBytes;
+
+constexpr const char* GSection = world_prefix_layout::GWorldLevelsSection;
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
-constexpr std::int64_t GPrefixBytes = 4;
-constexpr std::int32_t GMaxLevelRefs = 1 << 20;
-constexpr std::uint64_t GLevelRefBytes = 4U;
-constexpr std::uint32_t GModeLoadingSaving = 0U;
-constexpr std::uint32_t GModeNonLoading = 1U;
-constexpr std::size_t GMaxEntries = 1U << 20;
-constexpr std::size_t GNameRefBytes = 8U;
-constexpr std::size_t GTransformRotationCount = 4U;
-constexpr std::size_t GTransformTranslationCount = 3U;
-constexpr std::size_t GTransformScaleCount = 3U;
+constexpr std::size_t GTransformRotationCount = world_prefix_layout::GTransformRotationCount;
+constexpr std::size_t GTransformTranslationCount = world_prefix_layout::GTransformTranslationCount;
+constexpr std::size_t GTransformScaleCount = world_prefix_layout::GTransformScaleCount;
 
 } // namespace
 
@@ -60,7 +58,7 @@ Status validate_world_prefix_offsets(const Package& package, std::uint32_t expor
             make_error(ErrorCategory::unsupported_operation,
                        "Loading/saving UWorld prefix requires UE5 script offsets", GSection));
     }
-    if (entry.script_serialization_start_offset != GPrefixBytes ||
+    if (entry.script_serialization_start_offset != world_prefix_layout::GWorldPrefixBytes ||
         entry.script_serialization_end_offset <= entry.script_serialization_start_offset) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "UWorld loading/saving prefix is not four bytes",
@@ -84,7 +82,7 @@ ValueResult<WorldPrefixDecode> decode_world_prefix(const Package& package,
     }
     const std::int64_t start = entry.script_serialization_start_offset;
     const std::int64_t end = entry.script_serialization_end_offset;
-    if (start != GPrefixBytes || end <= start) {
+    if (start != world_prefix_layout::GWorldPrefixBytes || end <= start) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "UWorld prefix is not the four-byte loading/saving PersistentLevel form", GSection));
@@ -99,8 +97,10 @@ ValueResult<WorldPrefixDecode> decode_world_prefix(const Package& package,
                                           "Export script offsets exceed the payload", GSection));
     }
     BinaryReader reader(payload, package.byte_swapped);
+    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    LoadArchive archive(reader, context);
     std::int32_t persistent_level = 0;
-    if (!reader.read_i32(persistent_level)) {
+    if (!archive.i32(persistent_level)) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "UWorld PersistentLevel reference is truncated",
                                           GSection));
@@ -135,82 +135,37 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
         entry.has_script_offsets ? entry.script_serialization_start_offset : 0;
     const std::int64_t script_end =
         entry.has_script_offsets ? entry.script_serialization_end_offset : 0;
-    if (archive_mode == GModeLoadingSaving) {
+    if (world_prefix_layout::world_mode_is_loading(archive_mode)) {
         if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
             !entry.has_script_offsets) {
             return std::unexpected(
                 make_error(ErrorCategory::unsupported_operation,
                            "Loading/saving UWorld prefix requires UE5 script offsets", GSection));
         }
-        if (script_start != GPrefixBytes || script_end <= script_start) {
+        if (script_start != world_prefix_layout::GWorldPrefixBytes || script_end <= script_start) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                               "UWorld loading/saving prefix is not four bytes",
                                               GSection));
         }
     }
     BinaryReader reader(payload, package.byte_swapped);
+    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    LoadArchive archive(reader, context);
+    world_prefix_layout::WorldNativePrefixWire wire;
+    const auto validate_ref = [&package](std::int32_t reference) -> Status {
+        return validate_world_package_reference(package, reference, "World/level", GSection);
+    };
+    const Status transferred = world_prefix_layout::transfer_world_native_prefix(
+        archive, wire, archive_mode, validate_ref);
+    if (!transferred) {
+        return std::unexpected(transferred.error());
+    }
     WorldNativePrefixDecoded decoded;
-    std::int32_t persistent_level = 0;
-    Status read = reader.read_i32(persistent_level);
-    if (!read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "UWorld PersistentLevel is truncated", GSection));
-    }
-    const Status persistent_status =
-        validate_world_package_reference(package, persistent_level, "World/level", GSection);
-    if (!persistent_status) {
-        return std::unexpected(persistent_status.error());
-    }
-    decoded.persistent_level = persistent_level;
-    if (archive_mode == GModeNonLoading) {
-        std::int32_t level_count = 0;
-        read = reader.read_i32(level_count);
-        const std::size_t max_level_refs = bounded_limit(effective_max_entries(package.limits),
-                                                         static_cast<std::size_t>(GMaxLevelRefs));
-        if (!read || level_count < 0 || static_cast<std::uint64_t>(level_count) > max_level_refs) {
-            return std::unexpected(bounded_limit_error(ErrorCategory::malformed_structure,
-                                                       "UWorld Levels array count is invalid",
-                                                       GSection, "world.levels", max_level_refs));
-        }
-        const std::uint64_t level_bytes = static_cast<std::uint64_t>(level_count) * GLevelRefBytes;
-        if (level_bytes > reader.remaining()) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "UWorld Levels array entries are truncated",
-                                              GSection));
-        }
-        decoded.levels.reserve(static_cast<std::size_t>(level_count));
-        for (std::int32_t index = 0; index < level_count; ++index) {
-            std::int32_t level_ref = 0;
-            read = reader.read_i32(level_ref);
-            if (!read) {
-                return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "UWorld Levels array is truncated", GSection));
-            }
-            const Status level_status =
-                validate_world_package_reference(package, level_ref, "World/level", GSection);
-            if (!level_status) {
-                return std::unexpected(level_status.error());
-            }
-            decoded.levels.push_back(level_ref);
-        }
-        std::int32_t current_level = 0;
-        read = reader.read_i32(current_level);
-        if (!read) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "UWorld CurrentLevel is truncated", GSection));
-        }
-        const Status current_status =
-            validate_world_package_reference(package, current_level, "World/level", GSection);
-        if (!current_status) {
-            return std::unexpected(current_status.error());
-        }
-        decoded.current_level = current_level;
-        ParseLimits limits = package.limits;
-        ValueResult<FString> url = reader.read_fstring(limits);
-        if (!url) {
-            return std::unexpected(url.error());
-        }
-        decoded.url = url->to_utf8();
+    decoded.persistent_level = wire.persistent_level;
+    decoded.current_level = wire.current_level;
+    decoded.levels = std::move(wire.levels);
+    decoded.url = std::move(wire.url_text);
+    if (world_prefix_layout::world_mode_is_non_loading(archive_mode)) {
         if (entry.has_script_offsets && script_start > 0 &&
             script_start != static_cast<std::int64_t>(reader.position())) {
             return std::unexpected(
@@ -235,14 +190,16 @@ ValueResult<LevelActorsDecode> decode_level_actors(bool swapped,
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ULevel Actors count is truncated", GSection));
     }
-    const std::size_t max_level_refs = bounded_limit(effective_max_entries(ParseLimits{}),
-                                                     static_cast<std::size_t>(GMaxLevelRefs));
+    const std::size_t max_level_refs =
+        bounded_limit(effective_max_entries(ParseLimits{}),
+                      static_cast<std::size_t>(world_prefix_layout::GMaxLevelRefs));
     if (count < 0 || static_cast<std::uint64_t>(count) > max_level_refs) {
         return std::unexpected(bounded_limit_error(ErrorCategory::malformed_structure,
                                                    "ULevel Actors count is invalid", GSection,
                                                    "level.actors", max_level_refs));
     }
-    const std::uint64_t needed = static_cast<std::uint64_t>(count) * GLevelRefBytes;
+    const std::uint64_t needed =
+        static_cast<std::uint64_t>(count) * world_prefix_layout::GLevelRefBytes;
     if (needed > reader.remaining()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ULevel Actors array is truncated", GSection));
@@ -268,7 +225,7 @@ ValueResult<std::int32_t> read_level_actor_ref(std::span<const std::uint8_t> byt
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Actor reference is truncated", GSection));
     }
-    Status seek = reader.seek(offset);
+    const Status seek = reader.seek(offset);
     if (!seek) {
         return std::unexpected(seek.error());
     }
@@ -358,34 +315,21 @@ Status read_transform_wire(BinaryReader& reader, double rotation[4], double tran
     return status;
 }
 
-Status read_class_path_wire(BinaryReader& reader, const Package& package, bool top_level,
-                            NameRef& package_name, NameRef& asset_name) {
-    if (!top_level) {
-        return read_validated_name(reader, package, asset_name);
-    }
-    Status status = read_validated_name(reader, package, package_name);
-    if (status) {
-        status = read_validated_name(reader, package, asset_name);
-    }
-    return status;
-}
-
 ValueResult<RuntimeCellDataPrefixDecoded>
 decode_runtime_cell_data_prefix(bool swapped, std::span<const std::uint8_t> bytes) {
     BinaryReader reader(bytes, swapped);
-    ValueResult<FString> debug_name = reader.read_fstring(ParseLimits{});
-    if (!debug_name) {
-        return std::unexpected(debug_name.error());
+    SerializationContext context = world_prefix_layout::make_context(ParseLimits{});
+    LoadArchive archive(reader, context);
+    world_prefix_layout::RuntimeCellDataPrefixWire wire;
+    const Status status = world_prefix_layout::transfer_runtime_cell_data_prefix(archive, wire);
+    if (!status) {
+        return std::unexpected(status.error());
     }
     RuntimeCellDataPrefixDecoded decoded;
-    decoded.debug_name_length = debug_name->stored_character_units();
-    decoded.opaque_tail_offset = reader.position();
-    decoded.consumed = static_cast<std::size_t>(reader.position());
-    ValueResult<std::string> text = debug_name->to_utf8();
-    if (!text) {
-        return std::unexpected(text.error());
-    }
-    decoded.debug_name = std::move(*text);
+    decoded.debug_name_length = wire.debug_name_length;
+    decoded.opaque_tail_offset = wire.opaque_tail_offset;
+    decoded.consumed = wire.consumed;
+    decoded.debug_name = std::move(wire.debug_name_text);
     return decoded;
 }
 
@@ -434,67 +378,40 @@ ValueResult<RuntimeCellMappingDecoded>
 decode_runtime_cell_mapping(const Package& package, std::span<const std::uint8_t> bytes,
                             const char* section) {
     BinaryReader reader(bytes, package.byte_swapped);
-    const bool lwc = package.summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
+    world_prefix_layout::CellMappingContext context(package);
+    LoadArchive archive(reader, context.context());
+    world_prefix_layout::RuntimeCellMappingWire wire;
+    const Status status =
+        world_prefix_layout::transfer_runtime_cell_mapping(archive, package, wire, section);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
     RuntimeCellMappingDecoded decoded;
-    Status status = read_validated_name(reader, package, decoded.package_name);
-    if (status) {
-        status = read_validated_name(reader, package, decoded.path);
+    decoded.package_name = wire.package_name;
+    decoded.path = wire.path;
+    decoded.base_class_package_name = wire.base_class_package_name;
+    decoded.base_class_name = wire.base_class_name;
+    decoded.native_class_package_name = wire.native_class_package_name;
+    decoded.native_class_name = wire.native_class_name;
+    decoded.container_id_words = wire.container_id_words;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        decoded.container_rotation[index] = wire.container_rotation[index];
+        decoded.editor_parent_rotation[index] = wire.editor_parent_rotation[index];
     }
-    if (!status) {
-        return std::unexpected(status.error());
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        decoded.container_translation[index] = wire.container_translation[index];
+        decoded.container_scale[index] = wire.container_scale[index];
+        decoded.editor_parent_translation[index] = wire.editor_parent_translation[index];
+        decoded.editor_parent_scale[index] = wire.editor_parent_scale[index];
     }
-    status = read_class_path_wire(reader, package, true, decoded.base_class_package_name,
-                                  decoded.base_class_name);
-    if (status) {
-        status = read_class_path_wire(reader, package, true, decoded.native_class_package_name,
-                                      decoded.native_class_name);
-    }
-    if (status) {
-        status = read_guid_words(reader, decoded.container_id_words.data());
-    }
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = read_transform_wire(reader, decoded.container_rotation, decoded.container_translation,
-                                 decoded.container_scale, lwc);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status =
-        read_transform_wire(reader, decoded.editor_parent_rotation,
-                            decoded.editor_parent_translation, decoded.editor_parent_scale, lwc);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = read_validated_name(reader, package, decoded.container_package);
-    if (status) {
-        status = read_validated_name(reader, package, decoded.world_package);
-    }
-    if (status) {
-        status = read_guid_words(reader, decoded.actor_instance_guid_words.data());
-    }
-    if (status) {
-        status = read_validated_name(reader, package, decoded.loaded_path);
-    }
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = reader.read_bool32(decoded.is_editor_only);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    std::int32_t override_count = 0;
-    status = reader.read_i32(override_count);
-    const std::size_t max_entries =
-        bounded_limit(effective_max_entries(package.limits), GMaxEntries);
-    if (!status || override_count < 0 || static_cast<std::uint32_t>(override_count) > max_entries) {
-        return std::unexpected(bounded_limit_error(ErrorCategory::malformed_structure,
-                                                   "PropertyOverrides array count is invalid",
-                                                   section, "property_overrides", max_entries));
-    }
-    decoded.property_override_count = static_cast<std::uint32_t>(override_count);
-    decoded.opaque_tail_offset = reader.position();
-    decoded.opaque_tail_size = reader.remaining();
+    decoded.container_package = wire.container_package;
+    decoded.world_package = wire.world_package;
+    decoded.actor_instance_guid_words = wire.actor_instance_guid_words;
+    decoded.loaded_path = wire.loaded_path;
+    decoded.is_editor_only = wire.is_editor_only;
+    decoded.property_override_count = wire.property_override_count;
+    decoded.opaque_tail_offset = wire.opaque_tail_offset;
+    decoded.opaque_tail_size = wire.opaque_tail_size;
     return decoded;
 }
 

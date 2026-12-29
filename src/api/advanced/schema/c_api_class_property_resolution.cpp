@@ -292,8 +292,8 @@ uasset_status uasset_package_resolve_class_properties(
                                     "Export index is out of range", GSection);
             }
             if ((request->flags & UASSET_CLASS_PROPERTY_CDO_EXPORT) != 0U &&
-                (source.exports[request->export_index].object_flags &
-                 GClassDefaultObjectFlag) == 0U) {
+                (source.exports[request->export_index].object_flags & GClassDefaultObjectFlag) ==
+                    0U) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export is not flagged as a class default object", GSection);
             }

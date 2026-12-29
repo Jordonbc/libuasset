@@ -193,9 +193,9 @@ translate_and_validate_gate_versions(const uasset_world_partition_versions& vers
                                      libuasset::WorldPartitionVersions& out_versions) {
     if (versions.struct_size != 0U &&
         versions.struct_size < sizeof(uasset_world_partition_versions)) {
-        return std::unexpected(libuasset::make_error(
-            libuasset::ErrorCategory::invalid_argument, "Versions struct_size is too small",
-            GSection));
+        return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::invalid_argument,
+                                                     "Versions struct_size is too small",
+                                                     GSection));
     }
     out_versions = translate_world_partition_versions(versions);
     return libuasset::validate_world_partition_gate_versions(out_versions, true);
@@ -205,9 +205,9 @@ translate_and_validate_gate_versions(const uasset_world_partition_versions& vers
 libuasset::ValueResult<WpActorDescriptorState>
 decode_descriptor_payload(const libuasset::Package& package, const uint8_t* data, size_t size,
                           const libuasset::WorldPartitionVersions& versions) {
-    const std::span<const std::uint8_t> bytes =
-        data == nullptr ? std::span<const std::uint8_t>()
-                        : std::span<const std::uint8_t>(data, size);
+    const std::span<const std::uint8_t> bytes = data == nullptr
+                                                    ? std::span<const std::uint8_t>()
+                                                    : std::span<const std::uint8_t>(data, size);
     return libuasset::decode_wp_actor_descriptor(package, bytes, versions);
 }
 

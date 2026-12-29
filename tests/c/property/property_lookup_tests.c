@@ -165,8 +165,9 @@ static int test_lookup(void) {
     memset(&match, 0, sizeof(match));
     if (uasset_property_lookup_result_get(result, 0U, &match, &error) != UASSET_OK ||
         match.property_ordinal != 0U || match.array_index != 2 || !match.has_array_index ||
-        !match.ambiguous || match.duplicate_name || match.name.index != ni[8] ||
-        match.root_type.index != ni[6] || !match.has_value_bytes || match.value_size != 4U) {
+        !match.ambiguous || match.duplicate_name || match.name.index != (int32_t)ni[8] ||
+        match.root_type.index != (int32_t)ni[6] || !match.has_value_bytes ||
+        match.value_size != 4U) {
         fprintf(stderr, "match0 mismatch\n");
         goto fail;
     }
@@ -217,7 +218,7 @@ static int test_lookup(void) {
     memset(&match, 0, sizeof(match));
     if (uasset_property_lookup_result_get(result, 0U, &match, &error) != UASSET_OK ||
         match.property_ordinal != 1U || !match.has_property_guid || match.ambiguous ||
-        match.name.index != ni[9] || match.root_type.index != ni[7]) {
+        match.name.index != (int32_t)ni[9] || match.root_type.index != (int32_t)ni[7]) {
         goto fail;
     }
     if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) !=

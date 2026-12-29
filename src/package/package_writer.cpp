@@ -264,8 +264,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         }
         final_exports_end = new_header_size;
         for (std::size_t index = 0; index < final_exports.size(); ++index) {
-            if (final_exports[index].serial_offset < 0 ||
-                final_exports[index].serial_size < 0) {
+            if (final_exports[index].serial_offset < 0 || final_exports[index].serial_size < 0) {
                 return std::unexpected(
                     make_error(ErrorCategory::preservation, "Preserved export range is invalid"));
             }

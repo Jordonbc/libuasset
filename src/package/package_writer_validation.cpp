@@ -238,9 +238,7 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
         return used_status;
     }
     const std::uint64_t export_row_wire_size =
-        final_exports.empty()
-            ? 0U
-            : blobs.exports_placeholder.size() / final_exports.size();
+        final_exports.empty() ? 0U : blobs.exports_placeholder.size() / final_exports.size();
     const auto export_field_offset = [&](std::size_t index, std::uint64_t field_offset) {
         return offsets.export_offset + index * export_row_wire_size + field_offset;
     };
@@ -396,8 +394,7 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
     std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges;
     const bool stores_script =
         summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-    for (std::size_t export_index = 0U; export_index < final_exports.size();
-         ++export_index) {
+    for (std::size_t export_index = 0U; export_index < final_exports.size(); ++export_index) {
         const ExportEntry& entry = final_exports[export_index];
         const std::string export_path = "export-table.export[" + std::to_string(export_index) + "]";
         if (entry.serial_offset < 0 || entry.serial_size < 0) {

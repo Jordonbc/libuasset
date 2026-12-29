@@ -80,8 +80,8 @@ ValueResult<std::string> resolve_class_object_name(const Package& package,
                                               "ClassIndex is outside export table bounds",
                                               "export-table"));
         }
-        return resolve_name_ref(
-            package, package.exports[static_cast<std::size_t>(index)].object_name);
+        return resolve_name_ref(package,
+                                package.exports[static_cast<std::size_t>(index)].object_name);
     }
     const std::int64_t index = -static_cast<std::int64_t>(class_index) - 1;
     if (index < 0 || static_cast<std::size_t>(index) >= package.imports.size()) {
@@ -89,8 +89,7 @@ ValueResult<std::string> resolve_class_object_name(const Package& package,
                                           "ClassIndex is outside import table bounds",
                                           "export-table"));
     }
-    return resolve_name_ref(package,
-                            package.imports[static_cast<std::size_t>(index)].object_name);
+    return resolve_name_ref(package, package.imports[static_cast<std::size_t>(index)].object_name);
 }
 
 /**
@@ -136,14 +135,13 @@ Status validate_outer_chains(const Package& package) {
             colors[current] = GColorVisiting;
             path.push_back(current);
             const std::int32_t raw_index =
-                current < export_count
-                    ? static_cast<std::int32_t>(current) + 1
-                    : -static_cast<std::int32_t>(current - export_count) - 1;
+                current < export_count ? static_cast<std::int32_t>(current) + 1
+                                       : -static_cast<std::int32_t>(current - export_count) - 1;
             const PackageIndexWalkStep step = package_index_walk_step(package, raw_index);
             if (!step.classification.valid) {
-                return std::unexpected(object_graph_error(
-                    "Outer chain references an out-of-range package index", "outer-chain",
-                    "node-index<" + std::to_string(node_count)));
+                return std::unexpected(
+                    object_graph_error("Outer chain references an out-of-range package index",
+                                       "outer-chain", "node-index<" + std::to_string(node_count)));
             }
             if (step.outer == 0) {
                 break;
@@ -151,21 +149,21 @@ Status validate_outer_chains(const Package& package) {
             if (step.outer > 0) {
                 const std::int64_t index = static_cast<std::int64_t>(step.outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= export_count) {
-                    return std::unexpected(object_graph_error(
-                        "Outer index " + std::to_string(step.outer) +
-                            " is outside export table bounds",
-                        outer_index_path(current, export_count),
-                        "exports=" + std::to_string(export_count)));
+                    return std::unexpected(
+                        object_graph_error("Outer index " + std::to_string(step.outer) +
+                                               " is outside export table bounds",
+                                           outer_index_path(current, export_count),
+                                           "exports=" + std::to_string(export_count)));
                 }
                 current = static_cast<std::size_t>(index);
             } else {
                 const std::int64_t index = -static_cast<std::int64_t>(step.outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= import_count) {
-                    return std::unexpected(object_graph_error(
-                        "Outer index " + std::to_string(step.outer) +
-                            " is outside import table bounds",
-                        outer_index_path(current, export_count),
-                        "imports=" + std::to_string(import_count)));
+                    return std::unexpected(
+                        object_graph_error("Outer index " + std::to_string(step.outer) +
+                                               " is outside import table bounds",
+                                           outer_index_path(current, export_count),
+                                           "imports=" + std::to_string(import_count)));
                 }
                 current = export_count + static_cast<std::size_t>(index);
             }

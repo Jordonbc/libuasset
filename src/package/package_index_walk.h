@@ -29,8 +29,7 @@ struct PackageIndexWalkStep {
  * @return Classification, stored outer index and node presence; is_node is
  *         false and outer is zero when the classification is invalid or null.
  */
-PackageIndexWalkStep package_index_walk_step(const Package& package,
-                                             std::int32_t index) noexcept;
+PackageIndexWalkStep package_index_walk_step(const Package& package, std::int32_t index) noexcept;
 
 /**
  * Walks an outer chain starting at a raw package index and reports whether it

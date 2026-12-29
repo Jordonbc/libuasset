@@ -660,7 +660,7 @@ uasset_status uasset_package_decode_world_partition_cell_streaming_data(
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
             libuasset::BinaryReader reader(bytes, source.byte_swapped);
-                        ValueResult<libuasset::WpCellStreamingDataDecoded> decoded =
+            ValueResult<libuasset::WpCellStreamingDataDecoded> decoded =
                 libuasset::decode_wp_cell_streaming_data(source, reader);
             if (!decoded) {
                 return set_error(error, decoded.error());

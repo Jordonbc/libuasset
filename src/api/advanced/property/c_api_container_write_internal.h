@@ -18,8 +18,8 @@
 namespace libuasset::c_api_detail {
 
 /** Translates one public FString into private pre-encoded wire bytes. */
-ValueResult<std::vector<std::uint8_t>>
-translate_fstring_wire(const uasset_fstring_value* value, bool swapped);
+ValueResult<std::vector<std::uint8_t>> translate_fstring_wire(const uasset_fstring_value* value,
+                                                              bool swapped);
 
 /** Translates a public unary schema step kind into the private container kind. */
 inline container_detail::ContainerValueKind translate_unary_kind(std::uint32_t kind) noexcept {

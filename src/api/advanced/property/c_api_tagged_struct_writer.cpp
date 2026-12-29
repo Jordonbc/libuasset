@@ -265,9 +265,8 @@ uasset_status uasset_package_encode_tagged_struct_value(const uasset_package* pa
 
             TranslationBudget budget;
             std::vector<ValueField> translated;
-            const Status converted = translate_fields(fields, field_count, 0U,
-                                                      package->package.byte_swapped, budget,
-                                                      translated);
+            const Status converted = translate_fields(
+                fields, field_count, 0U, package->package.byte_swapped, budget, translated);
             if (!converted)
                 return set_error(error, converted.error());
             const ValueResult<std::vector<uint8_t>> encoded =

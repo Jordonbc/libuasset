@@ -11,6 +11,10 @@ int main(void) {
     pin_identity.owning_node = 0;
     link_identity.new_owning_node = 0;
     link_update.to_owning_node = 0;
+    (void)field;
+    (void)pin_identity;
+    (void)link_identity;
+    (void)link_update;
     (void)uasset_blueprint_encode_graph_payload;
     (void)uasset_blueprint_rebuild_graph_payload;
     (void)uasset_blueprint_pin_array_edit_links;

@@ -172,8 +172,8 @@ static int test_struct_mapping(void) {
         tag.schema_node_index != 1U ||
         (tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_PATH |
                             UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
-        tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
-        tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12] ||
+        tag.has_struct_identity != 1U || tag.tag_struct_name.index != (int32_t)ni[8] ||
+        tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != (int32_t)ni[12] ||
         tag.has_legacy_struct_guid != 0U) {
         fprintf(stderr, "unmapped struct mismatch\n");
         goto fail;
@@ -212,8 +212,8 @@ static int test_struct_mapping(void) {
             (tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_PATH)) !=
                 (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_PATH) ||
             (tag.match_flags & UASSET_SCHEMA_MATCH_STRUCT_GUID) != 0U ||
-            tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
-            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12] ||
+            tag.has_struct_identity != 1U || tag.tag_struct_name.index != (int32_t)ni[8] ||
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != (int32_t)ni[12] ||
             uasset_schema_match_report_omitted_count(report) != 0U) {
             fprintf(stderr, "path mapping mismatch flags=%u\n", tag.match_flags);
             goto fail;
@@ -253,8 +253,8 @@ static int test_struct_mapping(void) {
             (tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_GUID)) !=
                 (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_GUID) ||
             (tag.match_flags & UASSET_SCHEMA_MATCH_STRUCT_PATH) != 0U ||
-            tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
-            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
+            tag.has_struct_identity != 1U || tag.tag_struct_name.index != (int32_t)ni[8] ||
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != (int32_t)ni[12]) {
             fprintf(stderr, "GUID mapping mismatch flags=%u\n", tag.match_flags);
             goto fail;
         }
@@ -318,8 +318,8 @@ static int test_struct_mapping(void) {
                 (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID) ||
             (tag.match_flags &
              (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
-            tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
-            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
+            tag.has_struct_identity != 1U || tag.tag_struct_name.index != (int32_t)ni[8] ||
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != (int32_t)ni[12]) {
             fprintf(stderr, "expected GUID identity match failed\n");
             goto fail;
         }
@@ -357,7 +357,7 @@ static int test_struct_mapping(void) {
             (tag.match_flags &
              (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
               UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
-            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != (int32_t)ni[12]) {
             fprintf(stderr, "expected GUID mismatch was not preserved\n");
             goto fail;
         }
@@ -546,13 +546,13 @@ static int test_match(void) {
     }
     memset(&tag, 0, sizeof(tag));
     if (uasset_schema_match_report_get_tag(report, 0U, &tag, &error) != UASSET_OK ||
-        tag.schema_node_index != 1U || tag.tag_name.index != ni[1] ||
-        tag.schema_name.index != ni[1] ||
+        tag.schema_node_index != 1U || tag.tag_name.index != (int32_t)ni[1] ||
+        tag.schema_name.index != (int32_t)ni[1] ||
         (tag.match_flags & (UASSET_SCHEMA_MATCH_NAME | UASSET_SCHEMA_MATCH_TYPE |
                             UASSET_SCHEMA_MATCH_ARRAY_INDEX | UASSET_SCHEMA_MATCH_TYPE_TREE)) !=
             (UASSET_SCHEMA_MATCH_NAME | UASSET_SCHEMA_MATCH_TYPE | UASSET_SCHEMA_MATCH_ARRAY_INDEX |
              UASSET_SCHEMA_MATCH_TYPE_TREE) ||
-        tag.tag_root_type.index != ni[3] || tag.is_duplicate || tag.has_array_index) {
+        tag.tag_root_type.index != (int32_t)ni[3] || tag.is_duplicate || tag.has_array_index) {
         fprintf(stderr, "tag0 match mismatch: node=%u flags=%u\n", tag.schema_node_index,
                 tag.match_flags);
         goto fail;
@@ -566,14 +566,15 @@ static int test_match(void) {
     memset(&tag, 0, sizeof(tag));
     if (uasset_schema_match_report_get_tag(report, 2U, &tag, &error) != UASSET_OK ||
         tag.schema_node_index != UASSET_SCHEMA_NO_INDEX || tag.match_flags != 0U ||
-        tag.tag_name.index != ni[5] || tag.is_duplicate) {
+        tag.tag_name.index != (int32_t)ni[5] || tag.is_duplicate) {
         fprintf(stderr, "tag2 unknown mismatch\n");
         goto fail;
     }
     memset(&omitted, 0, sizeof(omitted));
     if (uasset_schema_match_report_get_omitted(report, 0U, &omitted, &error) != UASSET_OK ||
         omitted.schema_node_index != 2U || omitted.property_kind != UASSET_SCHEMA_PROPERTY_STR ||
-        omitted.array_dim != 1 || omitted.name.index != ni[2] || omitted.type_name.index != ni[4]) {
+        omitted.array_dim != 1 || omitted.name.index != (int32_t)ni[2] ||
+        omitted.type_name.index != (int32_t)ni[4]) {
         fprintf(stderr, "omitted mismatch\n");
         goto fail;
     }

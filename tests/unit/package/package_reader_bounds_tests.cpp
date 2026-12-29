@@ -150,8 +150,8 @@ void test_name_table_bounds_and_transaction() {
         libuasset::BinaryReader reader(bytes);
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
                                    bytes.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table[0].name.to_utf8() == "Existing" &&
-              end == 777U && diagnostics.items().empty());
+        CHECK(table.size() == 1U && table[0].name.to_utf8() == "Existing" && end == 777U &&
+              diagnostics.items().empty());
     }
     {
         std::vector<std::uint8_t> bytes(kTableOffset, 0U);

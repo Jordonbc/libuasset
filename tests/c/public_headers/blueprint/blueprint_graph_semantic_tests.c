@@ -11,6 +11,10 @@ int main(void) {
     node_info.struct_size = 0U;
     pin_info.struct_size = 0U;
     link_info.struct_size = 0U;
+    (void)info;
+    (void)node_info;
+    (void)pin_info;
+    (void)link_info;
     (void)uasset_blueprint_decode_graph_network;
     (void)uasset_blueprint_graph_network_get_info;
     (void)uasset_blueprint_graph_network_get_node;

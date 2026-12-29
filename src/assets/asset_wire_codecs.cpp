@@ -14,11 +14,16 @@
 
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "format/serialization_archive.h"
 
 namespace {
 
 using libuasset::bounded_limit;
 using libuasset::ErrorCategory;
+using libuasset::LoadArchive;
+using libuasset::ParseLimits;
+using libuasset::SaveArchive;
+using libuasset::SerializationContext;
 using libuasset::ValueResult;
 
 constexpr std::size_t GMaxListEntries = 1U << 20;
@@ -30,6 +35,11 @@ constexpr std::uint8_t GStripDocumentedGlobalMask = 0x07U;
 constexpr std::uint8_t GStripEditorOnlyBit = 0x01U;
 constexpr std::uint8_t GStripAudioVisualBit = 0x02U;
 constexpr std::uint8_t GStripNeededForCookingBit = 0x04U;
+
+/** Builds the file-version-only context carrying caller limits for wire-only codecs. */
+SerializationContext wire_context(const ParseLimits& limits = ParseLimits{}) {
+    return SerializationContext(libuasset::PackageFileVersion{}, limits);
+}
 
 /** Builds one malformed-structure error attributed to the caller section. */
 std::unexpected<libuasset::Error> malformed(const char* message, const char* section) {
@@ -54,16 +64,15 @@ void classify_strip_flags(std::uint8_t global_flags, std::uint8_t& editor_only,
     has_unknown = unknown_global != 0U ? 1U : 0U;
 }
 
-/** Parses an FString into UTF-8 and reports the consumed wire bytes. */
-ValueResult<std::string> read_fstring_utf8(libuasset::BinaryReader& reader,
-                                           const libuasset::ParseLimits& limits,
-                                           std::size_t& out_consumed) {
-    ValueResult<libuasset::FString> json = reader.read_fstring(limits);
-    if (!json) {
-        return std::unexpected(json.error());
+/** Parses an FString through the archive and reports the consumed wire bytes. */
+ValueResult<std::string> read_fstring_utf8(LoadArchive& archive, std::size_t& out_consumed) {
+    libuasset::FString json;
+    const libuasset::Status status = archive.fstring(json);
+    if (!status) {
+        return std::unexpected(status.error());
     }
-    out_consumed = static_cast<std::size_t>(reader.position());
-    return json->to_utf8();
+    out_consumed = static_cast<std::size_t>(archive.position());
+    return json.to_utf8();
 }
 
 /** Validates that one resource block fits the signed length wire field. */
@@ -73,6 +82,122 @@ ValueResult<bool> validate_resource_block(std::span<const std::uint8_t> block,
         return invalid("Shader map resource block is missing or oversized", section);
     }
     return true;
+}
+
+/** Transfers the two FStripDataFlags bytes in declaration order. */
+template <typename Archive>
+libuasset::Status transfer_strip_flag_pair(Archive& archive, std::uint8_t& global_flags,
+                                           std::uint8_t& class_flags) {
+    libuasset::Status status = archive.u8(global_flags);
+    return status ? archive.u8(class_flags) : status;
+}
+
+/** Transfers one optional legacy compression FName guarded by has_name. */
+template <typename Archive>
+libuasset::Status transfer_legacy_name(Archive& archive, bool has_name, libuasset::NameRef& name) {
+    if (!has_name) {
+        return {};
+    }
+    return archive.name_ref(name);
+}
+
+/** Order-preserving USoundWave flags/name transfer with per-field failure step. */
+template <typename Archive> struct SoundWaveFlagsTransfer {
+    libuasset::Status status;
+    std::size_t failing_field = 0U; /* 0 Flags, 1 legacy compression FName */
+};
+
+/** Transfers the USoundWave Flags word plus the optional legacy compression FName. */
+template <typename Archive>
+SoundWaveFlagsTransfer<Archive> transfer_sound_wave_flags(Archive& archive, std::uint32_t& flags,
+                                                          bool has_name, libuasset::NameRef& name) {
+    SoundWaveFlagsTransfer<Archive> transfer;
+    transfer.status = archive.u32(flags);
+    if (!transfer.status) {
+        transfer.failing_field = 0U;
+        return transfer;
+    }
+    if (has_name) {
+        transfer.status = archive.name_ref(name);
+        if (!transfer.status) {
+            transfer.failing_field = 1U;
+            return transfer;
+        }
+    }
+    return transfer;
+}
+
+/** Order-preserving expression-input core transfer with per-field failure step. */
+template <typename Archive> struct ExpressionInputCoreTransfer {
+    libuasset::Status status;
+    std::size_t failing_field = 0U; /* 0 ref, 1 output index, 2 name, 3 mask */
+};
+
+/** Transfers the expression-input scalar/name/mask core in declaration order. */
+template <typename Archive>
+ExpressionInputCoreTransfer<Archive>
+transfer_expression_input_core(Archive& archive, std::int32_t& expression_ref,
+                               std::int32_t& output_index, bool pins_store_fname,
+                               libuasset::NameRef& input_name, std::array<std::int32_t, 5>& masks) {
+    ExpressionInputCoreTransfer<Archive> transfer;
+    transfer.status = archive.i32(expression_ref);
+    if (!transfer.status) {
+        transfer.failing_field = 0U;
+        return transfer;
+    }
+    transfer.status = archive.i32(output_index);
+    if (!transfer.status) {
+        transfer.failing_field = 1U;
+        return transfer;
+    }
+    if (pins_store_fname) {
+        transfer.status = archive.name_ref(input_name);
+        if (!transfer.status) {
+            transfer.failing_field = 2U;
+            return transfer;
+        }
+    }
+    for (std::int32_t& mask : masks) {
+        transfer.status = archive.i32(mask);
+        if (!transfer.status) {
+            transfer.failing_field = 3U;
+            return transfer;
+        }
+    }
+    return transfer;
+}
+
+/** Order-preserving static-mesh body transfer with per-field failure step. */
+template <typename Archive> struct StaticMeshBodyTransfer {
+    libuasset::Status status;
+    std::size_t failing_field = 0U; /* 0 BodySetup, 1 NavCollision, 2 LightingGuid */
+};
+
+/** Transfers the static-mesh body refs and lighting GUID in declaration order. */
+template <typename Archive>
+StaticMeshBodyTransfer<Archive>
+transfer_static_mesh_body(Archive& archive, std::int32_t& body_setup_ref,
+                          bool has_nav_collision_ref, std::int32_t& nav_collision_ref,
+                          libuasset::Guid& lighting_guid) {
+    StaticMeshBodyTransfer<Archive> transfer;
+    transfer.status = archive.i32(body_setup_ref);
+    if (!transfer.status) {
+        transfer.failing_field = 0U;
+        return transfer;
+    }
+    if (has_nav_collision_ref) {
+        transfer.status = archive.i32(nav_collision_ref);
+        if (!transfer.status) {
+            transfer.failing_field = 1U;
+            return transfer;
+        }
+    }
+    transfer.status = archive.guid(lighting_guid);
+    if (!transfer.status) {
+        transfer.failing_field = 2U;
+        return transfer;
+    }
+    return transfer;
 }
 
 } // namespace
@@ -181,8 +306,9 @@ libuasset::ValueResult<std::string> libuasset::asset_wire::decode_import_data_js
         out_consumed = 0U;
         return std::string();
     }
-    BinaryReader reader(bytes, byte_swapped);
-    const ValueResult<std::string> text = read_fstring_utf8(reader, ParseLimits{}, out_consumed);
+    libuasset::BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
+    const ValueResult<std::string> text = read_fstring_utf8(archive, out_consumed);
     if (!text) {
         return std::unexpected(make_error(text.error().category, text.error().message, section));
     }
@@ -194,30 +320,31 @@ libuasset::asset_wire::decode_material_shader_maps(bool byte_swapped,
                                                    std::span<const std::uint8_t> bytes,
                                                    const ParseLimits& limits, const char* section) {
     BinaryReader reader(bytes, byte_swapped);
-    std::int32_t count = 0;
-    Status status = reader.read_i32(count);
+    LoadArchive archive(reader, wire_context(limits));
     const std::size_t max_entries = bounded_limit(effective_max_entries(limits), GMaxListEntries);
-    if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_entries) {
+    std::int32_t count = 0;
+    const Status count_status = archive.i32(count);
+    if (!count_status || count < 0 || static_cast<std::uint32_t>(count) > max_entries) {
         return malformed("Shader map resource count is invalid", section);
     }
-    if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinShaderMapEntryBytes) {
+    if (static_cast<std::uint64_t>(count) > archive.remaining() / GMinShaderMapEntryBytes) {
         return malformed("Shader map resource count exceeds remaining bytes", section);
     }
     ShaderMapsDecodeResult result;
     result.block_count = static_cast<std::uint32_t>(count);
     for (std::int32_t index = 0; index < count; ++index) {
         std::int32_t byte_length = 0;
-        status = reader.read_i32(byte_length);
-        if (!status || byte_length < 0) {
+        const Status length_status = archive.i32(byte_length);
+        if (!length_status || byte_length < 0) {
             return malformed("Shader map resource length is invalid", section);
         }
-        const std::uint64_t offset = reader.position();
+        const std::uint64_t offset = archive.position();
         const std::uint64_t length = static_cast<std::uint64_t>(byte_length);
-        if (length > reader.remaining()) {
+        if (length > archive.remaining()) {
             return malformed("Shader map resource bytes are truncated", section);
         }
-        status = reader.skip(length);
-        if (!status) {
+        const Status skip_status = archive.skip(length);
+        if (!skip_status) {
             return malformed("Shader map resource bytes are truncated", section);
         }
         OpaqueRange range;
@@ -225,7 +352,7 @@ libuasset::asset_wire::decode_material_shader_maps(bool byte_swapped,
         range.size = length;
         result.blocks.push_back(range);
     }
-    result.consumed = reader.position();
+    result.consumed = archive.position();
     return result;
 }
 
@@ -244,11 +371,21 @@ libuasset::asset_wire::encode_material_shader_maps(
         }
     }
     BinaryWriter writer(byte_swapped);
-    writer.write_i32(static_cast<std::int32_t>(blocks.size()));
+    SaveArchive archive(writer, wire_context(limits));
+    const Status count_status = archive.i32(static_cast<std::int32_t>(blocks.size()));
+    if (!count_status) {
+        return invalid("Shader map resource count exceeds configured limits", section);
+    }
     for (std::span<const std::uint8_t> block : blocks) {
-        writer.write_i32(static_cast<std::int32_t>(block.size()));
+        const Status length_status = archive.i32(static_cast<std::int32_t>(block.size()));
+        if (!length_status) {
+            return std::unexpected(length_status.error());
+        }
         if (!block.empty()) {
-            writer.write_bytes(block);
+            const Status bytes_status = archive.bytes(block);
+            if (!bytes_status) {
+                return std::unexpected(bytes_status.error());
+            }
         }
     }
     return writer.take_bytes();
@@ -260,34 +397,34 @@ libuasset::asset_wire::decode_expression_input_prefix(bool byte_swapped,
                                                       bool pins_store_fname, bool material_input,
                                                       const char* section) {
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     ExpressionInputPrefix result;
-    if (!reader.read_i32(result.expression_ref)) {
-        return malformed("ExpressionInput reference is truncated", section);
-    }
-    if (!reader.read_i32(result.output_index)) {
-        return malformed("ExpressionInput OutputIndex is truncated", section);
-    }
-    if (pins_store_fname) {
-        if (!reader.read_name_ref(result.input_name)) {
+    const ExpressionInputCoreTransfer<LoadArchive> core =
+        transfer_expression_input_core(archive, result.expression_ref, result.output_index,
+                                       pins_store_fname, result.input_name, result.masks);
+    if (!core.status) {
+        switch (core.failing_field) {
+        case 0U:
+            return malformed("ExpressionInput reference is truncated", section);
+        case 1U:
+            return malformed("ExpressionInput OutputIndex is truncated", section);
+        case 2U:
             return malformed("ExpressionInput InputName is truncated", section);
-        }
-        result.has_input_name = true;
-    }
-    for (std::int32_t& mask : result.masks) {
-        if (!reader.read_i32(mask)) {
+        default:
             return malformed("ExpressionInput mask field is truncated", section);
         }
     }
+    result.has_input_name = pins_store_fname;
     if (material_input) {
         bool use_constant = false;
-        if (!reader.read_bool32(use_constant)) {
+        if (!archive.bool32(use_constant)) {
             return malformed("ExpressionInput UseConstant bool is truncated or invalid", section);
         }
         result.has_use_constant = true;
         result.use_constant = use_constant;
     }
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.opaque_tail_offset = archive.position();
+    result.consumed = static_cast<std::size_t>(archive.position());
     return result;
 }
 
@@ -319,18 +456,26 @@ libuasset::asset_wire::encode_expression_input_prefix(bool byte_swapped,
         return invalid("Expression input opaque tail is missing or oversized", section);
     }
     BinaryWriter writer(byte_swapped);
-    writer.write_i32(desc.expression_ref);
-    writer.write_i32(desc.output_index);
-    if (desc.pins_store_fname) {
-        writer.write_name_ref(desc.input_name);
-    }
-    for (std::int32_t mask : desc.masks) {
-        writer.write_i32(mask);
+    SaveArchive archive(writer, wire_context());
+    std::int32_t expression_ref = desc.expression_ref;
+    std::int32_t output_index = desc.output_index;
+    NameRef input_name = desc.input_name;
+    std::array<std::int32_t, 5> masks = desc.masks;
+    const ExpressionInputCoreTransfer<SaveArchive> core = transfer_expression_input_core(
+        archive, expression_ref, output_index, desc.pins_store_fname, input_name, masks);
+    if (!core.status) {
+        return std::unexpected(core.status.error());
     }
     if (desc.material_input) {
-        writer.write_bool32(desc.use_constant);
+        const Status bool_status = archive.bool32(desc.use_constant);
+        if (!bool_status) {
+            return std::unexpected(bool_status.error());
+        }
         if (!desc.opaque_tail.empty()) {
-            writer.write_bytes(desc.opaque_tail);
+            const Status tail_status = archive.bytes(desc.opaque_tail);
+            if (!tail_status) {
+                return std::unexpected(tail_status.error());
+            }
         }
     }
     return writer.take_bytes();
@@ -364,14 +509,15 @@ libuasset::asset_wire::decode_material_interface_prefix(bool byte_swapped,
         return result;
     }
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     bool saved = false;
-    const Status status = reader.read_bool32(saved);
+    const Status status = archive.bool32(saved);
     if (!status) {
         return malformed("bSavedCachedExpressionData is truncated or invalid", section);
     }
     result.has_saved_cached_expression_data = saved;
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.opaque_tail_offset = archive.position();
+    result.consumed = static_cast<std::size_t>(archive.position());
     return result;
 }
 
@@ -380,22 +526,23 @@ libuasset::asset_wire::decode_static_mesh_header_prefix(bool byte_swapped,
                                                         std::span<const std::uint8_t> bytes,
                                                         const char* section) {
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     StaticMeshPrefix result;
-    Status status = reader.read_u8(result.global_strip_flags);
-    status = status ? reader.read_u8(result.class_strip_flags) : status;
-    if (!status) {
+    const Status flags_status =
+        transfer_strip_flag_pair(archive, result.global_strip_flags, result.class_strip_flags);
+    if (!flags_status) {
         return malformed("StaticMesh strip flags are truncated", section);
     }
     classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                          result.audio_visual_strip_flag, result.needed_for_cooking_strip_flag,
                          result.unknown_global_bits, result.has_unknown_global_bits);
     bool cooked = false;
-    if (!reader.read_bool32(cooked)) {
+    if (!archive.bool32(cooked)) {
         return malformed("StaticMesh bCooked is truncated or invalid", section);
     }
     result.b_cooked = cooked;
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.opaque_tail_offset = archive.position();
+    result.consumed = static_cast<std::size_t>(archive.position());
     return result;
 }
 
@@ -410,24 +557,27 @@ libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
     }
     StaticMeshPrefix result = *header;
     BinaryReader reader(bytes.subspan(result.consumed), byte_swapped);
-    if (!reader.read_i32(result.body_setup_ref)) {
-        return malformed("StaticMesh BodySetup reference is truncated", section);
-    }
-    if (has_nav_collision_ref) {
-        if (!reader.read_i32(result.nav_collision_ref)) {
-            return malformed("StaticMesh NavCollision reference is truncated", section);
-        }
-        result.has_nav_collision_ref = true;
-    }
+    LoadArchive archive(reader, wire_context());
     Guid lighting_guid;
-    if (!reader.read_guid(lighting_guid)) {
-        return malformed("StaticMesh LightingGuid is truncated", section);
+    const StaticMeshBodyTransfer<LoadArchive> body =
+        transfer_static_mesh_body(archive, result.body_setup_ref, has_nav_collision_ref,
+                                  result.nav_collision_ref, lighting_guid);
+    if (!body.status) {
+        switch (body.failing_field) {
+        case 0U:
+            return malformed("StaticMesh BodySetup reference is truncated", section);
+        case 1U:
+            return malformed("StaticMesh NavCollision reference is truncated", section);
+        default:
+            return malformed("StaticMesh LightingGuid is truncated", section);
+        }
     }
+    result.has_nav_collision_ref = has_nav_collision_ref;
     result.lighting_guid_words[0] = lighting_guid.a;
     result.lighting_guid_words[1] = lighting_guid.b;
     result.lighting_guid_words[2] = lighting_guid.c;
     result.lighting_guid_words[3] = lighting_guid.d;
-    result.opaque_tail_offset = result.consumed + reader.position();
+    result.opaque_tail_offset = result.consumed + archive.position();
     result.consumed = static_cast<std::size_t>(result.opaque_tail_offset);
     return result;
 }
@@ -435,8 +585,9 @@ libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
 libuasset::ValueResult<bool> libuasset::asset_wire::decode_anim_sequence_compressed_flag(
     bool byte_swapped, std::span<const std::uint8_t> bytes, const char* section) {
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     bool compressed = false;
-    if (!reader.read_bool32(compressed)) {
+    if (!archive.bool32(compressed)) {
         return malformed("AnimSequence bSerializeCompressedData is truncated or invalid", section);
     }
     return compressed;
@@ -448,20 +599,21 @@ libuasset::asset_wire::decode_sound_wave_prefix(bool byte_swapped,
                                                 bool has_legacy_compression_name,
                                                 const char* section) {
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     SoundWavePrefix result;
     std::uint32_t flags = 0U;
-    if (!reader.read_u32(flags)) {
-        return malformed("SoundWave Flags is truncated", section);
+    const SoundWaveFlagsTransfer<LoadArchive> wave = transfer_sound_wave_flags(
+        archive, flags, has_legacy_compression_name, result.legacy_compression_name);
+    if (!wave.status) {
+        return malformed(wave.failing_field == 0U
+                             ? "SoundWave Flags is truncated"
+                             : "Legacy SoundWave compression name is truncated",
+                         section);
     }
     result.flags = classify_sound_wave_flags(flags);
-    if (has_legacy_compression_name) {
-        if (!reader.read_name_ref(result.legacy_compression_name)) {
-            return malformed("Legacy SoundWave compression name is truncated", section);
-        }
-        result.has_legacy_compression_name = true;
-    }
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.has_legacy_compression_name = has_legacy_compression_name;
+    result.opaque_tail_offset = archive.position();
+    result.consumed = static_cast<std::size_t>(archive.position());
     return result;
 }
 
@@ -474,20 +626,21 @@ libuasset::asset_wire::decode_sound_cue_prefix(bool byte_swapped,
         return result;
     }
     BinaryReader reader(bytes, byte_swapped);
-    Status status = reader.read_u8(result.global_strip_flags);
-    status = status ? reader.read_u8(result.class_strip_flags) : status;
-    if (!status) {
+    LoadArchive archive(reader, wire_context());
+    const Status flags_status =
+        transfer_strip_flag_pair(archive, result.global_strip_flags, result.class_strip_flags);
+    if (!flags_status) {
         return malformed("SoundCue strip flags are truncated", section);
     }
     classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                          result.audio_visual_strip_flag, result.needed_for_cooking_strip_flag,
                          result.unknown_global_bits, result.has_unknown_global_bits);
-    if (!reader.read_i32(result.sound_cue_graph_ref)) {
+    if (!archive.i32(result.sound_cue_graph_ref)) {
         return malformed("SoundCueGraph reference is truncated", section);
     }
     result.has_strip_and_graph = true;
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.opaque_tail_offset = archive.position();
+    result.consumed = static_cast<std::size_t>(archive.position());
     return result;
 }
 
@@ -497,31 +650,31 @@ libuasset::asset_wire::decode_sound_wave_native_tail(bool byte_swapped,
                                                      bool has_legacy_compression_name,
                                                      const char* section) {
     BinaryReader reader(bytes, byte_swapped);
+    LoadArchive archive(reader, wire_context());
     SoundWaveNativeTail result;
     std::uint32_t flags = 0U;
-    const Status status = reader.read_u32(flags);
-    if (!status) {
-        return malformed("USoundWave Flags is truncated", section);
+    const SoundWaveFlagsTransfer<LoadArchive> wave = transfer_sound_wave_flags(
+        archive, flags, has_legacy_compression_name, result.legacy_compression_name);
+    if (!wave.status) {
+        return malformed(wave.failing_field == 0U
+                             ? "USoundWave Flags is truncated"
+                             : "USoundWave legacy compression FName is truncated",
+                         section);
     }
     result.flags = classify_sound_wave_flags(flags);
-    if (has_legacy_compression_name) {
-        if (!reader.read_name_ref(result.legacy_compression_name)) {
-            return malformed("USoundWave legacy compression FName is truncated", section);
-        }
-        result.has_legacy_compression_name = true;
-    }
-    const std::uint64_t cue_points_offset = reader.position();
+    result.has_legacy_compression_name = has_legacy_compression_name;
+    const std::uint64_t cue_points_offset = archive.position();
     const std::uint64_t input_size = static_cast<std::uint64_t>(bytes.size());
     if (input_size < cue_points_offset || input_size - cue_points_offset < GGuidSize) {
         return malformed("USoundWave native tail is shorter than CompressedDataGuid", section);
     }
     const std::uint64_t guid_offset = input_size - GGuidSize;
-    const Status seek_status = reader.seek(guid_offset);
+    const Status seek_status = archive.seek(guid_offset);
     if (!seek_status) {
         return std::unexpected(seek_status.error());
     }
     Guid guid;
-    if (!reader.read_guid(guid)) {
+    if (!archive.guid(guid)) {
         return malformed("USoundWave CompressedDataGuid is truncated", section);
     }
     result.cue_points_offset = cue_points_offset;
@@ -538,16 +691,26 @@ libuasset::asset_wire::encode_sound_wave_native_tail(bool byte_swapped,
                                                      const char* section) {
     (void)section;
     BinaryWriter writer(byte_swapped);
-    writer.write_u32(desc.flags);
-    if (desc.has_legacy_compression_name) {
-        writer.write_name_ref(desc.legacy_compression_name);
+    SaveArchive archive(writer, wire_context());
+    std::uint32_t flags = desc.flags;
+    NameRef legacy_name = desc.legacy_compression_name;
+    const SoundWaveFlagsTransfer<SaveArchive> wave =
+        transfer_sound_wave_flags(archive, flags, desc.has_legacy_compression_name, legacy_name);
+    if (!wave.status) {
+        return std::unexpected(wave.status.error());
     }
     if (!desc.opaque_payload.empty()) {
-        writer.write_bytes(desc.opaque_payload);
+        const Status payload_status = archive.bytes(desc.opaque_payload);
+        if (!payload_status) {
+            return std::unexpected(payload_status.error());
+        }
     }
     const Guid guid{desc.compressed_data_guid_words[0], desc.compressed_data_guid_words[1],
                     desc.compressed_data_guid_words[2], desc.compressed_data_guid_words[3]};
-    writer.write_guid(guid);
+    const Status guid_status = archive.guid(guid);
+    if (!guid_status) {
+        return std::unexpected(guid_status.error());
+    }
     return writer.take_bytes();
 }
 
@@ -557,13 +720,21 @@ libuasset::asset_wire::encode_sound_cue_native_tail(bool byte_swapped,
                                                     const char* section) {
     (void)section;
     BinaryWriter writer(byte_swapped);
+    SaveArchive archive(writer, wire_context());
     if (desc.has_strip_and_graph_gate) {
-        writer.write_u8(desc.global_strip_flags);
-        writer.write_u8(desc.class_strip_flags);
-        writer.write_i32(desc.sound_cue_graph_ref);
+        std::uint8_t global_flags = desc.global_strip_flags;
+        std::uint8_t class_flags = desc.class_strip_flags;
+        Status status = transfer_strip_flag_pair(archive, global_flags, class_flags);
+        status = status ? archive.i32(desc.sound_cue_graph_ref) : status;
+        if (!status) {
+            return std::unexpected(status.error());
+        }
     }
     if (!desc.opaque_tail.empty()) {
-        writer.write_bytes(desc.opaque_tail);
+        const Status status = archive.bytes(desc.opaque_tail);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
     }
     return writer.take_bytes();
 }
@@ -574,18 +745,28 @@ libuasset::asset_wire::encode_static_mesh_native_tail(bool byte_swapped,
                                                       const char* section) {
     (void)section;
     BinaryWriter writer(byte_swapped);
-    writer.write_u8(desc.global_strip_flags);
-    writer.write_u8(desc.class_strip_flags);
-    writer.write_bool32(false); /* uncooked: bCooked = false */
-    writer.write_i32(desc.body_setup_ref);
-    if (desc.has_nav_collision_ref) {
-        writer.write_i32(desc.nav_collision_ref);
+    SaveArchive archive(writer, wire_context());
+    std::uint8_t global_flags = desc.global_strip_flags;
+    std::uint8_t class_flags = desc.class_strip_flags;
+    Status status = transfer_strip_flag_pair(archive, global_flags, class_flags);
+    status = status ? archive.bool32(false) : status; /* uncooked: bCooked = false */
+    if (!status) {
+        return std::unexpected(status.error());
     }
-    const Guid guid{desc.lighting_guid_words[0], desc.lighting_guid_words[1],
-                    desc.lighting_guid_words[2], desc.lighting_guid_words[3]};
-    writer.write_guid(guid);
+    std::int32_t body_setup_ref = desc.body_setup_ref;
+    std::int32_t nav_collision_ref = desc.nav_collision_ref;
+    Guid lighting_guid{desc.lighting_guid_words[0], desc.lighting_guid_words[1],
+                       desc.lighting_guid_words[2], desc.lighting_guid_words[3]};
+    const StaticMeshBodyTransfer<SaveArchive> body = transfer_static_mesh_body(
+        archive, body_setup_ref, desc.has_nav_collision_ref, nav_collision_ref, lighting_guid);
+    if (!body.status) {
+        return std::unexpected(body.status.error());
+    }
     if (!desc.opaque_tail.empty()) {
-        writer.write_bytes(desc.opaque_tail);
+        status = archive.bytes(desc.opaque_tail);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
     }
     return writer.take_bytes();
 }

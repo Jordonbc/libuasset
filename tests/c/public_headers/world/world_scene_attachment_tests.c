@@ -23,6 +23,10 @@ int main(void) {
     uasset_scene_transform_node_info node_info = {0};
     node_info.struct_size = (uint32_t)sizeof(node_info);
     node_info.kind = (uint32_t)UASSET_SCENE_TRANSFORM_NODE_CALLER_BOUNDARY;
+    (void)chain_info;
+    (void)edge_info;
+    (void)frame;
+    (void)node_info;
     const int kinds_ok =
         UASSET_SCENE_ATTACHMENT_ABSENT != UASSET_SCENE_ATTACHMENT_LIMIT &&
         UASSET_SCENE_TRANSFORM_NODE_LOCAL != UASSET_SCENE_TRANSFORM_NODE_CALLER_BOUNDARY &&

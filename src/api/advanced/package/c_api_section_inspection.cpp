@@ -63,17 +63,15 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
         error,
         [&]() -> uasset_status {
             if (data == nullptr && size != 0U) {
-                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "Memory buffer is NULL with nonzero size",
-                                         kInspectionSection);
+                return make_error_status(
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    "Memory buffer is NULL with nonzero size", kInspectionSection);
             }
             ParseLimits parsed_limits;
             if (!parse_public_parse_limits(limits, parsed_limits)) {
-                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "uasset_parse_limits is malformed or out of range",
-                                         kInspectionSection);
+                return make_error_status(
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    "uasset_parse_limits is malformed or out of range", kInspectionSection);
             }
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()

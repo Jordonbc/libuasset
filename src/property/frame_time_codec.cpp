@@ -2,7 +2,6 @@
 
 #include "property/frame_time_codec.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -12,18 +11,10 @@
 
 #include "property/numeric_scalar_codec.h"
 #include "property/tagged_stock_struct.h"
+#include "property/tagged_stock_struct_access.h"
 
 namespace libuasset::property_detail {
 namespace {
-
-/** Parsed tagged stream anchored at its absolute export payload offset. */
-struct LocationStream {
-    std::span<const std::uint8_t> payload;
-    TaggedPropertyStream stream;
-    std::uint64_t offset = 0;
-    std::uint32_t export_index = 0;
-    const TaggedPropertyTag* tag = nullptr;
-};
 
 constexpr const char* GSection = "tagged-frame-time";
 constexpr const char* GFrameTimeName = "FrameTime";
@@ -46,9 +37,10 @@ constexpr const char* GUInt32PropertyName = "UInt32Property";
 constexpr const char* GFloatPropertyName = "FloatProperty";
 constexpr const char* GBoolPropertyName = "BoolProperty";
 constexpr std::uint32_t GMemberWireBytes = sizeof(std::uint32_t);
-constexpr std::uint32_t GTimecodeMembers =
-    GTimecodeHours | GTimecodeMinutes | GTimecodeSeconds | GTimecodeFrames | GTimecodeDropFrame;
-constexpr std::uint32_t GQualifiedMembers = GQualifiedFrameTimeTime | GQualifiedFrameTimeRate;
+constexpr StockMemberAccess GScalarMemberAccess{
+    GSection, "Stock struct scalar member must have exactly four value bytes",
+    "Stock struct scalar member exceeds the export payload",
+    "Stock struct scalar member exceeds the export payload", GMemberWireBytes};
 
 /** Maps one timecode member name to its presence bit and expected property type. */
 struct TimecodeField {
@@ -66,32 +58,7 @@ constexpr TimecodeField GTimecodeFields[] = {
     {GDropFrameName, GTimecodeDropFrame, GBoolPropertyName, true}};
 
 Error fail(ErrorCategory category, const char* message) {
-    return make_error(category, message, GSection);
-}
-
-Error framing_error(const Error& source) {
-    if (source.category == ErrorCategory::malformed_structure) {
-        Error normalized = source;
-        normalized.category = ErrorCategory::malformed_property;
-        return normalized;
-    }
-    return source;
-}
-
-/** True when a modern or legacy tag carries one exact scalar property type. */
-bool expected_scalar_property(const TaggedPropertyTag& tag, std::string_view type_name) noexcept {
-    if (tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag)) {
-        return false;
-    }
-    if (!tag.modern) {
-        return std::string_view(tag.root_type_name) == type_name;
-    }
-    if (tag.type_tree.size() != 1U) {
-        return false;
-    }
-    const TypeNameNode& scalar = tag.type_tree.front();
-    return scalar.name.number == 0 && std::string_view(scalar.name_text) == type_name &&
-           scalar.children.empty();
+    return stock_struct_error(GSection, category, message);
 }
 
 /** True when a modern or legacy tag carries one exact tagged BoolProperty. */
@@ -120,103 +87,51 @@ bool expected_nested_stock_struct(const Package& package, const TaggedPropertyTa
 
 /** True when a struct member carries a nonzero array index or explicit modern flag. */
 bool array_indexed(const TaggedPropertyTag& tag) noexcept {
-    return tag.modern ? tag.has_array_index : tag.array_index != 0;
+    return stock_member_array_indexed(tag);
 }
 
 /** Parses one bounded tagged stream without accepting unknown tag flags. */
-ValueResult<LocationStream> open_stream(const Package& package, PropertyStreamRange range) {
-    ValueResult<ParsedPropertyStreamView> parsed = parse_property_stream_range(package, range);
-    if (!parsed) {
-        return std::unexpected(framing_error(parsed.error()));
-    }
-    if (!understood_struct_framing(parsed->stream)) {
-        return std::unexpected(fail(ErrorCategory::unsupported_operation,
-                                    "Unknown property tag flags in stock nested struct"));
-    }
-    LocationStream out;
-    out.payload = parsed->payload;
-    out.stream = std::move(parsed->stream);
-    out.offset = parsed->offset;
-    out.export_index = range.export_index;
-    return out;
+ValueResult<LocatedStockStream> open_stream(const Package& package, PropertyStreamRange range) {
+    return open_stock_stream(package, range, GSection,
+                             "Unknown property tag flags in stock nested struct");
 }
 
 /** Parses an outer stream and validates one exact stock tagged struct property. */
-ValueResult<LocationStream> open_stock_property(const Package& package, PropertyStreamRange outer,
-                                                std::uint32_t ordinal,
-                                                std::string_view structure_name) {
-    ValueResult<ParsedPropertyStreamView> parsed = parse_property_stream_range(package, outer);
-    if (!parsed) {
-        return std::unexpected(framing_error(parsed.error()));
+ValueResult<LocatedStockStream> open_stock_property(const Package& package,
+                                                    PropertyStreamRange outer,
+                                                    std::uint32_t ordinal,
+                                                    std::string_view structure_name) {
+    ValueResult<LocatedStockStream> out = open_stock_struct_property(
+        package, outer, ordinal, GSection, "Property ordinal outside the stock tagged stream",
+        "Selected property is not a supported stock nested tagged struct");
+    if (!out) {
+        return std::unexpected(out.error());
     }
-    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
-    if (ordinal >= tags.size() || tags[ordinal].terminator) {
-        return std::unexpected(fail(ErrorCategory::invalid_argument,
-                                    "Property ordinal outside the stock tagged stream"));
-    }
-    const TaggedPropertyTag& tag = tags[ordinal];
-    if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
-        tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
-        !stock_struct_named(package.names, tag, structure_name)) {
+    if (!stock_struct_named(package.names, *out->tag, structure_name)) {
         return std::unexpected(
             fail(ErrorCategory::unsupported_operation,
                  "Selected property is not a supported stock nested tagged struct"));
     }
-    if (tag.array_index < 0) {
-        return std::unexpected(fail(ErrorCategory::malformed_property,
-                                    "Stock struct property array index is negative"));
+    const Status index_status = validate_stock_array_index(*out->tag, GSection);
+    if (!index_status) {
+        return std::unexpected(index_status.error());
     }
-    LocationStream out;
-    out.payload = parsed->payload;
-    out.stream = std::move(parsed->stream);
-    out.offset = outer.offset;
-    out.export_index = outer.export_index;
-    out.tag = &out.stream.properties[ordinal];
     return out;
 }
 
 /** Parses one nested struct field value as its own tagged stream. */
-ValueResult<LocationStream> open_nested_struct_value(const Package& package,
-                                                     const LocationStream& parent,
-                                                     const TaggedPropertyTag& field) {
-    if (!field.has_value_bytes) {
-        return std::unexpected(
-            fail(ErrorCategory::malformed_property, "Nested struct field has no value bytes"));
-    }
-    const PropertyStreamRange range{parent.offset + field.value_offset, field.value_size,
-                                    parent.export_index, 0};
-    return open_stream(package, range);
-}
-
-/** Validates and returns a scalar member's exact four-byte wire span. */
-ValueResult<std::span<const std::uint8_t>> read_member_wire(const LocationStream& stream,
-                                                            const TaggedPropertyTag& field) {
-    if (!field.has_value_bytes || field.value_size != GMemberWireBytes) {
-        return std::unexpected(
-            fail(ErrorCategory::malformed_property,
-                 "Stock struct scalar member must have exactly four value bytes"));
-    }
-    const std::uint64_t start = stream.offset + field.value_offset;
-    if (start > stream.payload.size() || field.value_size > stream.payload.size() - start) {
-        return std::unexpected(fail(ErrorCategory::malformed_property,
-                                    "Stock struct scalar member exceeds the export payload"));
-    }
-    return stream.payload.subspan(static_cast<std::size_t>(start),
-                                  static_cast<std::size_t>(field.value_size));
+ValueResult<LocatedStockStream> open_nested_struct_value(const Package& package,
+                                                         const LocatedStockStream& parent,
+                                                         const TaggedPropertyTag& field) {
+    return open_nested_stock_stream(package, parent, field, GSection,
+                                    "Unknown property tag flags in stock nested struct");
 }
 
 /** Decodes one four-byte scalar member of the selected numeric kind. */
-ValueResult<NumericValue> read_member_scalar(const Package& package, const LocationStream& stream,
+ValueResult<NumericValue> read_member_scalar(const Package& package,
+                                             const LocatedStockStream& stream,
                                              const TaggedPropertyTag& field, NumericKind kind) {
-    const ValueResult<std::span<const std::uint8_t>> wire = read_member_wire(stream, field);
-    if (!wire) {
-        return std::unexpected(wire.error());
-    }
-    const NumericType* type = numeric_type(kind);
-    if (type == nullptr) {
-        return std::unexpected(fail(ErrorCategory::internal_error, "Unknown scalar kind"));
-    }
-    return decode_numeric_scalar(*type, package.byte_swapped, *wire);
+    return read_stock_scalar_member(package, stream, field, kind, GScalarMemberAccess);
 }
 
 /** True when the tag carries the exact FFrameNumber native scalar identity. */
@@ -234,14 +149,14 @@ bool expected_frame_number(const Package& package, const TaggedPropertyTag& tag)
 
 bool expected_frame_time_member(const Package& package, const TaggedPropertyTag& tag, bool frame) {
     if (!frame) {
-        return expected_scalar_property(tag, GFloatPropertyName);
+        return stock_scalar_property_named(tag, GFloatPropertyName);
     }
     return expected_frame_number(package, tag);
 }
 
 /** Reads FFrameTime FrameNumber and SubFrame members from one nested stream. */
 ValueResult<DecodedFrameTime> read_frame_time_members(const Package& package,
-                                                      const LocationStream& stream) {
+                                                      const LocatedStockStream& stream) {
     DecodedFrameTime result{};
     std::uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.stream.properties) {
@@ -285,7 +200,7 @@ ValueResult<DecodedFrameTime> read_frame_time_members(const Package& package,
 
 /** Reads FFrameRate Numerator and Denominator members from one nested stream. */
 ValueResult<DecodedFrameRate> read_frame_rate_members(const Package& package,
-                                                      const LocationStream& stream) {
+                                                      const LocatedStockStream& stream) {
     DecodedFrameRate result{};
     std::uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.stream.properties) {
@@ -305,7 +220,7 @@ ValueResult<DecodedFrameRate> read_frame_rate_members(const Package& package,
                                         "Duplicate or array-indexed FrameRate child"));
         }
         seen |= member;
-        if (!expected_scalar_property(tag, GUInt32PropertyName)) {
+        if (!stock_scalar_property_named(tag, GUInt32PropertyName)) {
             return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                         "Unsupported FrameRate child type or flags"));
         }
@@ -329,7 +244,7 @@ ValueResult<DecodedFrameRate> read_frame_rate_members(const Package& package,
 
 /** Reads FTimecode scalar and bool members from one nested stream. */
 ValueResult<DecodedTimecode> read_timecode_members(const Package& package,
-                                                   const LocationStream& stream) {
+                                                   const LocatedStockStream& stream) {
     DecodedTimecode result{};
     std::uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.stream.properties) {
@@ -358,7 +273,7 @@ ValueResult<DecodedTimecode> read_timecode_members(const Package& package,
                 }
                 result.drop_frame = tag.bool_true ? 1U : 0U;
             } else {
-                if (!expected_scalar_property(tag, field.type_name)) {
+                if (!stock_scalar_property_named(tag, field.type_name)) {
                     return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                                 "Unsupported Timecode child type or flags"));
                 }
@@ -389,7 +304,7 @@ ValueResult<DecodedTimecode> read_timecode_members(const Package& package,
 
 /** Reads nested FFrameTime/FQualifiedFrameTime Time and Rate members. */
 ValueResult<DecodedQualifiedFrameTime>
-read_qualified_frame_time_members(const Package& package, const LocationStream& stream) {
+read_qualified_frame_time_members(const Package& package, const LocatedStockStream& stream) {
     DecodedQualifiedFrameTime result{};
     std::uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.stream.properties) {
@@ -417,7 +332,8 @@ read_qualified_frame_time_members(const Package& package, const LocationStream& 
         if (tag.skipped_serialize) {
             continue;
         }
-        const ValueResult<LocationStream> child = open_nested_struct_value(package, stream, tag);
+        const ValueResult<LocatedStockStream> child =
+            open_nested_struct_value(package, stream, tag);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -439,43 +355,16 @@ read_qualified_frame_time_members(const Package& package, const LocationStream& 
     return result;
 }
 
-/** Validates and locates a replacement span inside the staged payload. */
-ValueResult<std::size_t> member_offset(const LocationStream& stream,
-                                       const TaggedPropertyTag& field) {
-    const ValueResult<std::span<const std::uint8_t>> wire = read_member_wire(stream, field);
-    if (!wire) {
-        return std::unexpected(wire.error());
-    }
-    const std::uint64_t start = stream.offset + field.value_offset;
-    if (start > stream.payload.size() || field.value_size > stream.payload.size() - start) {
-        return std::unexpected(fail(ErrorCategory::malformed_property,
-                                    "Stock struct scalar member exceeds the export payload"));
-    }
-    return static_cast<std::size_t>(start);
-}
-
 /** Writes one scalar word into a staged replacement span. */
 Status write_scalar(const Package& source, std::vector<std::uint8_t>& replacement,
-                    std::size_t offset, NumericKind kind, const NumericValue& value) {
-    const NumericType* type = numeric_type(kind);
-    if (type == nullptr) {
-        return std::unexpected(fail(ErrorCategory::internal_error, "Unknown scalar kind"));
-    }
-    std::span<std::uint8_t> target(replacement);
-    if (offset > target.size() || type->width > target.size() - offset) {
-        return std::unexpected(fail(ErrorCategory::malformed_property,
-                                    "Stock struct scalar member exceeds the export payload"));
-    }
-    const Status encoded = encode_numeric_scalar(*type, source.byte_swapped, value,
-                                                 target.subspan(offset, type->width));
-    if (!encoded) {
-        return std::unexpected(encoded.error());
-    }
-    return {};
+                    const LocatedStockStream& stream, const TaggedPropertyTag& field,
+                    NumericKind kind, const NumericValue& value) {
+    return write_stock_scalar_member(source, replacement, stream, field, kind, value,
+                                     GScalarMemberAccess);
 }
 
 /** Patches one FrameTime member stream into replacement bytes. */
-Status patch_frame_time_members(const Package& source, const LocationStream& stream,
+Status patch_frame_time_members(const Package& source, const LocatedStockStream& stream,
                                 const DecodedFrameTime& value,
                                 std::vector<std::uint8_t>& replacement, std::uint32_t& stored) {
     std::uint32_t seen = 0U;
@@ -507,10 +396,6 @@ Status patch_frame_time_members(const Package& source, const LocationStream& str
         if ((value.present & member) == 0U) {
             continue;
         }
-        const ValueResult<std::size_t> offset = member_offset(stream, tag);
-        if (!offset) {
-            return std::unexpected(offset.error());
-        }
         NumericValue scalar{};
         if (frame) {
             scalar.kind = NumericKind::int32;
@@ -519,7 +404,7 @@ Status patch_frame_time_members(const Package& source, const LocationStream& str
             scalar.kind = NumericKind::uint32;
             scalar.value.u32 = value.sub_frame_bits;
         }
-        const Status written = write_scalar(source, replacement, *offset, scalar.kind, scalar);
+        const Status written = write_scalar(source, replacement, stream, tag, scalar.kind, scalar);
         if (!written) {
             return std::unexpected(written.error());
         }
@@ -532,7 +417,7 @@ Status patch_frame_time_members(const Package& source, const LocationStream& str
 }
 
 /** Patches one FrameRate member stream into replacement bytes. */
-Status patch_frame_rate_members(const Package& source, const LocationStream& stream,
+Status patch_frame_rate_members(const Package& source, const LocatedStockStream& stream,
                                 const DecodedFrameRate& value,
                                 std::vector<std::uint8_t>& replacement, std::uint32_t& stored) {
     std::uint32_t seen = 0U;
@@ -553,7 +438,7 @@ Status patch_frame_rate_members(const Package& source, const LocationStream& str
                                         "Duplicate or array-indexed FrameRate child"));
         }
         seen |= member;
-        if (!expected_scalar_property(tag, GUInt32PropertyName)) {
+        if (!stock_scalar_property_named(tag, GUInt32PropertyName)) {
             return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                         "Unsupported FrameRate child type or flags"));
         }
@@ -564,14 +449,10 @@ Status patch_frame_rate_members(const Package& source, const LocationStream& str
         if ((value.present & member) == 0U) {
             continue;
         }
-        const ValueResult<std::size_t> offset = member_offset(stream, tag);
-        if (!offset) {
-            return std::unexpected(offset.error());
-        }
         NumericValue scalar{};
         scalar.kind = NumericKind::uint32;
         scalar.value.u32 = numerator ? value.numerator : value.denominator;
-        const Status written = write_scalar(source, replacement, *offset, scalar.kind, scalar);
+        const Status written = write_scalar(source, replacement, stream, tag, scalar.kind, scalar);
         if (!written) {
             return std::unexpected(written.error());
         }
@@ -584,7 +465,7 @@ Status patch_frame_rate_members(const Package& source, const LocationStream& str
 }
 
 /** Patches Timecode scalar and inline bool members into replacement bytes. */
-Status patch_timecode_members(const Package& source, const LocationStream& stream,
+Status patch_timecode_members(const Package& source, const LocatedStockStream& stream,
                               const DecodedTimecode& value, std::vector<std::uint8_t>& replacement,
                               std::uint32_t& stored) {
     std::uint32_t seen = 0U;
@@ -631,7 +512,7 @@ Status patch_timecode_members(const Package& source, const LocationStream& strea
                     static_cast<std::uint8_t>((byte & ~tag.bool_wire_mask) |
                                               (value.drop_frame != 0U ? tag.bool_wire_mask : 0U));
             } else {
-                if (!expected_scalar_property(tag, field.type_name)) {
+                if (!stock_scalar_property_named(tag, field.type_name)) {
                     return std::unexpected(fail(ErrorCategory::unsupported_operation,
                                                 "Unsupported Timecode child type or flags"));
                 }
@@ -641,10 +522,6 @@ Status patch_timecode_members(const Package& source, const LocationStream& strea
                 stored |= field.member;
                 if ((value.present & field.member) == 0U) {
                     break;
-                }
-                const ValueResult<std::size_t> offset = member_offset(stream, tag);
-                if (!offset) {
-                    return std::unexpected(offset.error());
                 }
                 std::int32_t selected = value.hours;
                 if (field.member == GTimecodeMinutes) {
@@ -658,7 +535,7 @@ Status patch_timecode_members(const Package& source, const LocationStream& strea
                 scalar.kind = NumericKind::int32;
                 scalar.value.i32 = selected;
                 const Status written =
-                    write_scalar(source, replacement, *offset, scalar.kind, scalar);
+                    write_scalar(source, replacement, stream, tag, scalar.kind, scalar);
                 if (!written) {
                     return std::unexpected(written.error());
                 }
@@ -674,9 +551,10 @@ Status patch_timecode_members(const Package& source, const LocationStream& strea
 }
 
 /** Opens one stock property's nested stream and validates outer framing. */
-ValueResult<LocationStream> open_property_nested(const Package& source, PropertyStreamRange outer,
-                                                 std::uint32_t ordinal, const char* name) {
-    ValueResult<LocationStream> property = open_stock_property(source, outer, ordinal, name);
+ValueResult<LocatedStockStream> open_property_nested(const Package& source,
+                                                     PropertyStreamRange outer,
+                                                     std::uint32_t ordinal, const char* name) {
+    ValueResult<LocatedStockStream> property = open_stock_property(source, outer, ordinal, name);
     if (!property) {
         return std::unexpected(property.error());
     }
@@ -689,21 +567,15 @@ ValueResult<LocationStream> open_property_nested(const Package& source, Property
 /** Applies a staged same-size replacement to the export payload. */
 Status apply_replacement(Package& package, std::uint32_t export_index,
                          const std::vector<std::uint8_t>& replacement,
-                         const LocationStream& stream) {
-    if (std::equal(replacement.begin(), replacement.end(), stream.payload.begin())) {
-        return {};
-    }
-    const ExportEntry& entry = package.exports[export_index];
-    return package.set_export_payload(export_index, replacement,
-                                      entry.script_serialization_start_offset,
-                                      entry.script_serialization_end_offset);
+                         const LocatedStockStream& stream) {
+    return apply_stock_replacement(package, export_index, replacement, stream.payload);
 }
 
 } // namespace
 
 ValueResult<DecodedFrameTime>
 read_frame_time_property(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GFrameTimeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -713,7 +585,7 @@ read_frame_time_property(const Package& package, PropertyStreamRange outer, std:
 
 ValueResult<DecodedFrameRate>
 read_frame_rate_property(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GFrameRateName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -724,7 +596,7 @@ read_frame_rate_property(const Package& package, PropertyStreamRange outer, std:
 ValueResult<DecodedQualifiedFrameTime> read_qualified_frame_time_property(const Package& package,
                                                                           PropertyStreamRange outer,
                                                                           std::uint32_t ordinal) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GQualifiedFrameTimeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -734,7 +606,7 @@ ValueResult<DecodedQualifiedFrameTime> read_qualified_frame_time_property(const 
 
 ValueResult<DecodedTimecode>
 read_timecode_property(const Package& package, PropertyStreamRange outer, std::uint32_t ordinal) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GTimecodeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -744,7 +616,7 @@ read_timecode_property(const Package& package, PropertyStreamRange outer, std::u
 
 Status write_frame_time_property(Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
                                  const DecodedFrameTime& value) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GFrameTimeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -760,7 +632,7 @@ Status write_frame_time_property(Package& package, PropertyStreamRange outer, st
 
 Status write_frame_rate_property(Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
                                  const DecodedFrameRate& value) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GFrameRateName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -776,7 +648,7 @@ Status write_frame_rate_property(Package& package, PropertyStreamRange outer, st
 
 Status write_timecode_property(Package& package, PropertyStreamRange outer, std::uint32_t ordinal,
                                const DecodedTimecode& value) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GTimecodeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -793,7 +665,7 @@ Status write_timecode_property(Package& package, PropertyStreamRange outer, std:
 Status write_qualified_frame_time_property(Package& package, PropertyStreamRange outer,
                                            std::uint32_t ordinal,
                                            const DecodedQualifiedFrameTime& value) {
-    ValueResult<LocationStream> nested =
+    ValueResult<LocatedStockStream> nested =
         open_property_nested(package, outer, ordinal, GQualifiedFrameTimeName);
     if (!nested) {
         return std::unexpected(nested.error());
@@ -830,7 +702,7 @@ Status write_qualified_frame_time_property(Package& package, PropertyStreamRange
         if ((value.present & member) == 0U) {
             continue;
         }
-        ValueResult<LocationStream> child = open_nested_struct_value(package, *nested, tag);
+        ValueResult<LocatedStockStream> child = open_nested_struct_value(package, *nested, tag);
         if (!child) {
             return std::unexpected(child.error());
         }

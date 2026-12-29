@@ -1252,7 +1252,7 @@ void test_scene_component_fields(bool swapped) {
                   builder.package.get(), 0U, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
-}
+} // namespace
 
 int main() {
     for (std::uint8_t swapped = 0U; swapped <= 1U; ++swapped) {

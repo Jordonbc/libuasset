@@ -65,10 +65,13 @@ endif()
 
 function(libuasset_enable_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive->)
+        target_compile_options(${target} PRIVATE
+            $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /WX>
+            $<$<COMPILE_LANGUAGE:C>:/W4 /WX>)
     else()
         target_compile_options(${target} PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic>)
+            $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic -Werror>
+            $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wpedantic -Werror>)
     endif()
 endfunction()
 

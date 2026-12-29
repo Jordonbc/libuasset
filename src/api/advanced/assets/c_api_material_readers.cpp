@@ -117,8 +117,7 @@ uasset_status uasset_package_find_material_editor_only_data_export(const uasset_
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& material =
-                source.exports[material_export_index];
+            const libuasset::ExportEntry& material = source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -379,8 +378,7 @@ uasset_status uasset_package_get_material_interface_subobjects_info(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& material =
-                source.exports[material_export_index];
+            const libuasset::ExportEntry& material = source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -452,8 +450,7 @@ uasset_status uasset_package_get_material_interface_subobject(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& material =
-                source.exports[material_export_index];
+            const libuasset::ExportEntry& material = source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {

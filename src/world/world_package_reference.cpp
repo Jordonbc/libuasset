@@ -9,8 +9,8 @@
 namespace libuasset {
 
 Status validate_world_package_reference(const Package& package, std::int32_t reference,
-                                        const char* label, const char* section,
-                                        const char* path, const char* limit) {
+                                        const char* label, const char* section, const char* path,
+                                        const char* limit) {
     const PackageIndexClassification classified = classify_package_index_for(package, reference);
     if (classified.valid) {
         return {};

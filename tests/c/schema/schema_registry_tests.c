@@ -181,8 +181,9 @@ static int test_registered_field(void) {
     if (uasset_schema_list_node_count(list) != 3U ||
         uasset_schema_list_get_node(list, 1U, &node, &error) != UASSET_OK ||
         node.property_kind != UASSET_SCHEMA_PROPERTY_UNKNOWN ||
-        node.name.index != name_indices[2] || node.type_name.index != name_indices[1] ||
-        node.has_object_ref != 1U || node.object_ref != 1 || node.has_secondary_object_ref != 1U ||
+        node.name.index != (int32_t)name_indices[2] ||
+        node.type_name.index != (int32_t)name_indices[1] || node.has_object_ref != 1U ||
+        node.object_ref != 1 || node.has_secondary_object_ref != 1U ||
         node.secondary_object_ref != -1 || uasset_schema_list_node_extra_count(list, 1U) != 10U) {
         fprintf(stderr,
                 "registered field node mismatch: count=%u kind=%u name=%u type=%u obj=%d/%u "
@@ -220,7 +221,7 @@ static int test_registered_field(void) {
     }
     memset(&extra, 0, sizeof(extra));
     if (uasset_schema_list_get_node_extra(list, 1U, 5U, &extra, &error) != UASSET_OK ||
-        extra.has_name != 1U || extra.name.index != name_indices[3]) {
+        extra.has_name != 1U || extra.name.index != (int32_t)name_indices[3]) {
         goto fail;
     }
     memset(&extra, 0, sizeof(extra));
@@ -237,7 +238,8 @@ static int test_registered_field(void) {
     memset(&node, 0, sizeof(node));
     if (uasset_schema_list_get_node(list, 2U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_SCHEMA_FIELD || node.role != 3U ||
-        node.property_kind != UASSET_SCHEMA_PROPERTY_INT32 || node.name.index != name_indices[5]) {
+        node.property_kind != UASSET_SCHEMA_PROPERTY_INT32 ||
+        node.name.index != (int32_t)name_indices[5]) {
         goto fail;
     }
     if (uasset_schema_list_get_node_extra(list, 1U, 10U, &extra, &error) !=

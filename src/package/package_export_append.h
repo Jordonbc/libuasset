@@ -12,10 +12,9 @@ namespace libuasset {
 /**
  * Appends one export through the transactional append service.
  *
- * Selects the loaded-append proof contract from package state, snapshots the
- * export-table transaction state, and delegates validation and mutation to
- * Package::add_export. On failure or exception after partial mutation the
- * snapshot is restored before the error is returned or rethrown.
+ * Selects the loaded-append proof contract from package state and delegates to
+ * Package::add_export, which stages all growing storage before committing any
+ * package state (strong exception safety). The package is unchanged on failure.
  *
  * @param package Package to mutate.
  * @param entry New export metadata.

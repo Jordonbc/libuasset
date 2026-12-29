@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "property/property_tag_wire.h"
 #include "property/tagged_stream_constants.h"
 
 namespace libuasset {
@@ -13,13 +14,8 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "property-tag";
-constexpr std::uint64_t GInt32Width = 4U;
-constexpr std::uint64_t GNameRefWidth = 8U;
-constexpr std::uint64_t GTypeNodeBaseWidth = 12U;
-constexpr std::uint64_t GGuidWidth = 16U;
 constexpr std::size_t GMaxTypeTreeDepth = 64U;
 constexpr std::uint64_t GMaxTypeTreeNodes = 1ULL << 16;
-constexpr std::uint8_t GLegacyBoolTrueValue = 1U;
 
 Error tag_error(ErrorCategory category, const char* message) {
     return make_error(category, message, GSection);
@@ -136,12 +132,8 @@ Status validate_type_tree_node(const TypeNameNode& node, const NameTable& names,
     return {};
 }
 
-void write_type_tree(BinaryWriter& writer, const TypeNameNode& node) {
-    writer.write_name_ref(node.name);
-    writer.write_i32(static_cast<std::int32_t>(node.children.size()));
-    for (const TypeNameNode& child : node.children) {
-        write_type_tree(writer, child);
-    }
+Status write_type_tree(SaveArchive& archive, const TypeNameNode& node) {
+    return transfer_type_name_node(archive, node, TagWireNoHooks{});
 }
 
 Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
@@ -154,16 +146,16 @@ Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
         return {};
     }
     const std::uint8_t mask = descriptor.extension_mask;
-    if ((mask & GExtensionMaskReserved) != 0U) {
+    if (extension_mask_is_reserved(mask)) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Property extension mask bit 0 is reserved"));
     }
-    if ((mask & static_cast<std::uint8_t>(~GExtensionMaskKnown)) != 0U) {
+    if (extension_mask_has_unknown_bits(mask)) {
         return std::unexpected(
             tag_error(ErrorCategory::invalid_argument, "Property extension mask has unknown bits"));
     }
-    if ((mask & GExtensionMaskOverridable) != 0U) {
-        if (descriptor.overridden_property_operation > GMaxOverriddenPropertyOperation) {
+    if (extension_mask_is_overridable(mask)) {
+        if (!overridden_property_operation_is_valid(descriptor.overridden_property_operation)) {
             return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                              "OverriddenPropertyOperation is outside 0..6"));
         }
@@ -172,22 +164,11 @@ Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Overridable payload without its extension mask bit"));
     }
-    if ((mask & GExtensionMaskExternalObjects) == 0U && descriptor.experimental_external_objects) {
+    if (!extension_mask_has_external_objects(mask) && descriptor.experimental_external_objects) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "External objects payload without its mask bit"));
     }
     return {};
-}
-
-void write_extension_block(BinaryWriter& writer, const PropertyTagDescriptor& descriptor) {
-    writer.write_u8(descriptor.extension_mask);
-    if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
-        writer.write_u8(descriptor.overridden_property_operation);
-        writer.write_bool32(descriptor.experimental_overridable_logic);
-    }
-    if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
-        writer.write_bool32(descriptor.experimental_external_objects);
-    }
 }
 
 std::uint8_t derive_modern_flags(const PropertyTagDescriptor& descriptor,
@@ -231,7 +212,7 @@ Status validate_modern_descriptor(const PropertyTagDescriptor& descriptor, const
         return std::unexpected(root.error());
     }
     root_text = *root;
-    const bool bool_property = root_text == "BoolProperty";
+    const bool bool_property = tag_type_is_bool_property(root_text);
     if (bool_property && !descriptor.type_tree.children.empty()) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Modern BoolProperty type tree has children"));
@@ -261,8 +242,7 @@ Status validate_modern_descriptor(const PropertyTagDescriptor& descriptor, const
     if (!extension) {
         return extension;
     }
-    if ((descriptor.flags & GTagFlagUnknownMask) != 0U ||
-        (descriptor.flags & static_cast<std::uint8_t>(~0x3FU)) != 0U) {
+    if (tag_flags_have_unknown_bits(descriptor.flags)) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Unknown modern property tag flag bits are refused"));
     }
@@ -307,7 +287,7 @@ Status validate_legacy_descriptor(const PropertyTagDescriptor& descriptor, const
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Legacy tags cannot represent SkippedSerialize"));
     }
-    if (descriptor.bool_true && root_text != "BoolProperty") {
+    if (descriptor.bool_true && !tag_type_is_bool_property(root_text)) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Legacy BoolVal is only valid for BoolProperty"));
     }
@@ -315,14 +295,15 @@ Status validate_legacy_descriptor(const PropertyTagDescriptor& descriptor, const
     if (!extension) {
         return extension;
     }
-    if (descriptor.has_extensions && !versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
+    if (descriptor.has_extensions && !legacy_tag_has_extension_block(versions)) {
         return std::unexpected(
             tag_error(ErrorCategory::invalid_argument, "Legacy extension block requires UE5 1011"));
     }
-    if (descriptor.has_property_guid && !versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
+    if (descriptor.has_property_guid && !legacy_tag_has_property_guid(versions)) {
         return std::unexpected(
             tag_error(ErrorCategory::invalid_argument, "Legacy PropertyGuid requires UE4 503"));
     }
+    const LegacyTagExtras supported = legacy_tag_extras_for(root_text, versions);
     const bool has_struct = has_extra_name(names, descriptor.legacy_struct_name);
     const bool has_struct_guid = !descriptor.legacy_struct_guid.is_zero();
     const bool has_inner = has_extra_name(names, descriptor.legacy_inner_type);
@@ -340,7 +321,7 @@ Status validate_legacy_descriptor(const PropertyTagDescriptor& descriptor, const
             return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                              "Legacy StructProperty needs StructName"));
         }
-        if (has_struct_guid && !versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
+        if (has_struct_guid && !supported.struct_guid) {
             return std::unexpected(
                 tag_error(ErrorCategory::invalid_argument, "Legacy StructGuid requires UE4 441"));
         }
@@ -370,7 +351,7 @@ Status validate_legacy_descriptor(const PropertyTagDescriptor& descriptor, const
                                          "EnumName is only valid for Byte/EnumProperty"));
     }
     if (root_text == "ArrayProperty") {
-        if (versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
+        if (supported.inner_type) {
             if (!has_inner) {
                 return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                                  "Legacy ArrayProperty needs InnerType"));
@@ -397,7 +378,7 @@ Status validate_legacy_descriptor(const PropertyTagDescriptor& descriptor, const
         return {};
     }
     if (root_text == "SetProperty" || root_text == "MapProperty") {
-        if (versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
+        if (supported.inner_type) {
             if (!has_inner) {
                 return std::unexpected(
                     tag_error(ErrorCategory::invalid_argument, "Legacy Set/Map needs InnerType"));
@@ -428,7 +409,7 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
                       bool modern, PropertyTagLayout& layout, std::string& root_text) {
     const Package& package = *context.package;
     const NameTable& names = context_names(context);
-    std::uint64_t cursor = GNameRefWidth;
+    std::uint64_t cursor = GTagNameRefWireBytes;
     if (modern) {
         const Status status = validate_modern_descriptor(descriptor, package, names, root_text);
         if (!status) {
@@ -440,29 +421,17 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
         if (!tree) {
             return tree;
         }
+        const bool bool_property = tag_type_is_bool_property(root_text);
         layout.modern = true;
-        layout.has_value_bytes = root_text != "BoolProperty" && !descriptor.skipped_serialize;
-        layout.bool_wire_offset = cursor + nodes * GTypeNodeBaseWidth + GInt32Width;
-        layout.bool_wire_mask = root_text == "BoolProperty" ? GTagFlagBoolTrue : 0U;
-        cursor += nodes * GTypeNodeBaseWidth;
+        layout.has_value_bytes =
+            tag_has_value_region(true, bool_property, descriptor.skipped_serialize);
+        cursor += nodes * GPropertyTypeNodeWireBytes;
         layout.size_field_offset = cursor;
-        cursor += GInt32Width;
-        cursor += 1U; // Flags
-        if (descriptor.has_array_index) {
-            cursor += GInt32Width;
-        }
-        if (descriptor.has_property_guid) {
-            cursor += GGuidWidth;
-        }
-        if (descriptor.has_extensions) {
-            cursor += 1U;
-            if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
-                cursor += 1U + GInt32Width;
-            }
-            if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
-                cursor += GInt32Width;
-            }
-        }
+        layout.bool_wire_offset = layout.size_field_offset + GTagInt32WireBytes;
+        layout.bool_wire_mask = bool_property ? tag_bool_wire_mask(true) : 0U;
+        cursor +=
+            modern_tag_tail_wire_bytes(descriptor.has_array_index, descriptor.has_property_guid,
+                                       descriptor.has_extensions, descriptor.extension_mask);
         layout.tag_size = cursor;
         return {};
     }
@@ -471,50 +440,30 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
     if (!status) {
         return status;
     }
+    const bool bool_property = tag_type_is_bool_property(root_text);
+    const LegacyTagExtras extras = legacy_tag_extras_for(root_text, versions);
     layout.modern = false;
-    layout.has_value_bytes = root_text != "BoolProperty";
-    cursor += GNameRefWidth; // Type
+    layout.has_value_bytes =
+        tag_has_value_region(false, bool_property, descriptor.skipped_serialize);
+    cursor += GTagNameRefWireBytes; // Type
     layout.size_field_offset = cursor;
-    cursor += GInt32Width;
-    cursor += GInt32Width;
-    if (root_text == "StructProperty") {
-        cursor += GNameRefWidth;
-        if (versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
-            cursor += GGuidWidth;
-        }
-    } else if (root_text == "BoolProperty") {
-        layout.bool_wire_offset = cursor;
-        layout.bool_wire_mask = GLegacyBoolTrueValue;
-        cursor += 1U;
-    } else if (root_text == "ByteProperty" || root_text == "EnumProperty") {
-        cursor += GNameRefWidth;
-    } else if (root_text == "ArrayProperty" &&
-               versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
-        cursor += GNameRefWidth;
-    } else if (root_text == "OptionalProperty") {
-        cursor += GNameRefWidth;
-    } else if ((root_text == "SetProperty" || root_text == "MapProperty") &&
-               versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-        cursor += GNameRefWidth;
-        if (root_text == "MapProperty") {
-            cursor += GNameRefWidth;
-        }
+    cursor += GTagInt32WireBytes;
+    cursor += GTagInt32WireBytes; // ArrayIndex
+    if (extras.bool_value) {
+        layout.bool_wire_offset = cursor + legacy_tag_bool_value_offset(extras);
+        layout.bool_wire_mask = tag_bool_wire_mask(false);
     }
-    if (versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
-        cursor += 1U;
+    cursor += legacy_tag_extras_wire_bytes(extras);
+    if (legacy_tag_has_property_guid(versions)) {
+        cursor += GTagByteWireBytes;
         if (descriptor.has_property_guid) {
-            cursor += GGuidWidth;
+            cursor += GTagGuidWireBytes;
         }
     }
-    if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
-        cursor += 1U;
+    if (legacy_tag_has_extension_block(versions)) {
+        cursor += GTagByteWireBytes;
         if (descriptor.has_extensions) {
-            if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
-                cursor += 1U + GInt32Width;
-            }
-            if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
-                cursor += GInt32Width;
-            }
+            cursor += extension_block_payload_bytes(descriptor.extension_mask);
         }
     }
     layout.tag_size = cursor;
@@ -524,7 +473,7 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
 } // namespace
 
 bool select_tag_generation(const PackageFileVersion& versions) noexcept {
-    return versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
+    return tag_encoding_is_modern(versions);
 }
 
 ValueResult<PropertyTagLayout> plan_property_tag(const PropertyTagDescriptor& descriptor,
@@ -604,62 +553,53 @@ ValueResult<PropertyTagLayout> encode_property_tag(const PropertyTagDescriptor& 
                                          "Bool/Skipped tag requires a zero value size"));
     }
     BinaryWriter writer(package.byte_swapped);
-    writer.write_name_ref(descriptor.name);
+    SaveArchive archive(writer);
+    Status write_status = archive.name_ref(descriptor.name);
+    if (!write_status) {
+        return std::unexpected(write_status.error());
+    }
     if (layout.modern) {
-        write_type_tree(writer, descriptor.type_tree);
-        writer.write_i32(static_cast<std::int32_t>(value_size));
-        const bool bool_property = root_text == "BoolProperty";
-        const std::uint8_t flags = descriptor.flags != 0U
-                                       ? descriptor.flags
-                                       : derive_modern_flags(descriptor, bool_property);
-        writer.write_u8(flags);
-        if (descriptor.has_array_index) {
-            writer.write_i32(descriptor.array_index);
+        write_status = write_type_tree(archive, descriptor.type_tree);
+        if (!write_status) {
+            return std::unexpected(write_status.error());
         }
-        if (descriptor.has_property_guid) {
-            writer.write_guid(descriptor.property_guid);
-        }
-        if (descriptor.has_extensions) {
-            write_extension_block(writer, descriptor);
+        const bool bool_property = tag_type_is_bool_property(root_text);
+        ModernTagHeaderWire wire;
+        wire.size = static_cast<std::int32_t>(value_size);
+        wire.flags = descriptor.flags != 0U ? descriptor.flags
+                                            : derive_modern_flags(descriptor, bool_property);
+        wire.array_index = descriptor.array_index;
+        wire.property_guid = descriptor.property_guid;
+        wire.extensions.mask = descriptor.extension_mask;
+        wire.extensions.overridden_property_operation = descriptor.overridden_property_operation;
+        wire.extensions.experimental_overridable_logic = descriptor.experimental_overridable_logic;
+        wire.extensions.experimental_external_objects = descriptor.experimental_external_objects;
+        write_status = transfer_modern_tag_tail(archive, wire, TagWireNoHooks{});
+        if (!write_status) {
+            return std::unexpected(write_status.error());
         }
     } else {
-        writer.write_name_ref(descriptor.legacy_type);
-        writer.write_i32(static_cast<std::int32_t>(value_size));
-        writer.write_i32(descriptor.array_index);
-        if (root_text == "StructProperty") {
-            writer.write_name_ref(descriptor.legacy_struct_name);
-            if (versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
-                writer.write_guid(descriptor.legacy_struct_guid);
-            }
-        } else if (root_text == "BoolProperty") {
-            writer.write_u8(descriptor.bool_true ? GLegacyBoolTrueValue : 0U);
-        } else if (root_text == "ByteProperty" || root_text == "EnumProperty") {
-            writer.write_name_ref(descriptor.legacy_enum_name);
-        } else if (root_text == "ArrayProperty" &&
-                   versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
-            writer.write_name_ref(descriptor.legacy_inner_type);
-        } else if (root_text == "OptionalProperty") {
-            writer.write_name_ref(descriptor.legacy_inner_type);
-        } else if (root_text == "SetProperty" &&
-                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-            writer.write_name_ref(descriptor.legacy_inner_type);
-        } else if (root_text == "MapProperty" &&
-                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-            writer.write_name_ref(descriptor.legacy_inner_type);
-            writer.write_name_ref(descriptor.legacy_value_type);
-        }
-        if (versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
-            writer.write_u8(descriptor.has_property_guid ? 1U : 0U);
-            if (descriptor.has_property_guid) {
-                writer.write_guid(descriptor.property_guid);
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
-            if (descriptor.has_extensions) {
-                write_extension_block(writer, descriptor);
-            } else {
-                writer.write_u8(0U);
-            }
+        LegacyTagHeaderWire wire;
+        wire.legacy_type = descriptor.legacy_type;
+        wire.size = static_cast<std::int32_t>(value_size);
+        wire.array_index = descriptor.array_index;
+        wire.extras.struct_name = descriptor.legacy_struct_name;
+        wire.extras.struct_guid = descriptor.legacy_struct_guid;
+        wire.extras.bool_value = descriptor.bool_true ? GLegacyBoolTrueByte : 0U;
+        wire.extras.enum_name = descriptor.legacy_enum_name;
+        wire.extras.inner_type = descriptor.legacy_inner_type;
+        wire.extras.value_type = descriptor.legacy_value_type;
+        wire.has_property_guid = descriptor.has_property_guid;
+        wire.property_guid = descriptor.property_guid;
+        wire.has_extensions = descriptor.has_extensions;
+        wire.extensions.mask = descriptor.extension_mask;
+        wire.extensions.overridden_property_operation = descriptor.overridden_property_operation;
+        wire.extensions.experimental_overridable_logic = descriptor.experimental_overridable_logic;
+        wire.extensions.experimental_external_objects = descriptor.experimental_external_objects;
+        write_status =
+            transfer_legacy_tag_header(archive, wire, root_text, versions, TagWireNoHooks{});
+        if (!write_status) {
+            return std::unexpected(write_status.error());
         }
     }
     if (writer.size() != layout.tag_size) {
@@ -724,7 +664,11 @@ ValueResult<std::vector<std::uint8_t>> encode_property_type_tree(const TypeNameN
         return std::unexpected(tree.error());
     }
     BinaryWriter writer(package.byte_swapped);
-    write_type_tree(writer, root);
+    SaveArchive archive(writer);
+    const Status written = write_type_tree(archive, root);
+    if (!written) {
+        return std::unexpected(written.error());
+    }
     return writer.take_bytes();
 }
 
@@ -732,7 +676,7 @@ Status backpatch_property_tag_size(std::vector<std::uint8_t>& tag, std::uint64_t
                                    std::uint64_t size_field_offset, std::uint64_t value_size,
                                    bool byte_swapped) {
     if (tag_offset > tag.size() || size_field_offset > tag.size() - tag_offset ||
-        GInt32Width > tag.size() - tag_offset - size_field_offset) {
+        GTagInt32WireBytes > tag.size() - tag_offset - size_field_offset) {
         return std::unexpected(
             tag_error(ErrorCategory::invalid_argument, "Size field lies outside the tag"));
     }

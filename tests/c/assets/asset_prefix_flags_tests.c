@@ -20,14 +20,15 @@ enum {
     NAV_COLLISION_REF = -7,
     GUID_A = 0x11223344U,
     GUID_B = 0x55667788U,
-    GUID_C = 0x99AABBCCU,
-    GUID_D = 0xDDEEFF00U,
     BUFFER_SIZE = 64,
     TEXTURE_PREFIX_BYTES = 6,
     STATIC_PREFIX_WITH_NAV = 30,
     SOUND_LEGACY_BYTES = 12,
     SOUND_CUE_PREFIX_BYTES = 6
 };
+
+#define GUID_C 0x99AABBCCU
+#define GUID_D 0xDDEEFF00U
 
 static int GFailures;
 #define CHECK(expression)                                                                          \

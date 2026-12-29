@@ -210,7 +210,6 @@ static void test_nested_immutable_and_schema_adapter(void) {
     uasset_value_type_desc int32_desc = leaf_desc("IntProperty");
     uasset_value_type_desc int8_desc = leaf_desc("Int8Property");
     uasset_value_type_desc bool_desc = leaf_desc("BoolProperty");
-    uasset_value_type_desc str_desc = leaf_desc("StrProperty");
     uasset_value_type_desc struct_children[2] = {leaf_desc("MyStruct"),
                                                  leaf_desc("/Script/CoreUObject")};
     uasset_value_type_desc struct_desc;

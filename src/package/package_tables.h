@@ -2,9 +2,12 @@
 
 #pragma once
 
+#include <concepts>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -13,8 +16,47 @@
 #include "core/versioning.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "format/serialization_archive.h"
 
 namespace libuasset {
+
+/**
+ * Serialized field layout of one name table entry.
+ *
+ * The layout is the single authority for both preflight minimum sizes and
+ * field serialization gates. Every entry begins with an FString (minimum
+ * 4-byte length prefix); version >= kNameHashesSerialized appends two uint16
+ * hashes.
+ */
+struct NameEntryLayout {
+    /** Minimum serialized size of the leading FString length prefix. */
+    static constexpr std::uint64_t GNameFieldMinimumSize = 4U;
+    /** Serialized size of the two uint16 hash fields. */
+    static constexpr std::uint64_t GHashFieldsSize = 4U;
+    /** File version at which name hashes are serialized. */
+    static constexpr std::int32_t GHashGate = ue4_version::kNameHashesSerialized;
+    /** File version at which duplicate detection becomes case-sensitive. */
+    static constexpr std::int32_t GCasePreservingGate = ue4_version::kCasePreservingName;
+
+    /** True when name hashes are serialized. */
+    bool has_hashes = false;
+    /** Minimum serialized bytes of one entry. */
+    std::uint64_t minimum_entry_size = GNameFieldMinimumSize;
+
+    /**
+     * Derives the layout from file versions.
+     *
+     * @param versions File versions controlling hash presence.
+     * @return Layout for the versions.
+     */
+    static NameEntryLayout from(const PackageFileVersion& versions) noexcept {
+        NameEntryLayout layout;
+        layout.has_hashes = versions.ue4_at_least(GHashGate);
+        layout.minimum_entry_size =
+            GNameFieldMinimumSize + (layout.has_hashes ? GHashFieldsSize : 0U);
+        return layout;
+    }
+};
 
 /**
  * Single entry of the package Name table.
@@ -28,6 +70,29 @@ struct NameEntry {
     std::uint16_t case_preserving_hash = 0;
     /** True when the name hashes were present in the source. */
     bool has_hashes = false;
+
+    /**
+     * Serializes an entry through the shared archive.
+     *
+     * On load, the FString is bounded by the archive limits' name character
+     * limit and is followed by the hashes when the layout includes them. On
+     * save the hashes are written as zeros when absent.
+     *
+     * @param archive Shared archive in load or save mode.
+     * @return Empty Status or the first serialization error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive)
+        requires Archive::is_loading;
+    /**
+     * Serializes an entry for saving.
+     *
+     * @param archive Save archive.
+     * @return Empty Status or the first encoding error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive) const
+        requires Archive::is_saving;
 
     friend bool operator==(const NameEntry& left, const NameEntry& right) = default;
 };
@@ -165,6 +230,49 @@ class NameTable {
 };
 
 /**
+ * Serialized field layout of one import table entry.
+ *
+ * Authoritative for preflight minimum sizes and field gates: three NameRefs,
+ * outer index, optional package name (UE4 >= kNonOuterPackageImport), and
+ * optional import flag (UE5 >= kOptionalResources).
+ */
+struct ImportEntryLayout {
+    /** Serialized size of one 32-bit field. */
+    static constexpr std::uint64_t GInt32FieldSize = 4U;
+    /** Serialized size of one NameRef (index and number). */
+    static constexpr std::uint64_t GNameRefFieldSize = 8U;
+    /** Serialized size of one bool32 field. */
+    static constexpr std::uint64_t GBool32FieldSize = 4U;
+    /** UE4 version at which PackageName is serialized. */
+    static constexpr std::int32_t GPackageNameGate = ue4_version::kNonOuterPackageImport;
+    /** UE5 version at which ImportOptional is serialized. */
+    static constexpr std::int32_t GOptionalResourcesGate = ue5_version::kOptionalResources;
+
+    /** True when PackageName is serialized. */
+    bool has_package_name = false;
+    /** True when ImportOptional is serialized. */
+    bool has_optional_resources = false;
+    /** Minimum serialized bytes of one entry. */
+    std::uint64_t minimum_entry_size = 0;
+
+    /**
+     * Derives the layout from file versions.
+     *
+     * @param versions File versions controlling optional fields.
+     * @return Layout for the versions.
+     */
+    static ImportEntryLayout from(const PackageFileVersion& versions) noexcept {
+        ImportEntryLayout layout;
+        layout.has_package_name = versions.ue4_at_least(GPackageNameGate);
+        layout.has_optional_resources = versions.ue5_at_least(GOptionalResourcesGate);
+        layout.minimum_entry_size = 3U * GNameRefFieldSize + GInt32FieldSize +
+                                    (layout.has_package_name ? GNameRefFieldSize : 0U) +
+                                    (layout.has_optional_resources ? GBool32FieldSize : 0U);
+        return layout;
+    }
+};
+
+/**
  * Package import table entry.
  */
 struct ImportEntry {
@@ -183,8 +291,45 @@ struct ImportEntry {
     /** True when the import is optional. */
     bool import_optional = false;
 
+    /**
+     * Serializes an entry through the shared archive.
+     *
+     * The layout gates both fields; on load has_package_name is set when the
+     * PackageName field is present and on save an absent package name falls
+     * back to NameRef{}.
+     *
+     * @param archive Shared archive in load or save mode.
+     * @param layout Shared layout derived from file versions.
+     * @return Empty Status or the first serialization error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive, const ImportEntryLayout& layout)
+        requires Archive::is_loading;
+    /**
+     * Serializes an entry for saving through the shared archive.
+     *
+     * @param archive Save archive.
+     * @param layout Shared layout derived from file versions.
+     * @return Empty Status or the first encoding error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive, const ImportEntryLayout& layout) const
+        requires Archive::is_saving;
+
     friend bool operator==(const ImportEntry& left, const ImportEntry& right) = default;
 };
+
+/**
+ * Serializes one import entry through the shared archive.
+ *
+ * @param archive Shared archive.
+ * @param entry Entry to read or write.
+ * @param layout Shared layout derived from file versions.
+ * @return Empty Status or the first serialization error.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_import_entry(Archive& archive, Entry& entry, const ImportEntryLayout& layout)
+    requires std::same_as<std::remove_cvref_t<Entry>, ImportEntry>;
 
 /**
  * Package import table with parsing and serialization.
@@ -279,6 +424,14 @@ class ImportTable {
 };
 
 /**
+ * Serialized field layout of one export table entry.
+ *
+ * Authoritative for preflight minimum sizes and per-field presence gates;
+ * defined before ExportEntry so entry serialization can use it.
+ */
+struct ExportEntryLayout;
+
+/**
  * Package export table entry.
  */
 struct ExportEntry {
@@ -339,8 +492,142 @@ struct ExportEntry {
     /** Script serialization end offset within the payload. */
     std::int64_t script_serialization_end_offset = 0;
 
+    /**
+     * Serializes an entry through the shared archive.
+     *
+     * @param archive Shared archive in load or save mode.
+     * @param layout Shared layout derived from file versions.
+     * @return Empty Status or the first serialization error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive, const ExportEntryLayout& layout)
+        requires Archive::is_loading;
+    /**
+     * Serializes an entry for saving through the shared archive.
+     *
+     * @param archive Save archive.
+     * @param layout Shared layout derived from file versions.
+     * @return Empty Status or the first encoding error.
+     */
+    template <SerializationArchive Archive>
+    Status serialize(Archive& archive, const ExportEntryLayout& layout) const
+        requires Archive::is_saving;
+
     friend bool operator==(const ExportEntry& left, const ExportEntry& right) = default;
 };
+
+/**
+ * Serialized field layout of one export table entry.
+ *
+ * Authoritative for preflight minimum sizes and per-field presence gates:
+ * base fields (class/super, optional template index, outer, object name,
+ * object flags, 32/64-bit serial size and offset, three bool32 flags, optional
+ * package guid, optional inherited flag, package flags, optional editor/cooked
+ * flags, optional public hash, optional preload dependency indices, optional
+ * script offsets, and a trailing validation-only object-name reference).
+ */
+struct ExportEntryLayout {
+    /** Serialized size of one 32-bit field. */
+    static constexpr std::uint64_t GInt32FieldSize = 4U;
+    /** Serialized size of one 64-bit field. */
+    static constexpr std::uint64_t GInt64FieldSize = 8U;
+    /** Serialized size of one bool32 field. */
+    static constexpr std::uint64_t GBool32FieldSize = 4U;
+    /** Serialized size of one FName reference (index and number). */
+    static constexpr std::uint64_t GNameRefFieldSize = 8U;
+    /** Serialized size of one FGuid field. */
+    static constexpr std::uint64_t GGuidFieldSize = 4U * GInt32FieldSize;
+    /** Serialized size of the five preload dependency indices. */
+    static constexpr std::uint64_t GPreloadDependenciesFieldSize = 5U * GInt32FieldSize;
+    /** Serialized size of the script serialization start/end offsets. */
+    static constexpr std::uint64_t GScriptSerializationOffsetsFieldSize = 2U * GInt64FieldSize;
+
+    /** UE4 version at which TemplateIndex is serialized. */
+    static constexpr std::int32_t GTemplateIndexGate = ue4_version::kTemplateIndex;
+    /** UE4 version at which serial size/offset widen to 64 bits. */
+    static constexpr std::int32_t GWideMapSizesGate = ue4_version::k64BitExportMapSizes;
+    /** UE4 version at which NotAlwaysLoadedForEditorGame is serialized. */
+    static constexpr std::int32_t GLoadForEditorGameGate = ue4_version::kLoadForEditorGame;
+    /** UE4 version at which IsAsset is serialized. */
+    static constexpr std::int32_t GCookedAssetsInEditorGate = ue4_version::kCookedAssetsInEditor;
+    /** UE4 version at which the five preload dependency indices are serialized. */
+    static constexpr std::int32_t GPreloadDependenciesGate = ue4_version::kPreloadDependencies;
+    /** UE5 version at which the package GUID is removed. */
+    static constexpr std::int32_t GRemovePackageGuidGate =
+        ue5_version::kRemoveObjectExportPackageGuid;
+    /** UE5 version at which IsInheritedInstance is serialized. */
+    static constexpr std::int32_t GTrackIsInheritedGate =
+        ue5_version::kTrackObjectExportIsInherited;
+    /** UE5 version at which GeneratePublicHash is serialized. */
+    static constexpr std::int32_t GOptionalResourcesGate = ue5_version::kOptionalResources;
+    /** UE5 version at which script serialization offsets are serialized. */
+    static constexpr std::int32_t GScriptOffsetsGate = ue5_version::kScriptSerializationOffset;
+
+    /** True when TemplateIndex is serialized. */
+    bool has_template_index = false;
+    /** True when serial size and offset are 64-bit. */
+    bool wide_map_sizes = false;
+    /** True when the legacy package GUID is serialized. */
+    bool has_package_guid = false;
+    /** True when IsInheritedInstance is serialized. */
+    bool has_inherited_flag = false;
+    /** True when NotAlwaysLoadedForEditorGame is serialized. */
+    bool has_editor_game_flag = false;
+    /** True when IsAsset is serialized. */
+    bool has_asset_flag = false;
+    /** True when GeneratePublicHash is serialized. */
+    bool has_public_hash = false;
+    /** True when the preload dependency fields are serialized. */
+    bool has_preload_dependencies = false;
+    /** True when script serialization offsets are serialized. */
+    bool has_script_offsets = false;
+    /** Minimum serialized bytes of one entry, including the trailing object-name check. */
+    std::uint64_t minimum_entry_size = 0;
+
+    /**
+     * Derives the layout from file versions.
+     *
+     * @param versions File versions controlling field layout.
+     * @return Layout for the versions.
+     */
+    static ExportEntryLayout from(const PackageFileVersion& versions) noexcept {
+        ExportEntryLayout layout;
+        layout.has_template_index = versions.ue4_at_least(GTemplateIndexGate);
+        layout.wide_map_sizes = versions.ue4_at_least(GWideMapSizesGate);
+        layout.has_package_guid = versions.ue5 < GRemovePackageGuidGate;
+        layout.has_inherited_flag = versions.ue5_at_least(GTrackIsInheritedGate);
+        layout.has_editor_game_flag = versions.ue4_at_least(GLoadForEditorGameGate);
+        layout.has_asset_flag = versions.ue4_at_least(GCookedAssetsInEditorGate);
+        layout.has_public_hash = versions.ue5_at_least(GOptionalResourcesGate);
+        layout.has_preload_dependencies = versions.ue4_at_least(GPreloadDependenciesGate);
+        layout.has_script_offsets = versions.ue5_at_least(GScriptOffsetsGate);
+        const std::uint64_t map_size = layout.wide_map_sizes ? GInt64FieldSize : GInt32FieldSize;
+        layout.minimum_entry_size =
+            3U * GInt32FieldSize + GNameRefFieldSize + GInt32FieldSize + 2U * map_size +
+            3U * GBool32FieldSize + GInt32FieldSize +
+            (layout.has_template_index ? GInt32FieldSize : 0U) +
+            (layout.has_editor_game_flag ? GBool32FieldSize : 0U) +
+            (layout.has_asset_flag ? GBool32FieldSize : 0U) +
+            (layout.has_preload_dependencies ? GPreloadDependenciesFieldSize : 0U) +
+            (layout.has_public_hash ? GBool32FieldSize : 0U) +
+            (layout.has_inherited_flag ? GBool32FieldSize : 0U) +
+            (layout.has_script_offsets ? GScriptSerializationOffsetsFieldSize : 0U) +
+            (layout.has_package_guid ? GGuidFieldSize : 0U);
+        return layout;
+    }
+};
+
+/**
+ * Serializes one export entry through the shared archive.
+ *
+ * @param archive Shared archive.
+ * @param entry Entry to read or write.
+ * @param layout Shared layout derived from file versions.
+ * @return Empty Status or the first serialization error.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_export_entry(Archive& archive, Entry& entry, const ExportEntryLayout& layout)
+    requires std::same_as<std::remove_cvref_t<Entry>, ExportEntry>;
 
 /**
  * Package export table with parsing and serialization.
@@ -399,6 +686,14 @@ class ExportTable {
     /** Resizes the export entry list. */
     void resize(std::size_t count) {
         entries_.resize(count);
+    }
+    /** Reserves capacity for at least count export entries. */
+    void reserve(std::size_t count) {
+        entries_.reserve(count);
+    }
+    /** Returns the current reserved capacity in entries. */
+    std::size_t capacity() const noexcept {
+        return entries_.capacity();
     }
     /** Replaces all export entries. */
     void replace_entries(std::vector<ExportEntry> entries) {
@@ -608,5 +903,308 @@ struct SoftObjectPathTable {
     /** Serializes the soft object path table. */
     Status write(BinaryWriter& writer, const VersionView& versions) const;
 };
+
+/**
+ * Serializes one name entry through the shared archive.
+ *
+ * On load the optional max_characters bound is applied to the FString; on save
+ * it is ignored and absent hashes are written as zeros.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_name_entry(Archive& archive, Entry& entry, const NameEntryLayout& layout,
+                          std::size_t max_characters = 0)
+    requires std::same_as<std::remove_cvref_t<Entry>, NameEntry>
+{
+    std::uint16_t non_case_preserving_hash = entry.non_case_preserving_hash;
+    std::uint16_t case_preserving_hash = entry.case_preserving_hash;
+    if constexpr (Archive::is_loading) {
+        const Status name_status = archive.fstring(entry.name, max_characters);
+        if (!name_status) {
+            return name_status;
+        }
+    } else {
+        (void)max_characters;
+        const Status name_status = archive.fstring(entry.name);
+        if (!name_status) {
+            return name_status;
+        }
+        non_case_preserving_hash = entry.has_hashes ? entry.non_case_preserving_hash : 0U;
+        case_preserving_hash = entry.has_hashes ? entry.case_preserving_hash : 0U;
+    }
+    if (layout.has_hashes) {
+        const Status non_case_status = archive.u16(non_case_preserving_hash);
+        if (!non_case_status) {
+            return non_case_status;
+        }
+        const Status case_preserving_status = archive.u16(case_preserving_hash);
+        if (!case_preserving_status) {
+            return case_preserving_status;
+        }
+        if constexpr (Archive::is_loading) {
+            entry.has_hashes = true;
+            entry.non_case_preserving_hash = non_case_preserving_hash;
+            entry.case_preserving_hash = case_preserving_hash;
+        }
+    }
+    return {};
+}
+
+template <SerializationArchive Archive>
+Status NameEntry::serialize(Archive& archive)
+    requires Archive::is_loading
+{
+    return archive_name_entry(archive, *this, NameEntryLayout::from(*archive.file_versions()),
+                              archive.limits().max_name_characters);
+}
+
+template <SerializationArchive Archive>
+Status NameEntry::serialize(Archive& archive) const
+    requires Archive::is_saving
+{
+    return archive_name_entry(archive, *this, NameEntryLayout::from(*archive.file_versions()));
+}
+
+/**
+ * Serializes one import entry through the shared archive.
+ *
+ * The field order is defined once; only the load-side has_package_name flag
+ * and the save-side absent-package-name fallback use directional hooks.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_import_entry(Archive& archive, Entry& entry, const ImportEntryLayout& layout)
+    requires std::same_as<std::remove_cvref_t<Entry>, ImportEntry>
+{
+    const Status class_package_status = archive.name_ref(entry.class_package);
+    if (!class_package_status) {
+        return class_package_status;
+    }
+    const Status class_name_status = archive.name_ref(entry.class_name);
+    if (!class_name_status) {
+        return class_name_status;
+    }
+    const Status outer_status = archive.i32(entry.outer_index);
+    if (!outer_status) {
+        return outer_status;
+    }
+    const Status object_name_status = archive.name_ref(entry.object_name);
+    if (!object_name_status) {
+        return object_name_status;
+    }
+    if (layout.has_package_name) {
+        if constexpr (Archive::is_loading) {
+            entry.has_package_name = true;
+        }
+        NameRef package_name = entry.has_package_name ? entry.package_name : NameRef{};
+        const Status package_name_status = archive.name_ref(package_name);
+        if (!package_name_status) {
+            return package_name_status;
+        }
+        if constexpr (Archive::is_loading) {
+            entry.package_name = package_name;
+        }
+    }
+    if (layout.has_optional_resources) {
+        return archive.bool32(entry.import_optional);
+    }
+    return {};
+}
+
+template <SerializationArchive Archive>
+Status ImportEntry::serialize(Archive& archive, const ImportEntryLayout& layout)
+    requires Archive::is_loading
+{
+    return archive_import_entry(archive, *this, layout);
+}
+
+template <SerializationArchive Archive>
+Status ImportEntry::serialize(Archive& archive, const ImportEntryLayout& layout) const
+    requires Archive::is_saving
+{
+    return archive_import_entry(archive, *this, layout);
+}
+
+/**
+ * Serializes one export entry through the shared archive.
+ *
+ * The field order and gates are defined once. Only the legacy 32-bit size and
+ * offset narrowing (load sign extension vs save overflow rejection), the
+ * load-only presence flags and the save-only zero GUID fallback use narrow
+ * directional branches.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_export_entry(Archive& archive, Entry& entry, const ExportEntryLayout& layout)
+    requires std::same_as<std::remove_cvref_t<Entry>, ExportEntry>
+{
+    const Status class_status = archive.i32(entry.class_index);
+    if (!class_status) {
+        return class_status;
+    }
+    const Status super_status = archive.i32(entry.super_index);
+    if (!super_status) {
+        return super_status;
+    }
+    if (layout.has_template_index) {
+        const Status template_status = archive.i32(entry.template_index);
+        if (!template_status) {
+            return template_status;
+        }
+    }
+    const Status outer_status = archive.i32(entry.outer_index);
+    if (!outer_status) {
+        return outer_status;
+    }
+    const Status object_name_status = archive.name_ref(entry.object_name);
+    if (!object_name_status) {
+        return object_name_status;
+    }
+    const Status flags_status = archive.u32(entry.object_flags);
+    if (!flags_status) {
+        return flags_status;
+    }
+    if (layout.wide_map_sizes) {
+        const Status size_status = archive.i64(entry.serial_size);
+        if (!size_status) {
+            return size_status;
+        }
+        const Status offset_status = archive.i64(entry.serial_offset);
+        if (!offset_status) {
+            return offset_status;
+        }
+    } else if constexpr (Archive::is_loading) {
+        std::int32_t size32 = 0;
+        std::int32_t offset32 = 0;
+        const Status size_status = archive.i32(size32);
+        if (!size_status) {
+            return size_status;
+        }
+        const Status offset_status = archive.i32(offset32);
+        if (!offset_status) {
+            return offset_status;
+        }
+        entry.serial_size = size32;
+        entry.serial_offset = offset32;
+    } else {
+        if (entry.serial_size < std::numeric_limits<std::int32_t>::min() ||
+            entry.serial_size > std::numeric_limits<std::int32_t>::max() ||
+            entry.serial_offset < std::numeric_limits<std::int32_t>::min() ||
+            entry.serial_offset > std::numeric_limits<std::int32_t>::max()) {
+            return std::unexpected(make_error(
+                ErrorCategory::invalid_argument,
+                "Export serial size/offset does not fit legacy 32-bit fields", "export-table"));
+        }
+        const Status size_status = archive.i32(static_cast<std::int32_t>(entry.serial_size));
+        if (!size_status) {
+            return size_status;
+        }
+        const Status offset_status = archive.i32(static_cast<std::int32_t>(entry.serial_offset));
+        if (!offset_status) {
+            return offset_status;
+        }
+    }
+    const Status forced_status = archive.bool32(entry.forced_export);
+    if (!forced_status) {
+        return forced_status;
+    }
+    const Status client_status = archive.bool32(entry.not_for_client);
+    if (!client_status) {
+        return client_status;
+    }
+    const Status server_status = archive.bool32(entry.not_for_server);
+    if (!server_status) {
+        return server_status;
+    }
+    if (layout.has_package_guid) {
+        if constexpr (Archive::is_loading) {
+            entry.has_package_guid = true;
+        }
+        Guid package_guid = entry.has_package_guid ? entry.package_guid : Guid{};
+        const Status guid_status = archive.guid(package_guid);
+        if (!guid_status) {
+            return guid_status;
+        }
+        if constexpr (Archive::is_loading) {
+            entry.package_guid = package_guid;
+        }
+    }
+    if (layout.has_inherited_flag) {
+        const Status inherited_status = archive.bool32(entry.is_inherited_instance);
+        if (!inherited_status) {
+            return inherited_status;
+        }
+    }
+    const Status package_flags_status = archive.u32(entry.package_flags);
+    if (!package_flags_status) {
+        return package_flags_status;
+    }
+    if (layout.has_editor_game_flag) {
+        const Status editor_status = archive.bool32(entry.not_always_loaded_for_editor_game);
+        if (!editor_status) {
+            return editor_status;
+        }
+    }
+    if (layout.has_asset_flag) {
+        const Status asset_status = archive.bool32(entry.is_asset);
+        if (!asset_status) {
+            return asset_status;
+        }
+    }
+    if (layout.has_public_hash) {
+        const Status hash_status = archive.bool32(entry.generate_public_hash);
+        if (!hash_status) {
+            return hash_status;
+        }
+    }
+    if (layout.has_preload_dependencies) {
+        const Status first_status = archive.i32(entry.first_export_dependency);
+        if (!first_status) {
+            return first_status;
+        }
+        const Status before_serialization_status =
+            archive.i32(entry.serialization_before_serialization_dependencies);
+        if (!before_serialization_status) {
+            return before_serialization_status;
+        }
+        const Status create_before_serialization_status =
+            archive.i32(entry.create_before_serialization_dependencies);
+        if (!create_before_serialization_status) {
+            return create_before_serialization_status;
+        }
+        const Status serialization_before_create_status =
+            archive.i32(entry.serialization_before_create_dependencies);
+        if (!serialization_before_create_status) {
+            return serialization_before_create_status;
+        }
+        const Status create_before_create_status =
+            archive.i32(entry.create_before_create_dependencies);
+        if (!create_before_create_status) {
+            return create_before_create_status;
+        }
+    }
+    if (layout.has_script_offsets) {
+        if constexpr (Archive::is_loading) {
+            entry.has_script_offsets = true;
+        }
+        const Status start_status = archive.i64(entry.script_serialization_start_offset);
+        if (!start_status) {
+            return start_status;
+        }
+        return archive.i64(entry.script_serialization_end_offset);
+    }
+    return {};
+}
+
+template <SerializationArchive Archive>
+Status ExportEntry::serialize(Archive& archive, const ExportEntryLayout& layout)
+    requires Archive::is_loading
+{
+    return archive_export_entry(archive, *this, layout);
+}
+
+template <SerializationArchive Archive>
+Status ExportEntry::serialize(Archive& archive, const ExportEntryLayout& layout) const
+    requires Archive::is_saving
+{
+    return archive_export_entry(archive, *this, layout);
+}
 
 } // namespace libuasset

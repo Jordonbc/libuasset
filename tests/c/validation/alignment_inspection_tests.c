@@ -99,11 +99,13 @@ static void test_loaded_layout_report(void) {
     CHECK(report.span_count == uasset_package_alignment_span_count(package));
 
     uasset_alignment_span_info summary;
+    memset(&summary, 0, sizeof(summary));
     CHECK(find_span(package, UASSET_ALIGNMENT_SPAN_SUMMARY, 0U, &summary));
     CHECK(summary.offset == 0U && summary.size == report.summary_end_offset);
     CHECK(summary.requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE && summary.aligned == 1U);
 
     uasset_alignment_span_info primary;
+    memset(&primary, 0, sizeof(primary));
     CHECK(find_span(package, UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY, 0U, &primary));
     CHECK(primary.offset == report.offset_table_offset);
     CHECK(primary.size == EXPECTED_PRIMARY_BLOCK_BYTES);
@@ -111,6 +113,7 @@ static void test_loaded_layout_report(void) {
 
     if (report.alignment_padding_count == 1U) {
         uasset_alignment_span_info padding;
+        memset(&padding, 0, sizeof(padding));
         CHECK(find_span(package, UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING, 0U, &padding));
         CHECK(padding.offset == report.summary_end_offset);
         CHECK(padding.offset + padding.size == report.offset_table_offset);
@@ -122,6 +125,7 @@ static void test_loaded_layout_report(void) {
     memset(&export_info, 0, sizeof(export_info));
     CHECK(uasset_package_get_export(package, export_index, &export_info, &error) == UASSET_OK);
     uasset_alignment_span_info export_span;
+    memset(&export_span, 0, sizeof(export_span));
     CHECK(find_span(package, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, export_index, &export_span));
     CHECK(export_span.offset == (uint64_t)export_info.serial_offset);
     CHECK(export_span.size == (uint64_t)export_info.serial_size);

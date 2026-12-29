@@ -32,6 +32,7 @@ void check(bool condition, const char* expression, int line) {
     }
 }
 
+#undef CHECK
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 constexpr std::int32_t GFortniteMainVersion = 273;

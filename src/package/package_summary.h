@@ -206,6 +206,29 @@ struct PackageSummary {
     /** Offset of the trailing package file tag in the source buffer. */
     std::uint64_t end_tag_offset = 0;
 
+    /**
+     * Serialized field offsets captured during parsing for deterministic
+     * validation diagnostics. Offsets are relative to the start of the summary
+     * (the package buffer); zero when the field was not serialized or when the
+     * summary was not produced by the parser.
+     */
+    struct ParsedFieldOffsets {
+        /** Offset of the PackageFlags field. */
+        std::uint64_t package_flags = 0;
+        /** Offset of the CellExportCount field when serialized. */
+        std::uint64_t cell_export_count = 0;
+        /** Offset of the CellImportCount field when serialized. */
+        std::uint64_t cell_import_count = 0;
+        /** Offset of the CompressionFlags field. */
+        std::uint64_t compression_flags = 0;
+        /** Offset of the CompressedChunks count field. */
+        std::uint64_t compressed_chunks = 0;
+        /** Offset of the DataResourceOffset field when serialized. */
+        std::uint64_t data_resource = 0;
+    };
+    /** Field offsets captured from the source bytes during parsing. */
+    ParsedFieldOffsets parsed_field_offsets;
+
     /** Returns package flags with transient bits masked out. */
     std::uint32_t effective_package_flags() const noexcept {
         return package_flags & ~package_flags::kTransientMask;

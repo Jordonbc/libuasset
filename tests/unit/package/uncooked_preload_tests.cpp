@@ -97,8 +97,7 @@ bool check_source_preservation() {
     }
     libuasset::ValueResult<libuasset::Package> loaded =
         libuasset::load_package_from_memory(supplied->bytes, {});
-    if (!loaded || loaded->exports.empty() ||
-        loaded->exports[0].first_export_dependency != 0 ||
+    if (!loaded || loaded->exports.empty() || loaded->exports[0].first_export_dependency != 0 ||
         loaded->exports[0].create_before_create_dependencies != 1 ||
         loaded->summary.preload_dependency_count != 1 ||
         loaded->preload_dependencies != source->preload_dependencies) {

@@ -72,8 +72,7 @@ inline std::int32_t optional_ref(const blueprint_reflected::ReflectedTag* record
     if (document == nullptr) {
         return 0;
     }
-    const ValueResult<std::int32_t> value =
-        blueprint_value::node_to_package_index(*document, 0U);
+    const ValueResult<std::int32_t> value = blueprint_value::node_to_package_index(*document, 0U);
     if (!value) {
         return 0;
     }

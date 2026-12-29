@@ -148,8 +148,7 @@ inline uasset_status
 inspection_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
                    uasset_error* error, const char* allocation_message) {
     return guarded_inspection_operation(
-        error,
-        [&]() -> uasset_status { return c_api_detail::make_uasset_strings(outputs, error); },
+        error, [&]() -> uasset_status { return c_api_detail::make_uasset_strings(outputs, error); },
         "Unexpected inspection string copy failure", allocation_message, false);
 }
 

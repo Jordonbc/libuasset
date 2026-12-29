@@ -363,10 +363,8 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                 if (read_status != UASSET_OK) {
                     if (is_level_instance) {
                         ++report->summary.unverified_level_instance_export_count;
-                        add_level_finding(
-                            *report,
-                            GLevelInstanceUnverifiedBoundary,
-                            export_index, nullptr, nullptr);
+                        add_level_finding(*report, GLevelInstanceUnverifiedBoundary, export_index,
+                                          nullptr, nullptr);
                     }
                     continue;
                 }
@@ -377,10 +375,8 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                 if (!source.get_export_payload(export_index, export_payload)) {
                     if (is_level_instance) {
                         ++report->summary.unverified_level_instance_export_count;
-                        add_level_finding(
-                            *report,
-                            GLevelInstanceUnverifiedBoundary,
-                            export_index, nullptr, nullptr);
+                        add_level_finding(*report, GLevelInstanceUnverifiedBoundary, export_index,
+                                          nullptr, nullptr);
                     }
                     continue;
                 }
@@ -388,23 +384,17 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                     const std::uint64_t boundary = frame.native_tail_offset;
                     if (boundary > export_payload.size()) {
                         ++report->summary.unverified_level_instance_export_count;
-                        add_level_finding(
-                            *report,
-                            GLevelInstanceUnverifiedBoundary,
-                            export_index, nullptr, nullptr);
+                        add_level_finding(*report, GLevelInstanceUnverifiedBoundary, export_index,
+                                          nullptr, nullptr);
                     } else if (export_payload.size() - boundary == 0U) {
                         // The native LevelInstanceActorGuid is required by 20.2 §1;
                         // an otherwise valid frame with no trailing bytes lacks it.
-                        add_level_finding(
-                            *report,
-                            GLevelInstanceMissingActorGuid,
-                            export_index, nullptr, nullptr);
+                        add_level_finding(*report, GLevelInstanceMissingActorGuid, export_index,
+                                          nullptr, nullptr);
                     } else if (export_payload.size() - boundary != GGuidBytes) {
                         ++report->summary.unverified_level_instance_export_count;
-                        add_level_finding(
-                            *report,
-                            GLevelInstanceUnverifiedBoundary,
-                            export_index, nullptr, nullptr);
+                        add_level_finding(*report, GLevelInstanceUnverifiedBoundary, export_index,
+                                          nullptr, nullptr);
                     } else {
                         std::uint32_t words[4] = {};
                         const std::uint8_t* wire =
@@ -417,10 +407,8 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                         } else {
                             ++report->summary.level_instance_actor_guid_count;
                             if (!level_instance_guids.insert(guid_key(words)).second) {
-                                add_level_finding(
-                                    *report,
-                                    GLevelInstanceDuplicateActorGuid,
-                                    export_index, words, nullptr);
+                                add_level_finding(*report, GLevelInstanceDuplicateActorGuid,
+                                                  export_index, words, nullptr);
                             }
                         }
                     }

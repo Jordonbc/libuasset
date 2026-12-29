@@ -13,6 +13,7 @@
 #include "core/parse_limits.h"
 #include "core/versioning.h"
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package.h"
 #include "property/object_property_frame.h"
 #include "property/properties.h"
@@ -24,6 +25,9 @@ namespace {
 using data_table_nested_detail::find_nested_binding;
 using data_table_nested_detail::NestedValidationContext;
 using data_table_nested_detail::prepare_nested_target;
+using libuasset::LoadArchive;
+using libuasset::SaveArchive;
+using libuasset::SerializationContext;
 using schema_detail::SchemaNodeView;
 
 constexpr const char* GSection = "data-table-rows";
@@ -350,9 +354,12 @@ decode_data_table_header_from_frame(const Package& package, const ObjectProperty
                                           "DataTable native tail offset exceeds payload", section));
     }
     BinaryReader reader(payload, package.byte_swapped);
-    const Status seek = reader.seek(frame.native_tail_offset);
+    LoadArchive archive(reader,
+                        SerializationContext(package.summary.versions,
+                                             package.summary.custom_versions, package.limits));
+    const Status seek = archive.seek(frame.native_tail_offset);
     std::int32_t num_rows = 0;
-    const Status row_count_status = reader.read_i32(num_rows);
+    const Status row_count_status = archive.i32(num_rows);
     const std::uint64_t configured_rows =
         effective_max_entries(package.limits, static_cast<std::size_t>(GMaxRows));
     if (!seek || !row_count_status || num_rows < 0 ||
@@ -404,10 +411,21 @@ encode_data_table_rows(bool byte_swapped, std::span<const DataTableEncodedRow> r
                                           "DataTable row count exceeds supported bounds", section));
     }
     BinaryWriter writer(byte_swapped);
-    writer.write_i32(static_cast<std::int32_t>(rows.size()));
+    SaveArchive archive(writer,
+                        SerializationContext(libuasset::PackageFileVersion{}, ParseLimits{}));
+    Status status = archive.i32(static_cast<std::int32_t>(rows.size()));
+    if (!status) {
+        return std::unexpected(status.error());
+    }
     for (const DataTableEncodedRow& row : rows) {
-        writer.write_name_ref(row.name);
-        writer.write_bytes(row.stream);
+        status = archive.name_ref(row.name);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = archive.bytes(row.stream);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
     }
     return writer.take_bytes();
 }
@@ -468,8 +486,11 @@ ValueResult<DataTableRowsData> decode_data_table_rows(const Package& package,
         }
         BinaryReader name_reader(payload.subspan(offset, static_cast<std::size_t>(GRowNameBytes)),
                                  package.byte_swapped);
+        LoadArchive name_archive(name_reader, SerializationContext(package.summary.versions,
+                                                                   package.summary.custom_versions,
+                                                                   package.limits));
         NameRef row_name;
-        if (!name_reader.read_name_ref(row_name)) {
+        if (!name_archive.name_ref(row_name)) {
             return structure_error("DataTable row name is truncated");
         }
         const Status name_status = package.names.validate_reference(row_name, package.limits);

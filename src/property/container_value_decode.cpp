@@ -14,8 +14,10 @@
 #include "core/versioning.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "format/serialization_archive.h"
 #include "package/package_lookup.h"
 #include "package/package_tables.h"
+#include "property/container_value_wire.h"
 #include "property/numeric_scalar_codec.h"
 #include "property/properties.h"
 #include "property/soft_path_decoded_internal.h"
@@ -23,13 +25,12 @@
 namespace libuasset::container_detail {
 namespace {
 
-constexpr std::int32_t GReplaceSentinel = -1;
-
 /** Decodes one complete container value with bounded node/string budgets. */
 class Decoder {
   public:
     Decoder(const Context& context, std::span<const std::uint8_t> input)
         : context_(context), input_(input), reader_(input, context.swapped),
+          archive_(reader_, make_archive_context(context)),
           limits_(context.package != nullptr ? context.package->limits : ParseLimits{}) {}
 
     ValueResult<Value> decode(const TypeSpec& type) {
@@ -56,7 +57,7 @@ class Decoder {
     }
 
     Status count_node() {
-        if (nodes_ >= context_.limits.max_nodes) {
+        if (!container_node_available(nodes_, context_.limits)) {
             return std::unexpected(unsupported("Container layout exceeds the node budget"));
         }
         ++nodes_;
@@ -65,19 +66,13 @@ class Decoder {
 
     ValueResult<std::int32_t> read_count(bool allow_replace, const char* context) {
         std::int32_t count = 0;
-        if (!reader_.read_i32(count)) {
+        if (!archive_.i32(count)) {
             return std::unexpected(malformed(context));
         }
-        if (allow_replace && count == GReplaceSentinel) {
+        if (allow_replace && is_replace_sentinel(count)) {
             return count;
         }
-        if (count < 0) {
-            return std::unexpected(malformed(context));
-        }
-        if (static_cast<std::uint64_t>(count) > context_.limits.max_container_elements) {
-            return std::unexpected(malformed(context));
-        }
-        if (static_cast<std::uint64_t>(count) > context_.limits.max_nodes - nodes_) {
+        if (!container_count_fits(count, context_.limits, nodes_)) {
             return std::unexpected(malformed(context));
         }
         return count;
@@ -123,11 +118,10 @@ class Decoder {
     bool override_runtime(const TypeSpec& type, bool& include_shadowed) const {
         if (context_.package == nullptr)
             return false;
-        if (context_.package->summary.versions.ue5 < ue5_version::kPropertyTagExtension)
+        const std::int32_t ue5 = context_.package->summary.versions.ue5;
+        if (ue5 < ue5_version::kPropertyTagExtension)
             return false;
-        include_shadowed = context_.package->summary.versions.ue5 >=
-                               ue5_version::kOsSubObjectShadowSerialization &&
-                           (type.flags & GStepFlagOverrideOmitShadowed) == 0U;
+        include_shadowed = override_shadowed_available(ue5, type);
         return true;
     }
 
@@ -149,9 +143,7 @@ class Decoder {
             return {};
         }
         out.flags |= GValueFlagOverrideDelta;
-        const std::uint32_t sections[4] = {GValueFlagOverrideRemoved, GValueFlagOverrideModified,
-                                           GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
-        for (std::uint32_t section : sections) {
+        for (std::uint32_t section : GOverrideArrayDeltaSections) {
             if (section == GValueFlagOverrideShadowed && !include_shadowed)
                 continue;
             const ValueResult<std::int32_t> count =
@@ -171,8 +163,7 @@ class Decoder {
     }
 
     Status read_array(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
-        if (override_mode) {
+        if (is_override_record(type)) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
                 return std::unexpected(
@@ -183,15 +174,13 @@ class Decoder {
         const ValueResult<std::int32_t> count = read_count(false, "Array element count is invalid");
         if (!count)
             return std::unexpected(count.error());
-        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
-        if (legacy_tag) {
+        if (has_legacy_inner_tag(type)) {
             if (context_.package == nullptr) {
                 return std::unexpected(
                     unsupported("Legacy array inner tags require a package context"));
             }
-            if (context_.package->summary.versions.ue5 >=
-                    ue5_version::kPropertyTagCompleteTypeName ||
-                context_.package->summary.versions.ue4 < ue4_version::kInnerArrayTagInfo) {
+            if (legacy_inner_tag_version_mismatch(context_.package->summary.versions.ue4,
+                                                  context_.package->summary.versions.ue5)) {
                 return std::unexpected(
                     unsupported("Legacy array inner tag does not match the package version gates"));
             }
@@ -227,9 +216,8 @@ class Decoder {
             return {};
         }
         if (context_.package != nullptr &&
-            context_.package->summary.versions.ue5 < ue5_version::kPropertyTagCompleteTypeName &&
-            context_.package->summary.versions.ue4 >= ue4_version::kInnerArrayTagInfo &&
-            type.children[0].kind == ContainerValueKind::structure) {
+            legacy_array_struct_requires_inner_tag(context_.package->summary.versions.ue4,
+                                                   context_.package->summary.versions.ue5, type)) {
             return std::unexpected(
                 unsupported("Legacy array of structs requires the inner tag form"));
         }
@@ -290,8 +278,7 @@ class Decoder {
     }
 
     Status read_map(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
-        if (override_mode) {
+        if (is_override_record(type)) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
                 return std::unexpected(
@@ -321,12 +308,10 @@ class Decoder {
                 Status status = read_value(type.children[0], depth + 1U, key);
                 if (!status)
                     return status;
-                key.member_flags = GValueFlagMapRemoval | GValueFlagOverrideRemoved;
+                key.member_flags = GOverrideMapRemovalFlags;
                 out.children.push_back(std::move(key));
             }
-            const std::uint32_t sections[3] = {GValueFlagOverrideModified,
-                                               GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
-            for (std::uint32_t section : sections) {
+            for (std::uint32_t section : GOverrideMapDeltaSections) {
                 if (section == GValueFlagOverrideShadowed && !include_shadowed)
                     continue;
                 const ValueResult<std::int32_t> count =
@@ -350,7 +335,7 @@ class Decoder {
             read_count(true, "Map key removal count is invalid");
         if (!removals)
             return std::unexpected(removals.error());
-        if (*removals == GReplaceSentinel) {
+        if (is_replace_sentinel(*removals)) {
             out.flags |= GValueFlagMapReplaceSentinel;
         } else {
             for (std::int32_t index = 0; index < *removals; ++index) {
@@ -383,6 +368,8 @@ class Decoder {
             return std::unexpected(
                 unsupported("Legacy optional inner tags require a package context"));
         }
+        // Decoding reports a malformed modern-tag layout; encoding attributes the same gate to
+        // unsupported_version, matching each direction's baseline error category.
         if (context_.package->summary.versions.ue5 >= ue5_version::kPropertyTagCompleteTypeName) {
             return std::unexpected(
                 malformed("Legacy optional inner tag is not valid for modern UE5 tags"));
@@ -429,14 +416,13 @@ class Decoder {
 
     Status read_optional(const TypeSpec& type, std::size_t depth, Value& out) {
         bool present = false;
-        if (!reader_.read_bool32(present)) {
+        if (!archive_.bool32(present)) {
             return std::unexpected(
                 malformed("Optional presence must be the archive boolean 0 or 1"));
         }
         if (!present)
             return {};
-        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
-        if (legacy_tag) {
+        if (has_legacy_inner_tag(type)) {
             Value child;
             const Status status = read_legacy_optional_child(type.children[0], depth, child);
             if (!status)
@@ -467,7 +453,7 @@ class Decoder {
                 return std::unexpected(malformed("Truncated numeric container leaf"));
             }
             const ValueResult<NumericValue> decoded =
-                decode_numeric_scalar(*numeric, context_.swapped, *encoded);
+                decode_container_numeric(*numeric, context_.swapped, *encoded);
             if (!decoded) {
                 return std::unexpected(malformed("Invalid numeric container leaf"));
             }
@@ -478,7 +464,7 @@ class Decoder {
         }
         case ContainerValueKind::boolean: {
             std::uint8_t byte = 0U;
-            if (!reader_.read_u8(byte) || byte > 1U) {
+            if (!reader_.read_u8(byte) || !is_valid_nested_bool_byte(byte)) {
                 return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
             }
             out.boolean = byte;
@@ -487,7 +473,7 @@ class Decoder {
             return {};
         }
         case ContainerValueKind::byte: {
-            if ((type.flags & GStepFlagByteEnum) == 0U) {
+            if (!is_byte_enum(type)) {
                 std::uint8_t byte = 0U;
                 if (!reader_.read_u8(byte)) {
                     return std::unexpected(malformed("Truncated byte container leaf"));
@@ -501,26 +487,19 @@ class Decoder {
         }
         case ContainerValueKind::name:
         case ContainerValueKind::enum_value: {
-            if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
-                return std::unexpected(
-                    malformed("FName container leaf requires a matching package context"));
+            const ContainerNameLeafRead named = read_container_name_leaf(archive_, context_);
+            if (!named.valid()) {
+                return std::unexpected(container_error(ErrorCategory::malformed_property,
+                                                       named.message, named.offset, true));
             }
-            NameRef ref{};
-            if (!reader_.read_name_ref(ref)) {
-                return std::unexpected(malformed("Truncated FName container leaf"));
-            }
-            const Status validated = context_.package->names.validate_reference(ref, limits_);
-            if (!validated) {
-                return std::unexpected(malformed("Nested FName is outside the package table"));
-            }
-            out.name = ref;
+            out.name = named.name;
             const Value raw = raw_slice(start, reader_.position());
             out.has_raw = raw.has_raw;
             out.raw = raw.raw;
             return {};
         }
         case ContainerValueKind::fstring: {
-            if (string_count_ >= context_.limits.max_strings) {
+            if (!container_string_count_available(string_count_, context_.limits)) {
                 return std::unexpected(
                     unsupported("Container FString count exceeds the entry budget"));
             }
@@ -529,7 +508,7 @@ class Decoder {
                 return std::unexpected(malformed("Invalid FString container leaf"));
             }
             const std::uint64_t encoded_size = reader_.position() - start;
-            if (encoded_size > context_.limits.max_string_wire - string_wire_) {
+            if (!container_string_wire_available(string_wire_, encoded_size, context_.limits)) {
                 return std::unexpected(
                     unsupported("Aggregate container FString bytes exceed the budget"));
             }
@@ -546,7 +525,7 @@ class Decoder {
                     malformed("Object container leaf requires a matching package context"));
             }
             std::int32_t index = 0;
-            if (!reader_.read_i32(index)) {
+            if (!archive_.i32(index)) {
                 return std::unexpected(malformed("Truncated object container leaf"));
             }
             if (!package_index_tables_fit_int32(*context_.package)) {
@@ -583,8 +562,7 @@ class Decoder {
         }
         if (entries > 0U) {
             std::int32_t index = 0;
-            if (!reader_.read_i32(index) || index < 0 ||
-                static_cast<std::size_t>(index) >= entries) {
+            if (!archive_.i32(index) || index < 0 || static_cast<std::size_t>(index) >= entries) {
                 return std::unexpected(malformed("Soft path index is outside the table"));
             }
             const Value raw = raw_slice(start, reader_.position());
@@ -609,7 +587,7 @@ class Decoder {
             return std::unexpected(malformed("Inline soft path name is outside the table"));
         }
         std::int32_t length = 0;
-        if (!reader_.read_i32(length) || length < 0) {
+        if (!archive_.i32(length) || length < 0) {
             return std::unexpected(malformed("Inline soft path length is invalid"));
         }
         const ValueResult<std::span<const std::uint8_t>> subpath =
@@ -666,6 +644,7 @@ class Decoder {
     Context context_;
     std::span<const std::uint8_t> input_;
     BinaryReader reader_;
+    LoadArchive archive_;
     ParseLimits limits_;
     std::size_t nodes_ = 0U;
     std::size_t string_count_ = 0U;

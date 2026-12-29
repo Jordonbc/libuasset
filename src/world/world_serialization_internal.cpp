@@ -3,23 +3,32 @@
 #include "world/world_serialization_internal.h"
 
 #include <limits>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package_tables.h"
 #include "world/world_package_reference.h"
+#include "world/world_prefix_layout.h"
 
 namespace libuasset {
 namespace {
 
-constexpr const char* GSection = "world-serialization";
-constexpr std::uint32_t GWorldModeLoading = 0U;
-constexpr std::uint32_t GWorldModeNonLoading = 1U;
-constexpr std::uint32_t GWorldModeLegacyEditors = 2U;
-constexpr std::uint32_t GWpModeNormal = 0U;
-constexpr std::uint32_t GWpModePie = 1U;
-constexpr std::size_t GMaxRefs = 1U << 20;
+using world_prefix_layout::GLevelRefBytes;
+using world_prefix_layout::GMaxEntries;
+using world_prefix_layout::GMaxGeneratedNames;
+using world_prefix_layout::GMaxLevelRefs;
+using world_prefix_layout::GWorldArchiveModeLegacyEditors;
+using world_prefix_layout::GWorldArchiveModeLoadingSaving;
+using world_prefix_layout::GWorldArchiveModeNonLoading;
+using world_prefix_layout::GWorldPartitionArchiveModeNormal;
+using world_prefix_layout::GWorldPartitionArchiveModePie;
+using world_prefix_layout::GWorldSerializationSection;
+
+constexpr const char* GSection = GWorldSerializationSection;
 
 /** Builds a structured world serialization error. */
 Error world_error(ErrorCategory category, const std::string& message, const char* path,
@@ -57,73 +66,81 @@ ValueResult<std::vector<std::uint8_t>>
 encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
                            std::int32_t persistent_level, std::span<const std::int32_t> level_refs,
                            std::int32_t current_level, const FString& url) {
-    if (archive_mode == GWorldModeLegacyEditors) {
+    if (world_prefix_layout::world_mode_is_legacy_editors(archive_mode)) {
         return std::unexpected(world_error(ErrorCategory::unsupported_operation,
                                            "Legacy UWorld EditorViews layout is not specified",
                                            "World.ArchiveMode", "loading|non-loading"));
     }
-    if (archive_mode != GWorldModeLoading && archive_mode != GWorldModeNonLoading) {
+    if (!world_prefix_layout::world_mode_is_loading(archive_mode) &&
+        !world_prefix_layout::world_mode_is_non_loading(archive_mode)) {
         return std::unexpected(world_error(ErrorCategory::invalid_argument,
                                            "UWorld archive mode value is invalid",
                                            "World.ArchiveMode", "0|1"));
     }
-    Status ref = validate_world_package_reference(package, persistent_level,
-                                                  "UWorld PersistentLevel", GSection,
-                                                  "UWorld PersistentLevel", "valid-package-index");
+    Status ref =
+        validate_world_package_reference(package, persistent_level, "UWorld PersistentLevel",
+                                         GSection, "UWorld PersistentLevel", "valid-package-index");
     if (!ref) {
         return std::unexpected(ref.error());
     }
-    BinaryWriter writer(package.byte_swapped);
-    writer.write_i32(persistent_level);
-    if (archive_mode == GWorldModeLoading) {
+    const bool loading = world_prefix_layout::world_mode_is_loading(archive_mode);
+    if (loading) {
         if (!level_refs.empty() || !url.is_semantically_empty()) {
             return std::unexpected(
                 world_error(ErrorCategory::invalid_argument,
                             "UWorld loading/saving mode carries no Levels array or URL",
                             "World.LoadingMode", "persistent-level-only"));
         }
-        if (package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ==
-            false) {
+        if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
             return std::unexpected(
                 world_error(ErrorCategory::unsupported_operation,
                             "UWorld loading/saving prefix requires UE5 script offsets",
                             "World.ArchiveMode", "ue5-script-offsets"));
         }
-        return writer.take_bytes();
-    }
-    const std::size_t max_refs = bounded_limit(effective_max_entries(package.limits), GMaxRefs);
-    if (level_refs.size() > max_refs ||
-        level_refs.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(world_error(ErrorCategory::malformed_structure,
-                                           "UWorld Levels array exceeds limits", "World.Levels",
-                                           "count-limit"));
-    }
-    for (const std::int32_t level_ref : level_refs) {
-        ref = validate_world_package_reference(
-            package, level_ref, "UWorld Levels reference", GSection, "UWorld Levels reference",
-            "valid-package-index");
+    } else {
+        const std::size_t max_refs =
+            bounded_limit(effective_max_entries(package.limits), GMaxLevelRefs);
+        if (level_refs.size() > max_refs ||
+            level_refs.size() >
+                static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(world_error(ErrorCategory::malformed_structure,
+                                               "UWorld Levels array exceeds limits", "World.Levels",
+                                               "count-limit"));
+        }
+        for (const std::int32_t level_ref : level_refs) {
+            ref = validate_world_package_reference(package, level_ref, "UWorld Levels reference",
+                                                   GSection, "UWorld Levels reference",
+                                                   "valid-package-index");
+            if (!ref) {
+                return std::unexpected(ref.error());
+            }
+        }
+        ref = validate_world_package_reference(package, current_level, "UWorld CurrentLevel",
+                                               GSection, "UWorld CurrentLevel",
+                                               "valid-package-index");
         if (!ref) {
             return std::unexpected(ref.error());
         }
+        const Status url_status =
+            validate_fstring(url, package.limits.max_string_characters, "World.URL");
+        if (!url_status) {
+            return std::unexpected(url_status.error());
+        }
     }
-    ref = validate_world_package_reference(package, current_level, "UWorld CurrentLevel",
-                                           GSection, "UWorld CurrentLevel",
-                                           "valid-package-index");
-    if (!ref) {
-        return std::unexpected(ref.error());
-    }
-    const Status url_status =
-        validate_fstring(url, package.limits.max_string_characters, "World.URL");
-    if (!url_status) {
-        return std::unexpected(url_status.error());
-    }
-    writer.write_i32(static_cast<std::int32_t>(level_refs.size()));
-    for (const std::int32_t level_ref : level_refs) {
-        writer.write_i32(level_ref);
-    }
-    writer.write_i32(current_level);
-    const Status written = writer.write_fstring(url);
-    if (!written) {
+    world_prefix_layout::WorldNativePrefixRecord<std::span<const std::int32_t>,
+                                                 std::span<const char>>
+        wire;
+    wire.persistent_level = persistent_level;
+    wire.levels = level_refs;
+    wire.current_level = current_level;
+    wire.url = url;
+    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    BinaryWriter writer(package.byte_swapped);
+    SaveArchive archive(writer, context);
+    const auto no_validation = [](std::int32_t) -> Status { return {}; };
+    const Status status = world_prefix_layout::transfer_world_native_prefix(
+        archive, wire, archive_mode, no_validation);
+    if (!status) {
         return std::unexpected(world_error(ErrorCategory::malformed_property,
                                            "UWorld URL FString could not be serialized",
                                            "World.URL", "string-limit"));
@@ -137,20 +154,19 @@ encode_world_partition_native_prefix(const Package& package, std::uint32_t archi
                                      bool include_streaming_policy_on_cook_gate,
                                      std::int32_t external_data_layer_manager_ref,
                                      std::span<const FString> generated_names, bool is_pie) {
-    if (archive_mode != GWpModeNormal && archive_mode != GWpModePie) {
+    if (!world_prefix_layout::world_partition_mode_is_normal(archive_mode) &&
+        !world_prefix_layout::world_partition_mode_is_pie(archive_mode)) {
         return std::unexpected(world_error(ErrorCategory::invalid_argument,
                                            "UWorldPartition archive mode value is invalid",
                                            "WorldPartition.ArchiveMode", "0|1"));
     }
-    BinaryWriter writer(package.byte_swapped);
-    if (archive_mode == GWpModeNormal) {
+    if (world_prefix_layout::world_partition_mode_is_normal(archive_mode)) {
         if (!generated_names.empty() || is_pie || external_data_layer_manager_ref != 0) {
             return std::unexpected(
                 world_error(ErrorCategory::invalid_argument,
                             "UWorldPartition normal mode cannot carry PIE-only fields",
                             "WorldPartition.NormalMode", "cooked-only"));
         }
-        writer.write_bool32(is_cooked);
         if (is_cooked && include_streaming_policy_on_cook_gate) {
             const Status ref = validate_world_package_reference(
                 package, streaming_policy_ref, "WorldPartition StreamingPolicy", GSection,
@@ -158,68 +174,81 @@ encode_world_partition_native_prefix(const Package& package, std::uint32_t archi
             if (!ref) {
                 return std::unexpected(ref.error());
             }
-            writer.write_i32(streaming_policy_ref);
         } else if (streaming_policy_ref != 0) {
             return std::unexpected(
                 world_error(ErrorCategory::invalid_argument,
                             "StreamingPolicy reference requires cooked policy gate",
                             "WorldPartition.StreamingPolicy", "absent-without-gate"));
         }
-        return writer.take_bytes();
-    }
-    Status ref = validate_world_package_reference(
-        package, external_data_layer_manager_ref, "WorldPartition ExternalDataLayerManager",
-        GSection, "WorldPartition ExternalDataLayerManager", "valid-package-index");
-    if (!ref) {
-        return std::unexpected(ref.error());
-    }
-    ref = validate_world_package_reference(package, streaming_policy_ref,
-                                           "WorldPartition StreamingPolicy", GSection,
-                                           "WorldPartition StreamingPolicy",
-                                           "valid-package-index");
-    if (!ref) {
-        return std::unexpected(ref.error());
-    }
-    const std::size_t max_names = bounded_limit(effective_max_entries(package.limits), GMaxRefs);
-    if (generated_names.size() > max_names ||
-        generated_names.size() >
-            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(world_error(ErrorCategory::malformed_structure,
-                                           "GeneratedLevelStreamingPackageNames exceeds limits",
-                                           "WorldPartition.GeneratedNames", "count-limit"));
-    }
-    for (const FString& name : generated_names) {
-        const Status valid = validate_fstring(name, package.limits.max_string_characters,
-                                              "WorldPartition.GeneratedLevelStreamingPackageName");
-        if (!valid) {
-            return std::unexpected(valid.error());
+    } else {
+        Status ref = validate_world_package_reference(
+            package, external_data_layer_manager_ref, "WorldPartition ExternalDataLayerManager",
+            GSection, "WorldPartition ExternalDataLayerManager", "valid-package-index");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+        ref = validate_world_package_reference(
+            package, streaming_policy_ref, "WorldPartition StreamingPolicy", GSection,
+            "WorldPartition StreamingPolicy", "valid-package-index");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+        const std::size_t max_names =
+            bounded_limit(effective_max_entries(package.limits), GMaxGeneratedNames);
+        if (generated_names.size() > max_names ||
+            generated_names.size() >
+                static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(world_error(ErrorCategory::malformed_structure,
+                                               "GeneratedLevelStreamingPackageNames exceeds limits",
+                                               "WorldPartition.GeneratedNames", "count-limit"));
+        }
+        for (const FString& name : generated_names) {
+            const Status valid =
+                validate_fstring(name, package.limits.max_string_characters,
+                                 "WorldPartition.GeneratedLevelStreamingPackageName");
+            if (!valid) {
+                return std::unexpected(valid.error());
+            }
         }
     }
-    writer.write_i32(external_data_layer_manager_ref);
-    writer.write_i32(streaming_policy_ref);
-    writer.write_i32(static_cast<std::int32_t>(generated_names.size()));
-    for (const FString& name : generated_names) {
-        const Status written = writer.write_fstring(name);
-        if (!written) {
-            return std::unexpected(
-                world_error(ErrorCategory::malformed_property,
-                            "GeneratedLevelStreamingPackageName FString could not be serialized",
-                            "WorldPartition.GeneratedNames", "string-limit"));
-        }
+    world_prefix_layout::WorldPartitionPrefixRecord<std::span<const FString>, std::span<const char>>
+        wire;
+    wire.archive_mode = archive_mode;
+    wire.is_cooked = is_cooked;
+    wire.streaming_policy_ref = streaming_policy_ref;
+    wire.include_streaming_policy_on_cook_gate = include_streaming_policy_on_cook_gate;
+    wire.external_data_layer_manager_ref = external_data_layer_manager_ref;
+    wire.generated_names = generated_names;
+    wire.is_pie = is_pie;
+    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    BinaryWriter writer(package.byte_swapped);
+    SaveArchive archive(writer, context);
+    const auto no_validation = [](std::int32_t) -> Status { return {}; };
+    const Status status =
+        world_prefix_layout::transfer_world_partition_prefix(archive, wire, no_validation);
+    if (!status) {
+        return std::unexpected(
+            world_error(ErrorCategory::malformed_property,
+                        "GeneratedLevelStreamingPackageName FString could not be serialized",
+                        "WorldPartition.GeneratedNames", "string-limit"));
     }
-    writer.write_bool32(is_pie);
     return writer.take_bytes();
 }
 
 ValueResult<std::vector<std::uint8_t>>
 encode_wp_runtime_cell_data_prefix(bool swapped, const FString& debug_name) {
-    const Status valid = validate_fstring(debug_name, std::size_t{1} << 20, "CellDebugName");
+    const Status valid = validate_fstring(
+        debug_name, world_prefix_layout::GMaxCellDebugNameCharacters, "CellDebugName");
     if (!valid) {
         return std::unexpected(valid.error());
     }
+    world_prefix_layout::RuntimeCellDataPrefixWire wire;
+    wire.debug_name = debug_name;
+    SerializationContext context = world_prefix_layout::make_context(ParseLimits{});
     BinaryWriter writer(swapped);
-    const Status written = writer.write_fstring(debug_name);
-    if (!written) {
+    SaveArchive archive(writer, context);
+    const Status status = world_prefix_layout::transfer_runtime_cell_data_prefix(archive, wire);
+    if (!status) {
         return std::unexpected(world_error(ErrorCategory::malformed_property,
                                            "CellDebugName FString could not be serialized",
                                            "CellDebugName", "string-limit"));
@@ -266,25 +295,25 @@ encode_wp_cell_streaming_data(const Package& package, const FString& package_nam
     return writer.take_bytes();
 }
 
-ValueResult<WpCellStreamingDataDecoded>
-decode_wp_cell_streaming_data(const Package& package, BinaryReader& reader) {
-const ParseLimits& limits = package.limits;
-ValueResult<FString> package_name = reader.read_fstring(limits);
-if (!package_name) {
-return std::unexpected(package_name.error());
-}
-const VersionView versions(package.summary.versions, package.summary.custom_versions);
-Diagnostics diagnostics;
-ValueResult<SoftObjectPath> world_asset =
-read_soft_object_path(reader, versions, package.names, limits, diagnostics);
-if (!world_asset) {
-return std::unexpected(world_asset.error());
-}
-WpCellStreamingDataDecoded decoded;
-decoded.package_name = package_name->to_utf8();
-decoded.world_asset = format_soft_object_path(package, *world_asset);
-decoded.consumed = static_cast<std::size_t>(reader.position());
-return decoded;
+ValueResult<WpCellStreamingDataDecoded> decode_wp_cell_streaming_data(const Package& package,
+                                                                      BinaryReader& reader) {
+    const ParseLimits& limits = package.limits;
+    ValueResult<FString> package_name = reader.read_fstring(limits);
+    if (!package_name) {
+        return std::unexpected(package_name.error());
+    }
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    Diagnostics diagnostics;
+    ValueResult<SoftObjectPath> world_asset =
+        read_soft_object_path(reader, versions, package.names, limits, diagnostics);
+    if (!world_asset) {
+        return std::unexpected(world_asset.error());
+    }
+    WpCellStreamingDataDecoded decoded;
+    decoded.package_name = package_name->to_utf8();
+    decoded.world_asset = format_soft_object_path(package, *world_asset);
+    decoded.consumed = static_cast<std::size_t>(reader.position());
+    return decoded;
 }
 
 ValueResult<std::vector<std::uint8_t>>
@@ -315,50 +344,39 @@ encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping) {
             world_error(ErrorCategory::malformed_structure, "PropertyOverrides count exceeds int32",
                         "WorldPartition.CellObjectMapping.PropertyOverrides", "int32-maximum"));
     }
-    const bool wide =
-        mapping.package->summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
+    world_prefix_layout::RuntimeCellMappingWire wire;
+    wire.package_name = mapping.package_name;
+    wire.path = mapping.path_name;
+    wire.base_class_package_name = mapping.base_class_package;
+    wire.base_class_name = mapping.base_class_name;
+    wire.native_class_package_name = mapping.native_class_package;
+    wire.native_class_name = mapping.native_class_name;
+    wire.container_id_words = mapping.container_id_words;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        wire.container_rotation[index] = mapping.container_rotation[index];
+        wire.editor_parent_rotation[index] = mapping.editor_rotation[index];
+    }
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        wire.container_translation[index] = mapping.container_translation[index];
+        wire.container_scale[index] = mapping.container_scale[index];
+        wire.editor_parent_translation[index] = mapping.editor_translation[index];
+        wire.editor_parent_scale[index] = mapping.editor_scale[index];
+    }
+    wire.container_package = mapping.container_package;
+    wire.world_package = mapping.world_package;
+    wire.actor_instance_guid_words = mapping.actor_instance_guid_words;
+    wire.loaded_path = mapping.loaded_path;
+    wire.is_editor_only = mapping.is_editor_only;
+    wire.property_override_count = mapping.property_override_count;
+    wire.opaque_override_bytes = mapping.opaque_override_bytes;
+    SerializationContext context = world_prefix_layout::make_context(mapping.package->limits);
     BinaryWriter writer(mapping.package->byte_swapped);
-    writer.write_name_ref(mapping.package_name);
-    writer.write_name_ref(mapping.path_name);
-    writer.write_name_ref(mapping.base_class_package);
-    writer.write_name_ref(mapping.base_class_name);
-    writer.write_name_ref(mapping.native_class_package);
-    writer.write_name_ref(mapping.native_class_name);
-    writer.write_guid(Guid{mapping.container_id_words[0], mapping.container_id_words[1],
-                           mapping.container_id_words[2], mapping.container_id_words[3]});
-    const auto write_transform = [&writer, wide](const double* rotation, const double* translation,
-                                                 const double* scale) {
-        for (std::size_t index = 0U; index < 4U; ++index) {
-            if (wide)
-                writer.write_f64(rotation[index]);
-            else
-                writer.write_f32(static_cast<float>(rotation[index]));
-        }
-        for (std::size_t index = 0U; index < 3U; ++index) {
-            if (wide)
-                writer.write_f64(translation[index]);
-            else
-                writer.write_f32(static_cast<float>(translation[index]));
-        }
-        for (std::size_t index = 0U; index < 3U; ++index) {
-            if (wide)
-                writer.write_f64(scale[index]);
-            else
-                writer.write_f32(static_cast<float>(scale[index]));
-        }
-    };
-    write_transform(mapping.container_rotation, mapping.container_translation,
-                    mapping.container_scale);
-    write_transform(mapping.editor_rotation, mapping.editor_translation, mapping.editor_scale);
-    writer.write_name_ref(mapping.container_package);
-    writer.write_name_ref(mapping.world_package);
-    writer.write_guid(
-        Guid{mapping.actor_instance_guid_words[0], mapping.actor_instance_guid_words[1],
-             mapping.actor_instance_guid_words[2], mapping.actor_instance_guid_words[3]});
-    writer.write_name_ref(mapping.loaded_path);
-    writer.write_bool32(mapping.is_editor_only);
-    writer.write_i32(static_cast<std::int32_t>(mapping.property_override_count));
-    writer.write_bytes(mapping.opaque_override_bytes);
+    SaveArchive archive(writer, context);
+    const Status status = world_prefix_layout::transfer_runtime_cell_mapping(
+        archive, *mapping.package, wire, GSection);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
     return writer.take_bytes();
 }
 

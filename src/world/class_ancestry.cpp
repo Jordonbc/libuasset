@@ -161,8 +161,8 @@ ObjectReferenceResolution resolve_import_reference(const ObjectPathDerivation& d
     std::size_t matches = 0U;
     std::uint32_t found_export = 0U;
     std::string found_path;
-    for (std::uint32_t export_index = 0U;
-         export_index < registered->package->exports.size(); ++export_index) {
+    for (std::uint32_t export_index = 0U; export_index < registered->package->exports.size();
+         ++export_index) {
         std::int32_t raw = 0;
         if (!export_raw_reference(export_index, raw)) {
             result.status = ObjectReferenceStatus::malformed;

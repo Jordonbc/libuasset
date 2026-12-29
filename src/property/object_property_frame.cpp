@@ -31,8 +31,7 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     }
     const ImportTable& imports = package.imports;
     const ExportTable& exports = package.exports;
-    const PackageIndexClassification reference =
-        classify_package_index_for(package, class_index);
+    const PackageIndexClassification reference = classify_package_index_for(package, class_index);
     if (!reference.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Export ClassIndex is out of range", GSection));
@@ -236,9 +235,8 @@ ValueResult<ObjectPropertyFrameRead> read_export_property_frame(const Package& s
     const std::span<const std::uint8_t> bytes =
         payload.subspan(static_cast<std::size_t>(result.stream_offset),
                         static_cast<std::size_t>(result.stream_length));
-    const ValueResult<TaggedPropertyStream> parsed =
-        parse_exact_tagged_stream(bytes, true, versions, source.names, source.limits,
-                                  source.byte_swapped, GSection);
+    const ValueResult<TaggedPropertyStream> parsed = parse_exact_tagged_stream(
+        bytes, true, versions, source.names, source.limits, source.byte_swapped, GSection);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }

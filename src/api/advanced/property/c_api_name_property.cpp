@@ -67,7 +67,8 @@ uasset_status uasset_package_decode_name_value(uasset_package* package, const ui
             if (!package || !data || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package, input or output");
-            const ValueResult<NameRef> value = read_bare_name_property(package->package, {data, size});
+            const ValueResult<NameRef> value =
+                read_bare_name_property(package->package, {data, size});
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
@@ -107,7 +108,8 @@ uasset_status uasset_package_get_name_property(uasset_package* package,
             const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const ValueResult<NameRef> value = read_bare_name_property(package->package, field->wire());
+            const ValueResult<NameRef> value =
+                read_bare_name_property(package->package, field->wire());
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
@@ -128,7 +130,8 @@ uasset_status uasset_package_set_name_property(uasset_package* package,
             const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const ValueResult<NameRef> current = read_bare_name_property(package->package, field->wire());
+            const ValueResult<NameRef> current =
+                read_bare_name_property(package->package, field->wire());
             if (!current)
                 return set_error(error, current.error());
             if (!name_property_index_exists(package->package, value.index))

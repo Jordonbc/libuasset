@@ -45,8 +45,7 @@ libuasset::NameTable make_name_table(std::int32_t count) {
     libuasset::NameTable table;
     table.resize(static_cast<std::size_t>(count));
     for (std::size_t index = 0; index < table.size(); ++index) {
-        table[index].name =
-            libuasset::FString::from_ascii(index == 0U ? "None" : "Unused");
+        table[index].name = libuasset::FString::from_ascii(index == 0U ? "None" : "Unused");
     }
     return table;
 }

@@ -100,8 +100,7 @@ collect_soft_dependency_findings(const Package& package) {
     for (std::size_t index = 0U; index < package.soft_object_paths.entries.size(); ++index) {
         const SoftObjectPath& path = package.soft_object_paths.entries[index];
         std::string package_part;
-        const Status status =
-            package_extract_soft_path_package(package, path, true, package_part);
+        const Status status = package_extract_soft_path_package(package, path, true, package_part);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -143,12 +142,10 @@ collect_soft_dependency_findings(const Package& package) {
     for (std::size_t index = 0U; index < targets.size(); ++index) {
         const std::string& target = targets[index];
         std::uint32_t flags = 0U;
-        if (package_contains_name_case_insensitive(normalized->soft_package_declarations,
-                                                   target)) {
+        if (package_contains_name_case_insensitive(normalized->soft_package_declarations, target)) {
             flags |= soft_dependency_source::kDeclaration;
         }
-        if (package_contains_name_case_insensitive(normalized->soft_object_path_packages,
-                                                   target)) {
+        if (package_contains_name_case_insensitive(normalized->soft_object_path_packages, target)) {
             flags |= soft_dependency_source::kSoftPath;
         }
         if (package_contains_name_case_insensitive(normalized->hard_packages, target)) {

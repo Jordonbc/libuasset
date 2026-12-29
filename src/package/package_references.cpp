@@ -120,6 +120,144 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
     return result;
 }
 
+/**
+ * Serializes one DependsMap export dependency list through the shared archive.
+ *
+ * On load it reads the count (validating negative/limit/remaining bounds with
+ * the original diagnostics and offsets), then each dependency validated and
+ * warned when null. On save it writes the count and indices.
+ */
+template <typename Archive, typename Dependencies>
+Status transfer_depends_entry(Archive& archive, Dependencies& dependencies,
+                              std::int32_t export_count, std::int32_t import_count,
+                              Diagnostics* diagnostics) {
+    if constexpr (Archive::is_loading) {
+        const std::uint64_t count_offset = archive.position();
+        std::int32_t count = 0;
+        const Status count_status = archive.i32(count);
+        if (!count_status) {
+            return count_status;
+        }
+        if (count < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Dependency array count is negative", "depends-map",
+                                              count_offset));
+        }
+        if (static_cast<std::uint64_t>(count) > archive.limits().max_container_elements ||
+            static_cast<std::uint64_t>(count) > archive.remaining() / GInt32Size) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Dependency array exceeds remaining input",
+                                              "depends-map", count_offset));
+        }
+        dependencies.resize(static_cast<std::size_t>(count));
+        for (std::int32_t& dependency : dependencies) {
+            const std::uint64_t dependency_offset = archive.position();
+            const Status read_status = archive.i32(dependency);
+            if (!read_status) {
+                return read_status;
+            }
+            const Status valid = validate_package_index(dependency, export_count, import_count,
+                                                        "depends-map entry", dependency_offset);
+            if (!valid) {
+                return valid;
+            }
+            if (dependency == 0 && diagnostics != nullptr) {
+                diagnostics->warning(ErrorCategory::none,
+                                     "DependsMap contains a null package index", "depends-map",
+                                     true, dependency_offset);
+            }
+        }
+        return {};
+    } else {
+        if (dependencies.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(
+                make_error(ErrorCategory::invalid_argument, "Dependency array too large"));
+        }
+        const Status count_status = archive.i32(static_cast<std::int32_t>(dependencies.size()));
+        if (!count_status) {
+            return count_status;
+        }
+        for (std::int32_t dependency : dependencies) {
+            const Status write_status = archive.i32(dependency);
+            if (!write_status) {
+                return write_status;
+            }
+        }
+        return {};
+    }
+}
+
+/**
+ * Reads a legacy modern soft-object-path subpath using the archive reader.
+ *
+ * Kept as a load-only escape hatch because the pre-UTF8 subpath form preserves
+ * raw wire bytes and applies historical trailing-NUL trimming.
+ */
+ValueResult<CompatibleSubPath> archive_read_legacy_modern_subpath(LoadArchive& archive,
+                                                                  const VersionView& versions,
+                                                                  const ParseLimits& limits) {
+    return read_legacy_modern_subpath(archive.reader(), versions, limits);
+}
+
+/**
+ * Serializes one soft object path entry through the shared archive.
+ *
+ * Order and version gates are defined once. Load applies variant tagging,
+ * validation-free field reads (the wrapper validates names after the full
+ * record, matching the original order), trailing-NUL trimming and raw-wire
+ * preservation; save preserves raw subpath wire and falls back to UTF-8.
+ */
+template <typename Archive, typename Path>
+Status transfer_soft_object_path(Archive& archive, Path& path, const VersionView& versions) {
+    if (archive.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
+        if constexpr (Archive::is_loading) {
+            path.variant = SoftObjectPath::Variant::modern_direct;
+        }
+        const Status package_status = archive.name_ref(path.package_name);
+        if (!package_status) {
+            return package_status;
+        }
+        const Status asset_status = archive.name_ref(path.asset_name);
+        if (!asset_status) {
+            return asset_status;
+        }
+        if (versions.soft_object_path_utf8_subpaths()) {
+            return archive.utf8_string(path.sub_path);
+        }
+        if constexpr (Archive::is_loading) {
+            ValueResult<CompatibleSubPath> sub_path =
+                archive_read_legacy_modern_subpath(archive, versions, archive.limits());
+            if (!sub_path) {
+                return std::unexpected(sub_path.error());
+            }
+            path.sub_path = std::move(sub_path->logical);
+            path.legacy_raw_sub_path_wire = std::move(sub_path->raw_wire);
+            return {};
+        } else {
+            if (!path.legacy_raw_sub_path_wire.empty()) {
+                return archive.bytes(std::span<const std::uint8_t>(
+                    path.legacy_raw_sub_path_wire.data(), path.legacy_raw_sub_path_wire.size()));
+            }
+            return archive.utf8_string(path.sub_path);
+        }
+    }
+    if (archive.ue4_at_least(ue4_version::kSoftObjectPath)) {
+        if constexpr (Archive::is_loading) {
+            path.variant = SoftObjectPath::Variant::legacy_fname_fstring;
+        }
+        const Status asset_status = archive.name_ref(path.legacy_asset_path);
+        if (!asset_status) {
+            return asset_status;
+        }
+        return archive.fstring(path.legacy_sub_path);
+    }
+    if constexpr (Archive::is_loading) {
+        path.variant = SoftObjectPath::Variant::legacy_fstring_only;
+    }
+    return archive.fstring(path.legacy_full_path);
+}
+
 } // namespace
 
 Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::int32_t offset,
@@ -163,152 +301,88 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
     }
     parsed.export_dependencies.resize(static_cast<std::size_t>(export_count));
     Diagnostics parsed_diagnostics;
+    const SerializationContext context(PackageFileVersion{}, limits, &parsed_diagnostics);
+    LoadArchive archive(table_reader, context);
     for (std::int32_t export_index = 0; export_index < export_count; ++export_index) {
-        std::int32_t count = 0;
-        Status status = table_reader.read_i32(count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (count < 0) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Dependency array count is negative", "depends-map",
-                                              table_reader.position() - GInt32Size));
-        }
-        if (static_cast<std::uint64_t>(count) > limits.max_container_elements ||
-            static_cast<std::uint64_t>(count) > table_reader.remaining() / GInt32Size) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Dependency array exceeds remaining input",
-                                              "depends-map", table_reader.position() - GInt32Size));
-        }
         std::vector<std::int32_t>& dependencies =
             parsed.export_dependencies[static_cast<std::size_t>(export_index)];
-        dependencies.resize(static_cast<std::size_t>(count));
-        for (std::int32_t& dependency : dependencies) {
-            status = table_reader.read_i32(dependency);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status =
-                validate_package_index(dependency, export_count, import_count, "depends-map entry",
-                                       table_reader.position() - GInt32Size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (dependency == 0) {
-                parsed_diagnostics.warning(
-                    ErrorCategory::none, "DependsMap contains a null package index", "depends-map",
-                    true, table_reader.position() - GInt32Size);
-            }
+        const Status entry_status = transfer_depends_entry(archive, dependencies, export_count,
+                                                           import_count, &parsed_diagnostics);
+        if (!entry_status) {
+            return std::unexpected(entry_status.error());
         }
     }
-    end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    end_offset = static_cast<std::uint64_t>(offset) + archive.position();
     *this = std::move(parsed);
     diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
 Status DependsMap::write(BinaryWriter& writer) const {
+    SaveArchive archive(writer, SerializationContext());
     for (const std::vector<std::int32_t>& dependencies : export_dependencies) {
-        if (dependencies.size() >
-            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-            return std::unexpected(
-                make_error(ErrorCategory::invalid_argument, "Dependency array too large"));
-        }
-        writer.write_i32(static_cast<std::int32_t>(dependencies.size()));
-        for (std::int32_t dependency : dependencies) {
-            writer.write_i32(dependency);
+        const Status status = transfer_depends_entry(archive, dependencies, 0, 0, nullptr);
+        if (!status) {
+            return status;
         }
     }
     return {};
 }
 
-ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const VersionView& versions,
-                                                  const NameTable& names, const ParseLimits& limits,
-                                                  Diagnostics& diagnostics) {
-    SoftObjectPath path;
-    if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
-        path.variant = SoftObjectPath::Variant::modern_direct;
-        Status status = reader.read_name_ref(path.package_name);
-        if (!status) {
-            return std::unexpected(status.error());
+namespace {
+
+/**
+ * Validates and records diagnostics for one loaded soft object path.
+ *
+ * Runs after the full record is transferred so name-reference validation
+ * ordering matches the original parser.
+ */
+Status finalize_loaded_soft_path(const SoftObjectPath& path, const NameTable& names,
+                                 const ParseLimits& limits, Diagnostics& diagnostics) {
+    if (path.variant == SoftObjectPath::Variant::modern_direct) {
+        const Status package_status = names.validate_reference(path.package_name, limits);
+        if (!package_status) {
+            return package_status;
         }
-        status = reader.read_name_ref(path.asset_name);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.soft_object_path_utf8_subpaths()) {
-            ValueResult<FUtf8String> sub_path = reader.read_utf8_string(limits);
-            if (!sub_path) {
-                return std::unexpected(sub_path.error());
-            }
-            path.sub_path = std::move(*sub_path);
-        } else {
-            ValueResult<CompatibleSubPath> sub_path =
-                read_legacy_modern_subpath(reader, versions, limits);
-            if (!sub_path) {
-                return std::unexpected(sub_path.error());
-            }
-            path.sub_path = std::move(sub_path->logical);
-            path.legacy_raw_sub_path_wire = std::move(sub_path->raw_wire);
-        }
-        status = names.validate_reference(path.package_name, limits);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = names.validate_reference(path.asset_name, limits);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        return path;
+        return names.validate_reference(path.asset_name, limits);
     }
-    if (versions.ue4_at_least(ue4_version::kSoftObjectPath)) {
-        path.variant = SoftObjectPath::Variant::legacy_fname_fstring;
-        Status status = reader.read_name_ref(path.legacy_asset_path);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        ValueResult<FString> sub_path = reader.read_fstring(limits);
-        if (!sub_path) {
-            return std::unexpected(sub_path.error());
-        }
-        path.legacy_sub_path = std::move(*sub_path);
-        status = names.validate_reference(path.legacy_asset_path, limits);
-        if (!status) {
-            return std::unexpected(status.error());
+    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
+        const Status asset_status = names.validate_reference(path.legacy_asset_path, limits);
+        if (!asset_status) {
+            return asset_status;
         }
         // Preserve stored subpath bytes exactly rather than applying the
         // historical trailing-NUL trimming workaround; preservation mode keeps
         // the original representation.
         diagnostics.info("Decoded legacy FName+FString soft object path", "soft-object-path");
-        return path;
+        return {};
     }
-    path.variant = SoftObjectPath::Variant::legacy_fstring_only;
-    ValueResult<FString> full_path = reader.read_fstring(limits);
-    if (!full_path) {
-        return std::unexpected(full_path.error());
-    }
-    path.legacy_full_path = std::move(*full_path);
     diagnostics.info("Decoded legacy FString-only soft object path", "soft-object-path");
+    return {};
+}
+
+} // namespace
+
+ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const VersionView& versions,
+                                                  const NameTable& names, const ParseLimits& limits,
+                                                  Diagnostics& diagnostics) {
+    SoftObjectPath path;
+    LoadArchive archive(reader, SerializationContext(versions, limits, &diagnostics));
+    const Status transfer = transfer_soft_object_path(archive, path, versions);
+    if (!transfer) {
+        return std::unexpected(transfer.error());
+    }
+    const Status finalize = finalize_loaded_soft_path(path, names, limits, diagnostics);
+    if (!finalize) {
+        return std::unexpected(finalize.error());
+    }
     return path;
 }
 
 Status write_soft_object_path(BinaryWriter& writer, const SoftObjectPath& path,
                               const VersionView& versions) {
-    if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
-        writer.write_name_ref(path.package_name);
-        writer.write_name_ref(path.asset_name);
-        if (!versions.soft_object_path_utf8_subpaths() && !path.legacy_raw_sub_path_wire.empty()) {
-            writer.write_bytes(std::span<const std::uint8_t>(path.legacy_raw_sub_path_wire.data(),
-                                                             path.legacy_raw_sub_path_wire.size()));
-            return {};
-        }
-        return writer.write_utf8_string(path.sub_path);
-    }
-    if (versions.ue4_at_least(ue4_version::kSoftObjectPath)) {
-        writer.write_name_ref(path.legacy_asset_path);
-        return writer.write_fstring(path.legacy_sub_path);
-    }
-    return writer.write_fstring(path.legacy_full_path);
+    SaveArchive archive(writer, SerializationContext(versions));
+    return transfer_soft_object_path(archive, path, versions);
 }
 
 Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
@@ -360,23 +434,29 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
     std::vector<SoftObjectPath> parsed_entries;
     parsed_entries.reserve(static_cast<std::size_t>(count));
     Diagnostics parsed_diagnostics;
+    LoadArchive archive(table_reader, SerializationContext(versions, limits, &parsed_diagnostics));
     for (std::int32_t index = 0; index < count; ++index) {
-        ValueResult<SoftObjectPath> path =
-            read_soft_object_path(table_reader, versions, names, limits, parsed_diagnostics);
-        if (!path) {
-            return std::unexpected(path.error());
+        SoftObjectPath path;
+        const Status transfer = transfer_soft_object_path(archive, path, versions);
+        if (!transfer) {
+            return std::unexpected(transfer.error());
         }
-        parsed_entries.push_back(std::move(*path));
+        const Status finalize = finalize_loaded_soft_path(path, names, limits, parsed_diagnostics);
+        if (!finalize) {
+            return std::unexpected(finalize.error());
+        }
+        parsed_entries.push_back(std::move(path));
     }
-    end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    end_offset = static_cast<std::uint64_t>(offset) + archive.position();
     entries = std::move(parsed_entries);
     diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
 Status SoftObjectPathTable::write(BinaryWriter& writer, const VersionView& versions) const {
+    SaveArchive archive(writer, SerializationContext(versions));
     for (const SoftObjectPath& path : entries) {
-        const Status status = write_soft_object_path(writer, path, versions);
+        const Status status = transfer_soft_object_path(archive, path, versions);
         if (!status) {
             return status;
         }
@@ -466,8 +546,7 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
             return std::unexpected(status.error());
         }
         add_dependency_name(result.hard_packages, containing, self_name);
-        const ImportEntry& entry =
-            package.imports[static_cast<std::size_t>(import_index)];
+        const ImportEntry& entry = package.imports[static_cast<std::size_t>(import_index)];
         if (!package.names.is_none(entry.class_package)) {
             ValueResult<std::string> class_package = resolve_name_ref(package, entry.class_package);
             if (!class_package) {
@@ -512,8 +591,7 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
     // Soft object path table package parts.
     for (const SoftObjectPath& path : package.soft_object_paths.entries) {
         std::string package_part;
-        const Status status =
-            package_extract_soft_path_package(package, path, false, package_part);
+        const Status status = package_extract_soft_path_package(package, path, false, package_part);
         if (!status) {
             return std::unexpected(status.error());
         }

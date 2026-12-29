@@ -20,6 +20,7 @@ using world_asset_fixture::PackageOwner;
 using world_asset_fixture::put32;
 
 int GFailures = 0;
+#undef CHECK
 #define CHECK(expression)                                                                          \
     do {                                                                                           \
         if (!(expression)) {                                                                       \
@@ -209,9 +210,8 @@ void test_package_resolver_rejects_duplicate_keys() {
     uint8_t complete = 1U;
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_package_resolve_world_partition_versions(package.get(), &versions, &complete,
-                                                          &error) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_resolve_world_partition_versions(
+              package.get(), &versions, &complete, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(complete == 1U);
 }
 

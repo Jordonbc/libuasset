@@ -112,13 +112,13 @@ encode_wp_cell_streaming_data(const Package& package, const FString& package_nam
                               const SoftObjectPath& world_asset);
 
 struct WpCellStreamingDataDecoded {
-std::string package_name;
-std::string world_asset;
-std::size_t consumed = 0U;
+    std::string package_name;
+    std::string world_asset;
+    std::size_t consumed = 0U;
 };
 
 /** Decodes FWorldPartitionRuntimeCellStreamingData from a package-bound stream. */
-ValueResult<WpCellStreamingDataDecoded>
-decode_wp_cell_streaming_data(const Package& package, BinaryReader& reader);
+ValueResult<WpCellStreamingDataDecoded> decode_wp_cell_streaming_data(const Package& package,
+                                                                      BinaryReader& reader);
 
 } // namespace libuasset

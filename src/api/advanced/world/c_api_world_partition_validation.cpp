@@ -482,8 +482,8 @@ uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, descriptor info and report output are required");
             OfpaExternalReferenceCollector collector(package->package);
-            const libuasset::Status collected = collector.collect_descriptor_references(
-                from_public_descriptor_info(*info), 0U);
+            const libuasset::Status collected =
+                collector.collect_descriptor_references(from_public_descriptor_info(*info), 0U);
             if (!collected)
                 return set_error(error, collected.error());
             std::unique_ptr<uasset_ofpa_external_package_report> report =

@@ -209,8 +209,7 @@ uasset_package* uasset_package_create(uasset_error* error) {
     uasset_package* result = nullptr;
     const uasset_status status = guard_c_api_operation(
         error, GSection, "Unexpected package creation failure", [&]() -> uasset_status {
-            libuasset::ValueResult<libuasset::Package> created =
-                libuasset::create_empty_package();
+            libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
             if (!created) {
                 set_error(error, created.error());
                 return status_from_category(created.error().category);

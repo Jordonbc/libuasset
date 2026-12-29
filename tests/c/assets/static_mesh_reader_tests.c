@@ -13,10 +13,11 @@ enum {
     NAV_COLLISION_REF = -7,
     GUID_A = 0x11223344U,
     GUID_B = 0x55667788U,
-    GUID_C = 0x99AABBCCU,
-    GUID_D = 0xDDEEFF00U,
     FIXTURE_SIZE = 64
 };
+
+#define GUID_C 0x99AABBCCU
+#define GUID_D 0xDDEEFF00U
 
 static unsigned GFailures = 0U;
 

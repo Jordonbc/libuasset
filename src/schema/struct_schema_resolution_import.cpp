@@ -165,8 +165,8 @@ ResolvedReference resolve_import_reference(const Package& package,
 
     std::size_t matches = 0U;
     std::uint32_t found_export = 0U;
-    for (std::uint32_t export_index = 0U;
-         export_index < registered->package->exports.size(); ++export_index) {
+    for (std::uint32_t export_index = 0U; export_index < registered->package->exports.size();
+         ++export_index) {
         const ValueResult<std::string> export_path = resolve_object_path(
             *registered->package, static_cast<std::int32_t>(export_index + 1U), registered->path);
         if (!export_path) {

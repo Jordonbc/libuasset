@@ -108,7 +108,6 @@ static void test_variable_description(void) {
     const blueprint_fixture_type_node simple_text[] = {{n_text_property, 0}};
     const blueprint_fixture_type_node simple_str[] = {{n_str_property, 0}};
     const blueprint_fixture_type_node simple_u64[] = {{n_uint64_property, 0}};
-    const blueprint_fixture_type_node simple_byte[] = {{n_byte_property, 0}};
     const blueprint_fixture_type_node metadata_nodes[] = {
         {n_array_property, 1}, {n_struct_property, 1}, {n_metadata_struct, 1}, {n_core, 0}};
 

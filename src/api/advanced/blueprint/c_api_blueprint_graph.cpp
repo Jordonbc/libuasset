@@ -50,7 +50,7 @@ constexpr const char* GSection = "blueprint";
 /** Extracts an optional scalar reference field. */
 std::int32_t optional_ref_field(const ReflectedObject& object, uint32_t field_id, bool& present) {
     return libuasset::c_api_blueprint_detail::optional_ref(find_public_tag(object, field_id),
-                                                            present);
+                                                           present);
 }
 
 /** Extracts an optional signed integer field. */
@@ -66,13 +66,13 @@ std::uint8_t optional_u8(const ReflectedObject& object, uint32_t field_id, bool&
 /** Extracts an optional boolean field. */
 bool optional_bool_field(const ReflectedObject& object, uint32_t field_id, bool& present) {
     return libuasset::c_api_blueprint_detail::optional_bool(find_public_tag(object, field_id),
-                                                             present);
+                                                            present);
 }
 
 /** Extracts an optional GUID field. */
 Guid optional_guid_field(const ReflectedObject& object, uint32_t field_id, bool& present) {
     return libuasset::c_api_blueprint_detail::optional_guid(find_public_tag(object, field_id),
-                                                             present);
+                                                            present);
 }
 
 /** Counts decoded array elements for a field. */

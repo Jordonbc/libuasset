@@ -370,8 +370,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     if (!lwc) {
         info.bounds_form = WpBoundsForm::vector3f_location_extent;
         status = read_lwc_floats(reader, info.bounds_runtime_location, 3U, false);
-        status =
-            status ? read_lwc_floats(reader, info.bounds_runtime_extent, 3U, false) : status;
+        status = status ? read_lwc_floats(reader, info.bounds_runtime_extent, 3U, false) : status;
         if (!status) {
             return std::unexpected(status.error());
         }

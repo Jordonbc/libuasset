@@ -2,17 +2,24 @@
 
 #include "package/package_sections.h"
 
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "format/section_parse_util.h"
 #include "format/section_util.h"
+#include "format/serialization_archive.h"
 #include "package/package.h"
 #include "package/package_script_span.h"
 #include "package/package_section_validation.h"
+#include "package/package_sections_archive.h"
 #include "package/package_validation.h"
 #include "package/package_writer.h"
 
@@ -23,8 +30,6 @@ namespace {
 /** Uncooked packages have neither a summary preload list nor per-export preload blocks. */
 constexpr std::int32_t GNoPreloadDependency = -1;
 
-/** Minimum size of a section beginning with a single int32 count. */
-constexpr std::uint64_t GSectionCountFieldSize = 4U;
 /** Fixed header size of a thumbnail payload: width, height and data size. */
 constexpr std::uint64_t GThumbnailPayloadHeaderSize = 12U;
 /** Minimum serialized size of one thumbnail table entry: two FStrings and a file offset. */
@@ -35,6 +40,146 @@ constexpr unsigned GBitWordShift = 5U;
 constexpr unsigned GBitWordMask = 31U;
 /** Sentinel for an absent registry dependency record offset. */
 constexpr std::int64_t GAbsentDependencyOffset = -1;
+
+/**
+ * Transfers one thumbnail table entry through a shared field layout.
+ *
+ * On load the two FStrings and stored file offset are read; on save the same
+ * strings are written followed by the computed absolute payload offset.
+ *
+ * @tparam Archive Shared archive type.
+ * @tparam Entry Mutable or const thumbnail table entry type.
+ * @param archive Shared archive.
+ * @param entry Entry to transfer.
+ * @param save_absolute_offset Computed payload offset on save.
+ * @return Empty Status or the first error.
+ */
+template <SerializationArchive Archive, typename Entry>
+Status archive_thumbnail_table_entry(Archive& archive, Entry& entry,
+                                     std::uint64_t save_absolute_offset)
+    requires std::same_as<std::remove_cvref_t<Entry>, ThumbnailTableEntry>
+{
+    Status status = archive.fstring(entry.object_class_name);
+    if (!status) {
+        return status;
+    }
+    status = archive.fstring(entry.object_path_without_package_name);
+    if (!status) {
+        return status;
+    }
+    std::int32_t offset = 0;
+    if constexpr (Archive::is_loading) {
+        offset = 0;
+    } else {
+        if (save_absolute_offset >
+            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Thumbnail payload offset exceeds int32",
+                                              "thumbnails"));
+        }
+        offset = static_cast<std::int32_t>(save_absolute_offset);
+    }
+    status = archive.i32(offset);
+    if (!status) {
+        return status;
+    }
+    if constexpr (Archive::is_loading) {
+        entry.original_file_offset = offset;
+    }
+    return {};
+}
+
+/**
+ * Transfers one encoded thumbnail payload through a shared field layout.
+ *
+ * The width, signed-height JPEG convention, data size and encoded bytes use
+ * one field order. Load validates dimensions and data bounds; save encodes the
+ * JPEG sign and rejects oversized image data.
+ *
+ * @tparam Archive Shared archive type.
+ * @tparam Thumbnail Mutable or const thumbnail payload type.
+ * @param archive Shared archive.
+ * @param thumbnail Thumbnail payload to transfer.
+ * @param load_file_offset Entry file offset used for load diagnostics.
+ * @return Empty Status or the first error.
+ */
+template <SerializationArchive Archive, typename Thumbnail>
+Status archive_thumbnail_payload(Archive& archive, Thumbnail& thumbnail,
+                                 std::int32_t load_file_offset)
+    requires std::same_as<std::remove_cvref_t<Thumbnail>, ObjectThumbnail>
+{
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+    if constexpr (Archive::is_loading) {
+        width = 0;
+        height = 0;
+    } else {
+        width = thumbnail.width;
+        height = thumbnail.is_jpeg ? -thumbnail.height : thumbnail.height;
+    }
+    Status status = archive.i32(width);
+    if (!status) {
+        return status;
+    }
+    status = archive.i32(height);
+    if (!status) {
+        return status;
+    }
+    if constexpr (Archive::is_loading) {
+        thumbnail.width = width;
+        if (width < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Thumbnail width is negative", "thumbnail-payload",
+                                              static_cast<std::uint64_t>(load_file_offset)));
+        }
+        if (height < 0) {
+            thumbnail.is_jpeg = true;
+            constexpr std::int32_t kHeightMin = std::numeric_limits<std::int32_t>::min();
+            if (height == kHeightMin) {
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Thumbnail height overflow",
+                                                  "thumbnail-payload"));
+            }
+            height = -height;
+        }
+        thumbnail.height = height;
+    }
+    std::int32_t data_size = 0;
+    if constexpr (Archive::is_loading) {
+        data_size = 0;
+    } else {
+        if (thumbnail.compressed_data.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(
+                make_error(ErrorCategory::invalid_argument, "Thumbnail image data too large"));
+        }
+        data_size = static_cast<std::int32_t>(thumbnail.compressed_data.size());
+    }
+    status = archive.i32(data_size);
+    if (!status) {
+        return status;
+    }
+    if constexpr (Archive::is_loading) {
+        if (data_size < 0 || static_cast<std::uint64_t>(data_size) > archive.remaining()) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure, "Thumbnail data size is invalid/truncated",
+                "thumbnail-payload", archive.position() - package_sections_archive::GInt32Size));
+        }
+        std::span<const std::uint8_t> data;
+        status = archive.bytes(data, static_cast<std::uint64_t>(data_size));
+        if (!status) {
+            return status;
+        }
+        thumbnail.compressed_data.assign(data.begin(), data.end());
+    } else {
+        status = archive.bytes(std::span<const std::uint8_t>(thumbnail.compressed_data.data(),
+                                                             thumbnail.compressed_data.size()));
+        if (!status) {
+            return status;
+        }
+    }
+    return {};
+}
 
 Status validate_writer_name_ref(const NameTable& names, const NameRef& reference,
                                 const std::string& field) {
@@ -261,31 +406,24 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         return offset_status;
     }
     BinaryReader table_reader;
-    const Status reader_status = make_header_reader(
-        reader, parsed.offset, header_limit, "thumbnails", GSectionCountFieldSize, table_reader);
+    const Status reader_status =
+        make_header_reader(reader, parsed.offset, header_limit, "thumbnails",
+                           package_sections_archive::GInt32Size, table_reader);
     if (!reader_status) {
         return reader_status;
     }
+    LoadArchive table_archive(table_reader, package_sections_archive::make_limits_context(limits));
     std::int32_t count = 0;
-    Status status = read_bounded_collection_count(table_reader, count, GMinimumThumbnailEntrySize,
-                                                  limits.max_section_entries, "thumbnails");
+    Status status = package_sections_archive::serialize_collection_count(
+        table_archive, count, GMinimumThumbnailEntrySize, limits.max_section_entries, "thumbnails",
+        0U, {});
     if (!status) {
         return status;
     }
     parsed.entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         ThumbnailTableEntry entry;
-        ValueResult<FString> class_name = table_reader.read_fstring(limits);
-        if (!class_name) {
-            return std::unexpected(class_name.error());
-        }
-        entry.object_class_name = std::move(*class_name);
-        ValueResult<FString> object_path = table_reader.read_fstring(limits);
-        if (!object_path) {
-            return std::unexpected(object_path.error());
-        }
-        entry.object_path_without_package_name = std::move(*object_path);
-        status = table_reader.read_i32(entry.original_file_offset);
+        status = archive_thumbnail_table_entry(table_archive, entry, 0U);
         if (!status) {
             return status;
         }
@@ -310,50 +448,20 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         if (!payload_status) {
             return payload_status;
         }
-        status = payload_reader.read_i32(entry.thumbnail.width);
+        LoadArchive payload_archive(payload_reader,
+                                    package_sections_archive::make_limits_context(limits));
+        status =
+            archive_thumbnail_payload(payload_archive, entry.thumbnail, entry.original_file_offset);
         if (!status) {
             return status;
         }
-        status = payload_reader.read_i32(entry.thumbnail.height);
-        if (!status) {
-            return status;
-        }
-        if (entry.thumbnail.width < 0) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Thumbnail width is negative", "thumbnail-payload",
-                                              entry.original_file_offset));
-        }
-        if (entry.thumbnail.height < 0) {
-            entry.thumbnail.is_jpeg = true;
-            if (entry.thumbnail.height == std::numeric_limits<std::int32_t>::min()) {
-                return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Thumbnail height overflow",
-                                                  "thumbnail-payload"));
-            }
-            entry.thumbnail.height = -entry.thumbnail.height;
-        }
-        std::int32_t data_size = 0;
-        status = payload_reader.read_i32(data_size);
-        if (!status) {
-            return status;
-        }
-        if (data_size < 0 || static_cast<std::uint64_t>(data_size) > payload_reader.remaining()) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure, "Thumbnail data size is invalid/truncated",
-                "thumbnail-payload", payload_reader.position() - GSectionCountFieldSize));
-        }
-        const ValueResult<std::span<const std::uint8_t>> data =
-            payload_reader.read_span(static_cast<std::uint64_t>(data_size));
-        if (!data) {
-            return std::unexpected(data.error());
-        }
-        entry.thumbnail.compressed_data.assign(data->begin(), data->end());
         entry.original_payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
         entry.original_payload_size =
-            GThumbnailPayloadHeaderSize + static_cast<std::uint64_t>(data_size);
+            GThumbnailPayloadHeaderSize +
+            static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
         parsed.entries.push_back(std::move(entry));
     }
-    parsed.end_offset = parsed.offset + table_reader.position();
+    parsed.end_offset = parsed.offset + table_archive.position();
     *this = std::move(parsed);
     return {};
 }
@@ -368,46 +476,29 @@ std::uint64_t ThumbnailSection::serialized_size() const {
 }
 
 Status ThumbnailSection::write(BinaryWriter& writer, std::uint64_t section_file_offset) const {
+    SaveArchive archive(writer, SerializationContext{});
     std::vector<std::uint64_t> relative_offsets;
     relative_offsets.reserve(entries.size());
     for (const ThumbnailTableEntry& entry : entries) {
         relative_offsets.push_back(writer.size());
-        writer.write_i32(entry.thumbnail.width);
-        const std::int32_t encoded_height =
-            entry.thumbnail.is_jpeg ? -entry.thumbnail.height : entry.thumbnail.height;
-        writer.write_i32(encoded_height);
-        if (entry.thumbnail.compressed_data.size() >
-            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-            return std::unexpected(
-                make_error(ErrorCategory::invalid_argument, "Thumbnail image data too large"));
+        const Status payload_status = archive_thumbnail_payload(archive, entry.thumbnail, 0);
+        if (!payload_status) {
+            return payload_status;
         }
-        writer.write_i32(static_cast<std::int32_t>(entry.thumbnail.compressed_data.size()));
-        writer.write_bytes(std::span<const std::uint8_t>(entry.thumbnail.compressed_data.data(),
-                                                         entry.thumbnail.compressed_data.size()));
     }
-    if (entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(
-            make_error(ErrorCategory::invalid_argument, "Thumbnail table too large"));
+    std::int32_t count = 0;
+    Status status = package_sections_archive::serialize_collection_count(
+        archive, count, 0U, 0U, "thumbnails", entries.size(), "Thumbnail table too large");
+    if (!status) {
+        return status;
     }
-    writer.write_i32(static_cast<std::int32_t>(entries.size()));
     for (std::size_t index = 0; index < entries.size(); ++index) {
         const ThumbnailTableEntry& entry = entries[index];
-        Status status = writer.write_fstring(entry.object_class_name);
-        if (!status) {
-            return status;
-        }
-        status = writer.write_fstring(entry.object_path_without_package_name);
-        if (!status) {
-            return status;
-        }
         const std::uint64_t absolute_offset = section_file_offset + relative_offsets[index];
-        if (absolute_offset >
-            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-            return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                              "Thumbnail payload offset exceeds int32",
-                                              "thumbnails"));
+        status = archive_thumbnail_table_entry(archive, entry, absolute_offset);
+        if (!status) {
+            return status;
         }
-        writer.write_i32(static_cast<std::int32_t>(absolute_offset));
     }
     return {};
 }

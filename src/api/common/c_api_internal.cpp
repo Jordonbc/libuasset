@@ -379,9 +379,9 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
 
 namespace {
 
-uasset_status
-make_uasset_strings_impl(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                         uasset_error* error, bool stack_fast_path) {
+uasset_status make_uasset_strings_impl(
+    std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+    uasset_error* error, bool stack_fast_path) {
     for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         if (entry.second == nullptr) {
             return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -428,9 +428,9 @@ make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_s
     return make_uasset_strings_impl(outputs, error, false);
 }
 
-uasset_status
-make_uasset_strings_stack(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                          uasset_error* error) {
+uasset_status make_uasset_strings_stack(
+    std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+    uasset_error* error) {
     return make_uasset_strings_impl(outputs, error, true);
 }
 

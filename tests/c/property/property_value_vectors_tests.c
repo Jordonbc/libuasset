@@ -156,8 +156,6 @@ static void test_tv10_exact_semantic_vectors(void) {
     uint8_t payload[2048] = {0};
     size_t n = 0U;
     uint8_t value[64] = {0};
-    const pv_type_node int_type[] = {{N_INT, 0U}};
-    const pv_type_node bool_type[] = {{N_BOOL, 0U}};
     const pv_type_node array_int_type[] = {{N_ARRAY, 1U}, {N_INT, 0U}};
     const pv_type_node array_bool_type[] = {{N_ARRAY, 1U}, {N_BOOL, 0U}};
     const pv_type_node set_type[] = {{N_SET, 1U}, {N_INT, 0U}};

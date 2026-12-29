@@ -194,7 +194,6 @@ static void test_blueprint_object_and_variables(void) {
     const uint32_t n_struct_property = blueprint_fixture_tag_name(&pkg, "StructProperty");
     const uint32_t n_guid = blueprint_fixture_tag_name(&pkg, "Guid");
     const uint32_t n_object_property = blueprint_fixture_tag_name(&pkg, "ObjectProperty");
-    const uint32_t n_class_property = blueprint_fixture_tag_name(&pkg, "ClassProperty");
     const uint32_t n_byte_property = blueprint_fixture_tag_name(&pkg, "ByteProperty");
     const uint32_t n_bool_property = blueprint_fixture_tag_name(&pkg, "BoolProperty");
     const uint32_t n_int_property = blueprint_fixture_tag_name(&pkg, "IntProperty");

@@ -34,8 +34,6 @@ uasset_property_delta_result::~uasset_property_delta_result() {
 namespace {
 
 constexpr const char* GSection = "property-delta";
-constexpr std::uint32_t GNoTag = UINT32_MAX;
-constexpr std::uint32_t GNoSchemaNode = UASSET_SCHEMA_NO_INDEX;
 
 using libuasset::DecodedPropertyValue;
 using libuasset::Error;

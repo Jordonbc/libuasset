@@ -2,11 +2,8 @@
 
 #include "package/package_summary.h"
 
-#include <limits>
-
-#include "core/blake3.h"
-#include "format/section_parse_util.h"
-#include "package/package_util.h"
+#include "format/serialization_archive.h"
+#include "package/package_summary_fields.h"
 
 namespace libuasset {
 
@@ -21,16 +18,8 @@ bool summary_filter_fields_present_after_flags(const PackageSummary& summary, Bi
 
 namespace {
 
-/** Serialized size of a 32-bit field in bytes. */
-constexpr std::uint64_t GInt32SizeBytes = 4U;
-/** Minimum serialized size of an FString (length prefix) in bytes. */
-constexpr std::uint64_t GFStringMinimumSizeBytes = 4U;
-/** Serialized size of a legacy CompressedChunk (four 32-bit fields) in bytes. */
-constexpr std::uint64_t GCompressedChunkSizeBytes = 16U;
-/** Serialized size of one generation record (two 32-bit fields) in bytes. */
-constexpr std::uint64_t GGenerationRecordSizeBytes = 8U;
-/** Size of the SavedHash digest in bytes. */
-constexpr std::size_t GSavedHashSize = 20U;
+using namespace summary_fields;
+
 /** Number of 32-bit words in a Guid. */
 constexpr std::size_t GGuidWordCount = 4U;
 /** Size of one Guid word in bytes. */
@@ -53,24 +42,6 @@ constexpr std::uint64_t GUE4VersionFieldOffset = 12U;
 constexpr std::uint64_t GUE5VersionFieldOffset = 16U;
 /** Offset of the licensee version field in the summary. */
 constexpr std::uint64_t GLicenseeVersionFieldOffset = 20U;
-/** Sentinel stored for absent offsets and counts in the summary. */
-constexpr std::int32_t GAbsentOffsetSentinel = -1;
-/** Legacy file version value whose summary omits the UE3 version field. */
-constexpr std::int32_t GLegacyVersionWithoutUE3Field = -4;
-/** Legacy file version at or below which the UE5 version field is present. */
-constexpr std::int32_t GFirstLegacyVersionWithUE5Field = -8;
-/** Legacy file version above which texture allocations are serialized. */
-constexpr std::int32_t GLegacyVersionWithTextureAllocations = -7;
-/** Historical engine major version affected by the licensee correction. */
-constexpr std::int32_t GHistoricalCorrectionMajor = 4;
-/** Historical engine minor version affected by the licensee correction. */
-constexpr std::int32_t GHistoricalCorrectionMinor = 26;
-/** High bit marking the licensee flag in the historical changelist. */
-constexpr std::uint32_t GLicenseeFlagHighBit = 0x80000000U;
-/** Mask clearing the licensee flag from the historical changelist. */
-constexpr std::uint32_t GLicenseeChangelistMask = 0x7FFFFFFFU;
-/** Minimum changelist affected by the historical licensee correction. */
-constexpr std::uint32_t GHistoricalCorrectionMinChangelist = 12740027U;
 /** Number of hexadecimal digits used to format a uint32. */
 constexpr int GHexU32DigitCount = 8;
 /** Number of bits per hexadecimal digit. */
@@ -85,22 +56,6 @@ Error make_summary_error(ErrorCategory category, std::string message, std::uint6
     error.path = std::move(path);
     error.limit = std::move(limit);
     return error;
-}
-
-/**
- * Applies the historical 4.26 licensee-bit correction to interpreted versions.
- *
- * @param version Engine version to normalize in place.
- * @param ue4_version Package FileVersionUE4 controlling the correction gate.
- */
-void apply_historical_engine_version_correction(EngineVersion& version, std::int32_t ue4_version) {
-    if (ue4_version < ue4_version::kCorrectLicenseeFlag &&
-        version.major == GHistoricalCorrectionMajor &&
-        version.minor == GHistoricalCorrectionMinor && version.patch == 0 &&
-        (version.changelist & GLicenseeFlagHighBit) != 0U &&
-        (version.changelist & GLicenseeChangelistMask) >= GHistoricalCorrectionMinChangelist) {
-        version.changelist &= GLicenseeChangelistMask;
-    }
 }
 
 /**
@@ -200,34 +155,12 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             GLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
 
-    summary.versions.legacy_ue3_field_present =
-        summary.versions.legacy_file_version != GLegacyVersionWithoutUE3Field;
-    if (summary.versions.legacy_ue3_field_present) {
-        status = reader.read_i32(summary.versions.legacy_ue3_version);
+    {
+        LoadArchive archive(reader, SerializationContext(summary.versions, limits, nullptr));
+        status = summary_fields::global_versions(archive, summary);
         if (!status) {
             return std::unexpected(status.error());
         }
-    } else {
-        summary.versions.legacy_ue3_version = 0;
-    }
-
-    status = reader.read_i32(summary.versions.ue4);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    summary.versions.ue5_field_present =
-        summary.versions.legacy_file_version <= GFirstLegacyVersionWithUE5Field;
-    if (summary.versions.ue5_field_present) {
-        status = reader.read_i32(summary.versions.ue5);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    } else {
-        summary.versions.ue5 = 0;
-    }
-    status = reader.read_i32(summary.versions.licensee);
-    if (!status) {
-        return std::unexpected(status.error());
     }
 
     // Early-exit version contract from Specifications/03-Package-Summary.md
@@ -277,21 +210,19 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "maximum=" + std::to_string(kMaxSupportedLicenseeVersion)));
     }
 
-    const bool saved_hash_gate = summary.versions.ue5 >= ue5_version::kPackageSavedHash;
+    const bool saved_hash_gate = summary.versions.ue5 >= GSavedHashGate;
     summary.has_saved_hash = saved_hash_gate;
-    if (saved_hash_gate) {
-        summary.saved_hash_offset = reader.position();
-        const ValueResult<std::span<const std::uint8_t>> hash_bytes =
-            reader.read_span(GSavedHashSize);
-        if (!hash_bytes) {
-            return std::unexpected(hash_bytes.error());
-        }
-        for (std::size_t index = 0; index < GSavedHashSize; ++index) {
-            summary.saved_hash[index] = (*hash_bytes)[index];
-        }
-        status = reader.read_i32(summary.total_header_size);
+    {
+        LoadArchive archive(reader, SerializationContext(summary.versions, limits, nullptr));
+        status = summary_fields::saved_hash_digest(archive, summary, &summary.saved_hash_offset);
         if (!status) {
             return std::unexpected(status.error());
+        }
+        if (saved_hash_gate) {
+            status = summary_fields::total_header_size(archive, summary);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
         }
     }
 
@@ -300,7 +231,8 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         return std::unexpected(status.error());
     }
     if (!saved_hash_gate) {
-        status = reader.read_i32(summary.total_header_size);
+        LoadArchive archive(reader, SerializationContext(summary.versions, limits, nullptr));
+        status = summary_fields::total_header_size(archive, summary);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -312,175 +244,41 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             make_error(ErrorCategory::internal_error, "SavedHash gate inconsistency", "summary"));
     }
 
-    ValueResult<FString> package_name = reader.read_fstring(limits);
-    if (!package_name) {
-        return std::unexpected(package_name.error());
-    }
-    summary.package_name = std::move(*package_name);
-
-    const std::uint64_t package_flags_offset = reader.position();
-    status = reader.read_u32(summary.package_flags);
+    LoadArchive archive(reader, SerializationContext(versions, limits, nullptr));
+    status = summary_fields::header_prefix(archive, summary, &summary.parsed_field_offsets);
     if (!status) {
         return std::unexpected(status.error());
     }
-    // Forbidden flag rejection is deferred to validate_package_summary so all
-    // summary bounds checks run before the flag classification decision
-    // (Specifications/27-Validation.md section 2 steps 5 and 6).
-    (void)package_flags_offset;
 
-    status = reader.read_i32(summary.name_count);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = reader.read_i32(summary.name_offset);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    if (versions.ue5_at_least(ue5_version::kAddSoftObjectPathList)) {
-        status = reader.read_i32(summary.soft_object_paths_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.soft_object_paths_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-
+    // Filtered-layout probe runs at the original point: after PackageFlags,
+    // NameCount/NameOffset and SoftObjectPaths, before LocalizationId.
     bool omit_filtered_fields = summary.is_filter_editor_only();
     if (omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
         omit_filtered_fields = !summary_filter_fields_present_after_flags(summary, reader, limits);
     }
-    if (!omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
-        ValueResult<FString> localization = reader.read_fstring(limits);
-        if (!localization) {
-            return std::unexpected(localization.error());
-        }
-        summary.localization_id = std::move(*localization);
-    }
-
-    if (versions.ue4_at_least(ue4_version::kSerializeTextInPackages)) {
-        status = reader.read_i32(summary.gatherable_text_data_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.gatherable_text_data_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-
-    status = reader.read_i32(summary.export_count);
+    status = summary_fields::fields_after_filter_probe(archive, summary, omit_filtered_fields,
+                                                       &summary.parsed_field_offsets);
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = reader.read_i32(summary.export_offset);
+    status = summary_fields::guid_fields(archive, summary, omit_filtered_fields);
     if (!status) {
         return std::unexpected(status.error());
-    }
-    status = reader.read_i32(summary.import_count);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    status = reader.read_i32(summary.import_offset);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-
-    if (versions.ue5_at_least(ue5_version::kVerseCells)) {
-        status = reader.read_i32(summary.cell_export_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.cell_export_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.cell_import_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.cell_import_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-
-    if (versions.ue5_at_least(ue5_version::kMetadataSerializationOffset)) {
-        status = reader.read_i32(summary.metadata_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-
-    status = reader.read_i32(summary.depends_offset);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-
-    if (versions.ue4_at_least(ue4_version::kSoftPackageReferences)) {
-        status = reader.read_i32(summary.soft_package_references_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.soft_package_references_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-    if (versions.ue4_at_least(ue4_version::kSearchableNames)) {
-        status = reader.read_i32(summary.searchable_names_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-    status = reader.read_i32(summary.thumbnail_table_offset);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    if (versions.ue5_at_least(ue5_version::kImportTypeHierarchies)) {
-        status = reader.read_i32(summary.import_type_hierarchies_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.import_type_hierarchies_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
     }
 
     if (!saved_hash_gate) {
-        summary.has_legacy_guid = true;
-        status = reader.read_guid(summary.legacy_guid);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
         summary.saved_hash.fill(0);
         const std::uint32_t legacy_words[GGuidWordCount] = {
             summary.legacy_guid.a, summary.legacy_guid.b, summary.legacy_guid.c,
             summary.legacy_guid.d};
-        for (std::size_t word = 0; word < GGuidWordCount; ++word) {
-            for (std::size_t byte = 0; byte < GGuidWordSizeBytes; ++byte) {
+        for (std::size_t word = 0U; word < GGuidWordCount; ++word) {
+            for (std::size_t byte = 0U; byte < GGuidWordSizeBytes; ++byte) {
                 summary.saved_hash[word * GGuidWordSizeBytes + byte] = static_cast<std::uint8_t>(
                     (legacy_words[word] >> (byte * GBitsPerByte)) & GByteMask);
             }
         }
     }
-
-    if (!omit_filtered_fields && versions.ue4_at_least(ue4_version::kPackageOwner)) {
-        summary.has_persistent_guid = true;
-        status = reader.read_guid(summary.persistent_guid);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue4() < ue4_version::kNonOuterPackageImport) {
-            summary.has_owner_persistent_guid = true;
-            status = reader.read_guid(summary.owner_persistent_guid);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-    } else {
+    if (!summary.has_persistent_guid) {
         summary.persistent_guid.a =
             static_cast<std::uint32_t>(summary.saved_hash[0]) |
             (static_cast<std::uint32_t>(summary.saved_hash[1]) << GByteShift1) |
@@ -503,83 +301,31 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             (static_cast<std::uint32_t>(summary.saved_hash[15]) << GByteShift3);
     }
 
-    status = reader.read_i32(summary.generation_count);
+    status = summary_fields::generations_block(archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (summary.generation_count < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "GenerationCount is negative", "summary"));
-    }
-    if (static_cast<std::uint64_t>(summary.generation_count) > limits.max_section_entries ||
-        static_cast<std::uint64_t>(summary.generation_count) >
-            reader.remaining() / GGenerationRecordSizeBytes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Generation records exceed remaining input", "summary"));
-    }
-    summary.generations.resize(static_cast<std::size_t>(summary.generation_count));
-    for (std::int32_t generation_index = 0; generation_index < summary.generation_count;
-         ++generation_index) {
-        GenerationInfo& generation =
-            summary.generations[static_cast<std::size_t>(generation_index)];
-        const std::uint64_t generation_offset = reader.position();
-        status = reader.read_i32(generation.export_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(generation.name_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (generation.export_count < 0 || generation.name_count < 0) {
-            return std::unexpected(
-                make_summary_error(ErrorCategory::malformed_structure,
-                                   "Generations[" + std::to_string(generation_index) +
-                                       "] contains a negative export or name count",
-                                   generation_offset, "summary.Generations", "minimum=0"));
-        }
-    }
 
-    if (versions.ue4_at_least(ue4_version::kEngineVersionObject)) {
-        ValueResult<EngineVersion> saved = reader.read_engine_version(limits);
-        if (!saved) {
-            return std::unexpected(saved.error());
-        }
-        summary.has_saved_by_engine_version = true;
-        summary.saved_by_engine_version = std::move(*saved);
-        summary.has_raw_saved_by_engine_version = true;
-        summary.raw_saved_by_engine_version = summary.saved_by_engine_version;
+    status = summary_fields::engine_versions_block(archive, summary);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    if (summary.has_raw_saved_by_engine_version) {
         apply_historical_engine_version_correction(summary.saved_by_engine_version,
                                                    summary.versions.ue4);
-        if (versions.ue4_at_least(ue4_version::kCompatibleEngineVersion)) {
-            ValueResult<EngineVersion> compatible = reader.read_engine_version(limits);
-            if (!compatible) {
-                return std::unexpected(compatible.error());
-            }
-            summary.has_compatible_with_engine_version = true;
-            summary.compatible_with_engine_version = std::move(*compatible);
-            summary.has_raw_compatible_with_engine_version = true;
-            summary.raw_compatible_with_engine_version = summary.compatible_with_engine_version;
-            apply_historical_engine_version_correction(summary.compatible_with_engine_version,
-                                                       summary.versions.ue4);
-        } else {
-            summary.has_compatible_with_engine_version = true;
-            summary.compatible_with_engine_version = summary.saved_by_engine_version;
-            summary.has_raw_compatible_with_engine_version = false;
-        }
-    } else {
-        summary.has_legacy_engine_changelist = true;
-        status = reader.read_i32(summary.engine_changelist);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        summary.has_saved_by_engine_version = false;
-        summary.has_compatible_with_engine_version = false;
+    }
+    if (summary.has_raw_compatible_with_engine_version) {
+        apply_historical_engine_version_correction(summary.compatible_with_engine_version,
+                                                   summary.versions.ue4);
+    } else if (summary.has_compatible_with_engine_version &&
+               !versions.ue4_at_least(ue4_version::kCompatibleEngineVersion)) {
+        summary.compatible_with_engine_version = summary.saved_by_engine_version;
     }
 
     const bool has_forbidden_flags = (summary.package_flags & package_flags::kForbiddenMask) != 0U;
-    const std::uint64_t compression_flags_offset = reader.position();
-    status = reader.read_u32(summary.compression_flags);
+    const std::uint64_t compression_flags_offset = archive.position();
+    summary.parsed_field_offsets.compression_flags = compression_flags_offset;
+    status = summary_fields::compression_flags(archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -592,158 +338,27 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
                 "compression masks",
             compression_flags_offset, "summary.CompressionFlags", "required=0"));
     }
-    const std::uint64_t compressed_chunks_offset = reader.position();
-    std::int32_t compressed_chunk_count = 0;
-    status = read_bounded_collection_count(reader, compressed_chunk_count,
-                                           GCompressedChunkSizeBytes, limits.max_section_entries,
-                                           "compressed-chunks", CollectionCountWording::array);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    if (compressed_chunk_count != 0 && !has_forbidden_flags) {
-        return std::unexpected(
-            make_summary_error(ErrorCategory::unsupported_compression,
-                               "Non-empty legacy CompressedChunks array is unsupported (count " +
-                                   std::to_string(compressed_chunk_count) + ")",
-                               compressed_chunks_offset, "summary.CompressedChunks", "count=0"));
-    }
-    if (compressed_chunk_count != 0) {
-        // A forbidden package flag is reported before compression after summary
-        // bounds validation; consume the chunk records so later fields parse.
-        summary.compressed_chunks.resize(static_cast<std::size_t>(compressed_chunk_count));
-        for (CompressedChunk& chunk : summary.compressed_chunks) {
-            status = reader.read_i32(chunk.uncompressed_offset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = reader.read_i32(chunk.uncompressed_size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = reader.read_i32(chunk.compressed_offset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = reader.read_i32(chunk.compressed_size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-    }
-
-    status = reader.read_u32(summary.package_source);
+    status = summary_fields::compression_chunks_block(
+        archive, summary, &summary.parsed_field_offsets.compressed_chunks);
     if (!status) {
         return std::unexpected(status.error());
     }
 
-    std::int32_t cook_count = 0;
-    status = read_bounded_collection_count(
-        reader, cook_count, GFStringMinimumSizeBytes, limits.max_section_entries,
-        "additional-packages-to-cook", CollectionCountWording::array);
+    status = summary_fields::package_source_block(archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
-    summary.additional_packages_to_cook.reserve(static_cast<std::size_t>(cook_count));
-    for (std::int32_t index = 0; index < cook_count; ++index) {
-        ValueResult<FString> entry = reader.read_fstring(limits);
-        if (!entry) {
-            return std::unexpected(entry.error());
-        }
-        summary.additional_packages_to_cook.push_back(std::move(*entry));
-    }
-
-    if (summary.versions.legacy_file_version > GLegacyVersionWithTextureAllocations) {
-        summary.has_num_texture_allocations = true;
-        status = reader.read_i32(summary.num_texture_allocations);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-
-    status = reader.read_i32(summary.asset_registry_data_offset);
+    status = summary_fields::cook_packages_block(archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = reader.read_i64(summary.bulk_data_start_offset);
+
+    status = summary_fields::tail_fields_block(archive, summary,
+                                               &summary.parsed_field_offsets.data_resource);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (versions.ue4_at_least(ue4_version::kWorldLevelInfo)) {
-        status = reader.read_i32(summary.world_tile_info_data_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    }
-    if (versions.ue4_at_least(ue4_version::kChunkIdsArray)) {
-        std::int32_t chunk_count = 0;
-        status = read_bounded_collection_count(reader, chunk_count, GInt32SizeBytes,
-                                               limits.max_section_entries, "chunk-ids",
-                                               CollectionCountWording::array);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        summary.chunk_ids.resize(static_cast<std::size_t>(chunk_count));
-        for (std::int32_t& chunk_id : summary.chunk_ids) {
-            status = reader.read_i32(chunk_id);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-    } else if (versions.ue4_at_least(ue4_version::kAddedChunkId)) {
-        summary.has_legacy_chunk_id = true;
-        status = reader.read_i32(summary.legacy_chunk_id);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (summary.legacy_chunk_id < 0) {
-            summary.chunk_ids.clear();
-        } else {
-            summary.chunk_ids.push_back(summary.legacy_chunk_id);
-        }
-    }
-
-    if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        status = reader.read_i32(summary.preload_dependency_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = reader.read_i32(summary.preload_dependency_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    } else {
-        summary.preload_dependency_count = GAbsentOffsetSentinel;
-    }
-
-    if (versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData)) {
-        status = reader.read_i32(summary.names_referenced_from_export_data_count);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    } else {
-        summary.names_referenced_from_export_data_count = summary.name_count;
-    }
-    if (versions.ue5_at_least(ue5_version::kPayloadToc)) {
-        status = reader.read_i64(summary.payload_toc_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    } else {
-        summary.payload_toc_offset = GAbsentOffsetSentinel;
-    }
-    std::uint64_t data_resource_field_offset = 0U;
-    if (versions.ue5_at_least(ue5_version::kDataResources)) {
-        data_resource_field_offset = reader.position();
-        status = reader.read_i32(summary.data_resource_offset);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-    } else {
-        summary.data_resource_offset = GAbsentOffsetSentinel;
-    }
-
-    (void)data_resource_field_offset;
-    summary.summary_end_offset = reader.position();
+    summary.summary_end_offset = archive.position();
 
     // Real UE5 editor packages use both -1 and 0 for an absent data-resource
     // table; 0 cannot locate a table because it is the package summary offset.

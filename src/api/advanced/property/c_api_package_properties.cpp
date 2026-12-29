@@ -152,8 +152,8 @@ uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_
             }
             const libuasset::ValueResult<libuasset::NumericValue> decoded =
                 libuasset::decode_numeric_scalar(
-                *field->type, package->package.byte_swapped != 0,
-                field->export_bytes.subspan(field->offset, field->type->width));
+                    *field->type, package->package.byte_swapped != 0,
+                    field->export_bytes.subspan(field->offset, field->type->width));
             if (!decoded) {
                 set_error(error, decoded.error());
                 return status_from_category(decoded.error().category);
@@ -182,8 +182,8 @@ uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_
             }
             const libuasset::ValueResult<libuasset::NumericValue> current =
                 libuasset::decode_numeric_scalar(
-                *field->type, package->package.byte_swapped != 0,
-                field->export_bytes.subspan(field->offset, field->type->width));
+                    *field->type, package->package.byte_swapped != 0,
+                    field->export_bytes.subspan(field->offset, field->type->width));
             if (!current) {
                 set_error(error, current.error());
                 return status_from_category(current.error().category);

@@ -45,8 +45,7 @@ void store_guid_bytes(const Guid& guid, std::uint8_t out[16]) {
     }
 }
 
-std::optional<blueprint_reflected::ReflectedField>
-field_from_public(std::uint32_t id) noexcept {
+std::optional<blueprint_reflected::ReflectedField> field_from_public(std::uint32_t id) noexcept {
     if (id == UASSET_BLUEPRINT_FIELD_UNKNOWN) {
         return std::nullopt;
     }

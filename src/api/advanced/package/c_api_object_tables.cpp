@@ -29,13 +29,11 @@ uasset_status make_invalid(uasset_error* error, const char* message) {
 extern "C" {
 
 uint32_t uasset_package_import_count(uasset_package* package) {
-    return package == nullptr ? 0U
-                              : static_cast<uint32_t>(package->package.imports.size());
+    return package == nullptr ? 0U : static_cast<uint32_t>(package->package.imports.size());
 }
 
 uint32_t uasset_package_export_count(uasset_package* package) {
-    return package == nullptr ? 0U
-                              : static_cast<uint32_t>(package->package.exports.size());
+    return package == nullptr ? 0U : static_cast<uint32_t>(package->package.exports.size());
 }
 
 uasset_status uasset_package_get_import(uasset_package* package, uint32_t import_index,

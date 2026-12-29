@@ -87,8 +87,7 @@ Status read_members(const Package& package, const TaggedPropertyStream& nested,
 ValueResult<DecodedTopLevelAssetPath> read_top_level_asset_path_property(const Package& package,
                                                                          PropertyStreamRange range,
                                                                          std::uint32_t ordinal) {
-    const ValueResult<ParsedPropertyStreamView> outer =
-        parse_property_stream_range(package, range);
+    const ValueResult<ParsedPropertyStreamView> outer = parse_property_stream_range(package, range);
     if (!outer)
         return std::unexpected(framing_error(outer.error()));
     const std::vector<TaggedPropertyTag>& tags = outer->stream.properties;

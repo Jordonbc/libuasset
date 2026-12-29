@@ -17,33 +17,6 @@ namespace {
 /** Length of the literal None name. */
 constexpr std::size_t GNoneStringLength = 4U;
 
-/** Serialized size of one 32-bit field. */
-constexpr std::uint64_t GInt32FieldSize = 4U;
-
-/** Serialized size of one 64-bit field. */
-constexpr std::uint64_t GInt64FieldSize = 8U;
-
-/** Serialized size of one bool32 field. */
-constexpr std::uint64_t GBool32FieldSize = 4U;
-
-/** Serialized size of one FName reference (index and number). */
-constexpr std::uint64_t GNameRefFieldSize = 8U;
-
-/** Serialized size of one FGuid field. */
-constexpr std::uint64_t GGuidFieldSize = 4U * GInt32FieldSize;
-
-/** Serialized size of the five preload dependency indices. */
-constexpr std::uint64_t GPreloadDependenciesFieldSize = 5U * GInt32FieldSize;
-
-/** Serialized size of the script serialization start/end offsets. */
-constexpr std::uint64_t GScriptSerializationOffsetsFieldSize = 2U * GInt64FieldSize;
-
-/** Minimum bytes required before reading a name table entry. */
-constexpr std::uint64_t GNameEntryMinimumSize = 4U;
-
-/** Serialized size of the two name hash fields when present. */
-constexpr std::uint64_t GNameHashesFieldSize = 4U;
-
 /** Package index bias converting zero-based array indices to package indices. */
 constexpr std::int64_t GPackageIndexBias = 1;
 
@@ -173,33 +146,34 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
                                           "Nonzero NameCount has zero/negative NameOffset",
                                           "name-table"));
     }
+    const NameEntryLayout layout = NameEntryLayout::from(versions);
     BinaryReader table_reader;
     const Status reader_status =
         make_header_reader(reader, static_cast<std::uint64_t>(name_offset), header_limit,
-                           "name-table", GNameEntryMinimumSize, table_reader);
+                           "name-table", NameEntryLayout::GNameFieldMinimumSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
-    const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
-    const std::uint64_t minimum_entry_size =
-        GNameEntryMinimumSize + (has_hashes ? GNameHashesFieldSize : 0U);
-    if (static_cast<std::uint64_t>(name_count) > table_reader.remaining() / minimum_entry_size) {
+    if (static_cast<std::uint64_t>(name_count) >
+        table_reader.remaining() / layout.minimum_entry_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Name table count exceeds remaining input", "name-table",
                                           table_reader.position()));
     }
-    const bool case_preserving = versions.ue4_at_least(ue4_version::kCasePreservingName);
+    const bool case_preserving = versions.ue4_at_least(NameEntryLayout::GCasePreservingGate);
     std::vector<NameEntry> parsed_entries;
     parsed_entries.reserve(static_cast<std::size_t>(name_count));
     Diagnostics parsed_diagnostics;
     std::map<std::string, std::int32_t> seen_names;
+    SerializationContext context(versions, limits, &parsed_diagnostics);
+    LoadArchive archive(table_reader, context);
     for (std::int32_t index = 0; index < name_count; ++index) {
         NameEntry entry;
-        ValueResult<FString> name = table_reader.read_fstring(limits, limits.max_name_characters);
-        if (!name) {
-            return std::unexpected(name.error());
+        const Status entry_status =
+            archive_name_entry(archive, entry, layout, limits.max_name_characters);
+        if (!entry_status) {
+            return std::unexpected(entry_status.error());
         }
-        entry.name = std::move(*name);
         // Specifications/05-Name-Table.md section 2.3: duplicate detection
         // follows the stored case-preserving name comparison rule. Entries are
         // still accepted and resolve to distinct indices.
@@ -216,20 +190,9 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
         } else {
             seen_names.emplace(duplicate_key, index);
         }
-        if (has_hashes) {
-            entry.has_hashes = true;
-            Status status = table_reader.read_u16(entry.non_case_preserving_hash);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_u16(entry.case_preserving_hash);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
         parsed_entries.push_back(std::move(entry));
     }
-    end_offset = static_cast<std::uint64_t>(name_offset) + table_reader.position();
+    end_offset = static_cast<std::uint64_t>(name_offset) + archive.position();
     if (name_count > 0 && !is_none_string(parsed_entries[0].name)) {
         parsed_diagnostics.info("Name table entry 0 is not 'None' (allowed but unusual)",
                                 "name-table");
@@ -240,18 +203,13 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
 }
 
 Status NameTable::write(BinaryWriter& writer, const PackageFileVersion& versions) const {
-    const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
+    const NameEntryLayout layout = NameEntryLayout::from(versions);
+    const SerializationContext context(versions);
+    SaveArchive archive(writer, context);
     for (const NameEntry& entry : entries_) {
-        const Status name_status = writer.write_fstring(entry.name);
+        const Status name_status = archive_name_entry(archive, entry, layout);
         if (!name_status) {
             return name_status;
-        }
-        if (has_hashes) {
-            const std::uint16_t non_case = entry.has_hashes ? entry.non_case_preserving_hash : 0U;
-            const std::uint16_t case_preserving =
-                entry.has_hashes ? entry.case_preserving_hash : 0U;
-            writer.write_u16(non_case);
-            writer.write_u16(case_preserving);
         }
     }
     return {};
@@ -280,56 +238,26 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ImportCount has zero/negative ImportOffset",
                                           "import-table"));
     }
-    std::uint64_t min_entry_size =
-        GNameRefFieldSize + GNameRefFieldSize + GInt32FieldSize + GNameRefFieldSize;
-    if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
-        min_entry_size += GNameRefFieldSize;
-    }
-    if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += GBool32FieldSize;
-    }
+    const ImportEntryLayout layout = ImportEntryLayout::from(versions);
     BinaryReader table_reader;
-    const Status reader_status =
-        make_header_reader(reader, static_cast<std::uint64_t>(offset), header_limit, "import-table",
-                           static_cast<std::uint64_t>(count) * min_entry_size, table_reader);
+    const Status reader_status = make_header_reader(
+        reader, static_cast<std::uint64_t>(offset), header_limit, "import-table",
+        static_cast<std::uint64_t>(count) * layout.minimum_entry_size, table_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::vector<ImportEntry> parsed_entries;
     parsed_entries.reserve(static_cast<std::size_t>(count));
     Diagnostics parsed_diagnostics;
+    SerializationContext context(versions, limits, &parsed_diagnostics);
+    LoadArchive archive(table_reader, context);
     for (std::int32_t index = 0; index < count; ++index) {
         ImportEntry entry;
-        Status status = table_reader.read_name_ref(entry.class_package);
-        if (!status) {
-            return std::unexpected(status.error());
+        const Status entry_status = archive_import_entry(archive, entry, layout);
+        if (!entry_status) {
+            return std::unexpected(entry_status.error());
         }
-        status = table_reader.read_name_ref(entry.class_name);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_i32(entry.outer_index);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_name_ref(entry.object_name);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
-            entry.has_package_name = true;
-            status = table_reader.read_name_ref(entry.package_name);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-            status = table_reader.read_bool32(entry.import_optional);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        status = names.validate_reference(entry.class_package, limits);
+        Status status = names.validate_reference(entry.class_package, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -361,23 +289,20 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
         }
         parsed_entries.push_back(entry);
     }
-    end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    end_offset = static_cast<std::uint64_t>(offset) + archive.position();
     entries_ = std::move(parsed_entries);
     diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
 Status ImportTable::write(BinaryWriter& writer, const PackageFileVersion& versions) const {
+    const ImportEntryLayout layout = ImportEntryLayout::from(versions);
+    const SerializationContext context(versions);
+    SaveArchive archive(writer, context);
     for (const ImportEntry& entry : entries_) {
-        writer.write_name_ref(entry.class_package);
-        writer.write_name_ref(entry.class_name);
-        writer.write_i32(entry.outer_index);
-        writer.write_name_ref(entry.object_name);
-        if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
-            writer.write_name_ref(entry.has_package_name ? entry.package_name : NameRef{});
-        }
-        if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-            writer.write_bool32(entry.import_optional);
+        const Status name_status = archive_import_entry(archive, entry, layout);
+        if (!name_status) {
+            return name_status;
         }
     }
     return {};
@@ -406,242 +331,43 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ExportCount has zero/negative ExportOffset",
                                           "export-table"));
     }
-    std::uint64_t min_entry_size =
-        GInt32FieldSize + GInt32FieldSize + GInt32FieldSize + GNameRefFieldSize + GInt32FieldSize +
-        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? GInt64FieldSize
-                                                                  : GInt32FieldSize) +
-        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? GInt64FieldSize
-                                                                  : GInt32FieldSize) +
-        GBool32FieldSize + GBool32FieldSize + GBool32FieldSize + GInt32FieldSize;
-    if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
-        min_entry_size += GInt32FieldSize;
-    }
-    if (versions.ue4_at_least(ue4_version::kLoadForEditorGame)) {
-        min_entry_size += GBool32FieldSize;
-    }
-    if (versions.ue4_at_least(ue4_version::kCookedAssetsInEditor)) {
-        min_entry_size += GBool32FieldSize;
-    }
-    if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        min_entry_size += GPreloadDependenciesFieldSize;
-    }
-    if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += GBool32FieldSize;
-    }
-    if (versions.ue5_at_least(ue5_version::kTrackObjectExportIsInherited)) {
-        min_entry_size += GBool32FieldSize;
-    }
-    if (versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        min_entry_size += GScriptSerializationOffsetsFieldSize;
-    }
-    if (versions.ue5 < ue5_version::kRemoveObjectExportPackageGuid) {
-        min_entry_size += GGuidFieldSize;
-    }
+    const ExportEntryLayout layout = ExportEntryLayout::from(versions);
     BinaryReader table_reader;
-    const Status reader_status =
-        make_header_reader(reader, static_cast<std::uint64_t>(offset), header_limit, "export-table",
-                           static_cast<std::uint64_t>(count) * min_entry_size, table_reader);
+    const Status reader_status = make_header_reader(
+        reader, static_cast<std::uint64_t>(offset), header_limit, "export-table",
+        static_cast<std::uint64_t>(count) * layout.minimum_entry_size, table_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::vector<ExportEntry> parsed_entries;
     parsed_entries.reserve(static_cast<std::size_t>(count));
+    SerializationContext context(versions, limits, &diagnostics);
+    LoadArchive archive(table_reader, context);
     for (std::int32_t index = 0; index < count; ++index) {
         ExportEntry entry;
-        Status status = table_reader.read_i32(entry.class_index);
-        if (!status) {
-            return std::unexpected(status.error());
+        const Status entry_status = archive_export_entry(archive, entry, layout);
+        if (!entry_status) {
+            return std::unexpected(entry_status.error());
         }
-        status = table_reader.read_i32(entry.super_index);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
-            status = table_reader.read_i32(entry.template_index);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        status = table_reader.read_i32(entry.outer_index);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_name_ref(entry.object_name);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_u32(entry.object_flags);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)) {
-            status = table_reader.read_i64(entry.serial_size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i64(entry.serial_offset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else {
-            std::int32_t size32 = 0;
-            std::int32_t offset32 = 0;
-            status = table_reader.read_i32(size32);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i32(offset32);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            entry.serial_size = size32;
-            entry.serial_offset = offset32;
-        }
-        status = table_reader.read_bool32(entry.forced_export);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_bool32(entry.not_for_client);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = table_reader.read_bool32(entry.not_for_server);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue5 < ue5_version::kRemoveObjectExportPackageGuid) {
-            entry.has_package_guid = true;
-            status = table_reader.read_guid(entry.package_guid);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kTrackObjectExportIsInherited)) {
-            status = table_reader.read_bool32(entry.is_inherited_instance);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        status = table_reader.read_u32(entry.package_flags);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        if (versions.ue4_at_least(ue4_version::kLoadForEditorGame)) {
-            status = table_reader.read_bool32(entry.not_always_loaded_for_editor_game);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue4_at_least(ue4_version::kCookedAssetsInEditor)) {
-            status = table_reader.read_bool32(entry.is_asset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-            status = table_reader.read_bool32(entry.generate_public_hash);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-            status = table_reader.read_i32(entry.first_export_dependency);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i32(entry.serialization_before_serialization_dependencies);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i32(entry.create_before_serialization_dependencies);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i32(entry.serialization_before_create_dependencies);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i32(entry.create_before_create_dependencies);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        if (versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-            entry.has_script_offsets = true;
-            status = table_reader.read_i64(entry.script_serialization_start_offset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = table_reader.read_i64(entry.script_serialization_end_offset);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        }
-        status = names.validate_reference(entry.object_name, limits);
+        const Status status = names.validate_reference(entry.object_name, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
         parsed_entries.push_back(entry);
     }
-    end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    end_offset = static_cast<std::uint64_t>(offset) + archive.position();
     entries_ = std::move(parsed_entries);
     return {};
 }
 
 Status ExportTable::write(BinaryWriter& writer, const PackageFileVersion& versions) const {
+    const ExportEntryLayout layout = ExportEntryLayout::from(versions);
+    const SerializationContext context(versions);
+    SaveArchive archive(writer, context);
     for (const ExportEntry& entry : entries_) {
-        writer.write_i32(entry.class_index);
-        writer.write_i32(entry.super_index);
-        if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
-            writer.write_i32(entry.template_index);
-        }
-        writer.write_i32(entry.outer_index);
-        writer.write_name_ref(entry.object_name);
-        writer.write_u32(entry.object_flags);
-        if (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)) {
-            writer.write_i64(entry.serial_size);
-            writer.write_i64(entry.serial_offset);
-        } else {
-            if (entry.serial_size < std::numeric_limits<std::int32_t>::min() ||
-                entry.serial_size > std::numeric_limits<std::int32_t>::max() ||
-                entry.serial_offset < std::numeric_limits<std::int32_t>::min() ||
-                entry.serial_offset > std::numeric_limits<std::int32_t>::max()) {
-                return std::unexpected(make_error(
-                    ErrorCategory::invalid_argument,
-                    "Export serial size/offset does not fit legacy 32-bit fields", "export-table"));
-            }
-            writer.write_i32(static_cast<std::int32_t>(entry.serial_size));
-            writer.write_i32(static_cast<std::int32_t>(entry.serial_offset));
-        }
-        writer.write_bool32(entry.forced_export);
-        writer.write_bool32(entry.not_for_client);
-        writer.write_bool32(entry.not_for_server);
-        if (versions.ue5 < ue5_version::kRemoveObjectExportPackageGuid) {
-            writer.write_guid(entry.has_package_guid ? entry.package_guid : Guid{});
-        }
-        if (versions.ue5_at_least(ue5_version::kTrackObjectExportIsInherited)) {
-            writer.write_bool32(entry.is_inherited_instance);
-        }
-        writer.write_u32(entry.package_flags);
-        if (versions.ue4_at_least(ue4_version::kLoadForEditorGame)) {
-            writer.write_bool32(entry.not_always_loaded_for_editor_game);
-        }
-        if (versions.ue4_at_least(ue4_version::kCookedAssetsInEditor)) {
-            writer.write_bool32(entry.is_asset);
-        }
-        if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-            writer.write_bool32(entry.generate_public_hash);
-        }
-        if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-            writer.write_i32(entry.first_export_dependency);
-            writer.write_i32(entry.serialization_before_serialization_dependencies);
-            writer.write_i32(entry.create_before_serialization_dependencies);
-            writer.write_i32(entry.serialization_before_create_dependencies);
-            writer.write_i32(entry.create_before_create_dependencies);
-        }
-        if (versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-            writer.write_i64(entry.script_serialization_start_offset);
-            writer.write_i64(entry.script_serialization_end_offset);
+        const Status entry_status = archive_export_entry(archive, entry, layout);
+        if (!entry_status) {
+            return entry_status;
         }
     }
     return {};

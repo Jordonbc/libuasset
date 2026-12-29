@@ -599,13 +599,13 @@ void test_world_transform(bool swapped) {
         TransformCase deep_tc{&deep, deep_names, deep_engine};
         std::uint32_t previous = add_scene_export(deep_tc, "LimitRoot", root_spec());
         for (std::uint32_t index = 0U; index < 1024U; ++index) {
-            previous = add_scene_export(
-                deep_tc, "LimitNode", child_spec(static_cast<std::int32_t>(previous)));
+            previous = add_scene_export(deep_tc, "LimitNode",
+                                        child_spec(static_cast<std::int32_t>(previous)));
         }
         uasset_scene_component_world_transform_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(uasset_package_resolve_scene_component_world_transform(
-                  deep.package.get(), previous, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_resolve_scene_component_world_transform(deep.package.get(), previous,
+                                                                     &info, nullptr) == UASSET_OK);
         CHECK(info.state == UASSET_SCENE_TRANSFORM_BLOCKED &&
               info.blocker == UASSET_SCENE_TRANSFORM_BLOCKER_LIMIT &&
               info.blocker_export_index != UASSET_SCENE_TRANSFORM_NO_EXPORT &&
@@ -624,7 +624,7 @@ void test_world_transform(bool swapped) {
               std::memcmp(&info, &unchanged, sizeof(info)) == 0);
     }
 }
-}
+} // namespace
 
 int main() {
     for (std::uint8_t swapped = 0U; swapped <= 1U; ++swapped) {

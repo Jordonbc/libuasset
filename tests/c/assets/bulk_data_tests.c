@@ -310,7 +310,7 @@ static void test_compressed_framing(void) {
     const uint64_t package_tag = 0x9E2A83C1ULL;
     const uint64_t package_tag_swapped = 0xC1832A9EULL;
     const uint64_t archive_v2_tag = 0x222222229E2A83C1ULL;
-    const uint64_t default_legacy_chunk = 131072ULL;
+    const int64_t default_legacy_chunk = 131072;
     const uint64_t v2_header_size = 40ULL;
     const uint64_t v1_header_size = 16ULL;
 

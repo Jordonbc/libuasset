@@ -89,9 +89,9 @@ uasset_name_ref schema_match_to_public(const NameRef& reference) noexcept {
 }
 
 /** Validates public struct mapping entries before any conversion allocation or traversal. */
-libuasset::Status validate_public_struct_map(
-    const uasset_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count,
-    const libuasset::ParseLimits& limits) {
+libuasset::Status validate_public_struct_map(const uasset_schema_match_struct_map_entry* struct_map,
+                                             std::uint32_t struct_map_count,
+                                             const libuasset::ParseLimits& limits) {
     const libuasset::Status count_status =
         libuasset::schema_match_detail::validate_struct_map_count(struct_map, struct_map_count,
                                                                   limits);
@@ -113,8 +113,9 @@ libuasset::Status validate_public_struct_map(
 }
 
 /** Converts validated public struct mapping entries into the private representation. */
-std::vector<StructMapEntry> convert_public_struct_map(
-    const uasset_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count) {
+std::vector<StructMapEntry>
+convert_public_struct_map(const uasset_schema_match_struct_map_entry* struct_map,
+                          std::uint32_t struct_map_count) {
     std::vector<StructMapEntry> converted;
     if (struct_map == nullptr || struct_map_count == 0U) {
         return converted;
@@ -193,11 +194,13 @@ std::unique_ptr<SchemaMatchReport> pack_report(SchemaPropertyMatchReport&& match
 }
 
 /** Shared schema matching implementation with optional explicit struct mappings. */
-uasset_status match_schema_properties_impl(
-    const uasset_package* package, const SchemaNodeView* schema,
-    const std::vector<const Package*>* schema_packages, const uasset_tagged_stream_range* stream,
-    const uasset_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count,
-    SchemaMatchReport** out_report, uasset_error* error) {
+uasset_status match_schema_properties_impl(const uasset_package* package,
+                                           const SchemaNodeView* schema,
+                                           const std::vector<const Package*>* schema_packages,
+                                           const uasset_tagged_stream_range* stream,
+                                           const uasset_schema_match_struct_map_entry* struct_map,
+                                           std::uint32_t struct_map_count,
+                                           SchemaMatchReport** out_report, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -275,8 +278,8 @@ uasset_status uasset_package_match_schema_properties(const uasset_package* packa
                                   : std::span<const libuasset::SchemaNodeRecord>(schema->nodes)};
     SchemaMatchReport* internal_report = nullptr;
     const uasset_status status =
-        match_schema_properties_impl(package, schema == nullptr ? nullptr : &view, nullptr,
-                                     stream, nullptr, 0U, &internal_report, error);
+        match_schema_properties_impl(package, schema == nullptr ? nullptr : &view, nullptr, stream,
+                                     nullptr, 0U, &internal_report, error);
     if (status == UASSET_OK) {
         *out_report = reinterpret_cast<uasset_schema_match_report*>(internal_report);
     }
@@ -293,9 +296,8 @@ uasset_status uasset_package_match_schema_properties_with_struct_map(
                                   : std::span<const libuasset::SchemaNodeRecord>(schema->nodes)};
     SchemaMatchReport* internal_report = nullptr;
     const uasset_status status =
-        match_schema_properties_impl(package, schema == nullptr ? nullptr : &view, nullptr,
-                                     stream, struct_map, struct_map_count, &internal_report,
-                                     error);
+        match_schema_properties_impl(package, schema == nullptr ? nullptr : &view, nullptr, stream,
+                                     struct_map, struct_map_count, &internal_report, error);
     if (status == UASSET_OK) {
         *out_report = reinterpret_cast<uasset_schema_match_report*>(internal_report);
     }
@@ -313,8 +315,7 @@ uasset_status uasset_schema_match_report_get_tag(const uasset_schema_match_repor
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            if (report == nullptr || out == nullptr ||
-                ordinal >= as_storage(report)->tags.size()) {
+            if (report == nullptr || out == nullptr || ordinal >= as_storage(report)->tags.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid tag match index or output", GSection);
             }
@@ -325,12 +326,13 @@ uasset_status uasset_schema_match_report_get_tag(const uasset_schema_match_repor
         GSection, "Unexpected tag match read failure");
 }
 
-uasset_status uasset_schema_match_report_get_tag_struct_path(
-    const uasset_schema_match_report* report, uint32_t ordinal, uasset_string* out,
-    uasset_error* error) {
+uasset_status
+uasset_schema_match_report_get_tag_struct_path(const uasset_schema_match_report* report,
+                                               uint32_t ordinal, uasset_string* out,
+                                               uasset_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                            "Struct path output is required", GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Struct path output is required",
+                            GSection);
     }
     if (report == nullptr || ordinal >= as_storage(report)->tag_struct_paths.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -346,9 +348,10 @@ uasset_status uasset_schema_match_report_get_tag_struct_path(
         "Unexpected struct path copy failure");
 }
 
-uasset_status uasset_schema_match_report_get_tag_struct_guid_name(
-    const uasset_schema_match_report* report, uint32_t ordinal, uasset_string* out,
-    uasset_error* error) {
+uasset_status
+uasset_schema_match_report_get_tag_struct_guid_name(const uasset_schema_match_report* report,
+                                                    uint32_t ordinal, uasset_string* out,
+                                                    uasset_error* error) {
     if (out == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Struct GUID name output is required", GSection);

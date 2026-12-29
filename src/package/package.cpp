@@ -54,6 +54,38 @@ EngineVersion effective_compatible_engine_version(const PackageSummary& summary)
     }
     return summary.compatible_with_engine_version;
 }
+/** Maximum number of exports accepted by an int32 table count. */
+constexpr std::size_t GMaximumExportEntries =
+    static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
+
+/**
+ * Grows a vector's capacity geometrically when it cannot fit needed elements.
+ *
+ * Existing elements are never copied; only reallocation (which moves existing
+ * elements) happens on growth. Capacity is doubled to amortize repeated
+ * appends and bounded by the int32 table limit.
+ */
+template <typename T> void reserve_for_append(std::vector<T>& values, std::size_t needed) {
+    if (values.capacity() >= needed) {
+        return;
+    }
+    const std::size_t doubled = values.capacity() > GMaximumExportEntries / 2U
+                                    ? GMaximumExportEntries
+                                    : values.capacity() * 2U;
+    values.reserve(std::max(needed, doubled));
+}
+
+/** Grows an export table's capacity geometrically when it cannot fit needed. */
+void reserve_exports_for_append(ExportTable& table, std::size_t needed) {
+    if (table.capacity() >= needed) {
+        return;
+    }
+    const std::size_t doubled = table.capacity() > GMaximumExportEntries / 2U
+                                    ? GMaximumExportEntries
+                                    : table.capacity() * 2U;
+    table.reserve(std::max(needed, doubled));
+}
+
 } // namespace
 bool Package::get_export_payload(std::uint32_t export_index,
                                  std::span<const std::uint8_t>& out) const noexcept {
@@ -155,8 +187,7 @@ Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
             return {};
         }
     }
-    if (names.size() >=
-        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (names.size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Name table is full"));
     }
     NameEntry entry;
@@ -189,8 +220,7 @@ Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
     if (!names_status) {
         return names_status;
     }
-    if (imports.size() >=
-        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (imports.size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Import table is full"));
     }
     const std::uint32_t index = static_cast<std::uint32_t>(imports.size());
@@ -264,8 +294,7 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, problem, "export-table"));
     }
-    if (exports.size() >=
-        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (exports.size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Export table is full"));
     }
     const std::uint32_t index = static_cast<std::uint32_t>(exports.size());
@@ -283,22 +312,38 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
             return std::unexpected(std::move(error));
         }
     }
-    exports.push_back(stored);
-    if (export_payload_overrides.size() < exports.size()) {
-        export_payload_overrides.resize(exports.size());
-    }
-    export_payload_overrides[index] = std::vector<std::uint8_t>(payload.begin(), payload.end());
-    summary.export_count = static_cast<std::int32_t>(exports.size());
-    if (depends_map.export_dependencies.size() < exports.size()) {
-        depends_map.export_dependencies.resize(exports.size());
-    }
-    depends_map.present = true;
+
+    // Stage the one new potentially-throwing allocation (the payload bytes)
+    // and reserve growth for every container before committing any state, so
+    // no existing payload override or dependency inner buffer is copied and a
+    // failure leaves the package logically unchanged.
+    std::vector<std::uint8_t> staged_payload(payload.begin(), payload.end());
+    const std::size_t new_count = exports.size() + 1U;
+    reserve_exports_for_append(exports, new_count);
+    reserve_for_append(export_payload_overrides, new_count);
+    reserve_for_append(depends_map.export_dependencies, new_count);
     if (loading) {
-        if (loaded_export_append_proofs.size() < exports.size()) {
-            loaded_export_append_proofs.resize(exports.size(),
-                                               LoadedExportAppendProof::none);
+        reserve_for_append(loaded_export_append_proofs, new_count);
+    }
+
+    // Commit: every operation below is non-throwing after the reserve above.
+    exports.push_back(std::move(stored));
+    if (export_payload_overrides.size() < new_count) {
+        export_payload_overrides.resize(new_count);
+    }
+    export_payload_overrides[index] = std::move(staged_payload);
+    if (depends_map.export_dependencies.size() < new_count) {
+        depends_map.export_dependencies.resize(new_count);
+    }
+    if (loading) {
+        if (loaded_export_append_proofs.size() < new_count) {
+            loaded_export_append_proofs.resize(new_count, LoadedExportAppendProof::none);
         }
         loaded_export_append_proofs[index] = proof;
+    }
+    summary.export_count = static_cast<std::int32_t>(exports.size());
+    depends_map.present = true;
+    if (loading) {
         modified = true;
         raise_loaded_name_boundary_to_end(*this);
     }

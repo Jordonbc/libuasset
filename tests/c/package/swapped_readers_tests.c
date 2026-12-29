@@ -401,7 +401,6 @@ static void test_swapped_public_buffer_readers(void) {
                                              NULL) == UASSET_OK);
     CHECK(block_count == 2U && map_consumed == at && blocks[0].offset == 8U &&
           blocks[0].size == 3U && blocks[1].offset == 15U && blocks[1].size == 2U);
-    uint32_t blocks_sentinel = block_count;
     block_count = 999U;
     map_consumed = 888U;
     CHECK(uasset_material_shader_maps_decode(1U, maps, 3U, blocks, 2U, &block_count, &map_consumed,

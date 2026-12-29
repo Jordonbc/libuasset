@@ -323,10 +323,8 @@ void test_swapped_package() {
         CHECK(!little_package->byte_swapped && swapped_package->byte_swapped);
         CHECK(swapped_package->names.size() == little_package->names.size());
         CHECK(swapped_package->names[0].name.to_utf8() == "None");
-        CHECK(swapped_package->imports.size() ==
-              little_package->imports.size());
-        CHECK(swapped_package->exports.size() ==
-              little_package->exports.size());
+        CHECK(swapped_package->imports.size() == little_package->imports.size());
+        CHECK(swapped_package->exports.size() == little_package->exports.size());
         if (swapped_package->exports.size() == 1U) {
             CHECK(swapped_package->exports[0].serial_size ==
                       little_package->exports[0].serial_size &&

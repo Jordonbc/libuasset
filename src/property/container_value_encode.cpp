@@ -3,16 +3,21 @@
 #include "property/container_value_encode.h"
 
 #include <array>
+#include <deque>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include "core/numeric_types.h"
 #include "core/versioning.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "format/serialization_archive.h"
 #include "package/package_lookup.h"
 #include "package/package_tables.h"
+#include "property/container_value_wire.h"
 #include "property/name_property_codec.h"
 #include "property/numeric_scalar_codec.h"
 #include "property/soft_path_decoded_internal.h"
@@ -20,14 +25,6 @@
 namespace libuasset::container_detail {
 namespace {
 
-using property_detail::GNamePropertyWireBytes;
-using property_detail::name_property_index_exists;
-
-using property_detail::write_validated_bare_name_property;
-
-constexpr std::size_t GCountWidth = sizeof(std::int32_t);
-constexpr std::size_t GNumericMaxWidth = sizeof(std::uint64_t);
-constexpr std::int32_t GReplaceSentinel = -1;
 constexpr const char* GUnarySection = "container-authoring";
 
 Error unary_invalid(std::string message) {
@@ -39,7 +36,7 @@ Error unary_unsupported(std::string message) {
 }
 
 bool is_unary_container(ContainerValueKind kind) noexcept {
-    return kind == ContainerValueKind::array || kind == ContainerValueKind::optional;
+    return is_unary_container_kind(kind);
 }
 
 /** Validates the complete unary schema, including empty values. */
@@ -150,31 +147,21 @@ Status build_unary_value(const TypeSpec& type, std::span<const UnaryContainerVal
     }
 }
 
-/** Checks whether a name reference exists when a package supplies the table. */
-Status require_name(const Context& context, NameRef ref) {
-    if (context.package == nullptr) {
-        return std::unexpected(container_error(ErrorCategory::invalid_argument,
-                                               "A package is required for name validation"));
-    }
-    if (context.package->byte_swapped != context.swapped) {
-        return std::unexpected(container_error(ErrorCategory::invalid_argument,
-                                               "Package byte order does not match output order"));
-    }
-    if (!name_property_index_exists(*context.package, ref.index)) {
-        return std::unexpected(container_error(ErrorCategory::invalid_argument,
-                                               "Name or enum index is outside the package table"));
-    }
-    return {};
-}
+/** Shared name-leaf wire width used for budget preflight before writing. */
+constexpr std::size_t GContainerNameWireWidth = property_detail::GNamePropertyWireBytes;
 
 /** Encodes one complete value tree using shared budget accounting. */
 class Encoder {
   public:
-    explicit Encoder(const Context& context) : context_(context) {}
+    explicit Encoder(const Context& context)
+        : context_(context), context_archive_(make_archive_context(context)) {}
 
     ValueResult<std::vector<std::uint8_t>> encode(const TypeSpec& type, const Value& value) {
         BinaryWriter writer(context_.swapped);
-        const Status status = write_value(type, value, writer, 0U);
+        SaveArchive archive(writer, context_archive_);
+        writer_ = &writer;
+        archive_ = &archive;
+        const Status status = write_value(type, value, 0U);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -182,6 +169,37 @@ class Encoder {
     }
 
   private:
+    /** Runs writes into a reused child buffer and returns the buffer state for reordering. */
+    Status write_into_child_buffer(const TypeSpec& child_type, std::span<const Value> children,
+                                   std::size_t depth) {
+        child_writer_stack_.emplace_back(context_.swapped);
+        BinaryWriter& child_writer = child_writer_stack_.back();
+        SaveArchive child_archive(child_writer, context_archive_);
+        BinaryWriter* const saved_writer = writer_;
+        SaveArchive* const saved_archive = archive_;
+        writer_ = &child_writer;
+        archive_ = &child_archive;
+        Status status;
+        for (const Value& child : children) {
+            status = write_value(child_type, child, depth);
+            if (!status)
+                break;
+        }
+        writer_ = saved_writer;
+        archive_ = saved_archive;
+        return status;
+    }
+
+    /** Returns the most recent child buffer written by write_into_child_buffer. */
+    const BinaryWriter& last_child_writer() const noexcept {
+        return child_writer_stack_.back();
+    }
+
+    /** Pops the most recent child buffer after its bytes are appended. */
+    void release_child_buffer() noexcept {
+        child_writer_stack_.pop_back();
+    }
+
     Status consume(std::size_t bytes) {
         if (consumed_ > context_.limits.max_value_bytes ||
             bytes > context_.limits.max_value_bytes - consumed_) {
@@ -192,43 +210,44 @@ class Encoder {
         return {};
     }
 
-    Status append(BinaryWriter& writer, std::span<const std::uint8_t> bytes, bool counted = false) {
+    Status append(std::span<const std::uint8_t> bytes, bool counted = false) {
         if (!counted) {
             const Status status = consume(bytes.size());
             if (!status)
                 return status;
         }
-        writer.write_bytes(bytes);
-        return {};
+        return archive_->bytes(bytes);
     }
 
-    Status write_i32(BinaryWriter& writer, std::int32_t value) {
-        const Status status = consume(GCountWidth);
+    Status write_i32(std::int32_t value) {
+        const Status status = consume(GContainerCountWidth);
         if (!status)
             return status;
-        writer.write_i32(value);
-        return {};
+        return archive_->i32(value);
     }
 
-    Status write_bool32(BinaryWriter& writer, bool value) {
-        const Status status = consume(GCountWidth);
+    Status write_bool32(bool value) {
+        const Status status = consume(GContainerCountWidth);
         if (!status)
             return status;
-        writer.write_bool32(value);
-        return {};
+        return archive_->bool32(value);
     }
 
-    Status write_name(BinaryWriter& writer, NameRef ref) {
-        const Status checked = require_name(context_, ref);
+    Status write_name(NameRef ref) {
+        const Status checked = validate_container_name_leaf(context_, ref);
         if (!checked)
             return checked;
-        std::array<std::uint8_t, GNamePropertyWireBytes> bytes{};
-        write_validated_bare_name_property(*context_.package, {ref.index, ref.number}, bytes);
-        return append(writer, bytes);
+        const Status budget = consume(GContainerNameWireWidth);
+        if (!budget)
+            return budget;
+        const Status status = write_container_name_leaf(*archive_, context_, ref);
+        if (!status)
+            return status;
+        return {};
     }
 
     Status count_node() {
-        if (node_count_ >= context_.limits.max_nodes) {
+        if (!container_node_available(node_count_, context_.limits)) {
             return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                    "Container node count exceeds the node budget"));
         }
@@ -237,17 +256,32 @@ class Encoder {
     }
 
     Status check_count(std::size_t count) {
-        if (count > context_.limits.max_container_elements ||
-            count > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        if (!encode_count_fits(count, context_.limits)) {
             return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                    "Container element count exceeds its budget"));
         }
         return {};
     }
 
-    Status write_leaf(const TypeSpec& type, const Value& value, BinaryWriter& writer) {
+    /** Validates the override-record context and version gate, reporting shadow availability. */
+    Status check_override_envelope(const TypeSpec& type, bool& include_shadowed) const {
+        if (context_.package == nullptr) {
+            return std::unexpected(container_error(ErrorCategory::invalid_argument,
+                                                   "Override records require a package context"));
+        }
+        const std::int32_t ue5 = context_.package->summary.versions.ue5;
+        if (ue5 < ue5_version::kPropertyTagExtension) {
+            return std::unexpected(
+                container_error(ErrorCategory::unsupported_version,
+                                "Override records require the property tag extension generation"));
+        }
+        include_shadowed = override_shadowed_available(ue5, type);
+        return {};
+    }
+
+    Status write_leaf(const TypeSpec& type, const Value& value) {
         if (value.has_raw) {
-            return append(writer, value.raw);
+            return append(value.raw);
         }
         switch (type.kind) {
         case ContainerValueKind::numeric: {
@@ -260,50 +294,50 @@ class Encoder {
                 return std::unexpected(
                     container_error(ErrorCategory::invalid_argument, "Unknown numeric leaf kind"));
             }
-            std::array<std::uint8_t, GNumericMaxWidth> bytes{};
+            std::array<std::uint8_t, GContainerNumericMaxWidth> bytes{};
             const Status encoded =
-                encode_numeric_scalar(*numeric, context_.swapped, value.numeric,
-                                      std::span<std::uint8_t>(bytes).first(numeric->width));
+                encode_container_numeric(*numeric, context_.swapped, value.numeric, bytes);
             if (!encoded) {
                 return std::unexpected(
                     container_error(ErrorCategory::invalid_argument, "Invalid numeric value"));
             }
-            return append(writer, {bytes.data(), numeric->width});
+            return append({bytes.data(), numeric->width});
         }
         case ContainerValueKind::boolean: {
-            if (value.boolean > 1U) {
+            if (!is_valid_nested_bool_byte(value.boolean)) {
                 return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                        "Nested BoolProperty must be zero or one"));
             }
-            return append(writer, {&value.boolean, 1U});
+            return append({&value.boolean, 1U});
         }
         case ContainerValueKind::byte: {
-            if ((type.flags & GStepFlagByteEnum) != 0U) {
-                return write_name(writer, value.name);
+            if (is_byte_enum(type)) {
+                return write_name(value.name);
             }
             const std::uint8_t byte = value.byte;
-            return append(writer, {&byte, 1U});
+            return append({&byte, 1U});
         }
         case ContainerValueKind::name:
         case ContainerValueKind::enum_value:
-            return write_name(writer, value.name);
+            return write_name(value.name);
         case ContainerValueKind::fstring: {
             if (value.fstring.empty()) {
                 return std::unexpected(
                     container_error(ErrorCategory::invalid_argument, "Missing FString value"));
             }
-            if (string_count_ >= context_.limits.max_strings) {
+            if (!container_string_count_available(string_count_, context_.limits)) {
                 return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                        "Container FString count exceeds budget"));
             }
-            if (value.fstring.size() > context_.limits.max_string_wire - string_wire_) {
+            if (!container_string_wire_available(string_wire_, value.fstring.size(),
+                                                 context_.limits)) {
                 return std::unexpected(
                     container_error(ErrorCategory::unsupported_operation,
                                     "Aggregate encoded FString bytes exceed the budget"));
             }
             ++string_count_;
             string_wire_ += value.fstring.size();
-            return append(writer, value.fstring);
+            return append(value.fstring);
         }
         case ContainerValueKind::object: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
@@ -322,19 +356,19 @@ class Encoder {
                 return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                        "Object package index is out of range"));
             }
-            return write_i32(writer, value.package_index);
+            return write_i32(value.package_index);
         }
         case ContainerValueKind::soft_path:
-            return write_soft_path(value, writer);
+            return write_soft_path(value);
         case ContainerValueKind::structure:
-            return write_struct(type, value, writer);
+            return write_struct(type, value);
         default:
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Unhandled container leaf kind"));
         }
     }
 
-    Status write_soft_path(const Value& value, BinaryWriter& writer) {
+    Status write_soft_path(const Value& value) {
         if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Soft paths require a package context"));
@@ -354,7 +388,7 @@ class Encoder {
                 return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                        "Soft path table index is out of range"));
             }
-            return write_i32(writer, path_table_index);
+            return write_i32(path_table_index);
         }
         const VersionView versions(context_.package->summary.versions,
                                    context_.package->summary.custom_versions);
@@ -371,10 +405,10 @@ class Encoder {
             return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                    "Soft path subpath exceeds its byte budget"));
         }
-        Status status = write_name(writer, package_name);
+        Status status = write_name(package_name);
         if (!status)
             return status;
-        status = write_name(writer, asset_name);
+        status = write_name(asset_name);
         if (!status)
             return status;
         const std::string_view subpath(reinterpret_cast<const char*>(sub_path.data()),
@@ -387,15 +421,15 @@ class Encoder {
                                                        "Soft path subpath is not valid UTF-8"));
             }
         }
-        status = write_i32(writer, static_cast<std::int32_t>(sub_path.size()));
+        status = write_i32(static_cast<std::int32_t>(sub_path.size()));
         if (!status)
             return status;
-        return append(writer, sub_path);
+        return append(sub_path);
     }
 
-    Status write_struct(const TypeSpec& type, const Value& value, BinaryWriter& writer) {
+    Status write_struct(const TypeSpec& type, const Value& value) {
         if (!value.struct_data.empty()) {
-            return append(writer, value.struct_data);
+            return append(value.struct_data);
         }
         if (type.struct_codec.encode == nullptr) {
             return std::unexpected(
@@ -414,11 +448,10 @@ class Encoder {
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Struct encode hook failed"));
         }
-        return append(writer, {data, size});
+        return append({data, size});
     }
 
-    Status write_map_pair(const TypeSpec& type, const Value& pair, BinaryWriter& writer,
-                          std::size_t depth) {
+    Status write_map_pair(const TypeSpec& type, const Value& pair, std::size_t depth) {
         if (pair.kind != ContainerValueKind::map_pair || pair.children.size() != 2U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Map entry must be a pair with key and value"));
@@ -426,18 +459,15 @@ class Encoder {
         const Status node_status = count_node();
         if (!node_status)
             return node_status;
-        Status status = write_value(type.children[0], pair.children[0], writer, depth + 1U);
+        Status status = write_value(type.children[0], pair.children[0], depth + 1U);
         if (!status)
             return status;
-        return write_value(type.children[1], pair.children[1], writer, depth + 1U);
+        return write_value(type.children[1], pair.children[1], depth + 1U);
     }
 
     Status write_override_sections_array(const TypeSpec& type, const Value& value,
-                                         BinaryWriter& writer, std::size_t depth,
-                                         bool include_shadowed) {
-        const std::uint32_t sections[4] = {GValueFlagOverrideRemoved, GValueFlagOverrideModified,
-                                           GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
-        for (std::uint32_t section : sections) {
+                                         std::size_t depth, bool include_shadowed) {
+        for (std::uint32_t section : GOverrideArrayDeltaSections) {
             if (section == GValueFlagOverrideShadowed && !include_shadowed) {
                 continue;
             }
@@ -449,11 +479,11 @@ class Encoder {
             const Status count_status = check_count(matching.size());
             if (!count_status)
                 return count_status;
-            Status status = write_i32(writer, static_cast<std::int32_t>(matching.size()));
+            Status status = write_i32(static_cast<std::int32_t>(matching.size()));
             if (!status)
                 return status;
             for (const Value* child : matching) {
-                status = write_value(type.children[0], *child, writer, depth + 1U);
+                status = write_value(type.children[0], *child, depth + 1U);
                 if (!status)
                     return status;
             }
@@ -461,12 +491,9 @@ class Encoder {
         return {};
     }
 
-    Status write_override_sections_map(const TypeSpec& type, const Value& value,
-                                       BinaryWriter& writer, std::size_t depth,
+    Status write_override_sections_map(const TypeSpec& type, const Value& value, std::size_t depth,
                                        bool include_shadowed) {
-        const std::uint32_t sections[4] = {GValueFlagOverrideRemoved, GValueFlagOverrideModified,
-                                           GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
-        for (std::uint32_t section : sections) {
+        for (std::uint32_t section : GOverrideArrayDeltaSections) {
             if (section == GValueFlagOverrideShadowed && !include_shadowed) {
                 continue;
             }
@@ -475,7 +502,7 @@ class Encoder {
                 if (section == GValueFlagOverrideRemoved) {
                     if (child.kind == ContainerValueKind::map_pair)
                         continue;
-                    if (child.member_flags == (GValueFlagMapRemoval | GValueFlagOverrideRemoved)) {
+                    if (child.member_flags == GOverrideMapRemovalFlags) {
                         matching.push_back(&child);
                     }
                 } else if (child.kind == ContainerValueKind::map_pair &&
@@ -486,14 +513,14 @@ class Encoder {
             const Status count_status = check_count(matching.size());
             if (!count_status)
                 return count_status;
-            Status status = write_i32(writer, static_cast<std::int32_t>(matching.size()));
+            Status status = write_i32(static_cast<std::int32_t>(matching.size()));
             if (!status)
                 return status;
             for (const Value* child : matching) {
                 if (section == GValueFlagOverrideRemoved) {
-                    status = write_value(type.children[0], *child, writer, depth + 1U);
+                    status = write_value(type.children[0], *child, depth + 1U);
                 } else {
-                    status = write_map_pair(type, *child, writer, depth);
+                    status = write_map_pair(type, *child, depth);
                 }
                 if (!status)
                     return status;
@@ -502,22 +529,12 @@ class Encoder {
         return {};
     }
 
-    Status write_array(const TypeSpec& type, const Value& value, BinaryWriter& writer,
-                       std::size_t depth) {
-        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
-        if (override_mode) {
-            if (context_.package == nullptr) {
-                return std::unexpected(container_error(
-                    ErrorCategory::invalid_argument, "Override records require a package context"));
-            }
-            const std::int32_t ue5 = context_.package->summary.versions.ue5;
-            if (ue5 < ue5_version::kPropertyTagExtension) {
-                return std::unexpected(container_error(
-                    ErrorCategory::unsupported_version,
-                    "Override records require the property tag extension generation"));
-            }
-            const bool include_shadowed = ue5 >= ue5_version::kOsSubObjectShadowSerialization &&
-                                          (type.flags & GStepFlagOverrideOmitShadowed) == 0U;
+    Status write_array(const TypeSpec& type, const Value& value, std::size_t depth) {
+        if (is_override_record(type)) {
+            bool include_shadowed = false;
+            const Status envelope = check_override_envelope(type, include_shadowed);
+            if (!envelope)
+                return envelope;
             const bool delta = (value.flags & GValueFlagOverrideDelta) != 0U;
             if (!delta) {
                 std::vector<const Value*> replaced;
@@ -532,11 +549,11 @@ class Encoder {
                 const Status count_status = check_count(replaced.size());
                 if (!count_status)
                     return count_status;
-                Status status = write_i32(writer, static_cast<std::int32_t>(replaced.size()));
+                Status status = write_i32(static_cast<std::int32_t>(replaced.size()));
                 if (!status)
                     return status;
                 for (const Value* child : replaced) {
-                    status = write_value(type.children[0], *child, writer, depth + 1U);
+                    status = write_value(type.children[0], *child, depth + 1U);
                     if (!status)
                         return status;
                 }
@@ -549,65 +566,66 @@ class Encoder {
                         "Shadowed override elements are not available for this version"));
                 }
             }
-            Status status = write_i32(writer, GReplaceSentinel);
+            Status status = write_i32(GContainerReplaceSentinel);
             if (!status)
                 return status;
-            return write_override_sections_array(type, value, writer, depth, include_shadowed);
+            return write_override_sections_array(type, value, depth, include_shadowed);
         }
         const Status count_status = check_count(value.children.size());
         if (!count_status)
             return count_status;
-        Status status = write_i32(writer, static_cast<std::int32_t>(value.children.size()));
+        Status status = write_i32(static_cast<std::int32_t>(value.children.size()));
         if (!status)
             return status;
-        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
-        if (legacy_tag) {
+        if (has_legacy_inner_tag(type)) {
             if (context_.package == nullptr) {
                 return std::unexpected(
                     container_error(ErrorCategory::unsupported_operation,
                                     "Legacy array inner tags require a package context"));
             }
-            if (context_.package->summary.versions.ue5 >=
-                    ue5_version::kPropertyTagCompleteTypeName ||
-                context_.package->summary.versions.ue4 < ue4_version::kInnerArrayTagInfo) {
+            if (legacy_inner_tag_version_mismatch(context_.package->summary.versions.ue4,
+                                                  context_.package->summary.versions.ue5)) {
                 return std::unexpected(container_error(
                     ErrorCategory::unsupported_version,
                     "Legacy array inner tag does not match the package version gates"));
             }
-            BinaryWriter elements(context_.swapped);
-            for (const Value& child : value.children) {
-                const Status child_status =
-                    write_value(type.children[0], child, elements, depth + 1U);
-                if (!child_status)
-                    return child_status;
+            const Status child_status =
+                write_into_child_buffer(type.children[0], value.children, depth + 1U);
+            if (!child_status) {
+                release_child_buffer();
+                return child_status;
             }
             const ValueResult<std::vector<std::uint8_t>> tag = build_legacy_tag(
-                type.children[0], nullptr, type, context_, elements.bytes().size());
-            if (!tag)
+                type.children[0], nullptr, type, context_, last_child_writer().bytes().size());
+            if (!tag) {
+                release_child_buffer();
                 return std::unexpected(tag.error());
-            status = append(writer, *tag);
-            if (!status)
+            }
+            status = append(*tag);
+            if (!status) {
+                release_child_buffer();
                 return status;
-            return append(writer, elements.bytes(), true);
+            }
+            status = append(last_child_writer().bytes(), true);
+            release_child_buffer();
+            return status;
         }
         if (context_.package != nullptr &&
-            context_.package->summary.versions.ue5 < ue5_version::kPropertyTagCompleteTypeName &&
-            context_.package->summary.versions.ue4 >= ue4_version::kInnerArrayTagInfo &&
-            type.children[0].kind == ContainerValueKind::structure) {
+            legacy_array_struct_requires_inner_tag(context_.package->summary.versions.ue4,
+                                                   context_.package->summary.versions.ue5, type)) {
             return std::unexpected(
                 container_error(ErrorCategory::unsupported_operation,
                                 "Legacy array of structs requires the inner tag descriptor"));
         }
         for (const Value& child : value.children) {
-            status = write_value(type.children[0], child, writer, depth + 1U);
+            status = write_value(type.children[0], child, depth + 1U);
             if (!status)
                 return status;
         }
         return {};
     }
 
-    Status write_set(const TypeSpec& type, const Value& value, BinaryWriter& writer,
-                     std::size_t depth) {
+    Status write_set(const TypeSpec& type, const Value& value, std::size_t depth) {
         std::vector<const Value*> removals;
         std::vector<const Value*> elements;
         for (const Value& child : value.children) {
@@ -625,41 +643,31 @@ class Encoder {
         status = check_count(elements.size());
         if (!status)
             return status;
-        status = write_i32(writer, static_cast<std::int32_t>(removals.size()));
+        status = write_i32(static_cast<std::int32_t>(removals.size()));
         if (!status)
             return status;
         for (const Value* child : removals) {
-            status = write_value(type.children[0], *child, writer, depth + 1U);
+            status = write_value(type.children[0], *child, depth + 1U);
             if (!status)
                 return status;
         }
-        status = write_i32(writer, static_cast<std::int32_t>(elements.size()));
+        status = write_i32(static_cast<std::int32_t>(elements.size()));
         if (!status)
             return status;
         for (const Value* child : elements) {
-            status = write_value(type.children[0], *child, writer, depth + 1U);
+            status = write_value(type.children[0], *child, depth + 1U);
             if (!status)
                 return status;
         }
         return {};
     }
 
-    Status write_map(const TypeSpec& type, const Value& value, BinaryWriter& writer,
-                     std::size_t depth) {
-        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
-        if (override_mode) {
-            if (context_.package == nullptr) {
-                return std::unexpected(container_error(
-                    ErrorCategory::invalid_argument, "Override records require a package context"));
-            }
-            const std::int32_t ue5 = context_.package->summary.versions.ue5;
-            if (ue5 < ue5_version::kPropertyTagExtension) {
-                return std::unexpected(container_error(
-                    ErrorCategory::unsupported_version,
-                    "Override records require the property tag extension generation"));
-            }
-            const bool include_shadowed = ue5 >= ue5_version::kOsSubObjectShadowSerialization &&
-                                          (type.flags & GStepFlagOverrideOmitShadowed) == 0U;
+    Status write_map(const TypeSpec& type, const Value& value, std::size_t depth) {
+        if (is_override_record(type)) {
+            bool include_shadowed = false;
+            const Status envelope = check_override_envelope(type, include_shadowed);
+            if (!envelope)
+                return envelope;
             const bool delta = (value.flags & GValueFlagOverrideDelta) != 0U;
             if (!delta) {
                 std::vector<const Value*> replaced;
@@ -674,11 +682,11 @@ class Encoder {
                 const Status count_status = check_count(replaced.size());
                 if (!count_status)
                     return count_status;
-                Status status = write_i32(writer, static_cast<std::int32_t>(replaced.size()));
+                Status status = write_i32(static_cast<std::int32_t>(replaced.size()));
                 if (!status)
                     return status;
                 for (const Value* child : replaced) {
-                    status = write_map_pair(type, *child, writer, depth);
+                    status = write_map_pair(type, *child, depth);
                     if (!status)
                         return status;
                 }
@@ -692,10 +700,10 @@ class Encoder {
                         "Shadowed override map entries are not available for this version"));
                 }
             }
-            Status status = write_i32(writer, GReplaceSentinel);
+            Status status = write_i32(GContainerReplaceSentinel);
             if (!status)
                 return status;
-            return write_override_sections_map(type, value, writer, depth, include_shadowed);
+            return write_override_sections_map(type, value, depth, include_shadowed);
         }
         std::vector<const Value*> removals;
         std::vector<const Value*> pairs;
@@ -722,18 +730,18 @@ class Encoder {
         }
         Status status;
         if (sentinel) {
-            status = write_i32(writer, GReplaceSentinel);
+            status = write_i32(GContainerReplaceSentinel);
             if (!status)
                 return status;
         } else {
             status = check_count(removals.size());
             if (!status)
                 return status;
-            status = write_i32(writer, static_cast<std::int32_t>(removals.size()));
+            status = write_i32(static_cast<std::int32_t>(removals.size()));
             if (!status)
                 return status;
             for (const Value* child : removals) {
-                status = write_value(type.children[0], *child, writer, depth + 1U);
+                status = write_value(type.children[0], *child, depth + 1U);
                 if (!status)
                     return status;
             }
@@ -741,20 +749,19 @@ class Encoder {
         status = check_count(pairs.size());
         if (!status)
             return status;
-        status = write_i32(writer, static_cast<std::int32_t>(pairs.size()));
+        status = write_i32(static_cast<std::int32_t>(pairs.size()));
         if (!status)
             return status;
         for (const Value* child : pairs) {
-            status = write_map_pair(type, *child, writer, depth);
+            status = write_map_pair(type, *child, depth);
             if (!status)
                 return status;
         }
         return {};
     }
 
-    Status write_optional(const TypeSpec& type, const Value& value, BinaryWriter& writer,
-                          std::size_t depth) {
-        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
+    Status write_optional(const TypeSpec& type, const Value& value, std::size_t depth) {
+        const bool legacy_tag = has_legacy_inner_tag(type);
         const bool present = !value.children.empty();
         if (present && value.children.size() != 1U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
@@ -766,6 +773,8 @@ class Encoder {
                     container_error(ErrorCategory::unsupported_operation,
                                     "Legacy optional inner tags require a package context"));
             }
+            // Encoding attributes this gate to unsupported_version; decoding reports the same
+            // modern-tag layout as malformed_property to match each direction's baseline.
             if (context_.package->summary.versions.ue5 >=
                 ue5_version::kPropertyTagCompleteTypeName) {
                 return std::unexpected(
@@ -779,13 +788,13 @@ class Encoder {
                 container_error(ErrorCategory::unsupported_operation,
                                 "Legacy optional present values require the inner tag descriptor"));
         }
-        Status status = write_bool32(writer, present);
+        Status status = write_bool32(present);
         if (!status)
             return status;
         if (!present)
             return {};
         if (!legacy_tag) {
-            return write_value(type.children[0], value.children[0], writer, depth + 1U);
+            return write_value(type.children[0], value.children[0], depth + 1U);
         }
         const Value& child = value.children[0];
         if (type.children[0].kind == ContainerValueKind::boolean) {
@@ -793,24 +802,32 @@ class Encoder {
                 build_legacy_tag(type.children[0], &child, type, context_, 0U);
             if (!tag)
                 return std::unexpected(tag.error());
-            return append(writer, *tag);
+            return append(*tag);
         }
-        BinaryWriter inner(context_.swapped);
-        const Status child_status = write_value(type.children[0], child, inner, depth + 1U);
-        if (!child_status)
+        const std::span<const Value> single_child(&child, 1U);
+        const Status child_status =
+            write_into_child_buffer(type.children[0], single_child, depth + 1U);
+        if (!child_status) {
+            release_child_buffer();
             return child_status;
-        const ValueResult<std::vector<std::uint8_t>> tag =
-            build_legacy_tag(type.children[0], nullptr, type, context_, inner.bytes().size());
-        if (!tag)
+        }
+        const ValueResult<std::vector<std::uint8_t>> tag = build_legacy_tag(
+            type.children[0], nullptr, type, context_, last_child_writer().bytes().size());
+        if (!tag) {
+            release_child_buffer();
             return std::unexpected(tag.error());
-        status = append(writer, *tag);
-        if (!status)
+        }
+        status = append(*tag);
+        if (!status) {
+            release_child_buffer();
             return status;
-        return append(writer, inner.bytes(), true);
+        }
+        status = append(last_child_writer().bytes(), true);
+        release_child_buffer();
+        return status;
     }
 
-    Status write_value(const TypeSpec& type, const Value& value, BinaryWriter& writer,
-                       std::size_t depth) {
+    Status write_value(const TypeSpec& type, const Value& value, std::size_t depth) {
         if (depth > context_.limits.max_depth) {
             return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                    "Container nesting exceeds supported depth"));
@@ -824,25 +841,30 @@ class Encoder {
         }
         switch (type.kind) {
         case ContainerValueKind::array:
-            return write_array(type, value, writer, depth);
+            return write_array(type, value, depth);
         case ContainerValueKind::set:
-            return write_set(type, value, writer, depth);
+            return write_set(type, value, depth);
         case ContainerValueKind::map:
-            return write_map(type, value, writer, depth);
+            return write_map(type, value, depth);
         case ContainerValueKind::optional:
-            return write_optional(type, value, writer, depth);
+            return write_optional(type, value, depth);
         default:
-            return write_leaf(type, value, writer);
+            return write_leaf(type, value);
         }
     }
 
     Context context_;
+    SerializationContext context_archive_;
+    BinaryWriter* writer_ = nullptr;
+    SaveArchive* archive_ = nullptr;
+    // Deque keeps each child writer's address stable across nested legacy envelopes, so an
+    // outer SaveArchive pointer remains valid when an inner envelope pushes another child.
+    std::deque<BinaryWriter> child_writer_stack_;
     std::size_t consumed_ = 0U;
     std::size_t node_count_ = 0U;
     std::size_t string_count_ = 0U;
     std::uint64_t string_wire_ = 0U;
 };
-
 } // namespace
 
 ValueResult<std::vector<std::uint8_t>> encode_value(const TypeSpec& type, const Value& value,

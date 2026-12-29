@@ -2,22 +2,23 @@
 
 #include "world/world_partition_native_decode.h"
 
+#include <utility>
+#include <vector>
+
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "world/world_package_reference.h"
+#include "world/world_prefix_layout.h"
 
 namespace libuasset {
 
 namespace {
 
-constexpr const char* GSection = "wp-native";
-constexpr std::uint32_t GMaxGeneratedNames = 1U << 20;
-constexpr std::uint64_t GFStringMinimumWireBytes = 4U;
-constexpr std::uint32_t GModeNormal = 0U;
-constexpr std::uint32_t GModePieDuplicate = 1U;
+constexpr const char* GSection = world_prefix_layout::GWorldPartitionNativeSection;
 
 } // namespace
 
@@ -43,89 +44,39 @@ decode_world_partition_native(const Package& package, std::span<const std::uint8
                               std::uint32_t archive_mode,
                               bool include_streaming_policy_on_cook_gate) {
     BinaryReader reader(bytes, package.byte_swapped);
+    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    LoadArchive archive(reader, context);
+    world_prefix_layout::WorldPartitionPrefixWire wire;
+    wire.archive_mode = archive_mode;
+    wire.include_streaming_policy_on_cook_gate = include_streaming_policy_on_cook_gate;
+    const auto validate_ref = [&package](std::int32_t reference) -> Status {
+        return validate_world_package_reference(package, reference, "UWorldPartition reference",
+                                                GSection);
+    };
+    const Status status =
+        world_prefix_layout::transfer_world_partition_prefix(archive, wire, validate_ref);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
     WorldPartitionNativeDecode decoded;
     decoded.archive_mode = archive_mode;
-    Status status;
-    if (archive_mode == GModeNormal) {
-        bool cooked = false;
-        status = reader.read_bool32(cooked);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
+    if (world_prefix_layout::world_partition_mode_is_normal(archive_mode)) {
         decoded.has_cooked = true;
-        decoded.is_cooked = cooked;
-        if (cooked && include_streaming_policy_on_cook_gate) {
-            std::int32_t policy_ref = 0;
-            status = reader.read_i32(policy_ref);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = validate_world_package_reference(package, policy_ref,
-                                                      "UWorldPartition reference", GSection);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
+        decoded.is_cooked = wire.is_cooked;
+        if (wire.is_cooked && include_streaming_policy_on_cook_gate) {
             decoded.has_streaming_policy = true;
             decoded.has_cooked_streaming_policy = true;
-            decoded.streaming_policy_ref = policy_ref;
+            decoded.streaming_policy_ref = wire.streaming_policy_ref;
         }
-    } else if (archive_mode == GModePieDuplicate) {
-        std::int32_t data_layer_manager = 0;
-        std::int32_t policy_ref = 0;
-        status = reader.read_i32(data_layer_manager);
-        status = status ? reader.read_i32(policy_ref) : status;
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        status = validate_world_package_reference(package, data_layer_manager,
-                                                  "UWorldPartition reference", GSection);
-        status =
-            status ? validate_world_package_reference(package, policy_ref,
-                                                      "UWorldPartition reference", GSection)
-                   : status;
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        decoded.has_external_data_layer_manager = true;
-        decoded.external_data_layer_manager_ref = data_layer_manager;
-        decoded.has_streaming_policy = true;
-        decoded.streaming_policy_ref = policy_ref;
-        std::int32_t count = 0;
-        status = reader.read_i32(count);
-        const std::size_t max_names =
-            bounded_limit(effective_max_entries(package.limits), GMaxGeneratedNames);
-        if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_names) {
-            return std::unexpected(
-                bounded_limit_error(ErrorCategory::malformed_structure,
-                                    "GeneratedLevelStreamingPackageNames count is invalid",
-                                    GSection, "generated_package_names", max_names));
-        }
-        const std::uint64_t name_bytes =
-            static_cast<std::uint64_t>(count) * GFStringMinimumWireBytes;
-        if (name_bytes > reader.remaining()) {
-            return std::unexpected(
-                make_error(ErrorCategory::malformed_structure,
-                           "GeneratedLevelStreamingPackageNames array is truncated", GSection));
-        }
-        decoded.has_generated_package_names = true;
-        decoded.generated_names.reserve(static_cast<std::size_t>(count));
-        for (std::int32_t index = 0; index < count; ++index) {
-            ValueResult<FString> name = reader.read_fstring(package.limits);
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            decoded.generated_names.push_back(name->to_utf8());
-        }
-        bool is_pie = false;
-        status = reader.read_bool32(is_pie);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        decoded.has_is_pie = true;
-        decoded.is_pie = is_pie;
     } else {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "WorldPartition archive mode is invalid", GSection));
+        decoded.has_external_data_layer_manager = true;
+        decoded.external_data_layer_manager_ref = wire.external_data_layer_manager_ref;
+        decoded.has_streaming_policy = true;
+        decoded.streaming_policy_ref = wire.streaming_policy_ref;
+        decoded.has_generated_package_names = true;
+        decoded.generated_names = std::move(wire.generated_names_text);
+        decoded.has_is_pie = true;
+        decoded.is_pie = wire.is_pie;
     }
     decoded.native_end_offset = reader.position();
     return decoded;

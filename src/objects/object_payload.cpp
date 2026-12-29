@@ -5,14 +5,16 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "format/binary_io.h"
+#include "format/serialization_archive.h"
 #include "objects/native_object.h"
+#include "objects/native_object_wire.h"
+#include "objects/object_payload_wire.h"
 #include "package/package_export_metadata.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
@@ -73,23 +75,27 @@ Error encode_invalid(const char* message) {
     return make_error(ErrorCategory::invalid_argument, message, GEncodeSection);
 }
 
-/** Reports whether all four lazy GUID words are zero. */
-bool all_zero_words(const std::array<std::uint32_t, 4>& words) noexcept {
-    for (std::uint32_t word : words) {
-        if (word != 0U) {
-            return false;
-        }
+/** Reads and validates the lazy-object GUID marker at a payload offset. */
+Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset,
+                        bool byte_swapped, std::uint64_t& out_end, bool& out_has_guid,
+                        std::uint32_t (&out_words)[4]) {
+    constexpr LazyMarkerMessages kMessages{GSection,
+                                           "Lazy GUID marker starts beyond payload",
+                                           "Missing or malformed lazy GUID marker",
+                                           "Truncated lazy GUID annotation",
+                                           "Lazy GUID annotation is zero",
+                                           true};
+    const ValueResult<LazyObjectMarker> marker =
+        read_lazy_object_marker(payload, offset, byte_swapped, kMessages);
+    if (!marker) {
+        return std::unexpected(marker.error());
     }
-    return true;
-}
-
-/** Checked size addition for composed payload regions. */
-bool checked_add(std::size_t left, std::size_t right, std::size_t& out) noexcept {
-    if (right > std::numeric_limits<std::size_t>::max() - left) {
-        return false;
+    out_end = marker->end_offset;
+    out_has_guid = marker->has_guid;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out_words[index] = marker->words[index];
     }
-    out = left + right;
-    return true;
+    return {};
 }
 
 /** Resolves the export class path and classifies its documented family. */
@@ -156,47 +162,136 @@ ValueResult<ObjectPayloadFamily> classify_family(const Package& package, const E
     return ObjectPayloadFamily::unknown;
 }
 
-/** Reads and validates the lazy-object GUID marker at a payload offset. */
-Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset,
-                        bool byte_swapped, std::uint64_t& out_end, bool& out_has_guid,
-                        std::uint32_t (&out_words)[4]) {
-    constexpr LazyMarkerMessages kMessages{GSection,
-                                           "Lazy GUID marker starts beyond payload",
-                                           "Missing or malformed lazy GUID marker",
-                                           "Truncated lazy GUID annotation",
-                                           "Lazy GUID annotation is zero",
-                                           true};
-    const ValueResult<LazyObjectMarker> marker =
-        read_lazy_object_marker(payload, offset, byte_swapped, kMessages);
-    if (!marker) {
-        return std::unexpected(marker.error());
-    }
-    out_end = marker->end_offset;
-    out_has_guid = marker->has_guid;
-    for (std::size_t index = 0U; index < 4U; ++index) {
-        out_words[index] = marker->words[index];
-    }
-    return {};
-}
+/** Shared load validation of one exact None-terminated script stream. */
+struct ScriptStreamValidator {
+    /** Logical section recorded on malformed errors. */
+    const char* section = GSection;
+    /** Package supplying names, versions and limits for the tag parser. */
+    const Package* package = nullptr;
 
-/** Parses and requires an exact None-terminated script-property stream. */
-Status validate_script_stream(const Package& package, std::span<const std::uint8_t> script_bytes) {
-    if (script_bytes.empty()) {
-        return std::unexpected(malformed("Script stream is empty", 0U));
+    /**
+     * Parses stored script bytes and requires an exact None terminator.
+     *
+     * @param bytes Script bytes copied from the payload archive.
+     * @param out_consumed Receives the consumed size instead of enforcing exact length;
+     *        null requires the stream to end at its None terminator.
+     * @return Empty Status or the parser/termination Error.
+     */
+    Status validate(std::span<const std::uint8_t> bytes,
+                    std::uint64_t* out_consumed = nullptr) const {
+        if (out_consumed == nullptr && bytes.empty()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Script stream is empty", section, 0U));
+        }
+        const VersionView versions(package->summary.versions, package->summary.custom_versions);
+        Diagnostics diagnostics;
+        ValueResult<TaggedPropertyStream> parsed =
+            parse_tagged_property_stream(bytes, true, versions, package->names, package->limits,
+                                         diagnostics, package->byte_swapped, false);
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        if (out_consumed != nullptr) {
+            *out_consumed = parsed->consumed_size;
+            return {};
+        }
+        if (parsed->consumed_size != bytes.size()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Script stream does not end at the None terminator",
+                                              section, bytes.size()));
+        }
+        return {};
     }
-    const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed =
-        parse_tagged_property_stream(script_bytes, true, versions, package.names, package.limits,
-                                     diagnostics, package.byte_swapped, false);
-    if (!parsed) {
-        return std::unexpected(parsed.error());
+};
+
+/** Load hooks for a script stream framed by authoritative offsets. */
+struct BoundedScriptHooks {
+    /** Shared exact-None stream validation. */
+    ScriptStreamValidator validator;
+    /** Archive byte count of the script stream. */
+    std::uint64_t size = 0U;
+    /** Receives the validated stream size. */
+    std::uint64_t* consumed_size = nullptr;
+
+    /**
+     * Consumes and validates exactly the stored script range.
+     *
+     * @param archive Load archive positioned at the script start.
+     * @return Empty Status or the range/parser Error.
+     */
+    Status load_script_stream(LoadArchive& archive) const {
+        std::span<const std::uint8_t> bytes;
+        const Status read = archive.bytes(bytes, size);
+        if (!read) {
+            return read;
+        }
+        const Status valid = validator.validate(bytes);
+        if (!valid) {
+            return valid;
+        }
+        if (consumed_size != nullptr) {
+            *consumed_size = size;
+        }
+        return {};
     }
-    if (parsed->consumed_size != script_bytes.size()) {
-        return std::unexpected(
-            malformed("Script stream does not end at the None terminator", script_bytes.size()));
+};
+
+/** Load hooks for the legacy exact UObject stream starting at byte zero. */
+struct UnboundedScriptHooks {
+    /** Shared exact-None stream validation. */
+    ScriptStreamValidator validator;
+    /** Receives the consumed script size. */
+    std::uint64_t* consumed_size = nullptr;
+
+    /**
+     * Parses the payload prefix as a complete script-property stream.
+     *
+     * The legacy exact UObject frame has no stored range, so the stream begins
+     * at byte zero and ends at its None terminator; following bytes are the
+     * lazy marker and must remain unconsumed.
+     *
+     * @param archive Load archive positioned at payload byte zero.
+     * @return Empty Status or the parser Error.
+     */
+    Status load_script_stream(LoadArchive& archive) const {
+        const std::span<const std::uint8_t> buffer(
+            archive.reader().data(), static_cast<std::size_t>(archive.reader().size()));
+        std::uint64_t consumed = 0U;
+        const Status valid = validator.validate(buffer, &consumed);
+        if (!valid) {
+            return valid;
+        }
+        if (consumed > buffer.size()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Script stream exceeds payload", validator.section,
+                                              0U));
+        }
+        const Status skip = archive.skip(consumed);
+        if (!skip) {
+            return skip;
+        }
+        if (consumed_size != nullptr) {
+            *consumed_size = consumed;
+        }
+        return {};
     }
-    return {};
+};
+
+/**
+ * Loads and validates one object script stream through the shared archive.
+ *
+ * The stored range is consumed from the archive at the current position; the
+ * unbounded legacy form validates the payload prefix and leaves the marker
+ * bytes unconsumed.
+ *
+ * @param archive Load archive positioned at the script stream.
+ * @param hooks Bounded or unbounded script validation hooks.
+ * @return Empty Status or the range/parser Error.
+ */
+template <SerializationArchive Archive, typename Hooks>
+Status load_script_stream(Archive& archive, const Hooks& hooks) {
+    static_assert(Archive::is_loading, "object script streams are validated on load only");
+    return hooks.load_script_stream(archive);
 }
 
 /** Initializes common fields of the private framing record. */
@@ -250,9 +345,9 @@ decode_with_offsets(const Package& package, const ExportEntry& entry,
     }
     const std::int64_t start = entry.script_serialization_start_offset;
     const std::int64_t end = entry.script_serialization_end_offset;
-    const bool empty_range = start == 0 && end == 0;
+    const bool empty_range = object_payload_wire::script_offset_range_empty(start, end);
     if (!empty_range) {
-        if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
+        if (!object_payload_wire::script_offset_range_valid(start, end, payload.size())) {
             out_failure = ObjectPayloadDecodeFailure::malformed;
             return std::unexpected(malformed("Export script offsets are out of range", 0U));
         }
@@ -283,9 +378,12 @@ decode_with_offsets(const Package& package, const ExportEntry& entry,
             result.info.native_tail_size = payload.size();
             return result;
         }
-        const Status script =
-            validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
-                                                            static_cast<std::size_t>(end - start)));
+        std::uint64_t consumed = 0U;
+        const BoundedScriptHooks hooks{ScriptStreamValidator{GSection, &package},
+                                       static_cast<std::uint64_t>(end - start), &consumed};
+        BinaryReader reader(payload.subspan(static_cast<std::size_t>(start)), package.byte_swapped);
+        LoadArchive archive(reader);
+        const Status script = load_script_stream(archive, hooks);
         if (!script) {
             out_failure = failure_from_error(script.error());
             return std::unexpected(script.error());
@@ -293,7 +391,7 @@ decode_with_offsets(const Package& package, const ExportEntry& entry,
         result.info.prefix_size = static_cast<std::uint64_t>(start);
         result.info.has_script_block = true;
         result.info.script_offset = static_cast<std::uint64_t>(start);
-        result.info.script_size = static_cast<std::uint64_t>(end - start);
+        result.info.script_size = consumed;
         result.info.native_tail_offset = static_cast<std::uint64_t>(end);
         result.info.native_tail_size = payload.size() - static_cast<std::uint64_t>(end);
         return result;
@@ -305,9 +403,12 @@ decode_with_offsets(const Package& package, const ExportEntry& entry,
             ErrorCategory::unsupported_operation,
             "Object has no authoritative script range to locate its lazy marker", GSection));
     }
-    const Status script =
-        validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
-                                                        static_cast<std::size_t>(end - start)));
+    std::uint64_t consumed = 0U;
+    const BoundedScriptHooks hooks{ScriptStreamValidator{GSection, &package},
+                                   static_cast<std::uint64_t>(end - start), &consumed};
+    BinaryReader reader(payload.subspan(static_cast<std::size_t>(start)), package.byte_swapped);
+    LoadArchive archive(reader);
+    const Status script = load_script_stream(archive, hooks);
     if (!script) {
         out_failure = failure_from_error(script.error());
         return std::unexpected(script.error());
@@ -315,7 +416,7 @@ decode_with_offsets(const Package& package, const ExportEntry& entry,
     result.info.prefix_size = static_cast<std::uint64_t>(start);
     result.info.has_script_block = true;
     result.info.script_offset = static_cast<std::uint64_t>(start);
-    result.info.script_size = static_cast<std::uint64_t>(end - start);
+    result.info.script_size = consumed;
     const Status marker =
         apply_marker(package, payload, static_cast<std::uint64_t>(end), result.info);
     if (!marker) {
@@ -361,22 +462,24 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
             make_error(ErrorCategory::unsupported_operation,
                        "No authoritative bounds or proven legacy exact UObject frame", GSection));
     }
-    const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed =
-        parse_tagged_property_stream(payload, true, versions, package.names, package.limits,
-                                     diagnostics, package.byte_swapped, false);
-    if (!parsed) {
-        out_failure = failure_from_error(parsed.error());
-        return std::unexpected(parsed.error());
+    SerializationContext context(
+        VersionView(package.summary.versions, package.summary.custom_versions), package.limits);
+    BinaryReader reader(payload, package.byte_swapped);
+    LoadArchive archive(reader, context);
+    std::uint64_t consumed = 0U;
+    const UnboundedScriptHooks hooks{ScriptStreamValidator{GSection, &package}, &consumed};
+    const Status script = load_script_stream(archive, hooks);
+    if (!script) {
+        out_failure = failure_from_error(script.error());
+        return std::unexpected(script.error());
     }
     ObjectPayloadSnapshot result;
     result.info = make_base_info(entry, payload, ObjectPayloadFamily::object, false);
     result.class_path = class_path;
     result.info.has_script_block = true;
     result.info.script_offset = 0U;
-    result.info.script_size = parsed->consumed_size;
-    const Status marker = apply_marker(package, payload, parsed->consumed_size, result.info);
+    result.info.script_size = consumed;
+    const Status marker = apply_marker(package, payload, consumed, result.info);
     if (!marker) {
         out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(marker.error());
@@ -550,18 +653,19 @@ Status classify_export_native_support(const Package& package, std::uint32_t expo
 Status validate_object_payload_frame(bool has_script, bool include_marker, bool has_lazy_guid,
                                      const std::array<std::uint32_t, 4>& lazy_guid_words,
                                      bool has_prefix) {
+    const bool guid_words_zero = object_payload_wire::lazy_guid_words_all_zero(lazy_guid_words);
     if (has_lazy_guid) {
         if (!include_marker) {
             return std::unexpected(encode_invalid("A lazy GUID requires the lazy marker"));
         }
-        if (all_zero_words(lazy_guid_words)) {
+        if (guid_words_zero) {
             return std::unexpected(encode_invalid("A present lazy GUID must be nonzero"));
         }
-    } else if (!all_zero_words(lazy_guid_words)) {
+    } else if (!guid_words_zero) {
         return std::unexpected(
             encode_invalid("Lazy GUID words must be zero when has_lazy_guid is zero"));
     }
-    if (include_marker && !has_script && has_prefix) {
+    if (object_payload_wire::exact_uclass_marker_frame(has_script, include_marker) && has_prefix) {
         return std::unexpected(
             encode_invalid("An exact UClass marker frame must start at payload byte zero"));
     }
@@ -576,45 +680,47 @@ compose_object_payload(const Package& package, const ObjectPayloadFrameInput& in
     if (!valid) {
         return std::unexpected(valid.error());
     }
-    const std::span<const std::uint8_t> script =
-        input.has_script ? input.script : std::span<const std::uint8_t>{};
+    std::span<const std::uint8_t> script;
+    if (input.has_script) {
+        script = input.script;
+    }
     if (input.has_script && script.empty()) {
         return std::unexpected(encode_invalid("Encoded property stream is empty"));
     }
-    const std::size_t marker_size = input.include_marker ? (input.has_lazy_guid ? 20U : 4U) : 0U;
+    const std::size_t marker_size =
+        input.include_marker ? object_payload_wire::lazy_marker_size(input.has_lazy_guid) : 0U;
     std::size_t total = 0U;
-    if (!checked_add(input.prefix.size(), script.size(), total) ||
-        !checked_add(total, marker_size, total) || !checked_add(total, input.tail.size(), total)) {
+    if (!object_payload_wire::compose_payload_size(input.prefix.size(), script.size(), marker_size,
+                                                   input.tail.size(), total)) {
         return std::unexpected(encode_invalid("Composed object payload size overflows"));
     }
-    std::vector<std::uint8_t> payload;
-    payload.reserve(total);
-    if (!input.prefix.empty()) {
-        payload.insert(payload.end(), input.prefix.begin(), input.prefix.end());
+    BinaryWriter writer(package.byte_swapped);
+    writer.reserve(total);
+    SaveArchive archive(writer);
+    const Status prefix_write = archive.bytes(input.prefix);
+    if (!prefix_write) {
+        return std::unexpected(prefix_write.error());
     }
-    if (!script.empty()) {
-        payload.insert(payload.end(), script.begin(), script.end());
+    const Status script_write = archive.bytes(script);
+    if (!script_write) {
+        return std::unexpected(script_write.error());
     }
     if (input.include_marker) {
-        const bool swapped = package.byte_swapped;
-        for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
-            const std::uint32_t shift = (swapped ? 3U - byte : byte) * 8U;
-            payload.push_back(static_cast<std::uint8_t>((input.has_lazy_guid ? 1U : 0U) >> shift));
-        }
-        if (input.has_lazy_guid) {
-            for (std::size_t word = 0U; word < 4U; ++word) {
-                for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
-                    const std::uint32_t shift = (swapped ? 3U - byte : byte) * 8U;
-                    payload.push_back(
-                        static_cast<std::uint8_t>(input.lazy_guid_words[word] >> shift));
-                }
-            }
+        native_wire::LazyMarkerWire marker{};
+        marker.present = input.has_lazy_guid;
+        marker.guid = Guid{input.lazy_guid_words[0], input.lazy_guid_words[1],
+                           input.lazy_guid_words[2], input.lazy_guid_words[3]};
+        const Status marker_write =
+            object_payload_wire::serialize_lazy_marker(archive, marker, GSection);
+        if (!marker_write) {
+            return std::unexpected(marker_write.error());
         }
     }
-    if (!input.tail.empty()) {
-        payload.insert(payload.end(), input.tail.begin(), input.tail.end());
+    const Status tail_write = archive.bytes(input.tail);
+    if (!tail_write) {
+        return std::unexpected(tail_write.error());
     }
-    return payload;
+    return writer.take_bytes();
 }
 
 } // namespace libuasset

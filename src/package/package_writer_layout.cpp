@@ -164,8 +164,7 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
         blobs.registry.has_dependency_offset_field =
             versions.ue4_at_least(ue4_version::kAssetRegistryDependencyFlags);
         blobs.registry.dependency.present = blobs.registry.has_dependency_offset_field;
-        const std::int32_t import_count =
-            static_cast<std::int32_t>(package.imports.size());
+        const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
         const std::int32_t soft_count =
             static_cast<std::int32_t>(package.soft_package_references.references.size());
         blobs.registry.dependency.import_used_in_game = BitArray{};

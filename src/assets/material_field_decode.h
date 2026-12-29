@@ -36,8 +36,7 @@ struct MaterialFieldBoolDecode {
 
 /** Decodes the gated UMaterial bForceNaniteUsage bool32 field. */
 ValueResult<MaterialFieldBoolDecode>
-decode_material_force_nanite_usage(bool byte_swapped,
-                                   std::span<const std::uint8_t> bytes,
+decode_material_force_nanite_usage(bool byte_swapped, std::span<const std::uint8_t> bytes,
                                    bool has_nanite_force_usage_gate, const char* section);
 
 /** Decoded gated legacy FColor material-input constant word. */
@@ -50,8 +49,7 @@ struct MaterialFieldWordDecode {
 
 /** Decodes the gated legacy expression-input FColor uint32 word. */
 ValueResult<MaterialFieldWordDecode>
-decode_material_expression_legacy_color(bool byte_swapped,
-                                        std::span<const std::uint8_t> bytes,
+decode_material_expression_legacy_color(bool byte_swapped, std::span<const std::uint8_t> bytes,
                                         bool has_legacy_color_input, const char* section);
 
 /** Decoded UMaterialInstance gated saved-cached-data bool prefix. */

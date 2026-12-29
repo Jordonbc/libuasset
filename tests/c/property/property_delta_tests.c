@@ -310,7 +310,8 @@ static int test_delta(void) {
         !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) ||
         !(field_result.flags & UASSET_PROPERTY_DELTA_GUID_REDIRECTED) ||
         field_result.tag_ordinal != 1U || !field_result.has_tag_identity ||
-        field_result.tag_name.index != ni[N_OLD] || field_result.tag_root_type.index != ni[N_INT] ||
+        field_result.tag_name.index != (int32_t)ni[N_OLD] ||
+        field_result.tag_root_type.index != (int32_t)ni[N_INT] ||
         !field_result.tag_has_property_guid ||
         memcmp(field_result.tag_property_guid, GGuid2, 16U) != 0 ||
         field_result.tag_array_index != 0 || field_result.tag_has_array_index ||
@@ -332,8 +333,9 @@ static int test_delta(void) {
     if (uasset_property_delta_result_get_field(result, 4U, &field_result, &error) != UASSET_OK ||
         !(field_result.flags & UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE) ||
         !(field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
-        !field_result.has_tag_identity || field_result.tag_name.index != ni[N_FIELDD] ||
-        field_result.tag_root_type.index != ni[N_INT] || field_result.tag_has_property_guid ||
+        !field_result.has_tag_identity || field_result.tag_name.index != (int32_t)ni[N_FIELDD] ||
+        field_result.tag_root_type.index != (int32_t)ni[N_INT] ||
+        field_result.tag_has_property_guid ||
         uasset_property_delta_result_get_value(result, 4U, &value, &error) != UASSET_OK ||
         value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 7) {
@@ -362,7 +364,7 @@ static int test_delta(void) {
     /* Field 7: ArrayIndex 3 matches only the tag with stored index 3. */
     if (uasset_property_delta_result_get_field(result, 7U, &field_result, &error) != UASSET_OK ||
         !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) || !field_result.has_tag_identity ||
-        field_result.tag_name.index != ni[N_FIELDF] || field_result.tag_array_index != 3 ||
+        field_result.tag_name.index != (int32_t)ni[N_FIELDF] || field_result.tag_array_index != 3 ||
         !field_result.tag_has_array_index || field_result.array_index != 3 ||
         uasset_property_delta_result_get_value(result, 7U, &value, &error) != UASSET_OK ||
         value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
