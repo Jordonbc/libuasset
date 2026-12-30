@@ -50,6 +50,7 @@ void append_fragment(std::vector<Entry>& out, const std::array<Entry, Size>& ent
 inline std::vector<ExportClassification> all_swept_exports() {
     std::vector<ExportClassification> exports;
     detail::append_fragment(exports, package_family::GSweptExports);
+    detail::append_fragment(exports, package_family::GAuthoringSweptExports);
     detail::append_fragment(exports, blueprint_family::GSweptExports);
     detail::append_fragment(exports, world_family::GSweptExports);
     detail::append_fragment(exports, assets_family::GSweptExports);

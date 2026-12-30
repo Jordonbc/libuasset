@@ -17,6 +17,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "schema/external_schema_context.h"
 #include "world/world_partition_ofpa_references.h"
 #include "world/world_partition_validation.h"
 #include <libuasset/advanced/package/metadata.h>
@@ -395,6 +396,83 @@ uasset_status uasset_package_validate_ofpa_package_metadata(
         GSection, "Unexpected OFPA package metadata validation failure");
 }
 
+namespace {
+
+/**
+ * Shared OFPA external package validation implementation.
+ *
+ * @param package Non-NULL read-only package handle.
+ * @param versions Optional explicit World Partition gate values.
+ * @param exists Caller probe used when use_probe is true; otherwise ignored.
+ * @param user_data Opaque pointer passed to exists.
+ * @param context Optional borrowed registration context used when use_probe is false.
+ * @param use_probe True to resolve existence through exists, false for context.
+ * @param out_report Non-NULL owned report output.
+ * @param error Optional error output.
+ * @return UASSET_OK or an argument/probe/decode/allocation error status.
+ */
+uasset_status validate_ofpa_external_packages_impl(
+    const uasset_package* package, const uasset_world_partition_versions* versions,
+    uasset_ofpa_external_package_exists_fn exists, void* user_data,
+    const uasset_external_schema_context* context, bool use_probe,
+    uasset_ofpa_external_package_report** out_report, uasset_error* error) {
+    if (versions != nullptr && versions->struct_size != 0U &&
+        versions->struct_size < sizeof(uasset_world_partition_versions))
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Versions struct_size is too small");
+
+    OfpaExternalReferenceCollector collector(package->package);
+    libuasset::Status collected = collector.collect_import_references();
+    if (!collected)
+        return set_error(error, collected.error());
+    collected = collector.collect_soft_package_references();
+    if (!collected)
+        return set_error(error, collected.error());
+    collected = collector.collect_soft_object_path_references();
+    if (!collected)
+        return set_error(error, collected.error());
+    libuasset::WorldPartitionVersions private_versions;
+    const libuasset::WorldPartitionVersions* effective = nullptr;
+    if (versions != nullptr) {
+        private_versions = translate_world_partition_versions(*versions);
+        effective = &private_versions;
+    }
+    collected = collector.collect_actor_descriptor_references(effective);
+    if (!collected)
+        return set_error(error, collected.error());
+
+    std::unique_ptr<uasset_ofpa_external_package_report> report =
+        std::make_unique<uasset_ofpa_external_package_report>();
+    report->info.struct_size = sizeof(report->info);
+    report->info.total_reference_count = collector.total_reference_count();
+    report->info.unique_package_count = static_cast<std::uint32_t>(collector.references().size());
+    for (const OfpaExternalPackageReference& reference : collector.references()) {
+        bool package_exists = false;
+        if (use_probe) {
+            std::uint8_t exists_value = 0U;
+            const uasset_status status =
+                exists(user_data, reference.path.c_str(), &exists_value, error);
+            if (status != UASSET_OK)
+                return normalize_probe_failure(error, status);
+            package_exists = exists_value != 0U;
+        } else if (context != nullptr) {
+            package_exists = libuasset::external_schema_detail::find_registered_schema_package(
+                                 *context, reference.path) != nullptr;
+        }
+        if (package_exists) {
+            ++report->info.existing_package_count;
+            continue;
+        }
+        report->missing.push_back(reference);
+        ++report->info.missing_package_count;
+    }
+    if (use_probe && !collector.references().empty())
+        report->info.callback_invoked = 1U;
+    *out_report = report.release();
+    return UASSET_OK;
+}
+
+} // namespace
+
 uasset_status uasset_package_validate_ofpa_external_packages(
     const uasset_package* package, const uasset_world_partition_versions* versions,
     uasset_ofpa_external_package_exists_fn exists, void* user_data,
@@ -405,54 +483,24 @@ uasset_status uasset_package_validate_ofpa_external_packages(
             if (package == nullptr || exists == nullptr || out_report == nullptr)
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, existence probe and report output are required");
-            if (versions != nullptr && versions->struct_size != 0U &&
-                versions->struct_size < sizeof(uasset_world_partition_versions))
+            return validate_ofpa_external_packages_impl(package, versions, exists, user_data,
+                                                        nullptr, true, out_report, error);
+        },
+        GSection, "Unexpected OFPA external package validation failure");
+}
+
+uasset_status uasset_package_validate_ofpa_external_packages_with_context(
+    const uasset_package* package, const uasset_world_partition_versions* versions,
+    uasset_external_schema_context* context, uasset_ofpa_external_package_report** out_report,
+    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_report == nullptr)
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
-                            "Versions struct_size is too small");
-
-            OfpaExternalReferenceCollector collector(package->package);
-            libuasset::Status collected = collector.collect_import_references();
-            if (!collected)
-                return set_error(error, collected.error());
-            collected = collector.collect_soft_package_references();
-            if (!collected)
-                return set_error(error, collected.error());
-            collected = collector.collect_soft_object_path_references();
-            if (!collected)
-                return set_error(error, collected.error());
-            libuasset::WorldPartitionVersions private_versions;
-            const libuasset::WorldPartitionVersions* effective = nullptr;
-            if (versions != nullptr) {
-                private_versions = translate_world_partition_versions(*versions);
-                effective = &private_versions;
-            }
-            collected = collector.collect_actor_descriptor_references(effective);
-            if (!collected)
-                return set_error(error, collected.error());
-
-            std::unique_ptr<uasset_ofpa_external_package_report> report =
-                std::make_unique<uasset_ofpa_external_package_report>();
-            report->info.struct_size = sizeof(report->info);
-            report->info.total_reference_count = collector.total_reference_count();
-            report->info.unique_package_count =
-                static_cast<std::uint32_t>(collector.references().size());
-            for (const OfpaExternalPackageReference& reference : collector.references()) {
-                std::uint8_t exists_value = 0U;
-                const uasset_status status =
-                    exists(user_data, reference.path.c_str(), &exists_value, error);
-                if (status != UASSET_OK)
-                    return normalize_probe_failure(error, status);
-                if (exists_value != 0U) {
-                    ++report->info.existing_package_count;
-                    continue;
-                }
-                report->missing.push_back(reference);
-                ++report->info.missing_package_count;
-            }
-            if (!collector.references().empty())
-                report->info.callback_invoked = 1U;
-            *out_report = report.release();
-            return UASSET_OK;
+                            "Package and report output are required");
+            return validate_ofpa_external_packages_impl(package, versions, nullptr, nullptr,
+                                                        context, false, out_report, error);
         },
         GSection, "Unexpected OFPA external package validation failure");
 }

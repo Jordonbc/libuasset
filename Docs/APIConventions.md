@@ -11,7 +11,8 @@ headers under [`include/libuasset/advanced/`](../include/libuasset/advanced/).
   includes only standard C headers, and covers the ordinary semantic workflow:
   open/create/release, metadata, canonical lookup, references/dependencies,
   validation/diagnostics, immutable property snapshots, decoding and typed
-  edits, and serialization.
+  edits, transactional semantic edit sessions with path-addressed property
+  mutation and object authoring, and serialization.
 - Specialist APIs live under `<libuasset/advanced/<domain>/<header>.h>` for
   domains `package`, `property`, `schema`, `objects`, `blueprint`, `world`,
   `assets` and `validation`. Every public header is self-contained, includes
@@ -22,6 +23,17 @@ headers under [`include/libuasset/advanced/`](../include/libuasset/advanced/).
   C11; the headers also have `extern "C"` guards for C++ callers.
 - Include only the simple header for ordinary workflows; include the specific
   advanced headers for additional readers, writers and detailed metadata.
+- For authoring and mutation, use the simple edit-session API for ordinary
+  path-addressed property edits and object create/duplicate/modify/remove. Use
+  specialist headers when you need staged package/table transactions
+  (`advanced/package/transaction.h`), pure reference remapping or dependency
+  refresh (`advanced/package/references.h`), payload authoring
+  (`advanced/objects/object_authoring.h`) or explicit mutation values and
+  schema context (`advanced/property/property_mutation.h`).
+- The simple header has a hard size budget (1000 physical lines). Its
+  cross-cutting contracts use prose comments summarizing parameters and return
+  behavior; full `@param`/`@return` tags are required on specialist headers.
+  See [`Properties.md`](Properties.md) for the edit-session workflow.
 
 ## Handles, options and `struct_size`
 
@@ -37,6 +49,12 @@ headers under [`include/libuasset/advanced/`](../include/libuasset/advanced/).
   structure size, so later appended fields can be accepted with defaults while
   undersized values are rejected. Positional initializers can break when
   structures grow; use designated initializers or `*_init` helpers.
+- Where an API takes a contiguous array of these versioned records (for
+  example property mutation path steps or struct field descriptors), the first
+  record's normalized `struct_size` (`0` meaning `sizeof`) defines the stride
+  used to locate every subsequent element; every later element must declare the
+  same normalized `struct_size` or the array is rejected. Elements may carry
+  trailing padding beyond the base structure size.
 - Strings passed into the API are NUL-terminated UTF-8 unless a header documents
   raw bytes, UTF-16 views or a byte-order argument.
 

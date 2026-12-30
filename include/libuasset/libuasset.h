@@ -795,6 +795,204 @@ UASSET_API uasset_status uasset_property_snapshot_apply_nested_numeric_edit(
     uasset_package* package, const uasset_property_snapshot* snapshot,
     const uasset_value_tree* tree, uint32_t node_index, const uasset_property_edit* edit,
     uasset_error* error);
+
+/* Transactional semantic editing and object authoring. */
+/** Opaque transactional edit session over a live package. */
+typedef struct uasset_edit_session uasset_edit_session;
+/** Semantic location kind of one property path step. */
+typedef enum uasset_edit_path_step_kind {
+    UASSET_EDIT_PATH_FIELD = 0,         /**< Tagged field by name and static array index. */
+    UASSET_EDIT_PATH_ELEMENT = 1,       /**< Array/set element or map entry position. */
+    UASSET_EDIT_PATH_MAP_KEY = 2,       /**< Key of the selected map entry. */
+    UASSET_EDIT_PATH_MAP_VALUE = 3,     /**< Value of the selected map entry. */
+    UASSET_EDIT_PATH_OPTIONAL_VALUE = 4 /**< Present optional value; index zero. */
+} uasset_edit_path_step_kind;
+/** One step in a semantic property path; pointers are borrowed for one call. */
+typedef struct uasset_edit_path_step {
+    /** Size (0 = sizeof); all steps must declare the same normalized value. */
+    uint32_t struct_size;
+    /** uasset_edit_path_step_kind value. */
+    uint32_t kind;
+    /** Resolved field name for FIELD steps; NULL otherwise. */
+    const char* name;
+    /** Effective static array index matched for FIELD steps. */
+    int32_t array_index;
+    /** Zero-based container/map entry position or optional value index. */
+    uint32_t index;
+    /** Reserved padding; must be zero. */
+    uint32_t reserved;
+} uasset_edit_path_step;
+/** Semantic value kinds accepted by property edits; text is UTF-8. */
+typedef enum uasset_edit_value_kind {
+    UASSET_EDIT_VALUE_BOOL = 0,               /**< Boolean in boolean (0 or 1). */
+    UASSET_EDIT_VALUE_INTEGER = 1,            /**< Signed integer in integer. */
+    UASSET_EDIT_VALUE_UNSIGNED = 2,           /**< Unsigned integer in unsigned_integer. */
+    UASSET_EDIT_VALUE_FLOAT = 3,              /**< Float/double in floating_point. */
+    UASSET_EDIT_VALUE_STRING = 4,             /**< Standard string property from text. */
+    UASSET_EDIT_VALUE_UTF8_STRING = 5,        /**< UTF-8 compact string property from text. */
+    UASSET_EDIT_VALUE_ANSI_STRING = 6,        /**< ANSI compact string property from text. */
+    UASSET_EDIT_VALUE_NAME = 7,               /**< Existing package name selected by text. */
+    UASSET_EDIT_VALUE_ENUM = 8,               /**< Enum entry text; requires enum_resolver. */
+    UASSET_EDIT_VALUE_REFERENCE = 9,          /**< Reference path text or reference_is_null. */
+    UASSET_EDIT_VALUE_SOFT_REFERENCE = 10,    /**< Soft reference text or reference_is_null. */
+    UASSET_EDIT_VALUE_TEXT = 11,              /**< TextProperty source string from text. */
+    UASSET_EDIT_VALUE_TEXT_NONE = 12,         /**< TextProperty None history. */
+    UASSET_EDIT_VALUE_DELEGATE_FUNCTION = 13, /**< Bound delegate "object-path:function". */
+    UASSET_EDIT_VALUE_DELEGATE_UNBOUND = 14,  /**< Payload-free unbound delegate. */
+    UASSET_EDIT_VALUE_FIELD_PATH = 15         /**< FieldPathProperty dot-separated text. */
+} uasset_edit_value_kind;
+/** Self-contained semantic value; pointers are borrowed for one call only. */
+typedef struct uasset_edit_value {
+    /** Size (0 = sizeof); when in an array, first record sets normalized stride. */
+    uint32_t struct_size;
+    /** uasset_edit_value_kind value. */
+    uint32_t kind;
+    /** Boolean payload for BOOL values; must be 0 or 1. */
+    uint8_t boolean;
+    /** Nonzero when REFERENCE/SOFT_REFERENCE requests an explicit null. */
+    uint8_t reference_is_null;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[2];
+    /** Signed value for INTEGER values. */
+    int64_t integer;
+    /** Unsigned value for UNSIGNED values. */
+    uint64_t unsigned_integer;
+    /** Floating-point value for FLOAT values. */
+    double floating_point;
+    /** NUL-terminated UTF-8 text for kinds that require text. */
+    const char* text;
+    /** Independent map key value required for map entry insertion. */
+    const struct uasset_edit_value* map_key;
+    /** Independent map value required for map entry insertion. */
+    const struct uasset_edit_value* map_value;
+} uasset_edit_value;
+/** Mutation operation applied at the end of a semantic path. */
+typedef enum uasset_edit_operation {
+    UASSET_EDIT_REPLACE = 0,       /**< Replace an existing value. */
+    UASSET_EDIT_INSERT = 1,        /**< Insert a container element or map entry. */
+    UASSET_EDIT_REMOVE = 2,        /**< Remove a field, element or map entry. */
+    UASSET_EDIT_OPTIONAL_SET = 3,  /**< Make an optional property present with a value. */
+    UASSET_EDIT_OPTIONAL_UNSET = 4 /**< Make an optional property absent. */
+} uasset_edit_operation;
+/**
+ * Optional enum membership callback for ENUM values; must not re-enter the
+ * session (no apply/commit/rollback; release defers). Return UASSET_OK when
+ * entry_name is a valid entry of enum_type_path, otherwise failure status.
+ */
+typedef uasset_status (*uasset_edit_enum_resolver)(void* user_data, const char* enum_type_path,
+                                                   const char* entry_name, uasset_error* error);
+/** One path-addressed property mutation request; inputs are borrowed for the call. */
+typedef struct uasset_edit_property_request {
+    /** Size of this structure in bytes; zero or at least sizeof(*this). */
+    uint32_t struct_size;
+    /** uasset_edit_operation value. */
+    uint32_t operation;
+    /** Reserved padding; must be zero. */
+    uint32_t reserved;
+    /** Contiguous path (>=1 step); stride is step zero's normalized struct_size; all equal. */
+    const uasset_edit_path_step* path;
+    /** Number of path steps. */
+    size_t path_count;
+    /** Value for replace/insert/optional-set; NULL for remove/optional-unset. */
+    const uasset_edit_value* value;
+    /** Opaque pointer passed unchanged to enum_resolver. */
+    void* enum_user_data;
+    /** Optional enum resolver; ENUM edits fail unresolved without it. */
+    uasset_edit_enum_resolver enum_resolver;
+} uasset_edit_property_request;
+/** Object authoring operation applied by uasset_edit_session_apply_object. */
+typedef enum uasset_edit_object_operation {
+    UASSET_EDIT_OBJECT_CREATE = 0,    /**< Create a new empty ordinary object export. */
+    UASSET_EDIT_OBJECT_DUPLICATE = 1, /**< Duplicate an existing export. */
+    UASSET_EDIT_OBJECT_MODIFY = 2,    /**< Update selected fields of an export. */
+    UASSET_EDIT_OBJECT_REMOVE = 3     /**< Remove an existing export. */
+} uasset_edit_object_operation;
+/** Field-selection and behavior bits for uasset_edit_object_request.flags. */
+enum {
+    UASSET_EDIT_OBJECT_HAS_CLASS = 1U << 0,         /**< Apply class_path. */
+    UASSET_EDIT_OBJECT_HAS_SUPER = 1U << 1,         /**< Apply super_path. */
+    UASSET_EDIT_OBJECT_HAS_TEMPLATE = 1U << 2,      /**< Apply template_path. */
+    UASSET_EDIT_OBJECT_HAS_OUTER = 1U << 3,         /**< Apply outer_path. */
+    UASSET_EDIT_OBJECT_HAS_FLAGS = 1U << 4,         /**< Apply object_flags. */
+    UASSET_EDIT_OBJECT_HAS_IS_ASSET = 1U << 5,      /**< Apply is_asset. */
+    UASSET_EDIT_OBJECT_REMAP_REFERENCES = 1U << 6,  /**< Remap duplicate source references. */
+    UASSET_EDIT_OBJECT_REMOVE_DESCENDANTS = 1U << 7 /**< Remove owned descendants too. */
+};
+/**
+ * One semantic object authoring request; paths are canonical object paths
+ * resolved ASCII case-insensitively. Missing names and imports are created
+ * automatically; pointers are borrowed for the call only.
+ */
+typedef struct uasset_edit_object_request {
+    /** Size of this structure in bytes; zero or at least sizeof(uasset_edit_object_request). */
+    uint32_t struct_size;
+    /** uasset_edit_object_operation value. */
+    uint32_t operation;
+    /** UASSET_EDIT_OBJECT_* field-selection and behavior bits. */
+    uint32_t flags;
+    /** Reserved padding; must be zero. */
+    uint32_t reserved;
+    /** Source/target object path (required for every operation). */
+    const char* path;
+    /** Duplicate destination or remove replacement path; NULL unused. */
+    const char* destination;
+    /** Class object path for create or modify. */
+    const char* class_path;
+    /** Super object path for create or modify. */
+    const char* super_path;
+    /** Template/archetype object path for modify or duplicate. */
+    const char* template_path;
+    /** Explicit outer object path; NULL derives outer from path. */
+    const char* outer_path;
+    /** Persisted object flags when HAS_FLAGS is set. */
+    uint32_t object_flags;
+    /** Nonzero when HAS_IS_ASSET marks the export as an asset. */
+    uint8_t is_asset;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[3];
+} uasset_edit_object_request;
+/**
+ * Begins an isolated transactional edit session over package; the live package
+ * must outlive it and stays unchanged until commit. Nested sessions are rejected
+ * and on failure out_session is unchanged; release with
+ * uasset_edit_session_release.
+ */
+UASSET_API uasset_status uasset_package_edit_begin(uasset_package* package,
+                                                   uasset_edit_session** out_session,
+                                                   uasset_error* error);
+/**
+ * Releases a session, discarding staged changes; NULL is ignored. Resolver
+ * callback release defers until the outer call returns; session then closes.
+ */
+UASSET_API void uasset_edit_session_release(uasset_edit_session* session);
+/**
+ * Discards staged changes and closes the session; NULL/closed is a no-op and
+ * resolver-callback calls are ignored while busy.
+ */
+UASSET_API void uasset_edit_session_rollback(uasset_edit_session* session);
+/**
+ * Validates, serializes and publishes staged changes into the live package. On
+ * success the session closes; on failure it stays open, staged and live state
+ * unchanged (concurrent live mutation gives UASSET_ERROR_PRESERVATION). Use the
+ * normal writer afterwards.
+ */
+UASSET_API uasset_status uasset_edit_session_commit(uasset_edit_session* session,
+                                                    const uasset_write_options* options,
+                                                    uasset_error* error);
+/**
+ * Applies one atomic path-addressed property mutation to the staged export
+ * named by export_path; failure leaves staged and live state unchanged.
+ */
+UASSET_API uasset_status uasset_edit_session_apply_property(
+    uasset_edit_session* session, const char* export_path,
+    const uasset_edit_property_request* request, uasset_error* error);
+/**
+ * Applies one object authoring operation to the staged package; missing names,
+ * imports and payloads are created and unsupported layouts fail unchanged.
+ */
+UASSET_API uasset_status uasset_edit_session_apply_object(uasset_edit_session* session,
+                                                          const uasset_edit_object_request* request,
+                                                          uasset_error* error);
 #ifdef __cplusplus
 }
 #endif

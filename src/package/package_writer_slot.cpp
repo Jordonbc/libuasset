@@ -27,8 +27,9 @@ find_pinned_export_shrink(const Package& package,
                           std::span<const std::span<const std::uint8_t>> payloads) {
     const PackageSummary& summary = package.summary;
     const std::uint64_t end = package.end_tag_offset;
-    if (!package.loaded_from_source || package.offset_table.present || package.has_trailer ||
-        summary.payload_toc_offset > 0 || summary.total_header_size <= 0 ||
+    if (!package.loaded_from_source || package.reconstruction.present ||
+        package.offset_table.present || package.has_trailer || summary.payload_toc_offset > 0 ||
+        summary.total_header_size <= 0 ||
         (summary.bulk_data_start_offset > 0 &&
          static_cast<std::uint64_t>(summary.bulk_data_start_offset) != end) ||
         end > package.original_bytes.size() || package.original_bytes.size() - end != GEndTagSize ||

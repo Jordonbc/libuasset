@@ -232,6 +232,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_umg_widget_tree_get_all_widget),
     reinterpret_cast<PublicFunction>(&uasset_package_validate_ofpa_package_metadata),
     reinterpret_cast<PublicFunction>(&uasset_package_validate_ofpa_external_packages),
+    reinterpret_cast<PublicFunction>(&uasset_package_validate_ofpa_external_packages_with_context),
     reinterpret_cast<PublicFunction>(&uasset_ofpa_external_package_report_get_info),
     reinterpret_cast<PublicFunction>(&uasset_ofpa_external_package_report_missing_count),
     reinterpret_cast<PublicFunction>(&uasset_ofpa_external_package_report_get_missing),

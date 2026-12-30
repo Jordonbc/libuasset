@@ -10,7 +10,7 @@
 namespace public_export_manifest::world_family {
 
 /** World-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 76U> GSweptExports = {
+inline constexpr std::array<ExportClassification, 77U> GSweptExports = {
     ExportClassification{"uasset_actor_is_main_package_actor",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_actor_metadata_classify_descriptor",
@@ -162,6 +162,8 @@ inline constexpr std::array<ExportClassification, 76U> GSweptExports = {
     ExportClassification{"uasset_package_resolve_export_class_ancestry",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_package_resolve_scene_component_world_transform_with_context",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_validate_ofpa_external_packages_with_context",
                          "invoked under injected allocation failure"},
 };
 

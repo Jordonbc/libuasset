@@ -60,12 +60,16 @@ library and are not exposed by the public ABI.
 
 - Simple API: `#include <libuasset/libuasset.h>`. This self-contained header
   uses only standard C headers and covers ordinary package open/metadata/lookup,
-  validation, property snapshots/decode/edit and serialize workflows. Start
-  with this header.
+  validation, property snapshots/decode/edit, transactional edit sessions with
+  object authoring, and serialize workflows. Start with this header.
 - Advanced feature headers: `#include <libuasset/advanced/<domain>/<header>.h>`
   for domains `package`, `property`, `schema`, `objects`, `blueprint`, `world`,
   `assets` and `validation`. Each header is self-contained, includes
   `<libuasset/libuasset.h>` directly, and is installed from the public tree.
+  Staged package tables, explicit reference remapping and payload authoring are
+  in `package/transaction.h`, `package/references.h` and
+  `objects/object_authoring.h`; path-addressed property mutation is in
+  `property/property_mutation.h`.
 - C++ consumers may include the same C headers directly (they contain
   `extern "C"` guards). A generated `<libuasset/version.h>` additionally exposes
   C++ constants in `namespace libuasset` (`project_name`, `version`,

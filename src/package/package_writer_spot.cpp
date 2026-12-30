@@ -66,7 +66,8 @@ ValueResult<SpotResizePlan> plan_spot_resize(const Package& package, const Heade
                        std::string("Cannot resize with this offset table: ") + reason,
                        "offset-table", table.offset));
     };
-    if (!original_layout || !package.loaded_from_source || package.summary.total_header_size <= 0 ||
+    if (!original_layout || !package.loaded_from_source || package.reconstruction.present ||
+        package.summary.total_header_size <= 0 ||
         offsets.total_header_size !=
             static_cast<std::uint64_t>(package.summary.total_header_size) ||
         offsets.total_header_size > package.original_bytes.size() ||

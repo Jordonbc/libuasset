@@ -40,6 +40,12 @@ struct ObjectPropertySnapshot {
     ObjectPropertyFrameRead frame;
     /** Non-terminating properties in deterministic wire order. */
     std::vector<ObjectPropertyEntry> entries;
+    /** Originating package object identity captured when the snapshot was read. */
+    const Package* package_identity = nullptr;
+    /** Digest of package metadata that controls wire/name interpretation. */
+    std::uint64_t interpretation_digest = 0U;
+    /** Optional caller mutation-context identity captured at snapshot read. */
+    std::uint64_t mutation_context_digest = 0U;
 };
 
 /** Deterministic named lookup outcome, distinguishing absence from ambiguity. */
@@ -116,8 +122,9 @@ DecodedValueClassification classify_decoded_value(const DecodedValueNode& node) 
  * versions, custom versions and object tables for type and reference
  * interpretation; any such mutation invalidates this snapshot.
  */
-ValueResult<ObjectPropertySnapshot> read_object_property_snapshot(const Package& package,
-                                                                  std::uint32_t export_index);
+ValueResult<ObjectPropertySnapshot>
+read_object_property_snapshot(const Package& package, std::uint32_t export_index,
+                              std::uint64_t mutation_context_digest = 0U);
 
 /**
  * Finds properties by exact resolved semantic name and optional static array

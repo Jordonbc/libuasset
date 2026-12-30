@@ -223,6 +223,9 @@ uasset_package* uasset_package_create(uasset_error* error) {
 }
 
 void uasset_package_release(uasset_package* package) {
+    if (package == nullptr || !package->owned) {
+        return;
+    }
     delete package;
 }
 

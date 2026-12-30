@@ -127,6 +127,8 @@ struct TypeSpec {
     NumericKind numeric_kind = NumericKind::none;
     std::uint32_t flags = 0U;
     std::string type_name;
+    /** Complete rendered enum type path including outer parameters. */
+    std::string enum_type_path;
     ContainerStructCodec struct_codec{};
     bool legacy_tag_present = false;
     NameRef legacy_property_name{};

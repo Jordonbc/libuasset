@@ -105,6 +105,17 @@ names/paths, unresolved semantic references and unknown custom versions. See
 [Validation](Validation.md) for validation modes, diagnostics and layered
 reports.
 
+## Authoring and reference boundaries
+
+Transactional authoring and reference APIs follow the same package boundary as
+writes: see [Serialization](Serialization.md) for package transactions and
+object payload authoring, and
+[`transaction.h`](../include/libuasset/advanced/package/transaction.h) and
+[`references.h`](../include/libuasset/advanced/package/references.h). Opaque
+payloads, unsupported native/blueprint layouts, path-keyed metadata, table
+rewrites outside a transaction and references that cannot be remapped fail
+closed with a preservation or unsupported status, leaving the package unchanged.
+
 ## Limitations and interoperability
 
 Validation and tests use synthetic fixtures; they do not establish Unreal

@@ -37,6 +37,27 @@ APIs:
   `uasset_package_set_primary_offset_table` opts a new stock UE 5.9 package
   into canonical primary offset-table emission.
 
+### Transactional authoring
+
+For multi-step edits, use [`transaction.h`](../include/libuasset/advanced/package/transaction.h):
+`uasset_package_transaction_begin` stages isolated changes through
+`uasset_package_transaction_package` and the table authoring calls (names,
+imports, exports, soft object paths, package flags). Staged mutations are
+published only by `uasset_package_transaction_commit`, which validates,
+serializes and rejects concurrent live-package changes; rollback discards them.
+[`object_authoring.h`](../include/libuasset/advanced/objects/object_authoring.h)
+builds a complete ordinary UObject payload from a validated tagged script
+stream; opaque payloads and unsupported native or blueprint layouts are
+refused. The simple edit session in [`libuasset.h`](../include/libuasset/libuasset.h)
+offers property mutation and object create/duplicate/modify/remove without raw
+table access.
+
+[`references.h`](../include/libuasset/advanced/package/references.h) scans typed
+reference coverage, remaps references over an unchanged table inventory, and
+refreshes dependency rows. Removal, remapping and dependency rebuilds fail with
+`UASSET_ERROR_PRESERVATION` when opaque payloads or path-keyed metadata prevent
+safe rewriting; table additions and removals belong in transactions.
+
 Loaded packages support only append-only table additions in layouts the writer
 can preserve safely: import appends are limited to layouts where existing
 offsets stay valid, and export appends to canonical offset-independent UObject

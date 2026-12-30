@@ -7,12 +7,16 @@
 #include <unordered_map>
 #include <vector>
 
+#include "property/property_fnv1a.h"
+
 namespace libuasset::value_detail {
 namespace {
 
 constexpr const char* GValidationSection = "property-validation";
 constexpr std::uint64_t GFnvOffset = 1469598103934665603ULL;
-constexpr std::uint64_t GFnvPrime = 1099511628211ULL;
+
+using property_digest_detail::fnv1a_mix_bytes;
+using property_digest_detail::fnv1a_mix_word;
 
 /** True when a node is synthetic framing that does not consume logical value depth. */
 bool synthetic_depth_node(const DecodedValueNode& node) noexcept {
@@ -31,22 +35,6 @@ bool synthetic_depth_node(const DecodedValueNode& node) noexcept {
     }
 }
 
-/** Mixes one 64-bit value into an FNV-1a style hash. */
-void hash_word(std::uint64_t& hash, std::uint64_t value) noexcept {
-    for (std::size_t index = 0; index < sizeof(value); ++index) {
-        hash ^= static_cast<std::uint8_t>(value >> (8U * index));
-        hash *= GFnvPrime;
-    }
-}
-
-/** Mixes raw bytes into an FNV-1a style hash. */
-void hash_data(std::uint64_t& hash, const std::uint8_t* data, std::size_t size) noexcept {
-    for (std::size_t index = 0; index < size; ++index) {
-        hash ^= data[index];
-        hash *= GFnvPrime;
-    }
-}
-
 /** Mixes a document text span into a hash. */
 void hash_span(std::uint64_t& hash, const DecodedPropertyValue& document,
                const ValueTextSpan& span) noexcept {
@@ -54,8 +42,9 @@ void hash_span(std::uint64_t& hash, const DecodedPropertyValue& document,
         span.length > document.text_pool.size() - span.offset) {
         return;
     }
-    hash_data(hash, reinterpret_cast<const std::uint8_t*>(document.text_pool.data() + span.offset),
-              span.length);
+    fnv1a_mix_bytes(hash,
+                    reinterpret_cast<const std::uint8_t*>(document.text_pool.data() + span.offset),
+                    span.length);
 }
 
 /** Compares two text spans byte-for-byte. */
@@ -218,46 +207,46 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
     --remaining_nodes;
     const DecodedValueNode& node = document.nodes[node_index];
     std::uint64_t hash = GFnvOffset;
-    hash_word(hash, node.kind);
-    hash_word(hash, node.child_count);
-    hash_word(hash, node.boolean);
-    hash_word(hash, node.byte_value);
-    hash_word(hash, node.has_name_ref);
-    hash_word(hash, static_cast<std::uint64_t>(node.name_ref.index));
-    hash_word(hash, static_cast<std::uint64_t>(node.name_ref.number));
-    hash_word(hash, numeric_kind_id(node.numeric.kind));
+    fnv1a_mix_word(hash, node.kind);
+    fnv1a_mix_word(hash, node.child_count);
+    fnv1a_mix_word(hash, node.boolean);
+    fnv1a_mix_word(hash, node.byte_value);
+    fnv1a_mix_word(hash, node.has_name_ref);
+    fnv1a_mix_word(hash, static_cast<std::uint64_t>(node.name_ref.index));
+    fnv1a_mix_word(hash, static_cast<std::uint64_t>(node.name_ref.number));
+    fnv1a_mix_word(hash, numeric_kind_id(node.numeric.kind));
     switch (node.numeric.kind) {
     case NumericKind::int8:
-        hash_word(hash, static_cast<std::uint8_t>(node.numeric.value.i8));
+        fnv1a_mix_word(hash, static_cast<std::uint8_t>(node.numeric.value.i8));
         break;
     case NumericKind::int16:
-        hash_word(hash, static_cast<std::uint16_t>(node.numeric.value.i16));
+        fnv1a_mix_word(hash, static_cast<std::uint16_t>(node.numeric.value.i16));
         break;
     case NumericKind::int32:
-        hash_word(hash, static_cast<std::uint32_t>(node.numeric.value.i32));
+        fnv1a_mix_word(hash, static_cast<std::uint32_t>(node.numeric.value.i32));
         break;
     case NumericKind::int64:
-        hash_word(hash, static_cast<std::uint64_t>(node.numeric.value.i64));
+        fnv1a_mix_word(hash, static_cast<std::uint64_t>(node.numeric.value.i64));
         break;
     case NumericKind::uint16:
-        hash_word(hash, node.numeric.value.u16);
+        fnv1a_mix_word(hash, node.numeric.value.u16);
         break;
     case NumericKind::uint32:
-        hash_word(hash, node.numeric.value.u32);
+        fnv1a_mix_word(hash, node.numeric.value.u32);
         break;
     case NumericKind::uint64:
-        hash_word(hash, node.numeric.value.u64);
+        fnv1a_mix_word(hash, node.numeric.value.u64);
         break;
     case NumericKind::float32: {
         std::uint32_t bits = 0U;
         std::memcpy(&bits, &node.numeric.value.f32, sizeof(bits));
-        hash_word(hash, bits);
+        fnv1a_mix_word(hash, bits);
         break;
     }
     case NumericKind::float64: {
         std::uint64_t bits = 0U;
         std::memcpy(&bits, &node.numeric.value.f64, sizeof(bits));
-        hash_word(hash, bits);
+        fnv1a_mix_word(hash, bits);
         break;
     }
     default:
@@ -270,8 +259,8 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
         node.child_count == 0U) {
         if (node.value_offset <= document.value_bytes.size() &&
             node.value_size <= document.value_bytes.size() - node.value_offset) {
-            hash_data(hash, document.value_bytes.data() + node.value_offset,
-                      static_cast<std::size_t>(node.value_size));
+            fnv1a_mix_bytes(hash, document.value_bytes.data() + node.value_offset,
+                            static_cast<std::size_t>(node.value_size));
         }
     }
     if (node.kind != GValueKindStruct && node.kind != GValueKindArray &&
@@ -282,9 +271,10 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
     std::uint32_t child = node.first_child;
     while (child != GValueNoIndex) {
         const DecodedValueNode& child_node = document.nodes[child];
-        hash_word(hash, node_hash_bounded(document, child,
-                                          synthetic_depth_node(child_node) ? depth : depth + 1U,
-                                          max_depth, physical_depth + 1U, remaining_nodes));
+        fnv1a_mix_word(hash,
+                       node_hash_bounded(document, child,
+                                         synthetic_depth_node(child_node) ? depth : depth + 1U,
+                                         max_depth, physical_depth + 1U, remaining_nodes));
         child = child_node.next_sibling;
     }
     return hash;
@@ -382,10 +372,10 @@ void validate_struct_fields(DecodeState& state, std::uint32_t struct_index) {
         const DecodedValueNode& node = document.nodes[child];
         if (node.has_property_name) {
             std::uint64_t hash = GFnvOffset;
-            hash_word(hash, static_cast<std::uint64_t>(node.property_name.index));
-            hash_word(hash, static_cast<std::uint64_t>(node.property_name.number));
-            hash_word(hash,
-                      static_cast<std::uint64_t>(node.has_array_index ? node.array_index : 0));
+            fnv1a_mix_word(hash, static_cast<std::uint64_t>(node.property_name.index));
+            fnv1a_mix_word(hash, static_cast<std::uint64_t>(node.property_name.number));
+            fnv1a_mix_word(hash,
+                           static_cast<std::uint64_t>(node.has_array_index ? node.array_index : 0));
             std::vector<std::uint32_t>& bucket = buckets[hash];
             bool duplicate = false;
             for (const std::uint32_t previous : bucket) {

@@ -42,6 +42,18 @@ programmatic packages carrying a stored digest: it returns
 Layered report details are not exposed through this simple call; use the
 advanced report either way.
 
+## Validation before authoring commits
+
+Edit sessions and package transactions validate and serialize staged changes
+before publishing them; `uasset_package_transaction_validate` checks the staged
+package without publishing, and commit fails unchanged if the live package
+changed while the transaction was open. Preserved structural and semantic
+invariants are the same as for ordinary writes: unsupported layouts, opaque
+payloads, stale snapshots and unsafe remaps fail closed with
+`UASSET_ERROR_PRESERVATION` or an unsupported status rather than publishing a
+partial change. See [Serialization](Serialization.md) and
+[`transaction.h`](../include/libuasset/advanced/package/transaction.h).
+
 ## Advanced layered reports
 
 [`validation_report.h`](../include/libuasset/advanced/validation/validation_report.h)
@@ -110,7 +122,9 @@ mutating bytes:
   context-registered package resolution).
 - World Composition and level instances:
   [`world_validation.h`](../include/libuasset/advanced/world/world_validation.h).
-- World Partition/OFPA metadata and external packages (caller probe):
+- World Partition/OFPA metadata and external packages (caller probe or
+  callback-free registered external-schema-context lookup; borrowed context,
+  NULL means empty, no filesystem I/O, same report):
   [`world_partition_validation.h`](../include/libuasset/advanced/world/world_partition_validation.h).
 - Data-layer membership:
   [`data_layers.h`](../include/libuasset/advanced/world/data_layers.h).

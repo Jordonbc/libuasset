@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "property/object_property_frame.h"
+#include "property/object_snapshot_binding.h"
 
 namespace libuasset {
 
@@ -171,8 +172,9 @@ DecodedValueClassification classify_decoded_value(const DecodedValueNode& node) 
     return result;
 }
 
-ValueResult<ObjectPropertySnapshot> read_object_property_snapshot(const Package& package,
-                                                                  std::uint32_t export_index) {
+ValueResult<ObjectPropertySnapshot>
+read_object_property_snapshot(const Package& package, std::uint32_t export_index,
+                              std::uint64_t mutation_context_digest) {
     ValueResult<ObjectPropertyFrameRead> frame = read_export_property_frame(package, export_index);
     if (!frame) {
         return std::unexpected(frame.error());
@@ -237,6 +239,9 @@ ValueResult<ObjectPropertySnapshot> read_object_property_snapshot(const Package&
         entry.has_array_index = tag.has_array_index;
         snapshot.entries.push_back(std::move(entry));
     }
+    snapshot.package_identity = &package;
+    snapshot.interpretation_digest = snapshot_interpretation_digest(package);
+    snapshot.mutation_context_digest = mutation_context_digest;
     snapshot.frame = std::move(*frame);
     return snapshot;
 }

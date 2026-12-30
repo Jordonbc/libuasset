@@ -8,10 +8,13 @@
 #include <string>
 
 #include "core/versioning.h"
+#include "objects/object_payload_proof.h"
 #include "package/package_sections.h"
 #include "package/package_summary.h"
 #include "package/package_tables.h"
 #include "package/package_writer_offset_table.h"
+#include "property/object_property_frame.h"
+#include "property/properties.h"
 #include "property/tagged_reconstruction_proof.h"
 
 namespace libuasset {
@@ -38,13 +41,47 @@ constexpr std::int32_t GQualifiedUE5 = ue5_version::kImportTypeHierarchies;
 constexpr std::int32_t GQualifiedLicensee = 0;
 constexpr std::int64_t GAbsentDataResources = -1;
 
+/** True when private structural reconstruction provenance is active. */
+bool reconstruction_active(const Package& package) {
+    return package.reconstruction.present ||
+           (package.reconstruction.structural_changes &&
+            package.reconstruction.export_rows.size() == package.exports.size());
+}
+
 /** Reject a relocation candidate without making a write plan visible. */
 Error refused(const char* reason) {
     return make_error(ErrorCategory::preservation, reason, GSection);
 }
 
+/**
+ * Proves a replacement/duplicated/appended export payload is offset-independent.
+ *
+ * The stock exact UObject proof is tried first. For other class frames the
+ * payload is accepted only when its authoritative script/marker or class/marker
+ * framing is complete and the tagged stream is fully reconstructable, leaving
+ * no opaque native prefix or tail bytes whose absolute offsets could move.
+ */
+Status prove_relocatable_export(const Package& package, const ExportEntry& entry,
+                                std::span<const std::uint8_t> payload) {
+    const Status status = prove_authoring_grounded_payload(package, entry, payload);
+    if (!status) {
+        return std::unexpected(refused(status.error().message.c_str()));
+    }
+    return {};
+}
+
 /** Restrict relocation to known parsed header sections without opaque world tile data. */
 bool has_only_known_optional_header(const Package& package) {
+    if (reconstruction_active(package)) {
+        // An authoring transaction re-serializes known parsed sections and
+        // independently validates them; opaque world tile / cell sections stay
+        // refused because their internal absolute offsets cannot be rebuilt.
+        return package.summary.data_resource_offset == GAbsentDataResources &&
+               package.summary.cell_export_count == 0 && package.summary.cell_import_count == 0 &&
+               package.preload_dependencies.empty() && !package.world_tile_info.present &&
+               package.summary.world_tile_info_data_offset == 0 &&
+               package.summary.package_flags == 0U;
+    }
     return package.summary.data_resource_offset == GAbsentDataResources &&
            package.summary.cell_export_count == 0 && package.summary.cell_import_count == 0 &&
            package.soft_object_paths.entries.empty() && package.gatherable_text.entries.empty() &&
@@ -142,17 +179,33 @@ ValueResult<PackageSummary> read_original_summary(const Package& package) {
 /** Compare the original raw summary/entry range to the version-aware codecs. */
 ValueResult<ExportTable> read_exact_original_exports(const Package& package,
                                                      const PackageSummary& original_summary,
+                                                     const NameTable& original_names,
                                                      std::uint64_t header_size) {
     const std::span<const std::uint8_t> original(package.original_bytes);
     const SectionRange& summary_range = package.summary_range;
     const SectionRange& export_range = package.export_range;
+    if (original_summary.export_count == 0) {
+        if (summary_range.offset != 0 || !summary_range.present ||
+            original_summary.summary_end_offset != summary_range.end ||
+            original_summary.export_offset < 0 ||
+            static_cast<std::uint64_t>(original_summary.export_offset) > header_size ||
+            (export_range.present && export_range.size() != 0U) ||
+            !package.original_export_offsets.empty()) {
+            return std::unexpected(refused("Original zero-export summary is invalid"));
+        }
+        return ExportTable{};
+    }
     if (!summary_range.present || summary_range.offset != 0 || !export_range.present ||
         !export_range.size() || export_range.end > header_size ||
         summary_range.end > export_range.offset ||
         original_summary.summary_end_offset != summary_range.end ||
         original_summary.export_offset != static_cast<std::int32_t>(export_range.offset) ||
         original_summary.export_count < 0 ||
-        static_cast<std::size_t>(original_summary.export_count) > package.exports.size()) {
+        (!reconstruction_active(package) &&
+         static_cast<std::size_t>(original_summary.export_count) > package.exports.size()) ||
+        (reconstruction_active(package) &&
+         static_cast<std::size_t>(original_summary.export_count) !=
+             package.original_export_offsets.size())) {
         return std::unexpected(
             refused("Cannot verify the original summary and export table ranges"));
     }
@@ -168,7 +221,7 @@ ValueResult<ExportTable> read_exact_original_exports(const Package& package,
     std::uint64_t end = 0;
     const Status read = table.read(reader, original_summary.export_count,
                                    original_summary.export_offset, original_summary.versions,
-                                   package.names, header_size, package.limits, diagnostics, end);
+                                   original_names, header_size, package.limits, diagnostics, end);
     if (!read || end != export_range.end) {
         return std::unexpected(refused("The original export table could not be consumed exactly"));
     }
@@ -277,40 +330,51 @@ struct PreservedSection {
     const std::vector<std::uint8_t>* blob;
     const SectionRange* range;
     bool present;
+    std::uint64_t mask_bit = 0U;
 };
 
 Status check_preserved_header_sections(const Package& package, const HeaderBlobs& blobs) {
+    const std::uint64_t rebuilt_mask =
+        reconstruction_active(package) ? package.reconstruction.rebuilt_sections_mask : 0U;
+    const auto rebuilt = [&](std::uint64_t bit) { return (rebuilt_mask & bit) != 0U; };
     const std::span<const std::uint8_t> original(package.original_bytes);
-    const std::uint64_t name_size = package.name_range.size();
-    if (name_size > blobs.names.size() || name_size > original.size() ||
-        package.name_range.offset > original.size() - name_size ||
-        !std::ranges::equal(original.subspan(static_cast<std::size_t>(package.name_range.offset),
-                                             static_cast<std::size_t>(name_size)),
-                            std::span<const std::uint8_t>(blobs.names).first(name_size))) {
-        return std::unexpected(refused("The name table changed existing entries or ordering"));
+    if (!rebuilt(reconstruction_section::names)) {
+        const std::uint64_t name_size = package.name_range.size();
+        if (name_size > blobs.names.size() || name_size > original.size() ||
+            package.name_range.offset > original.size() - name_size ||
+            !std::ranges::equal(
+                original.subspan(static_cast<std::size_t>(package.name_range.offset),
+                                 static_cast<std::size_t>(name_size)),
+                std::span<const std::uint8_t>(blobs.names).first(name_size))) {
+            return std::unexpected(refused("The name table changed existing entries or ordering"));
+        }
     }
     const PreservedSection sections[] = {
         {"Soft object path table changed while relocating", &blobs.soft_paths,
-         &package.soft_path_range, blobs.has_soft_paths_field},
+         &package.soft_path_range, blobs.has_soft_paths_field, reconstruction_section::soft_paths},
         {"Gatherable text section changed while relocating", &blobs.gatherable,
-         &package.gatherable_range, blobs.has_gatherable_field},
+         &package.gatherable_range, blobs.has_gatherable_field, reconstruction_section::gatherable},
         {"Metadata section changed while relocating", &blobs.metadata, &package.metadata_range,
-         blobs.has_metadata_field},
+         blobs.has_metadata_field, reconstruction_section::metadata},
         {"Import table changed while relocating", &blobs.imports, &package.import_range,
-         blobs.imports.size() == package.import_range.size()},
+         blobs.imports.size() == package.import_range.size(), reconstruction_section::imports},
         {"Depends map changed while relocating", &blobs.depends, &package.depends_range,
-         blobs.depends_present && blobs.depends.size() == package.depends_range.size()},
+         blobs.depends_present && blobs.depends.size() == package.depends_range.size(),
+         reconstruction_section::depends},
         {"Soft package references changed while relocating", &blobs.soft_refs,
-         &package.soft_ref_range, blobs.has_soft_refs_field},
+         &package.soft_ref_range, blobs.has_soft_refs_field, reconstruction_section::soft_refs},
         {"Searchable names changed while relocating", &blobs.searchable, &package.searchable_range,
-         blobs.has_searchable_field},
+         blobs.has_searchable_field, reconstruction_section::searchable},
         {"Import type hierarchies changed while relocating", &blobs.ith, &package.ith_range,
-         blobs.has_ith_field},
+         blobs.has_ith_field, reconstruction_section::import_type_hierarchies},
         {"Preload dependencies changed while relocating", &blobs.preload, &package.preload_range,
-         blobs.has_preload_blob},
+         blobs.has_preload_blob, 0U},
     };
     for (std::size_t index = 0U; index < sizeof(sections) / sizeof(sections[0]); ++index) {
         const PreservedSection& section = sections[index];
+        if (section.mask_bit != 0U && rebuilt(section.mask_bit)) {
+            continue;
+        }
         if (!section.present) {
             if (!section.blob->empty()) {
                 return std::unexpected(refused(section.name));
@@ -347,7 +411,7 @@ Status check_preserved_header_sections(const Package& package, const HeaderBlobs
     } else if (!blobs.thumbnail_placeholder.empty()) {
         return std::unexpected(refused("Thumbnail section presence changed while relocating"));
     }
-    if (blobs.has_registry) {
+    if (blobs.has_registry && !rebuilt(reconstruction_section::registry)) {
         SectionRange registry_range = package.registry_main_range;
         if (package.registry_dep_range.present &&
             package.registry_dep_range.end > registry_range.end) {
@@ -370,7 +434,7 @@ Status check_preserved_header_sections(const Package& package, const HeaderBlobs
                 return refresh;
             }
         }
-    } else if (!blobs.registry_placeholder.empty()) {
+    } else if (!blobs.has_registry && !blobs.registry_placeholder.empty()) {
         return std::unexpected(refused("Asset registry presence changed while relocating"));
     }
     return {};
@@ -408,10 +472,12 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
                           const HeaderOffsets& offsets, bool using_original_layout,
                           std::span<const std::span<const std::uint8_t>> payloads) {
     const PackageSummary& summary = package.summary;
+    const bool reconstructed = reconstruction_active(package);
     if (!package.loaded_from_source || package.programmatic ||
         summary.versions.legacy_file_version != GQualifiedLegacy ||
         summary.versions.ue4 != GQualifiedUE4 || summary.versions.ue5 != GQualifiedUE5 ||
-        summary.versions.licensee != GQualifiedLicensee || summary.package_flags != 0 ||
+        summary.versions.licensee != GQualifiedLicensee ||
+        (!reconstructed && summary.package_flags != 0) ||
         !has_only_known_optional_header(package)) {
         return std::unexpected(
             refused("Relocation requires a stock canonical editor layout without opaque sections"));
@@ -419,12 +485,35 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     const std::size_t count = payloads.size();
     const std::size_t original_count = package.original_export_offsets.size();
     if (count > GMaximumProofExports || package.original_export_sizes.size() != original_count ||
-        original_count > count || package.exports.size() != count ||
+        (!reconstructed && original_count > count) || package.exports.size() != count ||
         package.export_payload_overrides.size() > count ||
         (package.loaded_export_append_proofs.size() > 0U &&
-         package.loaded_export_append_proofs.size() < count)) {
+         package.loaded_export_append_proofs.size() < count) ||
+        (reconstructed && package.reconstruction.export_rows.size() != count)) {
         return std::unexpected(
             refused("The export geometry is outside the displacement proof limits"));
+    }
+    if (reconstructed) {
+        // Original rows must exist for every source row and be referenced by a
+        // valid provenance record; each original row has at most one
+        // original/modified owner while duplicates may share a source row.
+        std::vector<bool> original_owned(original_count, false);
+        for (const ExportRowProvenance& row : package.reconstruction.export_rows) {
+            if (row.origin == ExportRowOrigin::appended) {
+                continue;
+            }
+            if (row.original_index >= original_count) {
+                return std::unexpected(
+                    refused("Export reconstruction provenance references an unknown original row"));
+            }
+            if (row.origin != ExportRowOrigin::duplicated) {
+                if (original_owned[row.original_index]) {
+                    return std::unexpected(
+                        refused("Two reconstructed rows claim the same original export row"));
+                }
+                original_owned[row.original_index] = true;
+            }
+        }
     }
     const ValueResult<PackageSummary> original_summary = read_original_summary(package);
     if (!original_summary) {
@@ -435,6 +524,9 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
         static_cast<std::uint64_t>(original_summary->total_header_size);
     const std::uint64_t end = package.end_tag_offset;
     const std::span<const std::uint8_t> original(package.original_bytes);
+    if (reconstructed && original_count > GMaximumProofExports) {
+        return std::unexpected(refused("Original export inventory exceeds proof limits"));
+    }
     if (original_summary->total_header_size <= 0 || header_size > end || end > original.size() ||
         package.original_bytes.size() < GEndTagBytes) {
         return std::unexpected(
@@ -467,13 +559,68 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     if (!header_is_exactly_covered(package, header_size)) {
         return std::unexpected(refused("The original header contains uninterpreted bytes"));
     }
+    NameTable original_names;
+    {
+        BinaryReader source_reader(original, package.byte_swapped);
+        Diagnostics original_diagnostics;
+        std::uint64_t names_end = 0;
+        const Status names_status =
+            original_names.read(source_reader, original_summary->name_count,
+                                original_summary->name_offset, original_summary->versions,
+                                header_size, package.limits, original_diagnostics, names_end);
+        if (!names_status) {
+            return std::unexpected(refused("Original name table could not be read independently"));
+        }
+    }
     const ValueResult<ExportTable> baseline =
-        read_exact_original_exports(package, *original_summary, header_size);
+        read_exact_original_exports(package, *original_summary, original_names, header_size);
     if (!baseline) {
         return std::unexpected(baseline.error());
     }
     if ((*baseline).size() != original_count) {
         return std::unexpected(refused("The original and proposed export inventories differ"));
+    }
+    // Build an immutable source-context package so original payloads are proved
+    // against the original name/import tables rather than edited candidate tables.
+    Package source_context = package;
+    source_context.exports = *baseline;
+    {
+        source_context.names = std::move(original_names);
+        if (original_summary->import_count > 0) {
+            BinaryReader import_reader(original, package.byte_swapped);
+            ImportTable original_imports;
+            Diagnostics import_diagnostics;
+            std::uint64_t imports_end = 0;
+            const Status imports_status = original_imports.read(
+                import_reader, original_summary->import_count, original_summary->import_offset,
+                original_summary->versions, source_context.names, header_size, package.limits,
+                import_diagnostics, imports_end);
+            if (!imports_status) {
+                return std::unexpected(
+                    refused("Original import table could not be read independently"));
+            }
+            source_context.imports = std::move(original_imports);
+        }
+        if (original_summary->versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) &&
+            original_summary->soft_object_paths_count > 0) {
+            BinaryReader soft_reader(original, package.byte_swapped);
+            SoftObjectPathTable original_soft;
+            Diagnostics soft_diagnostics;
+            std::uint64_t soft_end = 0;
+            const VersionView original_versions(original_summary->versions,
+                                                original_summary->custom_versions);
+            const Status soft_status = original_soft.read(
+                soft_reader, original_summary->soft_object_paths_count,
+                original_summary->soft_object_paths_offset, original_versions, source_context.names,
+                header_size, package.limits, soft_diagnostics, soft_end);
+            if (!soft_status) {
+                return std::unexpected(
+                    refused("Original soft object path table could not be read independently"));
+            }
+            source_context.soft_object_paths = std::move(original_soft);
+        } else {
+            source_context.soft_object_paths.entries.clear();
+        }
     }
     HeaderBlobs baseline_blobs = blobs;
     baseline_blobs.imports = original_blob(original, package.import_range);
@@ -523,17 +670,135 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     proof.layout = offsets;
     std::uint64_t old_cursor = header_size;
     std::uint64_t new_cursor = offsets.total_header_size;
+    std::uint64_t proved_payload_bytes = 0U;
+    if (reconstructed) {
+        // Verify the full original export body geometry and prove every source
+        // row that is removed, moved or retained by provenance.
+        if (original_count > 0U) {
+            for (std::size_t index = 0; index < original_count; ++index) {
+                const std::int64_t old_size_signed = package.original_export_sizes[index];
+                const std::int64_t old_offset_signed = package.original_export_offsets[index];
+                if (old_size_signed <= 0 || old_offset_signed < 0 ||
+                    static_cast<std::uint64_t>(old_offset_signed) != old_cursor ||
+                    static_cast<std::uint64_t>(old_size_signed) > end - old_cursor) {
+                    return std::unexpected(
+                        refused("An original export has a gap or ambiguous span"));
+                }
+                const ExportEntry& before = (*baseline)[index];
+                if (before.serial_size != old_size_signed ||
+                    before.serial_offset != old_offset_signed) {
+                    return std::unexpected(
+                        refused("The original export table disagrees with original offsets"));
+                }
+                const std::span<const std::uint8_t> previous =
+                    original.subspan(static_cast<std::size_t>(old_cursor),
+                                     static_cast<std::size_t>(old_size_signed));
+                if (static_cast<std::uint64_t>(old_size_signed) > GMaximumProofPayloadBytes ||
+                    proved_payload_bytes >
+                        GMaximumProofPayloadBytes - static_cast<std::uint64_t>(old_size_signed)) {
+                    return std::unexpected(
+                        refused("Original export rows exceed proof byte limits"));
+                }
+                proved_payload_bytes += static_cast<std::uint64_t>(old_size_signed);
+                const Status old_proved =
+                    prove_relocatable_export(source_context, before, previous);
+                if (!old_proved) {
+                    return std::unexpected(
+                        refused("An original export is not proved offset-independent"));
+                }
+                old_cursor += static_cast<std::uint64_t>(old_size_signed);
+            }
+            if (old_cursor != expected_old_end) {
+                return std::unexpected(refused("The original export payloads do not end at the end "
+                                               "tag or proved bulk region"));
+            }
+        }
+    }
     for (std::size_t index = 0; index < count; ++index) {
-        const bool is_original = index < original_count;
+        const bool is_original = reconstructed ? package.reconstruction.export_rows[index].origin !=
+                                                     ExportRowOrigin::appended
+                                               : index < original_count;
         const ExportEntry& current = package.exports[index];
         const bool replaced = is_original && index < package.export_payload_overrides.size() &&
                               package.export_payload_overrides[index].has_value();
         const std::uint64_t new_size = payloads[index].size();
-        if (new_size == 0U || new_size > GMaximumProofPayloadBytes ||
-            new_cursor - header_size > GMaximumProofPayloadBytes - new_size) {
+        if (!reconstructed && new_size > GMaximumProofPayloadBytes) {
             return std::unexpected(refused("An appended or moved export exceeds proof limits"));
         }
-        if (is_original) {
+        if (!reconstructed) {
+            if (proved_payload_bytes > GMaximumProofPayloadBytes - new_size) {
+                return std::unexpected(refused("An export row exceeds proof byte limits"));
+            }
+            proved_payload_bytes += new_size;
+        }
+        if (reconstructed) {
+            if (new_size == 0U || new_size > GMaximumProofPayloadBytes ||
+                proved_payload_bytes > GMaximumProofPayloadBytes - new_size) {
+                return std::unexpected(refused("An export row exceeds proof byte limits"));
+            }
+            proved_payload_bytes += new_size;
+        }
+        if (reconstructed && is_original) {
+            const ExportRowProvenance& provenance = package.reconstruction.export_rows[index];
+            const ExportEntry& before = (*baseline)[provenance.original_index];
+            const std::uint64_t old_size_signed = static_cast<std::uint64_t>(
+                package.original_export_sizes[provenance.original_index]);
+            const std::uint64_t old_offset_signed = static_cast<std::uint64_t>(
+                package.original_export_offsets[provenance.original_index]);
+            const std::span<const std::uint8_t> previous =
+                original.subspan(static_cast<std::size_t>(old_offset_signed),
+                                 static_cast<std::size_t>(old_size_signed));
+            if (provenance.origin == ExportRowOrigin::original) {
+                if (!exact_edit_metadata(before, current, new_size, replaced)) {
+                    return std::unexpected(refused(
+                        "An original export changed entry fields without modification provenance"));
+                }
+                if (replaced) {
+                    const Status new_proved =
+                        prove_relocatable_export(package, current, payloads[index]);
+                    if (!new_proved) {
+                        return std::unexpected(
+                            refused("A replacement export is not proved offset-independent"));
+                    }
+                } else {
+                    const std::uint32_t original_index = provenance.original_index;
+                    if (original_index < package.original_export_offsets.size() &&
+                        package.original_export_offsets[original_index] == current.serial_offset &&
+                        package.original_export_sizes[original_index] == current.serial_size) {
+                        // Unmoved original bytes must be identical.
+                        if (!std::ranges::equal(previous, payloads[index])) {
+                            return std::unexpected(refused("An unrelated export's bytes changed"));
+                        }
+                    } else {
+                        if (!std::ranges::equal(previous, payloads[index])) {
+                            return std::unexpected(refused("A relocated original export changed "
+                                                           "payload bytes without override"));
+                        }
+                    }
+                }
+            } else if (provenance.origin == ExportRowOrigin::modified) {
+                const Status new_proved =
+                    prove_relocatable_export(package, current, payloads[index]);
+                if (!new_proved) {
+                    return std::unexpected(
+                        refused("A modified export is not proved offset-independent"));
+                }
+            } else {
+                // duplicated: duplicate payload is either the original proved
+                // bytes or a newly proved replacement (which carries an override).
+                if (replaced) {
+                    const Status new_proved =
+                        prove_relocatable_export(package, current, payloads[index]);
+                    if (!new_proved) {
+                        return std::unexpected(
+                            refused("A duplicated export is not proved offset-independent"));
+                    }
+                } else if (!std::ranges::equal(previous, payloads[index])) {
+                    return std::unexpected(
+                        refused("A duplicated export payload differs from its source"));
+                }
+            }
+        } else if (!reconstructed && is_original) {
             const ExportEntry& before = (*baseline)[index];
             const std::int64_t old_size_signed = package.original_export_sizes[index];
             const std::int64_t old_offset_signed = package.original_export_offsets[index];
@@ -548,14 +813,14 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
             }
             const std::uint64_t old_size = static_cast<std::uint64_t>(old_size_signed);
             const std::span<const std::uint8_t> previous = original.subspan(old_cursor, old_size);
-            const Status old_proved = prove_offset_independent_uobject(package, before, previous);
+            const Status old_proved = prove_relocatable_export(source_context, before, previous);
             if (!old_proved) {
                 return std::unexpected(
                     refused("An original export is not entirely proved offset-independent"));
             }
             if (replaced) {
                 const Status new_proved =
-                    prove_offset_independent_uobject(package, current, payloads[index]);
+                    prove_relocatable_export(package, current, payloads[index]);
                 if (!new_proved) {
                     return std::unexpected(
                         refused("A replacement export is not entirely proved offset-independent"));
@@ -569,15 +834,24 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
                 index < package.loaded_export_append_proofs.size()
                     ? package.loaded_export_append_proofs[index]
                     : LoadedExportAppendProof::none;
-            if (append_proof != LoadedExportAppendProof::canonical_offset_independent_uobject) {
-                return std::unexpected(
-                    refused("An appended export lacks the canonical offset-independent proof"));
-            }
-            const Status new_proved =
-                prove_offset_independent_uobject(package, current, payloads[index]);
-            if (!new_proved) {
-                return std::unexpected(
-                    refused("An appended export is not a proved offset-independent UObject"));
+            if (reconstructed) {
+                const Status new_proved =
+                    prove_relocatable_export(package, current, payloads[index]);
+                if (!new_proved) {
+                    return std::unexpected(
+                        refused("An appended export is not proved offset-independent"));
+                }
+            } else {
+                if (append_proof != LoadedExportAppendProof::canonical_offset_independent_uobject) {
+                    return std::unexpected(
+                        refused("An appended export lacks the canonical offset-independent proof"));
+                }
+                const Status new_proved =
+                    prove_offset_independent_uobject(package, current, payloads[index]);
+                if (!new_proved) {
+                    return std::unexpected(
+                        refused("An appended export is not a proved offset-independent UObject"));
+                }
             }
         }
         ExportEntry moved = current;
@@ -586,7 +860,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
         proof.exports.push_back(moved);
         new_cursor += new_size;
     }
-    if (old_cursor != expected_old_end) {
+    if (!reconstructed && old_cursor != expected_old_end) {
         return std::unexpected(refused(
             "The original export payloads do not end at the end tag or proved bulk region"));
     }

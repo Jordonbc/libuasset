@@ -320,6 +320,39 @@ void test_ofpa_external_packages_allocation_sweep() {
         });
 }
 
+/** Sweeps registered-context OFPA external package validation with a NULL context. */
+void test_ofpa_external_packages_with_context_allocation_sweep() {
+    PackageOwner package = make_ofpa_external_package();
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    struct ExternalPackageContextOutputs {
+        uasset_ofpa_external_package_report* report = nullptr;
+    };
+    sweep_package_case<ExternalPackageContextOutputs>(
+        "uasset_package_validate_ofpa_external_packages_with_context", package.get(),
+        [](const uasset_package* p, ExternalPackageContextOutputs& o, uasset_error* e) {
+            return uasset_package_validate_ofpa_external_packages_with_context(p, nullptr, nullptr,
+                                                                               &o.report, e);
+        },
+        [](const ExternalPackageContextOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.report != nullptr);
+                if (o.report != nullptr) {
+                    CHECK(uasset_ofpa_external_package_report_missing_count(o.report) > 0U);
+                }
+            } else if (!r.escaped_exception) {
+                CHECK(o.report == nullptr);
+            }
+        },
+        [](ExternalPackageContextOutputs& o) {
+            if (o.report != nullptr) {
+                uasset_ofpa_external_package_report_release(o.report);
+            }
+        });
+}
+
 } // namespace
 
 int main() {
@@ -332,6 +365,7 @@ int main() {
     test_world_composition_consistency_allocation_sweep();
     test_ofpa_package_metadata_allocation_sweep();
     test_ofpa_external_packages_allocation_sweep();
+    test_ofpa_external_packages_with_context_allocation_sweep();
     if (allocation_test::GFailures == 0) {
         std::printf("[PASS] unit.allocation_world_validation_sweeps_tests\n");
         return 0;

@@ -7,7 +7,9 @@
 #include "core/numeric_types.h"
 #include "package/package_object_class.h"
 #include "property/name_property_codec.h"
+#include "property/object_flags_private.h"
 #include "property/property_container_layout.h"
+#include "property/property_tag_predicates.h"
 #include "property/property_values.h"
 
 namespace libuasset {
@@ -18,7 +20,6 @@ namespace {
 
 constexpr const char* GSection = "tagged-value-edit";
 constexpr std::size_t GMaximumValueBytes = GMaxNumericContainerValueBytes;
-constexpr std::uint32_t GClassDefaultObject = 0x00000010U;
 
 /** Existing leaf framing without native/unknown/active override/external flags. */
 bool supported_tag_header(const TaggedPropertyTag& tag) {
@@ -27,8 +28,7 @@ bool supported_tag_header(const TaggedPropertyTag& tag) {
     // reconstructed by the version-selected tag writer. Modern extension flags
     // and nonzero masks still require raw preservation and are refused here.
     const bool inert_extension = tag.has_extensions && !tag.modern && tag.extension_mask == 0U;
-    return tag.has_value_bytes && !tag.skipped_serialize && !tag.bool_true &&
-           !tag.has_unknown_flags && !tag.has_binary_or_native_serialize &&
+    return !tag.has_unknown_flags && !tag.has_binary_or_native_serialize &&
            (inert_extension || !tag.has_extensions) &&
            !(tag.has_overridable_information && tag.experimental_overridable_logic) &&
            !(tag.has_external_objects && tag.experimental_external_objects) &&
@@ -45,6 +45,23 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "A tag has unproved reconstruction framing or size",
                                           GSection));
+    }
+    if (property_mutation_detail::tag_has_no_value_region(tag)) {
+        if (tag.has_value_bytes || tag.size != 0 || !bytes.empty()) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "No-value property framing carries value bytes",
+                                              GSection));
+        }
+        if (tag.root_type_name == "BoolProperty" && tag.modern &&
+            (tag.type_tree.size() != 1U || !tag.type_tree.front().children.empty())) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "BoolProperty type tree has children", GSection));
+        }
+        return {};
+    }
+    if (!tag.has_value_bytes) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Property tag has no bounded value framing", GSection));
     }
     const std::string_view type = tag.root_type_name;
     if (type == "StrProperty") {
@@ -112,11 +129,22 @@ Status prove_reconstructable_tagged_stream(const Package& source,
         if (tag.terminator) {
             continue;
         }
-        if (tag.tag_offset > script.size() || tag.tag_size > script.size() - tag.tag_offset ||
-            tag.value_offset != tag.tag_offset + tag.tag_size ||
-            tag.value_size > script.size() - tag.value_offset) {
+        if (tag.tag_offset > script.size() || tag.tag_size > script.size() - tag.tag_offset) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Tag does not fit the proved script", GSection));
+        }
+        if (property_mutation_detail::tag_has_no_value_region(tag)) {
+            const Status supported = prove_reconstructable_tagged_value(source, tag, {});
+            if (!supported) {
+                return supported;
+            }
+            continue;
+        }
+        if (tag.value_offset != tag.tag_offset + tag.tag_size || tag.value_offset > script.size() ||
+            tag.value_size > script.size() - tag.value_offset) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Tag value does not fit the proved script",
+                                              GSection));
         }
         const Status supported = prove_reconstructable_tagged_value(
             source, tag,
@@ -134,7 +162,7 @@ Status prove_offset_independent_uobject(const Package& package, const ExportEntr
     if (!entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset <= 0 ||
         static_cast<std::uint64_t>(entry.script_serialization_end_offset) > payload.size() ||
-        (entry.object_flags & GClassDefaultObject) != 0U ||
+        (entry.object_flags & object_flag_detail::kAuthorableObjectFlagClassDefaultObject) != 0U ||
         !is_exact_core_uobject_class(package, entry.class_index, "Object")) {
         return std::unexpected(make_error(ErrorCategory::preservation,
                                           "Cannot prove an ordinary exact native UObject frame",

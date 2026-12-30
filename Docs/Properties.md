@@ -116,6 +116,32 @@ must share the same origin; other leaf kinds, nonnumeric nodes, or mismatched
 trees fail, and success stales the snapshot. This is not general nested
 editing.
 
+### Semantic edit sessions
+
+For nested structs, containers, maps, optionals, strings, names, references,
+text and delegates, use an edit session from `uasset_package_edit_begin`.
+`uasset_edit_session_apply_property` applies one path-addressed mutation
+(`UASSET_EDIT_REPLACE`, `UASSET_EDIT_INSERT`, `UASSET_EDIT_REMOVE`,
+`UASSET_EDIT_OPTIONAL_SET`, `UASSET_EDIT_OPTIONAL_UNSET`) to an export selected
+by canonical path; `uasset_edit_session_apply_object` creates, duplicates,
+modifies or removes an object export by path. All changes stay staged until
+`uasset_edit_session_commit` validates, serializes and publishes them into the
+live package; on success commit closes the session, while a failed commit leaves
+the session open and the live package unchanged. `uasset_edit_session_rollback`
+discards staged changes and closes the session. Any failed apply, commit or
+rollback leaves staged and live state unchanged. Enum values (including
+enum-backed byte properties and enum leaves inside containers/maps) require the
+optional `uasset_edit_enum_resolver` membership callback to verify each
+candidate entry name; without a resolver, enum edits fail closed as schema
+unresolved. Resolver callbacks must not re-enter the session: apply/commit calls
+made from a callback are rejected, a callback release defers deletion until the
+outer call returns, and rollback is ignored while busy. Unsupported,
+schema-dependent or unproved layouts fail closed rather than guessing. This
+session is the simple API for ordinary semantic mutation and authoring; it adds
+no raw table or payload access. Use the normal package writer after committing.
+See the declaration comments in
+[`libuasset.h`](../include/libuasset/libuasset.h).
+
 ## Advanced property APIs
 
 Advanced headers live under `include/libuasset/advanced/property/` and share
@@ -167,6 +193,10 @@ the same package handles, statuses, and error structures.
   schema nodes, encoded default value bytes, and a serialized tagged stream,
   reporting present/default/redirected/ambiguous/unresolved fields without
   guessing omitted defaults.
+- [`property_mutation.h`](../include/libuasset/advanced/property/property_mutation.h)
+  applies one path-addressed semantic mutation to a live package export with
+  caller-supplied enum and immutable-struct schema context; staged transactions
+  are available through [`transaction.h`](../include/libuasset/advanced/package/transaction.h).
 
 These interfaces cover specific bounded operations, not arbitrary object or
 container editing. Schema-dependent cases (legacy container inner types, enum

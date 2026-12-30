@@ -28,7 +28,7 @@ typedef struct uasset_import_info {
     uint8_t has_package_name;
     /** Nonzero when the import is optional. */
     uint8_t import_optional;
-    /** Reserved padding. */
+    /** Reserved padding; must be zero. */
     uint8_t reserved[2];
 } uasset_import_info;
 
@@ -89,7 +89,7 @@ typedef struct uasset_export_info {
     uint32_t package_guid_words[4];
     /** Nonzero when the legacy PackageGuid field was serialized (UE5 < 1005). */
     uint8_t has_package_guid;
-    /** Reserved padding; zero. */
+    /** Reserved padding; must be zero. */
     uint8_t reserved[3];
 } uasset_export_info;
 
@@ -118,18 +118,20 @@ UASSET_API uasset_status uasset_package_get_export(uasset_package* package, uint
                                                    uasset_error* error);
 
 /**
- * Appends an import entry. Loaded packages accept append-only imports only
- * when the existing layout satisfies the writer's safe relocation proof;
- * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
+ * Appends an import entry. info reserved padding must be zero. Loaded packages
+ * accept append-only imports only when the existing layout satisfies the
+ * writer's safe relocation proof; offset-table, trailer, opaque-tail, bulk and
+ * unknown layouts are refused.
  */
 UASSET_API uasset_status uasset_package_add_import(uasset_package* package,
                                                    const uasset_import_info* info,
                                                    uint32_t* out_import_index, uasset_error* error);
 
 /**
- * Appends an export and payload. Loaded packages require the canonical
- * offset-independent UObject payload proof; arbitrary opaque bytes and
- * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
+ * Appends an export and payload. info reserved padding must be zero and
+ * payload_size must fit supported span bounds. Loaded packages require the
+ * canonical offset-independent UObject payload proof; arbitrary opaque bytes
+ * and offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
  */
 UASSET_API uasset_status uasset_package_add_export(uasset_package* package,
                                                    const uasset_export_info* info,

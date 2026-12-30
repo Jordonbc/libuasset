@@ -5,6 +5,7 @@
 
 #include <libuasset/libuasset.h>
 
+#include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 
@@ -140,9 +141,11 @@ typedef enum uasset_ofpa_external_reference_source_kind {
  * A reference occurrence is one classified OFPA external actor package path
  * found in a source field. Non-OFPA, malformed and external-object paths are
  * not counted. Unique paths are deduplicated using ASCII case-insensitive
- * object-path equality and probed once; existing and missing counts are unique
- * package path counts. callback_invoked is nonzero when the probe was called
- * for at least one unique path.
+ * object-path equality and resolved once; existing and missing counts are
+ * unique package path counts covering both callback probe and registered
+ * external-schema-context resolution. callback_invoked is nonzero only for the
+ * callback entry point and only when the probe ran for at least one unique
+ * path; the registered-context entry point always reports zero.
  */
 typedef struct uasset_ofpa_external_package_validation_info {
     /** Size of this structure in bytes, set by the library. */
@@ -237,6 +240,44 @@ UASSET_API uasset_status uasset_package_validate_ofpa_external_packages(
     const uasset_package* package, const uasset_world_partition_versions* versions,
     uasset_ofpa_external_package_exists_fn exists, void* user_data,
     uasset_ofpa_external_package_report** out_report, uasset_error* error);
+
+/**
+ * Validates OFPA external actor package references against registered packages.
+ *
+ * Callback-free variant of uasset_package_validate_ofpa_external_packages with
+ * identical reference discovery, classification, deduplication, descriptor gate
+ * handling, diagnostics and report contents. Existence is resolved by ASCII
+ * case-insensitive object-path lookup of each unique package path against the
+ * borrowed uasset_external_schema_context registration table; a registered
+ * path is reported existing and an unregistered path is reported missing.
+ * Registered package contents and metadata are never opened, parsed,
+ * inspected, validated or modified, and no external package file, directory
+ * or asset registry is opened or scanned.
+ *
+ * context is optional and borrowed. A NULL context behaves as an empty
+ * registration table, so every discovered reference is reported missing. The
+ * caller keeps context and every registered package handle alive and immutable
+ * during the call; validation never retains, releases or modifies them. The
+ * returned report owns copies of missing paths and remains valid after context
+ * or registered packages are released. report info.callback_invoked is always
+ * zero because no callback runs; all other info counts and missing entries
+ * match the callback entry point given an equivalent probe.
+ *
+ * On success caller owns *out_report and releases it with
+ * uasset_ofpa_external_package_report_release. On failure *out_report is
+ * unchanged and error, when non-NULL, describes the failure.
+ *
+ * @param package Non-NULL read-only package handle.
+ * @param versions Optional explicit World Partition gate values.
+ * @param context Optional borrowed external schema context registry.
+ * @param out_report Non-NULL owned report output.
+ * @param error Optional error output.
+ * @return UASSET_OK or an argument/decode/allocation error status.
+ */
+UASSET_API uasset_status uasset_package_validate_ofpa_external_packages_with_context(
+    const uasset_package* package, const uasset_world_partition_versions* versions,
+    uasset_external_schema_context* context, uasset_ofpa_external_package_report** out_report,
+    uasset_error* error);
 
 /**
  * Copies summary counts from one external package validation report.

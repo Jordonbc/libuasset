@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string>
@@ -69,6 +70,12 @@ struct uasset_package {
     libuasset::Package package;
     /** Allocated only when this handle issues a package-bound edit snapshot. */
     std::shared_ptr<const libuasset::c_api_detail::PackageEditOwner> edit_owner;
+    /**
+     * True when this handle owns its allocation and may be deleted by
+     * uasset_package_release. Transaction-scoped borrowed handles clear this so
+     * releasing them is a safe no-op and never deletes an embedded member.
+     */
+    bool owned = true;
 };
 
 /**
@@ -109,6 +116,27 @@ inline bool matches_package_edit_owner(const uasset_package& package,
                                        const PackageEditOwnerToken& token) noexcept {
     const std::shared_ptr<const PackageEditOwner> current = token.lock();
     return current && current == package.edit_owner;
+}
+
+/**
+ * Reports whether a byte count fits every supported span and offset bound.
+ *
+ * @param size Byte count to check.
+ * @return True when size fits both PTRDIFF_MAX and INT64_MAX.
+ */
+inline bool supported_byte_count(std::size_t size) noexcept {
+    return size <= static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()) &&
+           size <= static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max());
+}
+
+/**
+ * Reports whether a count fits the 32-bit public count field without truncation.
+ *
+ * @param count Internal count to check.
+ * @return True when count is at most UINT32_MAX.
+ */
+inline bool supported_u32_count(std::size_t count) noexcept {
+    return count <= static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max());
 }
 
 /**
@@ -270,6 +298,17 @@ uasset_status make_uasset_strings_stack(
     uasset_error* error);
 
 /**
+ * Fills a public import info aggregate from a parsed import entry.
+ *
+ * The output is zero-initialized before fields are copied, including reserved
+ * padding.
+ *
+ * @param entry Parsed internal import entry.
+ * @param out_info Destination public aggregate.
+ */
+void fill_import_info(const ImportEntry& entry, uasset_import_info& out_info) noexcept;
+
+/**
  * Fills a public export info aggregate from a parsed export entry.
  *
  * The output is zero-initialized before fields are copied, including the legacy
@@ -279,5 +318,35 @@ uasset_status make_uasset_strings_stack(
  * @param out_info Destination public aggregate.
  */
 void fill_export_info(const ExportEntry& entry, uasset_export_info& out_info) noexcept;
+
+/**
+ * Converts and validates a public import info aggregate into an internal entry.
+ *
+ * Rejects nonzero reserved padding with UASSET_ERROR_INVALID_ARGUMENT.
+ *
+ * @param info Public import description to validate and convert.
+ * @param out Receives the internal import entry on success.
+ * @param section Logical section for invalid-argument diagnostics.
+ * @param error Optional error output.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for nonzero reserved bytes.
+ */
+uasset_status import_entry_from_info(const uasset_import_info& info, ImportEntry& out,
+                                     const char* section, uasset_error* error);
+
+/**
+ * Converts and validates a public export info aggregate into an internal entry.
+ *
+ * Rejects nonzero reserved padding with UASSET_ERROR_INVALID_ARGUMENT and sets
+ * script offset presence from stores_offsets.
+ *
+ * @param info Public export description to validate and convert.
+ * @param stores_offsets True when the package version serializes script offsets.
+ * @param out Receives the internal export entry on success.
+ * @param section Logical section for invalid-argument diagnostics.
+ * @param error Optional error output.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for nonzero reserved bytes.
+ */
+uasset_status export_entry_from_info(const uasset_export_info& info, bool stores_offsets,
+                                     ExportEntry& out, const char* section, uasset_error* error);
 
 } // namespace libuasset::c_api_detail

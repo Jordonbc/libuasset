@@ -61,7 +61,8 @@ target_link_libraries(my_consumer PRIVATE libuasset::libuasset)
 
 The simple header `<libuasset/libuasset.h>` contains a complete strict-C11
 workflow: open, read metadata, find an export by canonical path, resolve its
-path, read/edit a property, validate, save to a separate output and reopen.
+path, read/edit a property or stage changes in a transactional edit session,
+validate, save to a separate output and reopen.
 The [C11 validation example](../Examples/validate_package.c) opens a package
 read-only, prints diagnostics and validates it, with optional `SavedHash`
 verification; `Examples/edit_property.cpp` shows a similar standalone workflow.

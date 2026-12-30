@@ -26,6 +26,7 @@ using libuasset::ErrorCategory;
 using libuasset::ParseLimits;
 using libuasset::SectionInspectionSnapshot;
 using libuasset::c_api_detail::fill_export_info;
+using libuasset::c_api_detail::fill_import_info;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_public_parse_limits;
 using libuasset::c_api_detail::set_error;
@@ -34,18 +35,6 @@ using namespace libuasset::inspection_api;
 
 /** Source label used for opened in-memory inputs. */
 constexpr const char* GMemorySource = "<memory>";
-
-/** Writes one import entry into the public aggregate. */
-void fill_import_info(const libuasset::ImportEntry& entry, uasset_import_info& out_info) noexcept {
-    std::memset(&out_info, 0, sizeof(out_info));
-    out_info.class_package = uasset_name_ref{entry.class_package.index, entry.class_package.number};
-    out_info.class_name = uasset_name_ref{entry.class_name.index, entry.class_name.number};
-    out_info.outer_index = entry.outer_index;
-    out_info.object_name = uasset_name_ref{entry.object_name.index, entry.object_name.number};
-    out_info.package_name = uasset_name_ref{entry.package_name.index, entry.package_name.number};
-    out_info.has_package_name = entry.has_package_name ? 1U : 0U;
-    out_info.import_optional = entry.import_optional ? 1U : 0U;
-}
 
 } // namespace
 

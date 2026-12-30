@@ -223,6 +223,67 @@ enum class ValidationMode : std::uint8_t {
 };
 
 /**
+ * Origin of one current export row relative to the loaded source package.
+ *
+ * The writer uses this explicit provenance to authorize generic table edits
+ * while retaining its independent payload and header proof checks.
+ */
+enum class ExportRowOrigin : std::uint8_t {
+    /** Row is the original export at original_index (payload may be replaced). */
+    original = 0,
+    /** Row is the original export at original_index with entry fields changed. */
+    modified = 1,
+    /** Row duplicates the original export at original_index under a new index. */
+    duplicated = 2,
+    /** Row was newly authored and has no original source row. */
+    appended = 3,
+};
+
+/**
+ * Provenance recorded for one current export table row.
+ */
+struct ExportRowProvenance {
+    /** How the row relates to the loaded source package. */
+    ExportRowOrigin origin = ExportRowOrigin::original;
+    /** Zero-based original export index for original/modified/duplicated rows. */
+    std::uint32_t original_index = 0U;
+};
+
+/** Header section bits authorized for reserialization by a transaction. */
+namespace reconstruction_section {
+inline constexpr std::uint64_t names = 1ULL << 0U;
+inline constexpr std::uint64_t soft_paths = 1ULL << 1U;
+inline constexpr std::uint64_t gatherable = 1ULL << 2U;
+inline constexpr std::uint64_t metadata = 1ULL << 3U;
+inline constexpr std::uint64_t imports = 1ULL << 4U;
+inline constexpr std::uint64_t exports = 1ULL << 5U;
+inline constexpr std::uint64_t depends = 1ULL << 6U;
+inline constexpr std::uint64_t soft_refs = 1ULL << 7U;
+inline constexpr std::uint64_t searchable = 1ULL << 8U;
+inline constexpr std::uint64_t import_type_hierarchies = 1ULL << 9U;
+inline constexpr std::uint64_t registry = 1ULL << 10U;
+} // namespace reconstruction_section
+
+/**
+ * Explicit reconstruction provenance authorized by a package transaction.
+ *
+ * When present, the writer permits known header sections to be rebuilt from
+ * the in-memory package model and interprets export_rows as the authoritative
+ * mapping from current rows to original source rows. Payload relocation and
+ * dependency/offset integrity are still independently proved.
+ */
+struct PackageReconstructionProof {
+    /** True when a validated authoring operation supplied provenance. */
+    bool present = false;
+    /** Header sections actually reserialized and independently validated. */
+    std::uint64_t rebuilt_sections_mask = 0U;
+    /** One provenance record per current export row. */
+    std::vector<ExportRowProvenance> export_rows;
+    /** True when a table/structural edit requires independent relocation proof. */
+    bool structural_changes = false;
+};
+
+/**
  * Options controlling package loading.
  */
 struct OpenOptions {
@@ -376,6 +437,8 @@ struct Package {
     std::vector<std::int64_t> original_export_offsets;
     /** Original serial sizes of exports from the source header. */
     std::vector<std::int64_t> original_export_sizes;
+    /** Explicit reconstruction provenance set by an authoring transaction. */
+    PackageReconstructionProof reconstruction;
 
     /** Returns the number of export table entries. */
     std::size_t export_count() const noexcept {

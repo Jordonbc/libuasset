@@ -3,6 +3,7 @@
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/world/world_partition_validation.h>
@@ -704,6 +705,389 @@ void test_validation_allocation_containment(bool swapped) {
     CHECK(saw_success);
 }
 
+using ContextOwner = std::unique_ptr<uasset_external_schema_context,
+                                     decltype(&uasset_external_schema_context_release)>;
+
+ContextOwner make_context() {
+    uasset_external_schema_context* raw = nullptr;
+    CHECK(uasset_external_schema_context_create(nullptr, &raw, nullptr) == UASSET_OK);
+    return ContextOwner(raw, uasset_external_schema_context_release);
+}
+
+uasset_ofpa_external_package_report*
+validate_with_context(const uasset_package* package,
+                      const uasset_world_partition_versions* versions,
+                      uasset_external_schema_context* context) {
+    uasset_ofpa_external_package_report* report = nullptr;
+    const uasset_status status = uasset_package_validate_ofpa_external_packages_with_context(
+        package, versions, context, &report, nullptr);
+    CHECK(status == UASSET_OK);
+    return report;
+}
+
+void test_registered_context_equivalence(bool swapped) {
+    const std::string existing_folded =
+        "/Game/__ExternalActors__/Maps/MyMap/5/K6/u13dys1l4sfvib861f35d7";
+    const std::string missing_other =
+        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D9";
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner registered = make_package(swapped, kExistingPath, {});
+    PackageOwner registered_other = make_package(swapped, missing_other.c_str(), {});
+    CHECK(package != nullptr && registered != nullptr && registered_other != nullptr);
+    if (!package || !registered || !registered_other)
+        return;
+    add_soft_package_ref(package.get(), add_name(package.get(), kExistingPath));
+    add_soft_package_ref(package.get(), add_name(package.get(), existing_folded));
+    add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
+    add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
+    const std::uint32_t import_name = add_name(package.get(), missing_other);
+    add_import(package.get(), import_name, 0U, 0, import_name);
+
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    CHECK(uasset_external_schema_context_add_package(context.get(), existing_folded.c_str(),
+                                                     registered.get(), nullptr) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context.get(), missing_other.c_str(),
+                                                     registered_other.get(), nullptr) == UASSET_OK);
+
+    ProbeState probe;
+    probe.existing = {kExistingPath, missing_other};
+    uasset_ofpa_external_package_report* probe_report = nullptr;
+    CHECK(uasset_package_validate_ofpa_external_packages(
+              package.get(), nullptr, exists_probe, &probe, &probe_report, nullptr) == UASSET_OK);
+    uasset_ofpa_external_package_report* context_report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(probe_report != nullptr && context_report != nullptr);
+    if (probe_report != nullptr && context_report != nullptr) {
+        uasset_ofpa_external_package_validation_info probe_info;
+        uasset_ofpa_external_package_validation_info context_info;
+        std::memset(&probe_info, 0, sizeof(probe_info));
+        std::memset(&context_info, 0, sizeof(context_info));
+        CHECK(uasset_ofpa_external_package_report_get_info(probe_report, &probe_info, nullptr) ==
+              UASSET_OK);
+        CHECK(uasset_ofpa_external_package_report_get_info(context_report, &context_info,
+                                                           nullptr) == UASSET_OK);
+        CHECK(context_info.callback_invoked == 0U && probe_info.callback_invoked == 1U);
+        CHECK(probe_info.total_reference_count == context_info.total_reference_count);
+        CHECK(probe_info.unique_package_count == context_info.unique_package_count);
+        CHECK(probe_info.existing_package_count == context_info.existing_package_count);
+        CHECK(probe_info.missing_package_count == context_info.missing_package_count);
+        CHECK(context_info.total_reference_count == 5U && context_info.unique_package_count == 3U);
+        CHECK(context_info.existing_package_count == 2U &&
+              context_info.missing_package_count == 1U);
+        CHECK(uasset_ofpa_external_package_report_missing_count(probe_report) ==
+              uasset_ofpa_external_package_report_missing_count(context_report));
+        for (std::uint32_t index = 0U;
+             index < uasset_ofpa_external_package_report_missing_count(context_report); ++index) {
+            uasset_ofpa_external_package_missing_info probe_missing;
+            uasset_ofpa_external_package_missing_info context_missing;
+            std::memset(&probe_missing, 0, sizeof(probe_missing));
+            std::memset(&context_missing, 0, sizeof(context_missing));
+            uasset_string probe_path = {nullptr, 0U};
+            uasset_string context_path = {nullptr, 0U};
+            CHECK(uasset_ofpa_external_package_report_get_missing(
+                      probe_report, index, &probe_missing, &probe_path, nullptr) == UASSET_OK);
+            CHECK(uasset_ofpa_external_package_report_get_missing(context_report, index,
+                                                                  &context_missing, &context_path,
+                                                                  nullptr) == UASSET_OK);
+            CHECK(probe_missing.source_kind == context_missing.source_kind &&
+                  probe_missing.source_index == context_missing.source_index &&
+                  probe_missing.reference_count == context_missing.reference_count);
+            CHECK(probe_path.data != nullptr && context_path.data != nullptr &&
+                  std::string(probe_path.data) == std::string(context_path.data));
+            uasset_string_release(&probe_path);
+            uasset_string_release(&context_path);
+        }
+    }
+    uasset_ofpa_external_package_report_release(probe_report);
+    uasset_ofpa_external_package_report_release(context_report);
+}
+
+void test_context_null_and_removed_report_missing(bool swapped) {
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner registered = make_package(swapped, kMissingPath, {});
+    CHECK(package != nullptr && registered != nullptr);
+    if (!package || !registered)
+        return;
+    add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
+
+    ProbeState probe;
+    uasset_ofpa_external_package_report* probe_report = nullptr;
+    CHECK(uasset_package_validate_ofpa_external_packages(
+              package.get(), nullptr, exists_probe, &probe, &probe_report, nullptr) == UASSET_OK);
+    CHECK(probe_report != nullptr &&
+          uasset_ofpa_external_package_report_missing_count(probe_report) == 1U);
+    uasset_ofpa_external_package_report_release(probe_report);
+
+    uasset_ofpa_external_package_report* null_report =
+        validate_with_context(package.get(), nullptr, nullptr);
+    CHECK(null_report != nullptr);
+    if (null_report != nullptr) {
+        uasset_ofpa_external_package_validation_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_ofpa_external_package_report_get_info(null_report, &info, nullptr) ==
+              UASSET_OK);
+        CHECK(info.callback_invoked == 0U && info.missing_package_count == 1U &&
+              info.existing_package_count == 0U);
+        CHECK(uasset_ofpa_external_package_report_missing_count(null_report) == 1U);
+    }
+    uasset_ofpa_external_package_report_release(null_report);
+
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    CHECK(uasset_external_schema_context_add_package(context.get(), kMissingPath, registered.get(),
+                                                     nullptr) == UASSET_OK);
+    uasset_ofpa_external_package_report* present_report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(present_report != nullptr);
+    if (present_report != nullptr) {
+        uasset_ofpa_external_package_validation_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_ofpa_external_package_report_get_info(present_report, &info, nullptr) ==
+              UASSET_OK);
+        CHECK(info.existing_package_count == 1U && info.missing_package_count == 0U);
+    }
+    uasset_ofpa_external_package_report_release(present_report);
+
+    CHECK(uasset_external_schema_context_remove_package(context.get(), kMissingPath, nullptr) ==
+          UASSET_OK);
+    uasset_ofpa_external_package_report* removed_report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(removed_report != nullptr);
+    if (removed_report != nullptr) {
+        CHECK(uasset_ofpa_external_package_report_missing_count(removed_report) == 1U);
+        uasset_ofpa_external_package_missing_info missing;
+        std::memset(&missing, 0, sizeof(missing));
+        uasset_string path = {nullptr, 0U};
+        CHECK(uasset_ofpa_external_package_report_get_missing(removed_report, 0U, &missing, &path,
+                                                              nullptr) == UASSET_OK);
+        CHECK(path.data != nullptr && std::string(path.data) == kMissingPath);
+        uasset_string_release(&path);
+    }
+    uasset_ofpa_external_package_report_release(removed_report);
+}
+
+void test_context_registration_and_argument_errors(bool swapped) {
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner first = make_package(swapped, kExistingPath, {});
+    PackageOwner second = make_package(swapped, kExistingPath, {});
+    CHECK(package != nullptr && first != nullptr && second != nullptr);
+    if (!package || !first || !second)
+        return;
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    uasset_error error;
+    std::memset(&error, 0, sizeof(error));
+    CHECK(uasset_external_schema_context_add_package(nullptr, kExistingPath, first.get(), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(context.get(), nullptr, first.get(), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(context.get(), kExistingPath, nullptr,
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_package_count(context.get()) == 0U);
+    CHECK(uasset_external_schema_context_add_package(context.get(), kExistingPath, first.get(),
+                                                     nullptr) == UASSET_OK);
+    const std::string folded = "/game/__externalactors__/maps/mymap/5/k6/u13dys1l4sfvib861f35d7";
+    CHECK(uasset_external_schema_context_add_package(context.get(), folded.c_str(), first.get(),
+                                                     nullptr) == UASSET_OK);
+    CHECK(uasset_external_schema_context_package_count(context.get()) == 1U);
+    CHECK(uasset_external_schema_context_add_package(context.get(), kExistingPath, second.get(),
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_package_count(context.get()) == 1U);
+
+    add_soft_package_ref(package.get(), add_name(package.get(), kExistingPath));
+    uasset_ofpa_external_package_report* report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(report != nullptr);
+    if (report != nullptr) {
+        uasset_ofpa_external_package_validation_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) == UASSET_OK);
+        CHECK(info.unique_package_count == 1U && info.existing_package_count == 1U);
+    }
+    uasset_ofpa_external_package_report_release(report);
+
+    uasset_ofpa_external_package_report* sentinel =
+        reinterpret_cast<uasset_ofpa_external_package_report*>(
+            static_cast<std::uintptr_t>(kSentinelHandle));
+    uasset_ofpa_external_package_report* output = sentinel;
+    std::memset(&error, 0, sizeof(error));
+    CHECK(uasset_package_validate_ofpa_external_packages_with_context(
+              nullptr, nullptr, context.get(), &output, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(output == sentinel);
+    output = sentinel;
+    std::memset(&error, 0, sizeof(error));
+    CHECK(uasset_package_validate_ofpa_external_packages_with_context(
+              package.get(), nullptr, context.get(), nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(output == sentinel);
+    uasset_world_partition_versions bad_versions;
+    std::memset(&bad_versions, 0, sizeof(bad_versions));
+    bad_versions.struct_size = sizeof(bad_versions) - 1U;
+    output = sentinel;
+    std::memset(&error, 0, sizeof(error));
+    CHECK(uasset_package_validate_ofpa_external_packages_with_context(
+              package.get(), &bad_versions, context.get(), &output, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(output == sentinel &&
+          std::strcmp(error.message, "Versions struct_size is too small") == 0);
+}
+
+void test_context_malformed_inputs_and_no_inspection(bool swapped) {
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner registered = make_package(swapped, kExistingPath, {});
+    CHECK(package != nullptr && registered != nullptr);
+    if (!package || !registered)
+        return;
+    // Registered package carries malformed registry metadata; validation must
+    // treat it as path presence only without inspecting or modifying it.
+    CHECK(set_registry_metadata(registered.get(), "/Script/Engine.Actor", "not-base64!!"));
+    const std::size_t registered_names_before = registered->package.names.size();
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    CHECK(uasset_external_schema_context_add_package(context.get(), kExistingPath, registered.get(),
+                                                     nullptr) == UASSET_OK);
+    add_soft_package_ref(package.get(), add_name(package.get(), kExistingPath));
+    uasset_ofpa_external_package_report* report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(report != nullptr);
+    if (report != nullptr) {
+        uasset_ofpa_external_package_validation_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) == UASSET_OK);
+        CHECK(info.existing_package_count == 1U && info.missing_package_count == 0U);
+    }
+    uasset_ofpa_external_package_report_release(report);
+    CHECK(registered->package.names.size() == registered_names_before);
+
+    PackageOwner malformed = make_package(swapped, "/Game/Maps/MyMap", {});
+    CHECK(malformed != nullptr);
+    if (!malformed)
+        return;
+    const std::uint32_t name_index = add_name(malformed.get(), kMissingPath);
+    add_import(malformed.get(), name_index, 0U, INT32_MIN, name_index);
+    uasset_ofpa_external_package_report* probe_report = nullptr;
+    uasset_ofpa_external_package_report* context_report = nullptr;
+    uasset_error probe_error;
+    uasset_error context_error;
+    std::memset(&probe_error, 0, sizeof(probe_error));
+    std::memset(&context_error, 0, sizeof(context_error));
+    ProbeState probe;
+    CHECK(uasset_package_validate_ofpa_external_packages(malformed.get(), nullptr, exists_probe,
+                                                         &probe, &probe_report, &probe_error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_validate_ofpa_external_packages_with_context(
+              malformed.get(), nullptr, context.get(), &context_report, &context_error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(probe_report == nullptr && context_report == nullptr && probe.calls.empty());
+    CHECK(probe_error.code == context_error.code &&
+          std::strcmp(probe_error.message, context_error.message) == 0 &&
+          std::strcmp(probe_error.section, context_error.section) == 0);
+}
+
+void test_context_ownership_and_lifetime(bool swapped) {
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner registered = make_package(swapped, kExistingPath, {});
+    CHECK(package != nullptr && registered != nullptr);
+    if (!package || !registered)
+        return;
+    add_soft_package_ref(package.get(), add_name(package.get(), kExistingPath));
+    add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    CHECK(uasset_external_schema_context_add_package(context.get(), kExistingPath, registered.get(),
+                                                     nullptr) == UASSET_OK);
+    uasset_ofpa_external_package_report* report =
+        validate_with_context(package.get(), nullptr, context.get());
+    CHECK(report != nullptr);
+    uasset_external_schema_context_clear(context.get(), nullptr);
+    context.reset();
+    CHECK(registered != nullptr);
+    if (report != nullptr) {
+        CHECK(uasset_ofpa_external_package_report_missing_count(report) == 1U);
+        uasset_ofpa_external_package_missing_info missing;
+        std::memset(&missing, 0, sizeof(missing));
+        uasset_string path = {nullptr, 0U};
+        CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path,
+                                                              nullptr) == UASSET_OK);
+        CHECK(path.data != nullptr && std::string(path.data) == kMissingPath);
+        uasset_string_release(&path);
+    }
+    uasset_ofpa_external_package_report_release(report);
+    uasset_ofpa_external_package_report_release(nullptr);
+    uasset_ofpa_package_validation package_info;
+    std::memset(&package_info, 0, sizeof(package_info));
+    CHECK(uasset_package_validate_ofpa_package_metadata(registered.get(), nullptr, &package_info,
+                                                        nullptr) == UASSET_OK);
+}
+
+void test_context_allocation_containment(bool swapped) {
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    CHECK(package != nullptr);
+    if (!package)
+        return;
+    add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    uasset_ofpa_external_package_report* warm_report = nullptr;
+    CHECK(uasset_package_validate_ofpa_external_packages_with_context(
+              package.get(), nullptr, context.get(), &warm_report, nullptr) == UASSET_OK);
+    if (warm_report != nullptr)
+        uasset_ofpa_external_package_report_release(warm_report);
+    const long baseline = allocation_test::live_allocations();
+    bool saw_injected_failure = false;
+    bool saw_success = false;
+    for (long failure_index = 0; failure_index <= kValidationFailurePointLimit; ++failure_index) {
+        uasset_ofpa_external_package_report* sentinel =
+            reinterpret_cast<uasset_ofpa_external_package_report*>(
+                static_cast<std::uintptr_t>(kSentinelHandle));
+        uasset_ofpa_external_package_report* output = sentinel;
+        uasset_error error;
+        std::memset(&error, 0, sizeof(error));
+        bool escaped = false;
+        uasset_status status = UASSET_ERROR_INTERNAL;
+        allocation_test::begin_injection(failure_index);
+        try {
+            status = uasset_package_validate_ofpa_external_packages_with_context(
+                package.get(), nullptr, context.get(), &output, &error);
+        } catch (...) {
+            escaped = true;
+        }
+        const long attempts = allocation_test::GAllocationAttempts.load(std::memory_order_relaxed);
+        allocation_test::end_injection();
+        CHECK(!escaped);
+        if (status == UASSET_OK) {
+            CHECK(output != nullptr && output != sentinel);
+            if (output != nullptr)
+                uasset_ofpa_external_package_report_release(output);
+            CHECK(allocation_test::live_allocations() == baseline);
+            saw_success = true;
+            if (attempts <= failure_index)
+                break;
+            continue;
+        }
+        if (attempts > failure_index)
+            saw_injected_failure = true;
+        CHECK(status == UASSET_ERROR_INTERNAL);
+        CHECK(output == sentinel && error.code == UASSET_ERROR_INTERNAL);
+        CHECK(allocation_test::live_allocations() == baseline);
+    }
+    CHECK(saw_injected_failure);
+    CHECK(saw_success);
+}
+
 } // namespace
 
 int main() {
@@ -719,7 +1103,13 @@ int main() {
         test_descriptor_soft_paths_and_flags(is_swapped);
         test_descriptor_actor_path_soft_branch(is_swapped);
         test_descriptor_hard_fnames(is_swapped);
+        test_registered_context_equivalence(is_swapped);
+        test_context_null_and_removed_report_missing(is_swapped);
+        test_context_registration_and_argument_errors(is_swapped);
+        test_context_malformed_inputs_and_no_inspection(is_swapped);
+        test_context_ownership_and_lifetime(is_swapped);
     }
     test_validation_allocation_containment(false);
+    test_context_allocation_containment(false);
     return allocation_test::GFailures == 0 ? 0 : 1;
 }

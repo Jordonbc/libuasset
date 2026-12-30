@@ -102,6 +102,75 @@ void copy_c_string(char* destination, std::size_t capacity, std::string_view sou
     destination[count] = '\0';
 }
 
+void fill_import_info(const ImportEntry& entry, uasset_import_info& out_info) noexcept {
+    std::memset(&out_info, 0, sizeof(out_info));
+    out_info.class_package = uasset_name_ref{entry.class_package.index, entry.class_package.number};
+    out_info.class_name = uasset_name_ref{entry.class_name.index, entry.class_name.number};
+    out_info.outer_index = entry.outer_index;
+    out_info.object_name = uasset_name_ref{entry.object_name.index, entry.object_name.number};
+    out_info.package_name = uasset_name_ref{entry.package_name.index, entry.package_name.number};
+    out_info.has_package_name = entry.has_package_name ? 1U : 0U;
+    out_info.import_optional = entry.import_optional ? 1U : 0U;
+}
+
+uasset_status import_entry_from_info(const uasset_import_info& info, ImportEntry& out,
+                                     const char* section, uasset_error* error) {
+    for (const std::uint8_t byte : info.reserved) {
+        if (byte != 0U) {
+            return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                     ErrorCategory::invalid_argument,
+                                     "Import info reserved padding must be zero", section);
+        }
+    }
+    ImportEntry entry;
+    entry.class_package = {info.class_package.index, info.class_package.number};
+    entry.class_name = {info.class_name.index, info.class_name.number};
+    entry.outer_index = info.outer_index;
+    entry.object_name = {info.object_name.index, info.object_name.number};
+    entry.package_name = {info.package_name.index, info.package_name.number};
+    entry.has_package_name = info.has_package_name != 0U;
+    entry.import_optional = info.import_optional != 0U;
+    out = entry;
+    return UASSET_OK;
+}
+
+uasset_status export_entry_from_info(const uasset_export_info& info, bool stores_offsets,
+                                     ExportEntry& out, const char* section, uasset_error* error) {
+    for (const std::uint8_t byte : info.reserved) {
+        if (byte != 0U) {
+            return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                     ErrorCategory::invalid_argument,
+                                     "Export info reserved padding must be zero", section);
+        }
+    }
+    ExportEntry entry;
+    entry.class_index = info.class_index;
+    entry.super_index = info.super_index;
+    entry.template_index = info.template_index;
+    entry.outer_index = info.outer_index;
+    entry.object_name = {info.object_name.index, info.object_name.number};
+    entry.object_flags = info.object_flags;
+    entry.forced_export = info.forced_export != 0U;
+    entry.not_for_client = info.not_for_client != 0U;
+    entry.not_for_server = info.not_for_server != 0U;
+    entry.is_inherited_instance = info.is_inherited_instance != 0U;
+    entry.not_always_loaded_for_editor_game = info.not_always_loaded_for_editor_game != 0U;
+    entry.is_asset = info.is_asset != 0U;
+    entry.generate_public_hash = info.generate_public_hash != 0U;
+    entry.package_flags = info.package_flags;
+    entry.first_export_dependency = info.first_export_dependency;
+    entry.serialization_before_serialization_dependencies =
+        info.serialization_before_serialization_dependencies;
+    entry.create_before_serialization_dependencies = info.create_before_serialization_dependencies;
+    entry.serialization_before_create_dependencies = info.serialization_before_create_dependencies;
+    entry.create_before_create_dependencies = info.create_before_create_dependencies;
+    entry.has_script_offsets = stores_offsets;
+    entry.script_serialization_start_offset = info.script_serialization_start_offset;
+    entry.script_serialization_end_offset = info.script_serialization_end_offset;
+    out = entry;
+    return UASSET_OK;
+}
+
 void fill_export_info(const ExportEntry& entry, uasset_export_info& out_info) noexcept {
     std::memset(&out_info, 0, sizeof(out_info));
     out_info.class_index = entry.class_index;

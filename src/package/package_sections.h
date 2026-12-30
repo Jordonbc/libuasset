@@ -193,7 +193,7 @@ struct LocMetadataObject {
         FString string_value;
         /** Array payload when the entry type is array. */
         std::vector<LocMetadataValue> array_values;
-        /** Nested object payload when the entry type is object. */
+        /** Nested object payload when the entry type is object (deep-cloned by transactions). */
         std::shared_ptr<LocMetadataObject> object_value;
     };
     /** Entries contained in the object. */
@@ -212,7 +212,7 @@ struct LocMetadataValue {
     FString string_value;
     /** Array payload when the value type is array. */
     std::vector<LocMetadataValue> array_values;
-    /** Nested object payload when the value type is object. */
+    /** Nested object payload when the value type is object (deep-cloned by transactions). */
     std::shared_ptr<LocMetadataObject> object_value;
 };
 

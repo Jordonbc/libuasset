@@ -19,6 +19,10 @@ int main(void) {
     const uasset_ofpa_external_package_exists_fn probe = exists_probe;
     const uasset_status external_status =
         uasset_package_validate_ofpa_external_packages(NULL, NULL, probe, NULL, &report, NULL);
+    uasset_ofpa_external_package_report* context_report = NULL;
+    const uasset_status context_status =
+        uasset_package_validate_ofpa_external_packages_with_context(NULL, NULL, NULL,
+                                                                    &context_report, NULL);
     uasset_ofpa_external_package_validation_info external_info = {0};
     const uasset_status get_info_status =
         uasset_ofpa_external_package_report_get_info(NULL, &external_info, NULL);
@@ -30,6 +34,7 @@ int main(void) {
     return status == UASSET_ERROR_INVALID_ARGUMENT && info.struct_size == 0U &&
                    UASSET_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH == 0x80U &&
                    external_status == UASSET_ERROR_INVALID_ARGUMENT && report == NULL &&
+                   context_status == UASSET_ERROR_INVALID_ARGUMENT && context_report == NULL &&
                    get_info_status == UASSET_ERROR_INVALID_ARGUMENT &&
                    external_info.struct_size == 0U &&
                    get_missing_status == UASSET_ERROR_INVALID_ARGUMENT &&

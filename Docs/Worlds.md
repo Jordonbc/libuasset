@@ -205,7 +205,11 @@ need external information consult only borrowed packages already registered in
 a caller-owned `uasset_external_schema_context` (the caller keeps them alive and
 immutable), take caller-supplied gates, or use explicit caller callbacks such
 as the OFPA external-package existence probe (which reports missing references
-without loading them).
+without loading them) or the callback-free registered-context OFPA validation
+variant, which resolves discovered paths against borrowed
+`uasset_external_schema_context` registrations only (a NULL context treats
+every reference as missing; registered package contents are never inspected,
+and no filesystem I/O occurs).
 
 ## Validation
 

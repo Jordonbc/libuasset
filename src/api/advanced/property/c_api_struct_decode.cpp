@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "api/advanced/objects/c_api_native_object_internal.h"
+#include "api/advanced/property/c_api_property_adapter_internal.h"
 #include "api/advanced/property/c_api_values_internal.h"
 #include "api/advanced/schema/c_api_schema_internal.h"
 #include "api/common/c_api_internal.h"
@@ -58,166 +59,10 @@ using libuasset::value_detail::validate_decoded_value;
 constexpr const char* GSection = "struct-decode";
 constexpr const char* GEncodeSection = "struct-encode";
 constexpr std::uint64_t GMaxStreamBytes = 16U << 20;
-constexpr std::size_t GMaxFieldNameBytes = 256U;
 constexpr std::string_view GStructPropertyName = "StructProperty";
 constexpr std::size_t GFieldValueDepth = 1U;
-using libuasset::immutable_struct::GMaxFieldArrayDim;
-using libuasset::immutable_struct::GMaxSchemaDepth;
-using libuasset::immutable_struct::GMaxSchemaFields;
-using libuasset::immutable_struct::GValueNodeBudget;
-
-/** Validates and copies one field name. */
-bool read_field_name(const char* text, std::string& out) {
-    if (text == nullptr) {
-        return false;
-    }
-    out.clear();
-    for (std::size_t index = 0; index <= GMaxFieldNameBytes; ++index) {
-        const char value = text[index];
-        if (value == '\0') {
-            return !out.empty();
-        }
-        out.push_back(value);
-    }
-    return false;
-}
-
-/** Reads one compatible versioned ABI record from a contiguous record array. */
-template <typename Record>
-Status read_public_record(const std::byte* base, std::uint32_t index, const char* too_small,
-                          const char* mismatch, const char* section, std::size_t& stride,
-                          Record& out) {
-    if (index != 0U &&
-        stride > (std::numeric_limits<std::size_t>::max)() / static_cast<std::size_t>(index)) {
-        return std::unexpected(
-            libuasset::make_error(ErrorCategory::invalid_argument, mismatch, section));
-    }
-    const std::byte* element = base + (index == 0U ? 0U : stride * static_cast<std::size_t>(index));
-    std::uint32_t raw_size = 0U;
-    std::memcpy(&raw_size, element, sizeof(raw_size));
-    if (raw_size != 0U && raw_size < sizeof(Record)) {
-        return std::unexpected(
-            libuasset::make_error(ErrorCategory::invalid_argument, too_small, section));
-    }
-    const std::size_t normalized = raw_size == 0U ? sizeof(Record) : raw_size;
-    if (index == 0U) {
-        stride = normalized;
-    } else if (normalized != stride) {
-        return std::unexpected(
-            libuasset::make_error(ErrorCategory::invalid_argument, mismatch, section));
-    }
-    std::memcpy(&out, element, sizeof(Record));
-    return {};
-}
-
-/** Recursively parses caller field descriptors with bottom-up checked expansion. */
-Status parse_field_list(const uasset_struct_field_desc* fields, std::uint32_t field_count,
-                        std::size_t depth, std::uint64_t& list_values, const ParseLimits& limits,
-                        const char* section, std::vector<FieldSchema>& out) {
-    list_values = 0U;
-    const std::size_t configured_depth = effective_max_nesting_depth(limits);
-    const std::size_t max_depth =
-        configured_depth < GMaxSchemaDepth ? configured_depth : GMaxSchemaDepth;
-    const std::uint64_t configured_nodes =
-        static_cast<std::uint64_t>(effective_max_value_nodes(limits));
-    const std::uint64_t max_nodes =
-        configured_nodes < GValueNodeBudget ? configured_nodes : GValueNodeBudget;
-    const std::size_t configured_fields =
-        libuasset::bounded_limit(effective_max_entries(limits), GMaxSchemaFields);
-    const std::size_t max_fields =
-        libuasset::bounded_limit(effective_max_type_tree_nodes(limits), configured_fields);
-    const std::size_t max_array_dim =
-        libuasset::bounded_limit(effective_max_entries(limits), GMaxFieldArrayDim);
-    if (depth > max_depth) {
-        return std::unexpected(libuasset::bounded_limit_error(ErrorCategory::invalid_argument,
-                                                              "Immutable struct schema is too deep",
-                                                              section, "schema.depth", max_depth));
-    }
-    if (field_count > max_fields) {
-        return std::unexpected(libuasset::bounded_limit_error(
-            ErrorCategory::invalid_argument, "Immutable struct schema has too many fields", section,
-            "schema.fields", max_fields));
-    }
-    if (field_count != 0U && fields == nullptr) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::invalid_argument, "Immutable struct schema fields are NULL", section));
-    }
-    out.resize(field_count);
-    const std::byte* field_base = reinterpret_cast<const std::byte*>(fields);
-    std::size_t field_stride = 0U;
-    for (std::uint32_t index = 0; index < field_count; ++index) {
-        uasset_struct_field_desc descriptor{};
-        const Status read = read_public_record(
-            field_base, index, "uasset_struct_field_desc.struct_size is too small",
-            "uasset_struct_field_desc.struct_size is inconsistent", section, field_stride,
-            descriptor);
-        if (!read) {
-            return read;
-        }
-        if (descriptor.reserved != 0U) {
-            return std::unexpected(
-                libuasset::make_error(ErrorCategory::invalid_argument,
-                                      "uasset_struct_field_desc.reserved must be zero", section));
-        }
-        if (descriptor.array_dim == 0U || descriptor.array_dim > max_array_dim) {
-            return std::unexpected(libuasset::bounded_limit_error(
-                ErrorCategory::invalid_argument, "Immutable struct field array_dim is out of range",
-                section, "schema.field.array_dim", max_array_dim));
-        }
-        if (!read_field_name(descriptor.field_name, out[index].name)) {
-            return std::unexpected(libuasset::make_error(ErrorCategory::invalid_argument,
-                                                         "Immutable struct field name is invalid",
-                                                         section));
-        }
-        if (descriptor.type == nullptr) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument, "Immutable struct field type is NULL", section));
-        }
-        const ValueResult<PropertyTypeSpec> type =
-            parse_public_value_type_descriptor(descriptor.type, limits);
-        if (!type) {
-            return std::unexpected(type.error());
-        }
-        out[index].type = *type;
-        out[index].array_dim = descriptor.array_dim;
-        std::uint64_t per_element = 1U;
-        if (descriptor.nested_field_count != 0U) {
-            if (descriptor.nested_fields == nullptr) {
-                return std::unexpected(
-                    libuasset::make_error(ErrorCategory::invalid_argument,
-                                          "Immutable struct nested_fields is NULL", section));
-            }
-            if (out[index].type.name != GStructPropertyName) {
-                return std::unexpected(libuasset::make_error(
-                    ErrorCategory::invalid_argument,
-                    "Nested immutable fields require a StructProperty type", section));
-            }
-            std::uint64_t nested_values = 0U;
-            const Status nested =
-                parse_field_list(descriptor.nested_fields, descriptor.nested_field_count,
-                                 depth + 1U, nested_values, limits, section, out[index].nested);
-            if (!nested) {
-                return nested;
-            }
-            per_element = nested_values;
-        } else if (descriptor.nested_fields != nullptr) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument,
-                "Immutable struct nested_fields is set with zero count", section));
-        }
-        out[index].nested_values = per_element;
-        const std::uint64_t dimension = descriptor.array_dim;
-        if (per_element > max_nodes / dimension ||
-            per_element * dimension > max_nodes - list_values) {
-            return std::unexpected(libuasset::bounded_limit_error(
-                ErrorCategory::invalid_argument,
-                "Immutable struct schema expands beyond the node budget", section, "schema.nodes",
-                max_nodes));
-        }
-        list_values += per_element * dimension;
-    }
-    return {};
-}
+using libuasset::c_api_detail::parse_public_field_list;
+using libuasset::c_api_detail::read_public_record;
 
 /** Converts caller field value records into borrowed C-neutral value spans. */
 Status parse_field_values(const uasset_struct_field_value* values, std::uint32_t value_count,
@@ -240,9 +85,8 @@ Status parse_field_values(const uasset_struct_field_value* values, std::uint32_t
     std::size_t value_stride = 0U;
     for (std::uint32_t index = 0U; index < value_count; ++index) {
         uasset_struct_field_value value{};
-        const Status read = read_public_record(
-            value_base, index, "uasset_struct_field_value.struct_size is too small",
-            "uasset_struct_field_value.struct_size is inconsistent", section, value_stride, value);
+        const Status read =
+            read_public_record(value_base, index, value_stride, "uasset_struct_field_value", value);
         if (!read) {
             return read;
         }
@@ -400,8 +244,9 @@ uasset_status uasset_package_encode_immutable_struct_value(const uasset_package*
             }
             std::vector<FieldSchema> schema;
             std::uint64_t total_values = 0U;
-            const Status parsed = parse_field_list(fields, field_count, 0U, total_values,
-                                                   package->package.limits, GEncodeSection, schema);
+            const Status parsed =
+                parse_public_field_list(fields, field_count, 0U, total_values,
+                                        package->package.limits, GEncodeSection, schema);
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
@@ -468,8 +313,8 @@ uasset_status uasset_package_decode_immutable_struct_value(
             std::vector<FieldSchema> schema;
             std::uint64_t total_values = 0U;
             const ParseLimits limits = package != nullptr ? package->package.limits : ParseLimits{};
-            const Status parsed_fields =
-                parse_field_list(fields, field_count, 0U, total_values, limits, GSection, schema);
+            const Status parsed_fields = parse_public_field_list(
+                fields, field_count, 0U, total_values, limits, GSection, schema);
             if (!parsed_fields) {
                 return set_error(error, parsed_fields.error());
             }

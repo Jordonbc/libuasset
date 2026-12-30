@@ -3,7 +3,9 @@
 #include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 
 #include "api/common/c_api_error_guard.h"
@@ -54,6 +56,11 @@ uasset_status uasset_package_set_export_payload(uasset_package* package, uint32_
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package must be non-NULL and data must match size");
+            }
+            if (!supported_byte_count(size)) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Payload size exceeds supported bounds", GSection);
             }
             std::span<const std::uint8_t> bytes;
             if (size != 0) {

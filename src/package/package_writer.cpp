@@ -181,8 +181,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     }
     std::uint64_t new_header_size = offsets.total_header_size;
     bool preserve_tail_positions = false;
+    const bool structural_reconstruction =
+        package.reconstruction.structural_changes &&
+        package.reconstruction.export_rows.size() == package.exports.size();
     bool can_preserve_tail =
-        source && !package.bulk_region_override &&
+        source && !structural_reconstruction && !package.bulk_region_override &&
         payloads.size() == package.original_export_offsets.size() &&
         new_header_size == static_cast<std::uint64_t>(package.summary.total_header_size);
     if (can_preserve_tail) {
@@ -195,7 +198,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             }
         }
     }
-    if (source && require_stationary_source_layout &&
+    // Stationary preflight requires the original layout unless the loaded
+    // package already carries an authorized structural reconstruction candidate;
+    // such a candidate is proved by the ordinary relocation/displacement proof
+    // below instead of being rejected outright.
+    if (source && require_stationary_source_layout && !structural_reconstruction &&
         (!using_original_layout || !can_preserve_tail)) {
         return std::unexpected(
             make_error(ErrorCategory::preservation,
@@ -205,15 +212,15 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     // Use the first out-of-range export index as an explicit no-plan sentinel.
     const std::size_t no_pinned_shrink = payloads.size();
     const std::size_t pinned_shrink =
-        !can_preserve_tail && !package.bulk_region_override && using_original_layout &&
-                !options.allow_opaque_export_relocation
+        !can_preserve_tail && !structural_reconstruction && !package.bulk_region_override &&
+                using_original_layout && !options.allow_opaque_export_relocation
             ? find_pinned_export_shrink(package, payloads).value_or(no_pinned_shrink)
             : no_pinned_shrink;
     const bool use_pinned_shrink = pinned_shrink < no_pinned_shrink;
     preserve_tail_positions = can_preserve_tail || use_pinned_shrink;
     std::optional<SpotResizePlan> spot_plan;
     std::optional<OffsetTableRebuildPlan> offset_table_plan;
-    if (package.offset_table.present && !preserve_tail_positions) {
+    if (package.offset_table.present && !preserve_tail_positions && !structural_reconstruction) {
         const ValueResult<SpotResizePlan> plan =
             plan_spot_resize(package, offsets, using_original_layout);
         if (plan) {
@@ -315,18 +322,20 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         const std::uint64_t exports_end = cursor;
         final_exports_end = exports_end;
         const bool stationary_single_export =
-            using_original_layout && payloads.size() == 1U &&
+            !structural_reconstruction && using_original_layout && payloads.size() == 1U &&
             package.original_export_offsets.size() == 1U &&
             package.original_export_offsets.front() == static_cast<std::int64_t>(new_header_size) &&
             (package.summary.bulk_data_start_offset <= 0 ||
              static_cast<std::uint64_t>(package.summary.bulk_data_start_offset) ==
                  package.end_tag_offset) &&
             !package.bulk_region_override;
-        if (source && !options.allow_opaque_export_relocation && !displacement && !spot_plan &&
-            !stationary_single_export &&
-            (any_export_moved_or_resized || package.bulk_region_override ||
-             payloads.size() != package.original_export_offsets.size() ||
-             exports_end != package.end_tag_offset)) {
+        const bool geometry_relocation =
+            any_export_moved_or_resized || package.bulk_region_override ||
+            payloads.size() != package.original_export_offsets.size() ||
+            exports_end != package.end_tag_offset;
+        if (source && !displacement && !spot_plan &&
+            (structural_reconstruction || (!options.allow_opaque_export_relocation &&
+                                           !stationary_single_export && geometry_relocation))) {
             ValueResult<ProvedObjectDisplacement> plan =
                 prove_object_displacement(package, blobs, offsets, using_original_layout, payloads);
             if (!plan) {

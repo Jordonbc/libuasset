@@ -18,6 +18,23 @@ namespace {
 
 constexpr std::uint32_t GAllowedStepFlags = GStepAllFlags;
 
+/** Renders a resolved type-name node including outer parameters. */
+std::string render_type_node_name(const TypeNameNode& node) {
+    std::string result = node.name_text;
+    if (node.children.empty()) {
+        return result;
+    }
+    result.push_back('(');
+    for (std::size_t index = 0U; index < node.children.size(); ++index) {
+        if (index != 0U) {
+            result.push_back(',');
+        }
+        result += render_type_node_name(node.children[index]);
+    }
+    result.push_back(')');
+    return result;
+}
+
 bool is_container_kind(ContainerValueKind kind) noexcept {
     return is_container_value_kind(kind);
 }
@@ -284,6 +301,7 @@ ValueResult<TypeSpec> compile_tag_node(const TypeNameNode& node, std::size_t dep
         }
         if (node.children.size() == 1U) {
             type.flags |= GStepFlagByteEnum;
+            type.enum_type_path = render_type_node_name(node.children.front());
         }
         return type;
     }
@@ -291,6 +309,9 @@ ValueResult<TypeSpec> compile_tag_node(const TypeNameNode& node, std::size_t dep
         if (node.children.size() > 2U) {
             return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                    "EnumProperty type tree has too many children"));
+        }
+        if (!node.children.empty()) {
+            type.enum_type_path = render_type_node_name(node.children.front());
         }
         return type;
     }
