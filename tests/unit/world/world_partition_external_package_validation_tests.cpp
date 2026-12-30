@@ -805,6 +805,121 @@ void test_registered_context_equivalence(bool swapped) {
     uasset_ofpa_external_package_report_release(context_report);
 }
 
+void test_registered_context_descriptor_equivalence(bool swapped) {
+    const std::string actor_package = kExistingPath;
+    const std::string actor_package_folded =
+        "/Game/__ExternalActors__/Maps/MyMap/5/K6/u13dys1l4sfvib861f35d7";
+    const std::string actor_path_package =
+        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
+    const std::string hlod_package =
+        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D9";
+    const std::string edl_package = "/Game/__ExternalActors__/EDL/5/K6/U13DYS1L4SFVIB861F35D7";
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    PackageOwner registered_actor = make_package(swapped, actor_package_folded.c_str(), {});
+    PackageOwner registered_hlod = make_package(swapped, hlod_package.c_str(), {});
+    CHECK(package != nullptr && registered_actor != nullptr && registered_hlod != nullptr);
+    if (!package || !registered_actor || !registered_hlod)
+        return;
+    const std::vector<std::uint8_t> descriptor = build_soft_path_descriptor(
+        swapped, add_name(package.get(), actor_package),
+        add_name(package.get(), actor_path_package + ".Actor:Sub"),
+        add_name(package.get(), hlod_package), add_name(package.get(), "HlodAsset"),
+        add_name(package.get(), edl_package), add_name(package.get(), "EdlAsset"));
+    const std::string metadata = encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
+                                                 {kFortniteMainGateVersion}, descriptor);
+    CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
+    uasset_world_partition_versions versions = descriptor_versions(kFortniteMainGateVersion);
+
+    ContextOwner context = make_context();
+    CHECK(context != nullptr);
+    if (!context)
+        return;
+    CHECK(uasset_external_schema_context_add_package(context.get(), actor_package_folded.c_str(),
+                                                     registered_actor.get(), nullptr) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context.get(), hlod_package.c_str(),
+                                                     registered_hlod.get(), nullptr) == UASSET_OK);
+
+    ProbeState probe;
+    probe.existing = {actor_package, hlod_package};
+    uasset_ofpa_external_package_report* probe_report = nullptr;
+    CHECK(uasset_package_validate_ofpa_external_packages(
+              package.get(), &versions, exists_probe, &probe, &probe_report, nullptr) == UASSET_OK);
+    uasset_ofpa_external_package_report* context_report =
+        validate_with_context(package.get(), &versions, context.get());
+    CHECK(probe_report != nullptr && context_report != nullptr);
+    if (probe_report != nullptr && context_report != nullptr) {
+        uasset_ofpa_external_package_validation_info probe_info;
+        uasset_ofpa_external_package_validation_info context_info;
+        std::memset(&probe_info, 0, sizeof(probe_info));
+        std::memset(&context_info, 0, sizeof(context_info));
+        CHECK(uasset_ofpa_external_package_report_get_info(probe_report, &probe_info, nullptr) ==
+              UASSET_OK);
+        CHECK(uasset_ofpa_external_package_report_get_info(context_report, &context_info,
+                                                           nullptr) == UASSET_OK);
+        CHECK(probe_info.callback_invoked == 1U && context_info.callback_invoked == 0U);
+        CHECK(probe_info.total_reference_count == context_info.total_reference_count);
+        CHECK(probe_info.unique_package_count == context_info.unique_package_count);
+        CHECK(probe_info.existing_package_count == context_info.existing_package_count);
+        CHECK(probe_info.missing_package_count == context_info.missing_package_count);
+        CHECK(context_info.total_reference_count == 4U && context_info.unique_package_count == 4U);
+        CHECK(context_info.existing_package_count == 2U &&
+              context_info.missing_package_count == 2U);
+        CHECK(probe.calls.size() == 4U);
+        const std::uint32_t missing_count =
+            uasset_ofpa_external_package_report_missing_count(context_report);
+        CHECK(missing_count == 2U &&
+              uasset_ofpa_external_package_report_missing_count(probe_report) == missing_count);
+        for (std::uint32_t index = 0U; index < missing_count; ++index) {
+            uasset_ofpa_external_package_missing_info probe_missing;
+            uasset_ofpa_external_package_missing_info context_missing;
+            std::memset(&probe_missing, 0, sizeof(probe_missing));
+            std::memset(&context_missing, 0, sizeof(context_missing));
+            uasset_string probe_path = {nullptr, 0U};
+            uasset_string context_path = {nullptr, 0U};
+            CHECK(uasset_ofpa_external_package_report_get_missing(
+                      probe_report, index, &probe_missing, &probe_path, nullptr) == UASSET_OK);
+            CHECK(uasset_ofpa_external_package_report_get_missing(context_report, index,
+                                                                  &context_missing, &context_path,
+                                                                  nullptr) == UASSET_OK);
+            CHECK(probe_missing.source_kind == context_missing.source_kind &&
+                  probe_missing.source_index == context_missing.source_index &&
+                  probe_missing.reference_count == context_missing.reference_count);
+            CHECK(probe_path.data != nullptr && context_path.data != nullptr &&
+                  std::string(probe_path.data) == std::string(context_path.data));
+            uasset_string_release(&probe_path);
+            uasset_string_release(&context_path);
+        }
+    }
+    uasset_ofpa_external_package_report_release(probe_report);
+    uasset_ofpa_external_package_report_release(context_report);
+
+    uasset_world_partition_versions invalid_versions =
+        descriptor_versions(kFortniteMainGateVersion);
+    invalid_versions.has_ue5_main = 0U;
+    uasset_ofpa_external_package_report* sentinel =
+        reinterpret_cast<uasset_ofpa_external_package_report*>(
+            static_cast<std::uintptr_t>(kSentinelHandle));
+    uasset_ofpa_external_package_report* probe_output = sentinel;
+    uasset_ofpa_external_package_report* context_output = sentinel;
+    uasset_error probe_error;
+    uasset_error context_error;
+    std::memset(&probe_error, 0, sizeof(probe_error));
+    std::memset(&context_error, 0, sizeof(context_error));
+    ProbeState invalid_probe;
+    const uasset_status probe_status = uasset_package_validate_ofpa_external_packages(
+        package.get(), &invalid_versions, exists_probe, &invalid_probe, &probe_output,
+        &probe_error);
+    const uasset_status context_status =
+        uasset_package_validate_ofpa_external_packages_with_context(
+            package.get(), &invalid_versions, context.get(), &context_output, &context_error);
+    CHECK(probe_status != UASSET_OK && probe_status == context_status);
+    CHECK(probe_output == sentinel && context_output == sentinel);
+    CHECK(probe_error.code == context_error.code &&
+          std::strcmp(probe_error.message, context_error.message) == 0 &&
+          std::strcmp(probe_error.section, context_error.section) == 0);
+    CHECK(invalid_probe.calls.empty());
+}
+
 void test_context_null_and_removed_report_missing(bool swapped) {
     PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
     PackageOwner registered = make_package(swapped, kMissingPath, {});
@@ -926,7 +1041,6 @@ void test_context_registration_and_argument_errors(bool swapped) {
     CHECK(uasset_package_validate_ofpa_external_packages_with_context(
               package.get(), nullptr, context.get(), nullptr, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(output == sentinel);
     uasset_world_partition_versions bad_versions;
     std::memset(&bad_versions, 0, sizeof(bad_versions));
     bad_versions.struct_size = sizeof(bad_versions) - 1U;
@@ -1010,9 +1124,20 @@ void test_context_ownership_and_lifetime(bool swapped) {
     uasset_ofpa_external_package_report* report =
         validate_with_context(package.get(), nullptr, context.get());
     CHECK(report != nullptr);
+    if (report != nullptr) {
+        uasset_ofpa_external_package_validation_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) == UASSET_OK);
+        CHECK(info.existing_package_count == 1U && info.missing_package_count == 1U);
+    }
     uasset_external_schema_context_clear(context.get(), nullptr);
     context.reset();
     CHECK(registered != nullptr);
+    uasset_ofpa_package_validation package_info;
+    std::memset(&package_info, 0, sizeof(package_info));
+    CHECK(uasset_package_validate_ofpa_package_metadata(registered.get(), nullptr, &package_info,
+                                                        nullptr) == UASSET_OK);
+    registered.reset();
     if (report != nullptr) {
         CHECK(uasset_ofpa_external_package_report_missing_count(report) == 1U);
         uasset_ofpa_external_package_missing_info missing;
@@ -1020,15 +1145,13 @@ void test_context_ownership_and_lifetime(bool swapped) {
         uasset_string path = {nullptr, 0U};
         CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path,
                                                               nullptr) == UASSET_OK);
-        CHECK(path.data != nullptr && std::string(path.data) == kMissingPath);
+        CHECK(missing.source_kind == UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE &&
+              missing.reference_count == 1U && path.data != nullptr &&
+              std::string(path.data) == kMissingPath);
         uasset_string_release(&path);
     }
     uasset_ofpa_external_package_report_release(report);
     uasset_ofpa_external_package_report_release(nullptr);
-    uasset_ofpa_package_validation package_info;
-    std::memset(&package_info, 0, sizeof(package_info));
-    CHECK(uasset_package_validate_ofpa_package_metadata(registered.get(), nullptr, &package_info,
-                                                        nullptr) == UASSET_OK);
 }
 
 void test_context_allocation_containment(bool swapped) {
@@ -1104,6 +1227,7 @@ int main() {
         test_descriptor_actor_path_soft_branch(is_swapped);
         test_descriptor_hard_fnames(is_swapped);
         test_registered_context_equivalence(is_swapped);
+        test_registered_context_descriptor_equivalence(is_swapped);
         test_context_null_and_removed_report_missing(is_swapped);
         test_context_registration_and_argument_errors(is_swapped);
         test_context_malformed_inputs_and_no_inspection(is_swapped);

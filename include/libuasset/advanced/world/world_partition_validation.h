@@ -154,9 +154,9 @@ typedef struct uasset_ofpa_external_package_validation_info {
     uint32_t total_reference_count;
     /** Unique classified OFPA external actor package paths checked. */
     uint32_t unique_package_count;
-    /** Unique package paths reported existing by the callback. */
+    /** Unique package paths resolved as existing by the callback probe or context registration. */
     uint32_t existing_package_count;
-    /** Unique package paths reported missing by the callback. */
+    /** Unique package paths resolved as missing by the callback probe or context registration. */
     uint32_t missing_package_count;
     /** Nonzero when at least one unique package path callback probe ran. */
     uint8_t callback_invoked;
