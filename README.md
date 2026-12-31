@@ -8,6 +8,9 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MPL%202.0-brightgreen?style=flat-square" alt="License: MPL 2.0">
   </a>
+  <a href="Docs/PackageCompatibility.md">
+    <img src="https://img.shields.io/badge/Unreal%20Engine-4%20%7C%205-D94B35?style=flat-square" alt="Unreal Engine 4 and 5">
+  </a>
 </p>
 
 A standalone C++23 library for reading, inspecting and modifying Unreal Engine
