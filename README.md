@@ -53,20 +53,20 @@ prefix configuration.
 
 ## Documentation
 
-| Guide | Contents |
-| --- | --- |
-| [Getting started](Docs/GettingStarted.md) | Open, inspect and validate a package |
-| [Building](Docs/Building.md) | Presets, options, tests and offline builds |
-| [Integration](Docs/Integration.md) | Installation, CMake targets and C/C++ notes |
-| [API conventions](Docs/APIConventions.md) | Errors, ownership, lifetimes and threading |
-| [Package compatibility](Docs/PackageCompatibility.md) | Supported inputs and rejection boundaries |
-| [Properties](Docs/Properties.md) | Property snapshots, decoding and edits |
-| [Serialization](Docs/Serialization.md) | Rewriting and creating packages |
-| [Blueprints](Docs/Blueprints.md) | Blueprint graph readers |
-| [Worlds](Docs/Worlds.md) | World package readers |
-| [Asset readers](Docs/AssetReaders.md) | Specialized asset inspection APIs |
-| [Validation](Docs/Validation.md) | Structural and semantic checks |
-| [Examples](Examples/) | C11 and C++23 programs using the installed API |
+| Guide                                                 | Contents                                       |
+| ----------------------------------------------------- | ---------------------------------------------- |
+| [Getting started](Docs/GettingStarted.md)             | Open, inspect and validate a package           |
+| [Building](Docs/Building.md)                          | Presets, options, tests and offline builds     |
+| [Integration](Docs/Integration.md)                    | Installation, CMake targets and C/C++ notes    |
+| [API conventions](Docs/APIConventions.md)             | Errors, ownership, lifetimes and threading     |
+| [Package compatibility](Docs/PackageCompatibility.md) | Supported inputs and rejection boundaries      |
+| [Properties](Docs/Properties.md)                      | Property snapshots, decoding and edits         |
+| [Serialization](Docs/Serialization.md)                | Rewriting and creating packages                |
+| [Blueprints](Docs/Blueprints.md)                      | Blueprint graph readers                        |
+| [Worlds](Docs/Worlds.md)                              | World package readers                          |
+| [Asset readers](Docs/AssetReaders.md)                 | Specialized asset inspection APIs              |
+| [Validation](Docs/Validation.md)                      | Structural and semantic checks                 |
+| [Examples](Examples/)                                 | C11 and C++23 programs using the installed API |
 
 ## Compatibility and limits
 
