@@ -2,9 +2,13 @@
   <img src="Docs/Logos/libuasset.svg" alt="libuasset" width="440">
 </p>
 
-![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square)
-![C11](https://img.shields.io/badge/C-11-A8B9CC?style=flat-square)
-[![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-brightgreen?style=flat-square)](LICENSE)
+<p align="center">
+  <img src="https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square" alt="C++23">
+  <img src="https://img.shields.io/badge/C-11-A8B9CC?style=flat-square" alt="C11">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MPL%202.0-brightgreen?style=flat-square" alt="License: MPL 2.0">
+  </a>
+</p>
 
 A standalone C++23 library for reading, inspecting and modifying Unreal Engine
 `.uasset` and `.umap` packages, with a C11-compatible public API and no
