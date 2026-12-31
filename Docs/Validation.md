@@ -42,6 +42,30 @@ programmatic packages carrying a stored digest: it returns
 Layered report details are not exposed through this simple call; use the
 advanced report either way.
 
+## Selective inspection validation scope
+
+[`section_inspection.h`](../include/libuasset/advanced/package/section_inspection.h)
+exposes a bound read-only inspection snapshot for selected package tables.
+Unlike full validation, it validates only the always-parsed summary and the
+selected sections plus their selection-closure prerequisites and documented
+selected exceptions. Summary metadata and version/flag checks that do not
+require unselected bytes still apply; malformed selected data fails the open,
+while malformed unselected section bodies, export payload bodies, the ordinary
+end tag and the package trailer are not read or validated unless selected.
+Selecting the trailer validates the located trailer including local
+compressed-buffer headers and its preceding ordinary end tag; selecting
+thumbnails includes their encoded payload bodies. SavedHash is not verified
+because that requires unselected body bytes. No implicit full-file copying,
+hashing or validation occurs; reads are bounded to required metadata, so
+selective I/O scales with required metadata instead of total package size.
+Unsupported layouts keep the same fail-closed rejection boundary as the full
+API. Backing modes, dependency scope and semantic metadata are covered in
+[PackageCompatibility](PackageCompatibility.md).
+
+This does not change `uasset_package_validate` or the layered validation
+reports: they remain full-package validation paths with their existing SavedHash
+and scope behavior.
+
 ## Validation before authoring commits
 
 Edit sessions and package transactions validate and serialize staged changes

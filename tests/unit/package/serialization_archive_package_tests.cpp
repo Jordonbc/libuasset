@@ -568,13 +568,13 @@ void test_summary_roundtrip_modern_and_legacy() {
         summary.package_name = FString::from_ascii("Package");
         summary.package_flags = 0U;
         summary.name_count = 1;
-        summary.name_offset = 100;
+        summary.name_offset = 900;
         summary.export_count = 1;
-        summary.export_offset = 120;
+        summary.export_offset = 920;
         summary.import_count = 0;
         summary.import_offset = 0;
-        summary.depends_offset = 140;
-        summary.thumbnail_table_offset = 160;
+        summary.depends_offset = 930;
+        summary.thumbnail_table_offset = 940;
         summary.generation_count = 1;
         summary.generations = {libuasset::GenerationInfo{1, 1}};
         summary.saved_by_engine_version.major = 5;
@@ -586,12 +586,12 @@ void test_summary_roundtrip_modern_and_legacy() {
         summary.raw_compatible_with_engine_version = summary.compatible_with_engine_version;
         summary.additional_packages_to_cook.push_back(FString::from_ascii("Cooked"));
         summary.chunk_ids.push_back(3);
-        summary.asset_registry_data_offset = 180;
-        summary.bulk_data_start_offset = 200;
+        summary.asset_registry_data_offset = 950;
+        summary.bulk_data_start_offset = 1024;
         summary.names_referenced_from_export_data_count = 1;
         summary.payload_toc_offset = -1;
         summary.data_resource_offset = -1;
-        summary.total_header_size = 300;
+        summary.total_header_size = 1024;
 
         std::uint64_t saved_hash_offset = 0U;
         libuasset::BinaryWriter writer;
@@ -603,8 +603,8 @@ void test_summary_roundtrip_modern_and_legacy() {
         }
         std::vector<std::uint8_t> bytes = writer.bytes();
         // Pad to TotalHeaderSize so validation accepts the read summary.
-        if (bytes.size() < 300U) {
-            bytes.resize(300U, 0U);
+        if (bytes.size() < 1024U) {
+            bytes.resize(1024U, 0U);
         }
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<PackageSummary> parsed =

@@ -1,7 +1,7 @@
 # libuasset implementation status
 
-Audit: working tree based on `7a1147b` plus semantic decoding/authoring APIs · 29 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
-Measured snapshot; working-tree semantic additions verified 29 Dec 2026; counts remain the 27 Dec 2026 full ledger recount, unchanged. Not a release sign-off.
+Audit: working tree based on `7a1147b` plus semantic decoding/authoring and selective inspection APIs · 31 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
+Measured snapshot; working-tree additions documented 31 Dec 2026; counts remain the 27 Dec 2026 full ledger recount, unchanged. Not a release sign-off.
 
 ## Coverage
 
@@ -33,83 +33,76 @@ shared capabilities count once. Figures measure requirements, not effort/code co
 
 ## Scope
 
-Standalone uncooked package I/O and in-memory editing. CLI tests public C ABI. No diff, merge,
+Standalone uncooked package I/O and in-memory editing; CLI tests public C ABI. No diff, merge,
 VCS, application tooling or Blueprint execution.
 
 - **Supported inputs:** single self-contained uncooked editor-authored `.uasset`/`.umap` packages,
-  little-endian (`0x9E2A83C1`) or byte-swapped (`0xC1832A9E`) file tags, inline/end-of-package bulk
-  regions and package trailers.
+  little-endian (`0x9E2A83C1`) or byte-swapped (`0xC1832A9E`) file tags, inline/end bulk regions
+  and trailers.
 - **Accepted global versions:** legacy file version `-9..-1` (with the `0x000000F7` historical
   zero-offset repair), UE4 object versions `214..522`, UE5 object versions `0`/absent or
   `1000..1018`, licensee version `0`. Other global versions are rejected as `unsupported-version`.
-- **Writer target:** UE 5.9 defaults (`Legacy=-9`, `UE4=522`, `UE5=1018`, `Licensee=0`) for packages
-  from `uasset_package_create()`; source-loaded rewrites preserve stored versions/layout where possible.
-- **Explicitly excluded inputs:** cooked/filtered packages, unversioned properties or
-  unversioned-native packages, split cooked segments, packaged containers, text structured
-  archives, legacy compression, positive data-resource offsets, non-empty Verse cell tables,
-  world tile info on UE4 below 522 and trailer version 0 are rejected, not partially decoded.
+- **Writer target:** UE 5.9 defaults (`Legacy=-9`, `UE4=522`, `UE5=1018`, `Licensee=0`) for
+  `uasset_package_create()` packages; source-loaded rewrites preserve stored versions/layout where possible.
+- **Explicitly excluded inputs:** cooked/filtered packages, unversioned properties/native, split
+  cooked segments, packaged containers, text archives, legacy compression, positive
+  data-resource offsets, non-empty Verse cell tables, world tile info on UE4 below 522 and
+  trailer version 0 are rejected, not partially decoded.
 - **Validation policy:** lenient (default) emits warning-only diagnostics with dual
   `DataResourceOffset` `-1`/`0` compatibility; strict escalates spec-classified anomalies and
   rejects any non-negative `DataResourceOffset` including `0`; suppress-warnings hides warnings
   but retains findings. Physical offset-table ranges, row spans, `ClassIndex == 0` non-UClass
-  exports and `.bin` sidecars are rejected with structured diagnostics.
+  exports and `.bin` sidecars reject with structured diagnostics.
 
 ## Capability status
 
 Target/base: 1,401 applicable Deser capabilities after resolving four unclassified writer-only
-rows (VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as Deser N/A with
-spec/code evidence; original ledger denominator 1,405. Unsupported/excluded items are not
-targets. Current: 1,278 Yes (91.2% of 1,401; 91.0% of 1,405), 123 remaining = 21 Partial,
-98 No, 4 Unverified. Blockers: 86 Missing specification only, 3 mixed specification plus
+rows (VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as Deser N/A;
+original denominator 1,405. Unsupported/excluded items are not targets.
+Current: 1,278 Yes (91.2% of 1,401; 91.0% of 1,405), 123 remaining: 21 Partial, 98 No,
+4 Unverified. Blockers: 86 missing specification only, 3 mixed specification plus
 implementation/documentation, 34 non-specification (implementation, caller-schema,
 architectural/cross-package, deliberate-scope or documentation; includes 4 Unverified). Use
 area table/gap register.
 
-- **Classification:** four writer-only rows resolve to Deser N/A with spec/code evidence; 11
-  previously Unverified rows are 2 verified, 5 Partial and 4 environmental Unverified. Every
-  non-Yes row retains a blocker.
-- **Implemented coverage:** `include/libuasset/libuasset.h` exposes semantic metadata/
-  lookup, immutable property snapshots, decoded value trees and typed edits (same-size
-  scalars/text, proof-gated FString resizing,
-  `uasset_property_snapshot_apply_nested_numeric_edit` for fixed-width numeric tree leaves).
-  Edits require the originating live package and exact authoritative stream; stale/other-
-  handle snapshots return preservation errors; unsupported layouts fail closed.
-  `container_semantics.h` provides legacy schema resolution, typed modern/override/legacy
-  container encode/transform and proof-gated package editing with recursive leaves. FText
-  decode/encode/extraction, ParentClass/GeneratedClass metadata, canonical `fixed_containers`
-  and distinct `string_containers` extraction covered. Ordinal access lives in
-  `object_properties.h`; summary/table/dependency/mutation APIs in split headers (`name_types`,
-  `name_table`, `summary_metadata`, `object_tables`, `raw`, `metadata_sections`).
-  Property/struct/schema, validation, world/level, scale/memory and allocation-failure
-  coverage remain; synthetic swap-endian, malformed/boundary and C ABI tests cover these paths.
+- **Classification:** four writer-only rows resolve to Deser N/A; 11 previously Unverified rows
+  are 2 verified, 5 Partial, 4 environmental Unverified; every non-Yes row has a blocker.
+- **Implemented coverage:** `libuasset.h` exposes semantic metadata/lookup, immutable property
+  snapshots, decoded value trees and typed edits (same-size scalars/text, proof-gated FString
+  resizing, nested numeric tree leaves). Edits require the originating live package and
+  authoritative stream; stale/other-handle snapshots return preservation errors; unsupported
+  layouts fail closed. `container_semantics.h` provides legacy schema, typed modern/override/
+  legacy container encode/transform and proof-gated editing; FText, ParentClass/GeneratedClass,
+  `fixed_containers` and `string_containers` are covered. Split headers cover ordinal metadata,
+  summary/tables/dependencies and mutation; remaining validation/world/scale/memory/allocation
+  coverage and swap-endian, malformed/boundary, C ABI tests are recorded below.
 - **Scale/memory verification:** `REL-010.002` is Yes; multi-GiB sparse fixtures exercise
   mapped, regular-file-copy and memory-copy opens above 2/4 GiB plus address-space-capped
   structured failures.
 - **OFPA external package validation:** `WP-009.004` is Yes: caller-probe and callback-free
   registered external-schema-context validation cover imports, soft package/object refs and
-  actor descriptors, reporting deduplicated missing dependencies without external
-  I/O/fabricated payloads; descriptor extraction requires explicit or complete gate versions
+  actor descriptors, reporting deduplicated missing dependencies without external I/O or
+  fabricated payloads; descriptor extraction requires explicit or complete gate versions
   where specs omit named gate GUIDs.
 - **DataTable schema resolution:** `ASSETM-002.004` Partial: local and context-registered
-  `RowStruct`/`SuperStruct`/nested import schemas resolve/validate; external package files
-  are never loaded.
-- **Remaining blockers:** clean-room spec gaps and documented non-spec limits: legacy
-  pre-FProperties UProperty, Kismet opcodes, FText NamedFormat/delegate payloads, named-only
-  custom-version ordinals/GUIDs, asset-native blocks/codecs, WP descriptor/hash-set payloads,
-  GameplayTag/asset-reference layouts, older world-tile/world/level ordinals, split-segment
-  markers, metadata extent, legacy name hashes/RF_Load mask, pre-dependency registry details.
-  Caller-schema, architectural, cross-package, out-of-scope, writer-side and platform/runtime
-  checks remain (Windows mapped-file, big-endian host, editor lazy-loading). Undocumented
-  fields/ordinals are not guessed.
-- **Verification status:** evidence below; 100% spec-blocked; Windows/MSVC, big-endian, editor
-  lazy-loading and exhaustive allocation injection unverified.
+  `RowStruct`/`SuperStruct`/nested import schemas resolve/validate; external files are never
+  loaded.
+- **Remaining blockers:** spec/non-spec limits: legacy pre-FProperties UProperty,
+  Kismet opcodes, FText NamedFormat/delegate payloads, named-only custom-version ordinals/GUIDs,
+  asset-native blocks/codecs, WP descriptor/hash-set payloads, GameplayTag/asset-reference
+  layouts, older world-tile/world/level ordinals, split-segment markers, metadata extent,
+  legacy name hashes/RF_Load mask, pre-dependency registry details. Caller-schema,
+  architectural, cross-package, out-of-scope, writer-side and platform/runtime checks remain
+  (Windows mapped-file, big-endian, editor lazy-loading). Undocumented fields/ordinals are
+  not guessed.
+- **Verification status:** 100% spec-blocked; Windows/MSVC, big-endian, editor lazy-loading
+  and exhaustive allocation injection unverified.
 
 ### Serialization status
 Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design).
-Current: 700 Yes (68.6%), 321 remaining = 90 Partial + 226 No + 5 Unverified. The
-version-history ledger was reconciled with the baseline (563/1,021; six Ser Yes baseline
-IDs recovered; five unresolved baseline Partial ID mappings documented) and verified
-against code/tests. Totals/areas follow that recount.
+Current: 700 Yes (68.6%), 321 remaining = 90 Partial + 226 No + 5 Unverified. The ledger was
+reconciled with the baseline (563/1,021; six Ser Yes baseline IDs recovered; five unresolved
+Partial ID mappings documented) and verified against code/tests.
 
 - **Implemented foundation:** version-aware modern/legacy property tags, type trees, stream
   construction/edit/termination and packet-size backpatching; scalar, string, name, enum,
@@ -123,45 +116,59 @@ against code/tests. Totals/areas follow that recount.
   unmodified source bytes where supported; unsafe opaque relocation rejected.
 - **Remaining blockers:** 90 Partial + 226 No + 5 Unverified = 321 rows include unresolved
   clean-room facts (`U-001`/`003`/`007`/`008`/`009`/`010`/`U-006` hash/descriptor layouts,
-  legacy pre-FProperties schemas and RF_Load/name-hash/table defaults), deliberate scope
-  exclusions (cooked/compressed/codecs, unversioned, split/container/text, cross-package
+  legacy pre-FProperties schemas and RF_Load/name-hash/table defaults), scope exclusions
+  (cooked/compressed/codecs, unversioned, split/container/text, cross-package
   looking-up/loading, arbitrary opaque index renumbering, diff/merge/VCS) and architectural
-  safe-relocation limits. Item-level blockers/evidence remain in the recovered ledger/gap
-  register; opaque preservation or caller-supplied tails are not semantic serialization.
+  safe-relocation limits. Item-level blockers/evidence remain in the ledger/gap register;
+  opaque preservation or caller-supplied tails are not semantic serialization.
 
 ## Semantic decoding additions
 
 Package-derived context/Blueprint/WP resolvers (authoritative GUIDs only; missing streams fail
 closed), package-aware Blueprint graph/pin APIs with resolved connections and per-export
-payload/native classification. Auto Pins discovery remains exact-`UEdGraphNode`; null pins from
-`uasset_blueprint_graph_network_get_pin` set `is_null`, other fields zero. Spec-blocked: Kismet
-opcodes (U-010), Control Rig/RigVM/RigHierarchy/legacy MapBuildDataRegistry native layouts,
-AnimBP native graph payloads and DESGAP-004 GUIDs; UAssetCLI also needs caller-managed packages
-for arbitrary graph/level reconstruction.
+payload/native classification. Auto Pins discovery remains exact-`UEdGraphNode`; null
+graph-network pins set `is_null` with zeroed fields. Spec-blocked: Kismet opcodes, Control
+Rig/RigVM/RigHierarchy/legacy MapBuildDataRegistry layouts, AnimBP native graph payloads and
+DESGAP-004 GUIDs; UAssetCLI needs caller-managed graph/level packages.
 
 Class ancestry: `world_class_ancestry.h` resolves local/import/context-registered chains with
 compatible/incompatible/unresolved/unsupported states, reasons, depth, provenance flags and
-terminal identity, using exact class-kind checks, BPGC super chains, SuperIndex vs payload
-SuperStruct contradiction, and cycle/depth/malformed handling (no name/suffix/outer/class-list
-inference); the export entry proves live instances from `class_index`, the raw entry requires
-class objects.
+terminal identity, using exact class-kind checks, BPGC super chains, SuperIndex/payload
+SuperStruct contradictions and cycle/depth/malformed handling (no name/suffix/outer/class-list
+inference); export entries prove live instances from `class_index`, raw entries require class
+objects.
 
 Scene/world APIs: reflected level actor membership (stored `Actors`, STORED/ABSENT/SKIPPED,
 order/null/imports/duplicates, context variant) and independent summary (native unavailable
-with gate/TTransArray/byte-range blockers; no merge/discovery-as-membership; raw
-verified-range decoder remains). Containment/owner/root and attachment/transform context
-variants affect class ancestry only; imported ownership unresolved. Attachment chains traverse
-registered packages, preserve sockets, report contradiction/cycle/limit states. Offline
-transforms add canonical caller boundary frames for unregistered imported parents only
-(assertion, not engine parity), documented flags/blockers and no defaults; extra scale rules
-unspecified. External actor inspection combines OFPA path evidence with Actor ancestry,
-unique/multiple/unresolved candidates, role-aware class evidence, GUID agreement, descriptor
-ABSENT/UNAVAILABLE/MALFORMED/DECODED states/blockers, decoded-label-only and NOT_STORED level
-association; no traversal. WP descriptor GUID words remain unenumerated: resolvers map only
-spec-enumerated keys; callers need complete explicit versions and no guessed GUID/default.
-UWorld legacy EditorViews, native UWorld/ULevel/TTransArray layouts and descriptor
-property-pairs/component tails remain spec-blocked/opaque. No external package/filesystem I/O:
-only caller-registered borrowed context packages, gates or callbacks.
+with gate/TTransArray/byte-range blockers; no merge/discovery-as-membership). Containment/
+owner/root and attachment/transform context variants affect class ancestry only; imported
+ownership unresolved. Attachment chains traverse registered packages, preserve sockets and
+report contradiction/cycle/limit states. Offline transforms add caller boundary frames for
+unregistered imported parents only (assertion, not engine parity), documented flags/blockers
+and no defaults; extra scale rules unspecified. External actor inspection combines OFPA path
+evidence with Actor ancestry, unique/multiple/unresolved candidates, role-aware class
+evidence, GUID agreement, descriptor ABSENT/UNAVAILABLE/MALFORMED/DECODED states/blockers,
+decoded-label-only and NOT_STORED level association; no traversal. WP descriptor GUID words
+are unenumerated: resolvers map only spec-enumerated keys; callers need complete explicit
+versions. UWorld legacy EditorViews, native UWorld/ULevel/TTransArray and descriptor
+property-pairs/component tails are spec-blocked/opaque. No external package/filesystem I/O:
+only caller-registered borrowed packages, gates or callbacks.
+
+Selective inspection (`package/section_inspection.h`): immutable read-only handles over
+memory, positioned-file and memory-mapped inputs own decoded summary/selected-table data
+without retaining input, descriptors or mappings. Summary always validated; selected sections
+and closure decoded/validated; unselected bodies/end tag/trailer untouched except selected
+trailer and thumbnail bodies; SavedHash unverified. Semantic object metadata reports
+RESOLVED/ABSENT/UNAVAILABLE/UNRESOLVED states, imported/local class identities,
+`ClassIndex == 0` with hint-independent stored-identity qualification, unresolved root-None
+placeholder even with PackageName, hint/serialized-package precedence and RESOLVED-only
+`class_path` projection; legacy simple relative/empty projection preserved, without payload
+reads. Dependency snapshots from an explicit six-section subset expose bitmask
+requested/present/not-in-layout scope, version gates, prerequisites, source-ordered
+non-deduplicated records and immutable snapshots outliving the handle; simple snapshots
+populate hard/soft categories with zero records. Table-only completeness; no external target
+resolution, lazy cache or retained input; malformed summary ambiguity before header bound;
+mapped truncation fault; Windows unverified.
 
 ## Semantic authoring additions
 
@@ -169,28 +176,23 @@ Simple API: transactional edit sessions (`uasset_package_edit_begin`, release/ro
 `apply_property`, `apply_object`) stage property mutations and object create/duplicate/modify/
 remove with stale/live-change detection and rollback. Advanced headers `property_mutation.h`,
 `package/transaction.h`, `package/references.h`, `objects/object_authoring.h` add path-addressed
-nested property mutation (containers, optional, structs, strings, name, enum, text, delegate,
-references, soft refs, FieldPath; version gates, byte order, legacy inner tags, snapshot/context
-binding); transactional package authoring (names/imports/exports add/rename/remove/duplicate/
-modify, typed fail-closed descendant-chain duplication, soft paths, typed reference scan/remap/
-coverage, dependency refresh, payload authoring, reconstruction/preservation proofs, strict
-policy preservation); reference integrity/dependency updates; fail-closed opaque/unknown/
-unsupported layouts and schema/typed coverage; callback reentrancy/stale-state rules. Docs
-updated: Properties, Serialization, Validation, PackageCompatibility, Integration,
-APIConventions, GettingStarted. Tests total 620 (100-case RapidCheck mutation model, allocation
-sweeps, both byte orders, strict policy, reference matrix, preservation/rollback, descendant
-duplication, limits). Limits: opaque/unknown/native-tail/Blueprint/Kismet payloads fail closed;
-raw structured insertion needs proved tag schema; enum edits need schema/caller resolver;
-delegate edits payload-free; lazy reference retarget refused; legacy soft-path variant gates;
-loaded-package constraints; asset/registry path-keyed duplication refused unless regenerated;
-descendant duplication typed subtrees only; no generic metadata-section authoring beyond
-dependency/flags; remap pure over unchanged inventory; schema-backed dependency refresh
-fallback only proven reference-free.
+nested mutation (containers, optional, structs, strings, name, enum, text, delegate, references,
+soft refs, FieldPath; version gates, byte order, legacy inner tags, snapshot binding);
+transactional package authoring (table mutation, typed descendant duplication, soft paths,
+reference scan/remap/coverage, dependency refresh, payload authoring, preservation proofs,
+strict policy); reference integrity updates; fail-closed opaque/unknown layouts; callback
+reentrancy/stale-state rules. Limits: opaque/native-tail/
+Blueprint/Kismet payloads fail closed; raw structured insertion needs proved tag schema; enum
+edits need schema/caller resolver; delegate edits payload-free; lazy retarget refused; legacy
+soft-path gates; loaded-package constraints; asset/registry path-keyed duplication refused
+unless regenerated; descendant duplication typed subtrees only; no generic metadata-section
+authoring beyond dependency/flags; remap pure over unchanged inventory; schema-backed
+dependency refresh only proven reference-free.
 
 ## Specification gaps
 
-Use clean-room specs and independent vectors. Check version gates and both byte orders before
-closing gaps. No Unreal Engine source access.
+Use clean-room specs/independent vectors; check version gates and both byte orders; no
+Unreal Engine source access.
 
 ### P1 · DESGAP-001 — Legacy pre-FProperties UProperty and plugin field layouts (U-002)
 
@@ -436,33 +438,28 @@ enumerator display data, and post-load migration/preservation behavior.
 
 ## Policy and verification
 
-- **Property conversion/reference write boundary:** `uasset_package_convert_property_value`
+- **Property conversion/reference boundary:** `uasset_package_convert_property_value`
   covers numeric/Byte/Enum/string/name and Base/None FText retyping (`PSCALAR-005.001`,
-  `PSTR-005.002`, `PVAL-014.005/006`); lazy-reference writes verify existing target
-  annotation (`PVAL-020.002`, `PVAL-024.002`); soft-path clearing reuses an existing null
-  entry. Delegate/FieldPath writers exist; soft-path insertion/reindex (`OBJREF-003.003`,
+  `PSTR-005.002`, `PVAL-014.005/006`); lazy-reference writes verify target annotation
+  (`PVAL-020.002`, `PVAL-024.002`); soft-path clearing reuses an existing null entry.
+  Delegate/FieldPath writers exist; soft-path insertion/reindex (`OBJREF-003.003`,
   `OBJREF-009.007`, `OBJREF-011.002`), legacy aliases, unresolved `U-001` payload schemas
   and `RF_Load` bits (`U-009`) refused.
-- **Documentation/policy inconsistencies (not missing layouts):** DISC-001/002 cover
+- **Documentation/policy inconsistencies:** DISC-001/002 cover
   `DataResourceOffset` `0` vs `-1` (`WRITE-004.005`, `WRITE-014.009`, `REJECT-007.002`,
-  `VALID-003.008`, related rows). DISC-003..007 resolved/implemented compatible behaviour;
-  DISC-008 trailing-NUL ambiguity in legacy subpaths; DISC-009 canonicalization vs
-  preservation; DISC-010 tag aliases; DISC-011 pre-336 changelist interpretation; DISC-012
-  GUID text formatting; DISC-013 (`RF_Load` mask) tracked as `DESGAP-005`; DISC-014 trailer
-  CRC policy; DISC-015 `LegacyUE3Version` write wording. U-004 registry framing
-  specified/implemented; stale partial-status wording in spec 31 should be corrected, not a
-  missing layout (pre-dependency boundary is residual `DESGAP-037`). U-011 merge out of scope.
-  Not counted as missing layouts except where cross-referenced.
+  `VALID-003.008`, related rows). DISC-003..007 resolved/implemented; DISC-008 trailing-NUL
+  legacy subpaths; DISC-009 canonicalization vs preservation; DISC-010 tag aliases; DISC-011
+  pre-336 changelist; DISC-012 GUID text; DISC-013 (`RF_Load` mask) = `DESGAP-005`; DISC-014
+  trailer CRC policy; DISC-015 `LegacyUE3Version` write wording. U-004 registry framing
+  specified/implemented; stale spec 31 partial-status wording needs correction, not a missing
+  layout (`DESGAP-037`). U-011 merge out of scope. Not counted as missing layouts unless
+  cross-referenced.
 - **C ABI exception containment:** every `UASSET_API` export audited; allocation-free
   release/count/pointer helpers are explicit non-throwing exceptions. Status/allocation paths
-  use allocation-free guard/catch handlers with staged outputs; injection covers representative
-  open, decode, mutate, write and query paths. Exhaustive per-export injection remains a
-  test-only residual for `REL-008.003`/`REL-008.004`.
-
-Verified 29 Dec 2026 (not release sign-off): 620/620 Debug, Release, shared, Clang; 7/7
-extended; install 1/1; examples built; sanitize both/gcc/clang 620/620; build-all/-r passed;
-format clean; allocation coverage 0 pending.
+  use allocation-free guards with staged outputs; injection covers representative open,
+  decode, mutate, write and query paths. Exhaustive per-export injection remains a test-only
+  residual for `REL-008.003`/`REL-008.004`.
 
 Pinned third-party algorithms. Track missing codecs, external schemas and tests separately from
 format gaps. Opaque preservation is not semantic support. Planning summary; IDs/evidence/recounts
-remain in version history. Update totals only from verified recounts with revision and scope.
+remain in version history; update totals only from verified recounts with revision and scope.

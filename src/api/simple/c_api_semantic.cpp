@@ -12,6 +12,8 @@
 #include "api/common/c_api_internal.h"
 #include "package/package.h"
 #include "package/package_lookup.h"
+#include "package/package_metadata_resolution.h"
+#include "package/package_object_view.h"
 #include "package/package_util.h"
 
 using libuasset::ErrorCategory;
@@ -69,90 +71,49 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
                 return invalid(error, "Package and output metadata must be non-NULL");
             }
             const std::uint32_t kind_bits = static_cast<std::uint32_t>(enum_storage_bits(kind));
-            const bool is_import = kind_bits == static_cast<std::uint32_t>(UASSET_OBJECT_IMPORT);
-            const bool is_export = kind_bits == static_cast<std::uint32_t>(UASSET_OBJECT_EXPORT);
-            if (!is_import && !is_export) {
+            libuasset::MetadataObjectKind parsed_kind = libuasset::MetadataObjectKind::imports;
+            if (!libuasset::metadata_object_kind_from_bits(kind_bits, parsed_kind)) {
                 return invalid(error, "Object kind is invalid");
             }
-            const libuasset::Package& p = package->package;
-            std::string name;
-            std::string path;
+            const libuasset::PackageObjectView view =
+                libuasset::make_package_object_view(package->package);
+            if (const char* request_error =
+                    libuasset::metadata_object_request_error(view, parsed_kind, index)) {
+                return invalid(error, request_error);
+            }
+            libuasset::ValueResult<libuasset::ObjectMetadataResolution> resolution =
+                libuasset::resolve_object_metadata(view, parsed_kind, index, {});
+            if (!resolution) {
+                return set_error(error, resolution.error());
+            }
+            const bool is_export = parsed_kind == libuasset::MetadataObjectKind::exports;
             std::string class_path;
-            if (is_import) {
-                if (index >= p.imports.size()) {
-                    return invalid(error, "Import object index is out of range");
+            if (parsed_kind == libuasset::MetadataObjectKind::imports) {
+                if (resolution->class_package_present) {
+                    class_path = resolution->class_package;
                 }
-                const libuasset::ImportEntry& entry = p.imports[index];
-                libuasset::ValueResult<std::string> resolved_name =
-                    libuasset::resolve_name_ref(p, entry.object_name);
-                if (!resolved_name) {
-                    return set_error(error, resolved_name.error());
-                }
-                name = std::move(*resolved_name);
-                if (index >
-                    static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) - 1U) {
-                    return invalid(error, "Import index exceeds the package index range");
-                }
-                const std::int32_t reference = -static_cast<std::int32_t>(index) - 1;
-                libuasset::ValueResult<std::string> resolved_path =
-                    libuasset::resolve_object_path(p, reference);
-                if (!resolved_path) {
-                    return set_error(error, resolved_path.error());
-                }
-                path = std::move(*resolved_path);
-                if (!p.names.is_none(entry.class_package)) {
-                    libuasset::ValueResult<std::string> class_package =
-                        libuasset::resolve_name_ref(p, entry.class_package);
-                    if (!class_package) {
-                        return set_error(error, class_package.error());
-                    }
-                    class_path = std::move(*class_package);
-                }
-                if (!p.names.is_none(entry.class_name)) {
-                    libuasset::ValueResult<std::string> class_name =
-                        libuasset::resolve_name_ref(p, entry.class_name);
-                    if (!class_name) {
-                        return set_error(error, class_name.error());
-                    }
+                if (resolution->class_name_present) {
                     if (!class_path.empty()) {
                         class_path.push_back('.');
                     }
-                    class_path += *class_name;
+                    class_path += resolution->class_name;
                 }
             } else {
-                if (index >= p.exports.size()) {
-                    return invalid(error, "Export object index is out of range");
-                }
-                const libuasset::ExportEntry& entry = p.exports[index];
-                libuasset::ValueResult<std::string> resolved_name =
-                    libuasset::resolve_name_ref(p, entry.object_name);
-                if (!resolved_name) {
-                    return set_error(error, resolved_name.error());
-                }
-                name = std::move(*resolved_name);
-                libuasset::ValueResult<std::string> resolved_path =
-                    libuasset::resolve_export_object_path(p, index);
-                if (!resolved_path) {
-                    return set_error(error, resolved_path.error());
-                }
-                path = std::move(*resolved_path);
-                if (entry.class_index != 0) {
-                    libuasset::ValueResult<std::string> class_object =
-                        libuasset::resolve_object_path(p, entry.class_index);
-                    if (!class_object) {
-                        return set_error(error, class_object.error());
-                    }
-                    class_path = std::move(*class_object);
+                const bool zero_class = index < package->package.exports.size() &&
+                                        package->package.exports[index].class_index == 0;
+                if (!zero_class) {
+                    class_path = resolution->class_path;
                 }
             }
             uasset_object_metadata result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.kind = kind_bits;
             result.index = index;
-            result.is_asset = is_export && p.exports[index].is_asset ? 1U : 0U;
-            const uasset_status status = make_uasset_strings(
-                {{&name, &result.name}, {&path, &result.path}, {&class_path, &result.class_path}},
-                error);
+            result.is_asset = is_export && resolution->is_asset ? 1U : 0U;
+            const uasset_status status = make_uasset_strings({{&resolution->name, &result.name},
+                                                              {&resolution->path, &result.path},
+                                                              {&class_path, &result.class_path}},
+                                                             error);
             if (status != UASSET_OK) {
                 return status;
             }

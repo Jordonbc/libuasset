@@ -5,9 +5,13 @@
 #include <libuasset/advanced/package/section_inspection.h>
 #include <libuasset/libuasset.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 #include "support/allocation/allocation_failure_support.h"
@@ -218,11 +222,121 @@ void sweep_inspection_getters(const uasset_package_inspection* inspection) {
         [](const TrailerOutputs&, const SweepResult&) {}, [](TrailerOutputs&) {});
 }
 
+std::size_t open_descriptor_count() {
+#if defined(__linux__)
+    std::size_t count = 0U;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry :
+         std::filesystem::directory_iterator("/proc/self/fd", error)) {
+        (void)entry;
+        ++count;
+    }
+    return error ? 0U : count;
+#else
+    return 0U;
+#endif
+}
+
+void sweep_inspection_file_open(const std::string& path_text, bool mapped) {
+    auto attempt_open = [&](long failure_index, bool check_baseline, long allocation_baseline,
+                            std::size_t descriptor_baseline) -> SweepResult {
+        uasset_package_inspection* inspection = nullptr;
+        uasset_error error{};
+        std::memset(&error, 0x5A, sizeof(error));
+        SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
+            inspection =
+                mapped ? uasset_package_inspection_open_file_mapped(
+                             path_text.c_str(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL),
+                             nullptr, &error)
+                       : uasset_package_inspection_open_file(
+                             path_text.c_str(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL),
+                             nullptr, &error);
+            return inspection != nullptr ? UASSET_OK : error.code;
+        });
+        if (result.status == UASSET_OK) {
+            CHECK(inspection != nullptr);
+            uasset_package_inspection_release(inspection);
+        } else if (!result.escaped_exception) {
+            CHECK(inspection == nullptr);
+            check_structured_internal(error);
+        }
+        if (check_baseline) {
+            CHECK(live_allocations() == allocation_baseline);
+            CHECK(open_descriptor_count() == descriptor_baseline);
+        }
+        return result;
+    };
+    for (long failure_index = 0;; ++failure_index) {
+        SweepResult warmup = attempt_open(failure_index, false, 0, 0U);
+        if (warmup.escaped_exception || !(warmup.allocation_attempts > failure_index)) {
+            break;
+        }
+    }
+    const long baseline = live_allocations();
+    const std::size_t descriptors = open_descriptor_count();
+    sweep_allocation_failures(mapped ? "uasset_package_inspection_open_file_mapped"
+                                     : "uasset_package_inspection_open_file",
+                              [&](long failure_index) {
+                                  return attempt_open(failure_index, true, baseline, descriptors);
+                              });
+}
+
+void sweep_inspection_get_object_metadata(const uasset_package_inspection* inspection) {
+    struct MetadataOutputs {
+        uasset_object_metadata metadata{};
+        uasset_inspection_object_resolution resolution{};
+    };
+    const long baseline = live_allocations();
+    sweep_allocation_failures(
+        "uasset_package_inspection_get_object_metadata", [&](long failure_index) {
+            MetadataOutputs outputs{};
+            unsigned char* raw_bytes = reinterpret_cast<unsigned char*>(&outputs);
+            for (std::size_t index = 0U; index < sizeof(outputs); ++index) {
+                raw_bytes[index] = 0x5AU;
+            }
+            const std::array<unsigned char, sizeof(MetadataOutputs)> before =
+                snapshot_object_bytes(outputs);
+            uasset_error error{};
+            std::memset(&error, 0x5A, sizeof(error));
+            SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
+                return uasset_package_inspection_get_object_metadata(
+                    inspection, UASSET_OBJECT_EXPORT, 0U, "/Game/Test", &outputs.metadata,
+                    &outputs.resolution, &error);
+            });
+            if (result.status == UASSET_OK) {
+                CHECK(outputs.metadata.struct_size == sizeof(outputs.metadata));
+                CHECK(outputs.resolution.struct_size == sizeof(outputs.resolution));
+                uasset_string_release(&outputs.metadata.name);
+                uasset_string_release(&outputs.metadata.path);
+                uasset_string_release(&outputs.metadata.class_path);
+                uasset_string_release(&outputs.resolution.class_name);
+            } else if (!result.escaped_exception) {
+                CHECK(object_bytes_equal(outputs, before));
+                check_structured_internal(error);
+            }
+            CHECK(live_allocations() == baseline);
+            return result;
+        });
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
+    const std::filesystem::path base = argc > 1 ? std::filesystem::path(argv[1])
+                                                : std::filesystem::temp_directory_path() /
+                                                      "libuasset_allocation_inspection_sweeps";
+    const std::filesystem::path fixture_path = base.string() + ".inspection.uasset";
+    {
+        std::ofstream stream(fixture_path, std::ios::binary | std::ios::trunc);
+        stream.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+        CHECK(static_cast<bool>(stream));
+    }
     sweep_inspection_open(bytes);
+    sweep_inspection_file_open(fixture_path.string(), false);
+    sweep_inspection_file_open(fixture_path.string(), true);
+    std::filesystem::remove(fixture_path);
     uasset_error open_error{};
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
         bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
@@ -230,6 +344,7 @@ int main() {
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         sweep_inspection_getters(inspection);
+        sweep_inspection_get_object_metadata(inspection);
         uasset_package_inspection_release(inspection);
     }
     if (GFailures == 0) {

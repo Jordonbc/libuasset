@@ -323,7 +323,8 @@ std::vector<std::uint8_t> build_legacy_summary(std::int32_t legacy_version) {
     if (legacy_version <= -2) {
         put_i32(out, 0); // CustomVersions.Count (encoded per legacy format)
     }
-    put_i32(out, 128); // TotalHeaderSize (UE5<1016 placement)
+    const std::size_t total_header_field = out.size();
+    put_i32(out, 128); // TotalHeaderSize (UE5<1016 placement) patched below.
     put_i32(out, 0);   // PackageName empty FString
     put_u32(out, 0);   // PackageFlags
     put_i32(out, 0);   // NameCount
@@ -360,6 +361,11 @@ std::vector<std::uint8_t> build_legacy_summary(std::int32_t legacy_version) {
     // Preload fields absent (UE4 < 507) normalized to -1.
     // NamesReferencedFromExportDataCount normalized to NameCount=0.
     // PayloadTocOffset/DataResourceOffset normalized to -1.
+    const std::uint32_t summary_size = static_cast<std::uint32_t>(out.size());
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out[total_header_field + index] =
+            static_cast<std::uint8_t>((summary_size >> (index * 8U)) & 0xFFU);
+    }
     return out;
 }
 

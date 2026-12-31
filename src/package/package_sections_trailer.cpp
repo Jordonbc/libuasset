@@ -208,13 +208,9 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         TrailerLookupEntry& entry = parsed.entries[entry_index];
         const std::uint64_t entry_wire_offset = trailer_offset + header_reader.position();
         const std::string entry_path = "trailer.entries[" + std::to_string(entry_index) + "]";
-        const ValueResult<std::span<const std::uint8_t>> identifier =
-            header_reader.read_span(kTrailerIdentifierSize);
-        if (!identifier) {
-            return std::unexpected(identifier.error());
-        }
-        for (std::size_t index = 0; index < kTrailerIdentifierSize; ++index) {
-            entry.identifier[index] = (*identifier)[index];
+        const Status identifier_status = header_reader.read_into(entry.identifier);
+        if (!identifier_status) {
+            return identifier_status;
         }
         status = header_reader.read_i64(entry.offset_in_file);
         if (!status) {
@@ -289,12 +285,12 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             if (!buffer_status) {
                 return buffer_status;
             }
-            const ValueResult<std::span<const std::uint8_t>> header_bytes =
-                buffer_reader.read_span(kCompressedBufferHeaderBytes);
-            if (!header_bytes) {
-                return std::unexpected(header_bytes.error());
+            std::uint8_t header_bytes[kCompressedBufferHeaderBytes];
+            const Status header_bytes_status = buffer_reader.read_into(header_bytes);
+            if (!header_bytes_status) {
+                return header_bytes_status;
             }
-            const std::uint32_t magic = read_big_u32(*header_bytes, 0U);
+            const std::uint32_t magic = read_big_u32(header_bytes, 0U);
             if (magic != kCompressedBufferMagic) {
                 return std::unexpected(
                     make_error(ErrorCategory::malformed_structure,
@@ -302,7 +298,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                "trailer-payload", payload_file_offset));
             }
             const std::uint64_t total_compressed =
-                read_big_u64(*header_bytes, GCompressedBufferTotalCompressedOffset);
+                read_big_u64(header_bytes, GCompressedBufferTotalCompressedOffset);
             if (total_compressed != entry.compressed_size ||
                 total_compressed < kCompressedBufferHeaderBytes ||
                 total_compressed > GCompressedBufferMaxSize) {

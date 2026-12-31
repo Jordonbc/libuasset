@@ -43,4 +43,19 @@ std::string package_component_from_path(std::string_view path);
 Status package_extract_soft_path_package(const Package& package, const SoftObjectPath& path,
                                          bool empty_for_none, std::string& out_package);
 
+/**
+ * Extracts the package part using a non-owning name table view.
+ *
+ * Semantics match the Package overload; the legacy FName+FString asset path
+ * FName is trimmed to its leading package component before the None rule.
+ *
+ * @param names Name table used to resolve stored FName references.
+ * @param path Soft object path entry to inspect.
+ * @param empty_for_none When true, resolved "None" text yields an empty part.
+ * @param out_package Receives the extracted package part.
+ * @return Empty Status on success or the name-reference resolution error.
+ */
+Status package_extract_soft_path_package(const NameTable& names, const SoftObjectPath& path,
+                                         bool empty_for_none, std::string& out_package);
+
 } // namespace libuasset

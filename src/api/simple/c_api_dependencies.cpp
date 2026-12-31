@@ -17,12 +17,6 @@
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
 
-/** Owned dependency snapshot exposed as an opaque public handle. */
-struct uasset_dependency_snapshot {
-    std::vector<std::string> hard;
-    std::vector<std::string> soft;
-};
-
 namespace {
 
 /** Error section for simple package dependency inspection. */
@@ -67,6 +61,12 @@ uasset_status uasset_package_read_dependencies(const uasset_package* package,
                         std::make_unique<uasset_dependency_snapshot>();
                     built->hard = std::move(names.hard);
                     built->soft = std::move(names.soft);
+                    built->dependency_classes[0] = set.hard_packages;
+                    built->dependency_classes[1] = set.soft_package_declarations;
+                    built->dependency_classes[2] = set.soft_object_path_packages;
+                    built->dependency_classes[3] = set.registry_used_import_packages;
+                    built->dependency_classes[4] = set.registry_used_soft_packages;
+                    built->dependency_classes[5] = set.registry_extra_packages;
                     *out_snapshot = built.release();
                     return UASSET_OK;
                 });

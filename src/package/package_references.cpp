@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "package/package.h"
+#include "package/package_dependencies.h"
 #include "package/package_section_validation.h"
 #include "package/package_soft_path.h"
 #include "package/package_util.h"
@@ -62,7 +63,12 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
         kFortniteMainBranchObjectVersionKey,
         custom_version::kFortniteMainSoftObjectPathTrailingNulsMaintained);
     if (length == 0) {
-        result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
+        ValueResult<std::vector<std::uint8_t>> raw =
+            reader.copy_at(start, reader.position() - start);
+        if (!raw) {
+            return std::unexpected(raw.error());
+        }
+        result.raw_wire = std::move(*raw);
         return result;
     }
     if (length > 0) {
@@ -74,12 +80,18 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
                                                   " exceeds configured or remaining bounds",
                                               "soft-object-path", reader.position() - GInt32Size));
         }
-        const ValueResult<std::span<const std::uint8_t>> bytes = reader.read_span(count);
-        if (!bytes) {
-            return std::unexpected(bytes.error());
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(count));
+        const Status bytes_status = reader.read_into(bytes);
+        if (!bytes_status) {
+            return std::unexpected(bytes_status.error());
         }
-        result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
-        result.logical.bytes.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+        ValueResult<std::vector<std::uint8_t>> raw =
+            reader.copy_at(start, reader.position() - start);
+        if (!raw) {
+            return std::unexpected(raw.error());
+        }
+        result.raw_wire = std::move(*raw);
+        result.logical.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         if (trim_trailing_nuls) {
             while (!result.logical.bytes.empty() && result.logical.bytes.back() == '\0') {
                 result.logical.bytes.pop_back();
@@ -110,7 +122,11 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
         }
         wide.push_back(static_cast<char16_t>(unit));
     }
-    result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
+    ValueResult<std::vector<std::uint8_t>> raw = reader.copy_at(start, reader.position() - start);
+    if (!raw) {
+        return std::unexpected(raw.error());
+    }
+    result.raw_wire = std::move(*raw);
     if (trim_trailing_nuls) {
         while (!wide.empty() && wide.back() == u'\0') {
             wide.pop_back();
@@ -466,239 +482,28 @@ Status SoftObjectPathTable::write(BinaryWriter& writer, const VersionView& versi
 
 namespace {
 
-/** Appends name to list unless empty or already present ignoring case. */
-void add_dependency_name(std::vector<std::string>& list, const std::string& name,
-                         const std::string& self_name) {
-    if (name.empty() || name == "None") {
-        return;
-    }
-    if (!self_name.empty() && object_paths_equal(name, self_name)) {
-        return;
-    }
-    for (const std::string& existing : list) {
-        if (object_paths_equal(existing, name)) {
-            return;
-        }
-    }
-    list.push_back(name);
-}
-
-/** Resolves the containing package name for an import package index. */
-Status resolve_import_containing_package(const Package& package, int import_index,
-                                         std::string& out_package) {
-    out_package.clear();
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
-    if (import_index < 0 || import_index >= import_count) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Import index is outside import table bounds",
-                                          "object-reference"));
-    }
-    std::set<std::int32_t> visited;
-    std::int32_t current = -import_index - 1;
-    while (current < 0) {
-        const std::int32_t index = -current - 1;
-        if (index < 0 || index >= import_count) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Import outer chain is out of range",
-                                              "object-reference"));
-        }
-        if (!visited.insert(current).second) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Import outer chain cycles", "object-reference"));
-        }
-        const ImportEntry& entry = package.imports[static_cast<std::size_t>(index)];
-        if (entry.has_package_name && !package.names.is_none(entry.package_name)) {
-            ValueResult<std::string> name = resolve_name_ref(package, entry.package_name);
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            out_package = std::move(*name);
-            return {};
-        }
-        if (entry.outer_index == 0) {
-            ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            out_package = std::move(*name);
-            return {};
-        }
-        current = entry.outer_index;
-    }
-    // An import nested under a local export is part of this package's object
-    // graph; report no external package dependency.
-    return {};
+/** Copies aggregated dependency classes into the public full-package set. */
+PackageDependencySet to_dependency_set(DependencyCollection&& collection) {
+    PackageDependencySet result;
+    result.hard_packages = std::move(collection.classes[0]);
+    result.soft_package_declarations = std::move(collection.classes[1]);
+    result.soft_object_path_packages = std::move(collection.classes[2]);
+    result.registry_used_import_packages = std::move(collection.classes[3]);
+    result.registry_used_soft_packages = std::move(collection.classes[4]);
+    result.registry_extra_packages = std::move(collection.classes[5]);
+    result.preload_edges = std::move(collection.preload_edges);
+    return result;
 }
 
 } // namespace
 
 ValueResult<PackageDependencySet> collect_package_dependencies(const Package& package) {
-    PackageDependencySet result;
-    const std::string self_name = package.summary.package_name.to_utf8();
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
-
-    // Hard imports: resolve each import's containing package and its class
-    // package name.
-    for (std::int32_t import_index = 0; import_index < import_count; ++import_index) {
-        std::string containing;
-        const Status status = resolve_import_containing_package(package, import_index, containing);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        add_dependency_name(result.hard_packages, containing, self_name);
-        const ImportEntry& entry = package.imports[static_cast<std::size_t>(import_index)];
-        if (!package.names.is_none(entry.class_package)) {
-            ValueResult<std::string> class_package = resolve_name_ref(package, entry.class_package);
-            if (!class_package) {
-                return std::unexpected(class_package.error());
-            }
-            add_dependency_name(result.hard_packages, *class_package, self_name);
-        }
+    ValueResult<DependencyCollection> collection = collect_dependencies(
+        make_package_dependency_table_view(package), GDependencyAllSources, nullptr);
+    if (!collection) {
+        return std::unexpected(collection.error());
     }
-
-    // Export-local DependsMap entries: imports contribute their package.
-    for (const std::vector<std::int32_t>& dependencies : package.depends_map.export_dependencies) {
-        for (std::int32_t dependency : dependencies) {
-            if (dependency >= 0) {
-                continue;
-            }
-            const std::int32_t import_index = -dependency - 1;
-            if (import_index < 0 || import_index >= import_count) {
-                continue;
-            }
-            std::string containing;
-            const Status status =
-                resolve_import_containing_package(package, import_index, containing);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            add_dependency_name(result.hard_packages, containing, self_name);
-        }
-    }
-
-    // Soft package reference declarations.
-    for (const NameRef& reference : package.soft_package_references.references) {
-        if (package.names.is_none(reference)) {
-            continue;
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, reference);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        add_dependency_name(result.soft_package_declarations, *name, self_name);
-    }
-
-    // Soft object path table package parts.
-    for (const SoftObjectPath& path : package.soft_object_paths.entries) {
-        std::string package_part;
-        const Status status = package_extract_soft_path_package(package, path, false, package_part);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        add_dependency_name(result.soft_object_path_packages, package_part, self_name);
-    }
-
-    // Registry-derived metadata sets.
-    const BitArray& import_bits = package.asset_registry.dependency.import_used_in_game;
-    for (std::int32_t bit = 0; bit < import_bits.num_bits && bit < import_count; ++bit) {
-        if (!import_bits.get(bit)) {
-            continue;
-        }
-        std::string containing;
-        const Status status = resolve_import_containing_package(package, bit, containing);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        add_dependency_name(result.registry_used_import_packages, containing, self_name);
-    }
-    const BitArray& soft_bits = package.asset_registry.dependency.soft_package_used_in_game;
-    const std::size_t soft_declaration_count = package.soft_package_references.references.size();
-    for (std::int32_t bit = 0;
-         bit < soft_bits.num_bits && static_cast<std::size_t>(bit) < soft_declaration_count;
-         ++bit) {
-        if (!soft_bits.get(bit)) {
-            continue;
-        }
-        const NameRef reference =
-            package.soft_package_references.references[static_cast<std::size_t>(bit)];
-        if (package.names.is_none(reference)) {
-            continue;
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, reference);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        add_dependency_name(result.registry_used_soft_packages, *name, self_name);
-    }
-    for (const ExtraPackageDependency& extra :
-         package.asset_registry.dependency.extra_package_dependencies) {
-        if (package.names.is_none(extra.name)) {
-            continue;
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, extra.name);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        add_dependency_name(result.registry_extra_packages, *name, self_name);
-    }
-
-    // Preload dependency edges, preserving ordering categories.
-    const std::int64_t preload_size =
-        static_cast<std::int64_t>(package.preload_dependencies.size());
-    const ExportTable& exports = package.exports;
-    for (std::size_t export_index = 0; export_index < exports.size(); ++export_index) {
-        const ExportEntry& entry = exports[export_index];
-        if (entry.first_export_dependency < 0) {
-            continue;
-        }
-        const std::int32_t counts[4] = {entry.serialization_before_serialization_dependencies,
-                                        entry.create_before_serialization_dependencies,
-                                        entry.serialization_before_create_dependencies,
-                                        entry.create_before_create_dependencies};
-        for (std::int32_t category_index = 0; category_index < 4; ++category_index) {
-            if (counts[category_index] < 0) {
-                continue;
-            }
-            for (std::int32_t item = 0; item < counts[category_index]; ++item) {
-                std::int64_t cursor = entry.first_export_dependency;
-                for (std::int32_t skipped = 0; skipped <= category_index; ++skipped) {
-                    if (skipped == category_index) {
-                        cursor += item;
-                    } else {
-                        if (counts[skipped] < 0) {
-                            cursor = -1;
-                            break;
-                        }
-                        cursor += counts[skipped];
-                    }
-                }
-                if (cursor < 0 || cursor >= preload_size) {
-                    continue;
-                }
-                const std::int32_t target =
-                    package.preload_dependencies[static_cast<std::size_t>(cursor)];
-                if (target == 0) {
-                    continue;
-                }
-                PackagePreloadDependencyEdge edge;
-                edge.source_export_index = static_cast<std::int32_t>(export_index);
-                edge.category = category_index + 1;
-                edge.target_package_index = target;
-                if (target < 0) {
-                    const std::int32_t import_index = -target - 1;
-                    if (import_index >= 0 && import_index < import_count) {
-                        const Status status = resolve_import_containing_package(
-                            package, import_index, edge.target_package_name);
-                        if (!status) {
-                            return std::unexpected(status.error());
-                        }
-                    }
-                }
-                result.preload_edges.push_back(std::move(edge));
-            }
-        }
-    }
-    return result;
+    return to_dependency_set(std::move(*collection));
 }
 
 } // namespace libuasset

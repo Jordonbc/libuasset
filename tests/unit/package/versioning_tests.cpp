@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -93,7 +94,7 @@ std::vector<std::uint8_t> build_f1_summary_bytes() {
     append_i32(out, 1018);
     append_i32(out, 0);
     append_zeros(out, 20);
-    append_i32(out, 647); // TotalHeaderSize
+    append_i32(out, 647); // TotalHeaderSize.
     append_i32(out, 2);   // CustomVersions.Count
     append_guid(out, libuasset::kCoreObjectVersionKey);
     append_i32(out, 4);
@@ -143,7 +144,7 @@ std::vector<std::uint8_t> build_f1_summary_bytes() {
     append_i32(out, 1);
     append_u64(out, 0xFFFFFFFFFFFFFFFFULL);
     append_i32(out, -1);
-
+    out.resize(647U, 0U);
     return out;
 }
 
@@ -232,7 +233,7 @@ void test_legacy_file_version_pack_unpack() {
 
 void test_summary_read_write_and_validation() {
     const std::vector<std::uint8_t> manual = build_f1_summary_bytes();
-    CHECK(manual.size() == 308U);
+    CHECK(manual.size() == 647U);
 
     libuasset::BinaryReader reader(manual);
     libuasset::ParseLimits limits;
@@ -247,7 +248,7 @@ void test_summary_read_write_and_validation() {
     }
     const libuasset::PackageSummary& summary = *parsed;
     CHECK(reader.position() == 308U);
-    CHECK(reader.at_end());
+    CHECK(!reader.at_end());
     CHECK(summary.tag == libuasset::kPackageFileTag);
     CHECK(!summary.byte_swapped);
     CHECK(summary.raw_legacy_file_version == -9);
@@ -323,7 +324,8 @@ void test_summary_read_write_and_validation() {
         libuasset::write_package_summary(writer, summary, &hash_offset);
     CHECK(written.has_value());
     CHECK(hash_offset == 24U);
-    CHECK(writer.bytes() == manual);
+    CHECK(writer.size() == 308U);
+    CHECK(std::equal(writer.bytes().begin(), writer.bytes().end(), manual.begin()));
 
     libuasset::Diagnostics diagnostics;
     CHECK(libuasset::validate_package_summary(summary, 664, limits, diagnostics).has_value());
@@ -347,7 +349,9 @@ void test_summary_read_write_and_validation() {
         CHECK(hash_parsed->saved_hash[19] == 0xB3U);
         libuasset::BinaryWriter hash_writer;
         CHECK(libuasset::write_package_summary(hash_writer, *hash_parsed).has_value());
-        CHECK(hash_writer.bytes() == with_hash);
+        CHECK(hash_writer.size() == 308U);
+        CHECK(std::equal(hash_writer.bytes().begin(), hash_writer.bytes().end(),
+                         with_hash.begin()));
     }
 }
 
@@ -494,7 +498,8 @@ void test_summary_rejections() {
             CHECK(parsed->data_resource_offset == 0);
             libuasset::BinaryWriter writer;
             CHECK(libuasset::write_package_summary(writer, *parsed).has_value());
-            CHECK(writer.bytes() == bytes);
+            CHECK(writer.size() == 308U);
+            CHECK(std::equal(writer.bytes().begin(), writer.bytes().end(), bytes.begin()));
         }
     }
     {

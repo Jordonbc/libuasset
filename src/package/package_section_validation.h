@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "core/error.h"
@@ -93,6 +94,36 @@ Status validate_section_count_limit(std::int32_t count, std::uint64_t max_entrie
 Status validate_section_range_bounds(std::uint64_t offset, std::uint64_t length,
                                      std::uint64_t limit, std::string_view section,
                                      std::string_view field);
+
+/**
+ * Returns the smallest active section start strictly after section_offset.
+ *
+ * Returns header_limit when no active start lies between section_offset and
+ * header_limit.
+ *
+ * @param section_offset Offset whose next active boundary is requested.
+ * @param header_limit Fallback upper bound.
+ * @param section_starts Active section starts.
+ * @return Smallest matching active start or header_limit.
+ */
+std::uint64_t section_upper_bound(std::uint64_t section_offset, std::uint64_t header_limit,
+                                  std::span<const std::uint64_t> section_starts);
+
+/**
+ * Validates an indirectly referenced section offset against known lower and
+ * upper bounds and active section starts.
+ *
+ * @param offset Indirect offset to validate.
+ * @param lower_limit Minimum permitted offset.
+ * @param header_limit Maximum permitted offset.
+ * @param section_starts Active section starts that offset must not alias.
+ * @param section Section name used in diagnostics.
+ * @return Empty Status when valid, or malformed_structure Error.
+ */
+Status validate_unsectioned_offset(std::uint64_t offset, std::uint64_t lower_limit,
+                                   std::uint64_t header_limit,
+                                   std::span<const std::uint64_t> section_starts,
+                                   std::string_view section);
 
 /**
  * Validates an ELocMetadataType discriminator decoded inside a metadata object.

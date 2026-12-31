@@ -91,7 +91,7 @@ headers under [`include/libuasset/advanced/`](../include/libuasset/advanced/).
 | Memory write buffers (`uint8_t*`) | Release with `uasset_buffer_release()`. |
 | `uasset_property_snapshot*` | Immutable snapshot; release with `uasset_property_snapshot_release()`. |
 | `uasset_value_tree*` | Immutable decoded value owned by caller; release with `uasset_value_tree_release()`. It may outlive the package. |
-| `uasset_dependency_snapshot*` | Package-independent and may outlive the package; release with `uasset_dependency_snapshot_release()`. |
+| `uasset_dependency_snapshot*` | Package- or inspection-independent and may outlive the source handle; release with `uasset_dependency_snapshot_release()`. |
 | Advanced snapshots/reports/values | Use the release function named in the declaring header (for example `uasset_tagged_property_list_release`, `uasset_validation_report_release`, `uasset_package_inspection_release`, `uasset_property_value_release`). |
 | Borrowed pointers/views | Owned by the package or snapshot; never free or mutate them. |
 
@@ -114,6 +114,10 @@ stack-allocated. Release functions accept `NULL`/zeroed values where documented.
   mutation or a different handle makes the snapshot stale; decode/edit return
   `UASSET_ERROR_PRESERVATION` without changing the package. A successful edit
   stales the snapshot, so read a fresh snapshot before another edit.
+- Selective inspection handles own their decoded summary and selected-table
+  data and do not retain input buffers, file descriptors or mappings after open
+  returns. Independent inspection handles and shared read-only queries are
+  thread-safe; release requires caller synchronization.
 - Tagged-property lists, decoded value trees, inspection snapshots and similar
   advanced cached views follow the lifetime rules in their headers; generally
   rediscover after a layout change and release before dropping the package.

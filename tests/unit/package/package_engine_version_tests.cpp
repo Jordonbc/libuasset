@@ -202,7 +202,8 @@ std::vector<std::uint8_t> build_summary_bytes(bool swapped, std::int32_t ue4,
     append_i32(out, kCurrentUe5Version, swapped);
     append_i32(out, 0, swapped);                       // FileVersionLicenseeUE
     append_zeros(out, kSavedHashSize);                 // SavedHash placeholder
-    append_i32(out, kDefaultTotalHeaderSize, swapped); // TotalHeaderSize
+    const std::size_t total_header_field = out.size();
+    append_i32(out, kDefaultTotalHeaderSize, swapped); // TotalHeaderSize patched below.
     append_i32(out, 0, swapped);                       // CustomVersions.Count
     append_i32(out, 0, swapped);                       // PackageName (empty FString)
     append_u32(out, 0U, swapped);                      // PackageFlags
@@ -246,6 +247,13 @@ std::vector<std::uint8_t> build_summary_bytes(bool swapped, std::int32_t ue4,
     append_i32(out, 0, swapped);               // NamesReferencedFromExportDataCount
     append_i64(out, kAbsentSentinel, swapped); // PayloadTocOffset
     append_i32(out, kAbsentSentinel, swapped); // DataResourceOffset
+    const std::uint32_t summary_size = static_cast<std::uint32_t>(out.size());
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        const unsigned shift =
+            swapped ? static_cast<unsigned>(3U - index) * 8U : static_cast<unsigned>(index) * 8U;
+        out[total_header_field + index] =
+            static_cast<std::uint8_t>((summary_size >> shift) & 0xFFU);
+    }
     return out;
 }
 

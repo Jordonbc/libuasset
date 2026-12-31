@@ -10,6 +10,7 @@
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 #include "format/section_parse_util.h"
+#include "package/package_section_validation.h"
 #include "package/package_sections.h"
 
 namespace libuasset {
@@ -218,7 +219,9 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                                   const PackageFileVersion& versions, std::int32_t import_count,
                                   std::int32_t soft_package_count, const NameTable& names,
                                   std::uint64_t header_limit, const ParseLimits& limits,
-                                  Diagnostics& diagnostics, bool filter_editor_only) {
+                                  Diagnostics& diagnostics, bool filter_editor_only,
+                                  std::span<const std::uint64_t> section_starts,
+                                  std::uint64_t section_lower_limit) {
     if (section_offset == 0) {
         *this = AssetRegistrySection{};
         return {};
@@ -229,9 +232,26 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                                               "minimum=1|absent-sentinel=0", 0U));
     }
     const std::uint64_t section_start = static_cast<std::uint64_t>(section_offset);
+    if (section_lower_limit != 0U && section_start < section_lower_limit) {
+        return std::unexpected(registry_error(
+            "Asset registry offset points inside the package summary or earlier region",
+            GRegistrySection, GRegistrySection,
+            "minimum=" + std::to_string(section_lower_limit), section_start));
+    }
+    if (section_starts.empty() && section_start >= header_limit) {
+        return std::unexpected(registry_error(
+            "Asset registry offset is outside the header/input", GRegistrySection,
+            GRegistrySection, "minimum=1|maximum_exclusive=" + std::to_string(header_limit),
+            section_start));
+    }
+    const std::uint64_t main_window_limit =
+        section_starts.empty()
+            ? header_limit
+            : section_upper_bound(section_start, header_limit, section_starts);
     BinaryReader section_reader;
-    Status status = open_registry_reader(reader, section_start, header_limit, GObjectCountFieldSize,
-                                         GRegistrySection, GRegistrySection, section_reader);
+    Status status = open_registry_reader(reader, section_start, main_window_limit,
+                                         GObjectCountFieldSize, GRegistrySection,
+                                         GRegistrySection, section_reader);
     if (!status) {
         return status;
     }
@@ -262,6 +282,46 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 registry_error("Asset registry DependencyDataOffset 0 is outside the header/input",
                                GRegistrySection, GDependencyOffsetPath,
                                "minimum=1|absent-sentinel=-1", section_start + field_relative));
+        }
+        if (read_dependency_offset > 0) {
+            const std::uint64_t dependency_offset =
+                static_cast<std::uint64_t>(read_dependency_offset);
+            if (!section_starts.empty()) {
+                const Status dependency_bounds = validate_unsectioned_offset(
+                    dependency_offset, section_start + GObjectCountFieldSize, header_limit,
+                    section_starts, GDependencySection);
+                if (!dependency_bounds) {
+                    return std::unexpected(contextual_reader_error(
+                        dependency_bounds.error(), GDependencySection, GDependencyOffsetPath,
+                        "non-overlapping-active-sections", section_start, field_relative));
+                }
+            } else if (section_lower_limit != 0U && dependency_offset < section_lower_limit) {
+                return std::unexpected(contextual_reader_error(
+                    registry_error(
+                        "Asset registry DependencyDataOffset points inside the package summary "
+                        "or earlier region",
+                        GDependencySection, GDependencyOffsetPath,
+                        "minimum=" + std::to_string(section_lower_limit), dependency_offset),
+                    GDependencySection, GDependencyOffsetPath, "minimum=", section_start,
+                    field_relative));
+            }
+        }
+    }
+
+    if (read_dependency_offset > 0 && !section_starts.empty()) {
+        const std::uint64_t dependency_offset = static_cast<std::uint64_t>(read_dependency_offset);
+        if (dependency_offset > section_start &&
+            dependency_offset < section_start + section_reader.size()) {
+            const std::uint64_t main_length = dependency_offset - section_start;
+            ValueResult<BinaryReader> bounded = reader.reader_at(section_start, main_length);
+            if (!bounded) {
+                return std::unexpected(bounded.error());
+            }
+            const Status seek_status = bounded->seek(section_reader.position());
+            if (!seek_status) {
+                return std::unexpected(seek_status.error());
+            }
+            section_reader = std::move(*bounded);
         }
     }
 
@@ -321,10 +381,30 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     RegistryDependencyData parsed_dependency;
     if (has_dependency_field && read_dependency_offset >= 0) {
         const std::uint64_t dependency_start = static_cast<std::uint64_t>(read_dependency_offset);
+        const std::uint64_t dependency_limit =
+            section_starts.empty()
+                ? header_limit
+                : section_upper_bound(dependency_start, header_limit, section_starts);
+        const std::uint64_t main_end_limit =
+            section_starts.empty()
+                ? header_limit
+                : section_upper_bound(section_start, header_limit, section_starts);
+        const std::uint64_t main_limit =
+            dependency_start < main_end_limit ? dependency_start : main_end_limit;
+        if (main_end_offset > main_limit ||
+            (main_end_offset > dependency_start &&
+             dependency_start < section_start + section_reader.size())) {
+            return std::unexpected(registry_error(
+                "Asset registry main record crosses its next section or dependency record",
+                GRegistrySection, GRegistrySection,
+                "main_record_end=" + std::to_string(main_end_offset) +
+                    "|maximum=" + std::to_string(main_limit),
+                section_start));
+        }
         BinaryReader dependency_reader;
-        status =
-            open_registry_reader(reader, dependency_start, header_limit, GBitArrayCountFieldSize,
-                                 GDependencySection, GDependencyOffsetPath, dependency_reader);
+        status = open_registry_reader(reader, dependency_start, dependency_limit,
+                                      GBitArrayCountFieldSize, GDependencySection,
+                                      GDependencyOffsetPath, dependency_reader);
         if (!status) {
             return status;
         }

@@ -231,8 +231,11 @@ parse_summary(const std::vector<std::uint8_t>& bytes) {
 /** Builds a summary header with non-default raw counts, offsets and gates. */
 void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localization,
                          std::int64_t payload_toc_offset, std::int32_t data_resource_offset) {
-    const std::vector<std::uint8_t> bytes = build_summary(swapped, ue4, expected_localization,
-                                                          payload_toc_offset, data_resource_offset);
+    std::vector<std::uint8_t> bytes = build_summary(swapped, ue4, expected_localization,
+                                                    payload_toc_offset, data_resource_offset);
+    if (bytes.size() < static_cast<std::size_t>(GTotalHeaderSize)) {
+        bytes.resize(static_cast<std::size_t>(GTotalHeaderSize), 0U);
+    }
     const libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
     CHECK(parsed.has_value());
     if (!parsed) {

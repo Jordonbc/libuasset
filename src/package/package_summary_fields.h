@@ -40,6 +40,41 @@ namespace summary_fields {
 template <typename T>
 concept PackageSummaryLike = std::same_as<std::remove_cvref_t<T>, PackageSummary>;
 
+/**
+ * Tightens a loading summary archive before a known active section start.
+ *
+ * Starts at or beyond the current cursor become the new reader ceiling so a
+ * later summary field cannot consume section bytes.
+ *
+ * @param archive Loading summary archive to narrow.
+ * @param active True when the locator denotes an active section.
+ * @param section_offset Locator offset; non-positive or inactive values are ignored.
+ * @return Empty Status on success, or an Error if narrowing/seek fails.
+ */
+template <SerializationArchive Archive>
+Status tighten_summary_reader_bound(Archive& archive, bool active, std::int64_t section_offset)
+    requires Archive::is_loading
+{
+    if (!active || section_offset <= 0) {
+        return {};
+    }
+    const std::uint64_t bound = static_cast<std::uint64_t>(section_offset);
+    BinaryReader& reader = archive.reader();
+    if (bound < reader.position() || bound > reader.size()) {
+        return {};
+    }
+    ValueResult<BinaryReader> narrowed = reader.reader_at(0U, bound);
+    if (!narrowed) {
+        return std::unexpected(narrowed.error());
+    }
+    const Status seek_status = narrowed->seek(reader.position());
+    if (!seek_status) {
+        return seek_status;
+    }
+    reader = std::move(*narrowed);
+    return {};
+}
+
 /** Serialized size of a 32-bit summary field. */
 inline constexpr std::uint64_t GInt32SizeBytes = 4U;
 /** Serialized size of a Guid summary field. */
@@ -155,14 +190,10 @@ Status saved_hash_digest(Archive& archive, Summary& summary,
         *saved_hash_offset = archive.position();
     }
     if constexpr (Archive::is_loading) {
-        std::span<const std::uint8_t> hash_bytes;
-        const Status hash_status = archive.bytes(hash_bytes, GSavedHashSizeBytes);
+        const Status hash_status = archive.reader().read_into(
+            std::span<std::uint8_t>(summary.saved_hash.data(), GSavedHashSizeBytes));
         if (!hash_status) {
             return hash_status;
-        }
-        for (std::size_t index = 0U; index < GSavedHashSizeBytes && index < hash_bytes.size();
-             ++index) {
-            summary.saved_hash[index] = hash_bytes[index];
         }
     } else {
         return archive.bytes(
@@ -225,6 +256,13 @@ Status header_prefix(Archive& archive, Summary& summary,
     if (!name_offset_status) {
         return name_offset_status;
     }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status = tighten_summary_reader_bound(
+            archive, summary.name_count > 0, summary.name_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
+    }
     if (archive.ue5_at_least(ue5_version::kAddSoftObjectPathList)) {
         const Status count_status = archive.i32(summary.soft_object_paths_count);
         if (!count_status) {
@@ -233,6 +271,14 @@ Status header_prefix(Archive& archive, Summary& summary,
         const Status offset_status = archive.i32(summary.soft_object_paths_offset);
         if (!offset_status) {
             return offset_status;
+        }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.soft_object_paths_count > 0,
+                summary.soft_object_paths_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
         }
     }
     return {};
@@ -265,6 +311,14 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
         if (!offset_status) {
             return offset_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.gatherable_text_data_count > 0,
+                summary.gatherable_text_data_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     }
     const Status export_count_status = archive.i32(summary.export_count);
     if (!export_count_status) {
@@ -274,6 +328,13 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
     if (!export_offset_status) {
         return export_offset_status;
     }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, summary.export_count > 0, summary.export_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
+    }
     const Status import_count_status = archive.i32(summary.import_count);
     if (!import_count_status) {
         return import_count_status;
@@ -281,6 +342,13 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
     const Status import_offset_status = archive.i32(summary.import_offset);
     if (!import_offset_status) {
         return import_offset_status;
+    }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, summary.import_count > 0, summary.import_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
     }
     if (archive.ue5_at_least(ue5_version::kVerseCells)) {
         if constexpr (Archive::is_loading) {
@@ -315,10 +383,24 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
         if (!metadata_status) {
             return metadata_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, true, summary.metadata_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     }
     const Status depends_status = archive.i32(summary.depends_offset);
     if (!depends_status) {
         return depends_status;
+    }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status = tighten_summary_reader_bound(
+            archive, summary.export_count > 0, summary.depends_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
     }
     if (archive.ue4_at_least(ue4_version::kSoftPackageReferences)) {
         const Status count_status = archive.i32(summary.soft_package_references_count);
@@ -329,16 +411,38 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
         if (!offset_status) {
             return offset_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.soft_package_references_count > 0,
+                summary.soft_package_references_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     }
     if (archive.ue4_at_least(ue4_version::kSearchableNames)) {
         const Status searchable_status = archive.i32(summary.searchable_names_offset);
         if (!searchable_status) {
             return searchable_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, true, summary.searchable_names_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     }
     const Status thumbnail_status = archive.i32(summary.thumbnail_table_offset);
     if (!thumbnail_status) {
         return thumbnail_status;
+    }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, true, summary.thumbnail_table_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
     }
     if (archive.ue5_at_least(ue5_version::kImportTypeHierarchies)) {
         const Status count_status = archive.i32(summary.import_type_hierarchies_count);
@@ -348,6 +452,14 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
         const Status offset_status = archive.i32(summary.import_type_hierarchies_offset);
         if (!offset_status) {
             return offset_status;
+        }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.import_type_hierarchies_offset > 0,
+                summary.import_type_hierarchies_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
         }
     }
     return {};
@@ -714,6 +826,14 @@ Status trailing_fields(Archive& archive, Summary& summary,
         if (!offset_status) {
             return offset_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.preload_dependency_count > 0,
+                summary.preload_dependency_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     } else if constexpr (Archive::is_loading) {
         summary.preload_dependency_count = GAbsentOffsetSentinel;
     }
@@ -730,6 +850,14 @@ Status trailing_fields(Archive& archive, Summary& summary,
         if (!toc_status) {
             return toc_status;
         }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.payload_toc_offset > 0,
+                                             summary.payload_toc_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
+        }
     } else if constexpr (Archive::is_loading) {
         summary.payload_toc_offset = GAbsentOffsetSentinel;
     }
@@ -742,6 +870,14 @@ Status trailing_fields(Archive& archive, Summary& summary,
         const Status resource_status = archive.i32(summary.data_resource_offset);
         if (!resource_status) {
             return resource_status;
+        }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.data_resource_offset > 0,
+                                             summary.data_resource_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
         }
     } else if constexpr (Archive::is_loading) {
         summary.data_resource_offset = GAbsentOffsetSentinel;
@@ -774,14 +910,37 @@ Status tail_fields_block(Archive& archive, Summary& summary,
     if (!registry_status) {
         return registry_status;
     }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status = tighten_summary_reader_bound(
+            archive, summary.asset_registry_data_offset > 0, summary.asset_registry_data_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
+    }
     const Status bulk_status = archive.i64(summary.bulk_data_start_offset);
     if (!bulk_status) {
         return bulk_status;
+    }
+    if constexpr (Archive::is_loading) {
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, summary.bulk_data_start_offset > 0,
+                                         summary.bulk_data_start_offset);
+        if (!bound_status) {
+            return bound_status;
+        }
     }
     if (archive.ue4_at_least(ue4_version::kWorldLevelInfo)) {
         const Status world_tile_status = archive.i32(summary.world_tile_info_data_offset);
         if (!world_tile_status) {
             return world_tile_status;
+        }
+        if constexpr (Archive::is_loading) {
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.world_tile_info_data_offset > 0,
+                summary.world_tile_info_data_offset);
+            if (!bound_status) {
+                return bound_status;
+            }
         }
     }
     const Status chunks_status = chunks_block(archive, summary);

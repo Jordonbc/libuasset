@@ -172,6 +172,9 @@ std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue5, std::int
     append_i32(out, 0, swapped);               // NamesReferencedFromExportDataCount
     append_i64(out, -1, swapped);              // PayloadTocOffset
     append_i32(out, -1, swapped);              // DataResourceOffset
+    if (out.size() < static_cast<std::size_t>(GTotalHeaderSize)) {
+        out.resize(static_cast<std::size_t>(GTotalHeaderSize), 0U);
+    }
     return out;
 }
 

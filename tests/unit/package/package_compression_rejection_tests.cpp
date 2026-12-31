@@ -174,30 +174,36 @@ SummaryPrefix build_summary_prefix(bool swapped, std::uint32_t compression_flags
 }
 
 void check_summary_rejection(bool swapped, bool flags_case) {
-    const SummaryPrefix prefix =
+    const SummaryPrefix built =
         flags_case ? build_summary_prefix(swapped, 7U, 0) : build_summary_prefix(swapped, 0U, 1);
-    uasset_error error = {};
-    CHECK(uasset_package_open_memory(prefix.bytes.data(), prefix.bytes.size(), nullptr, &error) ==
-          nullptr);
-    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
-    CHECK(std::string(error.category) == "unsupported-compression");
-    CHECK(std::string(error.section) == "summary");
-    CHECK(error.has_offset == 1U);
-    CHECK(error.no_output == 1U);
-    if (flags_case) {
-        CHECK(error.offset == prefix.compression_flags_offset);
-        CHECK(std::string(error.path) == "summary.CompressionFlags");
-        CHECK(std::string(error.limit) == "required=0");
-        CHECK(std::string(error.message).find("0x00000007") != std::string::npos);
-    } else {
-        CHECK(error.offset == prefix.compressed_chunks_count_offset);
-        CHECK(std::string(error.path) == "summary.CompressedChunks");
-        CHECK(std::string(error.limit) == "count=0");
-        CHECK(std::string(error.message).find("count 1") != std::string::npos);
+    for (const bool padded : {false, true}) {
+        SummaryPrefix prefix = built;
+        if (padded && prefix.bytes.size() < 4096U) {
+            prefix.bytes.resize(4096U, 0U);
+        }
+        uasset_error error = {};
+        CHECK(uasset_package_open_memory(prefix.bytes.data(), prefix.bytes.size(), nullptr,
+                                         &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+        CHECK(std::string(error.category) == "unsupported-compression");
+        CHECK(std::string(error.section) == "summary");
+        CHECK(error.has_offset == 1U);
+        CHECK(error.no_output == 1U);
+        if (flags_case) {
+            CHECK(error.offset == prefix.compression_flags_offset);
+            CHECK(std::string(error.path) == "summary.CompressionFlags");
+            CHECK(std::string(error.limit) == "required=0");
+            CHECK(std::string(error.message).find("0x00000007") != std::string::npos);
+        } else {
+            CHECK(error.offset == prefix.compressed_chunks_count_offset);
+            CHECK(std::string(error.path) == "summary.CompressedChunks");
+            CHECK(std::string(error.limit) == "count=0");
+            CHECK(std::string(error.message).find("count 1") != std::string::npos);
+        }
+        CHECK(std::string(error.message).find("<memory>:") != std::string::npos);
+        CHECK(std::string(error.message).find("no output or partial modification was produced") !=
+              std::string::npos);
     }
-    CHECK(std::string(error.message).find("<memory>:") != std::string::npos);
-    CHECK(std::string(error.message).find("no output or partial modification was produced") !=
-          std::string::npos);
 }
 
 void build_bulk_record(bool swapped, std::uint32_t flags, std::vector<std::uint8_t>& out) {

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -10,6 +11,15 @@
 
 #include "api/common/c_api_internal.h"
 #include "package/package.h"
+#include "package/package_dependencies.h"
+
+/** Owned dependency snapshot exposed as an opaque public handle. */
+struct uasset_dependency_snapshot {
+    std::vector<std::string> hard;
+    std::vector<std::string> soft;
+    std::array<std::vector<std::string>, libuasset::GDependencyClassCount> dependency_classes;
+    std::vector<libuasset::DependencyRecord> records;
+};
 
 namespace libuasset::c_api_detail {
 

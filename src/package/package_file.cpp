@@ -8,25 +8,13 @@
 #include <fstream>
 #include <limits>
 #include <memory>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
-
 #include "core/ascii_case.h"
+#include "package/package_source.h"
 #include "package/package_util.h"
 
 namespace libuasset {
@@ -64,131 +52,6 @@ bool ends_with_ci(std::string_view text, std::string_view suffix) {
     }
     return ascii_equals_fold(text.substr(text.size() - suffix.size()), suffix);
 }
-
-/** RAII owner for one read-only memory-mapped file region. */
-class MappedFileRegion {
-  public:
-    MappedFileRegion() = default;
-    MappedFileRegion(const MappedFileRegion&) = delete;
-    MappedFileRegion& operator=(const MappedFileRegion&) = delete;
-
-    ~MappedFileRegion() {
-#if defined(_WIN32)
-        if (view_ != nullptr) {
-            UnmapViewOfFile(view_);
-        }
-        if (mapping_ != nullptr && mapping_ != INVALID_HANDLE_VALUE) {
-            CloseHandle(mapping_);
-        }
-        if (file_ != INVALID_HANDLE_VALUE) {
-            CloseHandle(file_);
-        }
-#else
-        if (address_ != nullptr && size_ != 0U) {
-            munmap(address_, size_);
-        }
-#endif
-    }
-
-    /** Returns the borrowed view of mapped bytes (empty for zero-size files). */
-    std::span<const std::uint8_t> bytes() const noexcept {
-        if (size_ == 0U) {
-            return {};
-        }
-#if defined(_WIN32)
-        return std::span<const std::uint8_t>(static_cast<const std::uint8_t*>(view_), size_);
-#else
-        return std::span<const std::uint8_t>(static_cast<const std::uint8_t*>(address_), size_);
-#endif
-    }
-
-    /** Creates a mapping for path; returns io_error Error on failure. */
-    static ValueResult<std::shared_ptr<MappedFileRegion>>
-    create(const std::filesystem::path& path) {
-        std::shared_ptr<MappedFileRegion> region = std::make_shared<MappedFileRegion>();
-#if defined(_WIN32)
-        region->file_ = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (region->file_ == INVALID_HANDLE_VALUE) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to open package file for mapping"));
-        }
-        LARGE_INTEGER file_size{};
-        if (!GetFileSizeEx(region->file_, &file_size) || file_size.QuadPart < 0) {
-            return std::unexpected(make_error(ErrorCategory::io_error,
-                                              "Unable to determine package file size for mapping"));
-        }
-        if (static_cast<std::uint64_t>(file_size.QuadPart) >
-            static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Package file is too large for this platform"));
-        }
-        region->size_ = static_cast<std::size_t>(file_size.QuadPart);
-        if (region->size_ == 0U) {
-            return region;
-        }
-        region->mapping_ =
-            CreateFileMappingW(region->file_, nullptr, PAGE_READONLY, 0U, 0U, nullptr);
-        if (region->mapping_ == nullptr || region->mapping_ == INVALID_HANDLE_VALUE) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to create package file mapping"));
-        }
-        region->view_ = MapViewOfFile(region->mapping_, FILE_MAP_READ, 0U, 0U, 0U);
-        if (region->view_ == nullptr) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to map package file view"));
-        }
-        return std::static_pointer_cast<MappedFileRegion>(region);
-#else
-        const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK);
-        if (fd < 0) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to open package file for mapping"));
-        }
-        struct stat status{};
-        if (::fstat(fd, &status) != 0) {
-            ::close(fd);
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to stat package file for mapping"));
-        }
-        if (!S_ISREG(status.st_mode)) {
-            ::close(fd);
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Package mapping requires a regular file"));
-        }
-        if (status.st_size < 0 ||
-            static_cast<std::uint64_t>(status.st_size) >
-                static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
-            ::close(fd);
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Package file is too large for this platform"));
-        }
-        region->size_ = static_cast<std::size_t>(status.st_size);
-        if (region->size_ == 0U) {
-            ::close(fd);
-            return region;
-        }
-        void* mapped = ::mmap(nullptr, region->size_, PROT_READ, MAP_PRIVATE, fd, 0);
-        ::close(fd);
-        if (mapped == MAP_FAILED) {
-            return std::unexpected(
-                make_error(ErrorCategory::io_error, "Unable to map package file"));
-        }
-        region->address_ = mapped;
-        return region;
-#endif
-    }
-
-  private:
-#if defined(_WIN32)
-    HANDLE file_ = INVALID_HANDLE_VALUE;
-    HANDLE mapping_ = nullptr;
-    void* view_ = nullptr;
-#else
-    void* address_ = nullptr;
-#endif
-    std::size_t size_ = 0U;
-};
 
 } // namespace
 

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,15 +13,16 @@
 #include "core/error.h"
 #include "core/parse_limits.h"
 #include "format/binary_types.h"
+#include "format/byte_source.h"
 
 namespace libuasset {
 
 /**
- * Non-owning cursor over a byte buffer with optional byte-swapped reads.
+ * Cursor over a contiguous byte span or a bounded window of a ByteSource.
  *
- * The reader stores a span into caller-provided memory; it does not allocate
- * or extend the lifetime of that memory. Reads advance position() on success
- * and leave it unchanged on failure.
+ * Contiguous readers keep the original borrowed-span fast path. Source-backed
+ * readers perform exact positioned reads only for consumed bytes; borrowed
+ * spans and data() are unavailable for them.
  */
 class BinaryReader {
   public:
@@ -33,14 +35,24 @@ class BinaryReader {
      * @param byte_swapped True to byte-swap multi-byte reads.
      */
     BinaryReader(std::span<const std::uint8_t> data, bool byte_swapped = false);
+    /**
+     * Constructs a reader over a bounded window of a byte source.
+     *
+     * @param source Non-null shared byte source.
+     * @param window_offset Absolute byte offset of the window start.
+     * @param window_length Window length in bytes.
+     * @param byte_swapped True to byte-swap multi-byte reads.
+     */
+    BinaryReader(std::shared_ptr<const ByteSource> source, std::uint64_t window_offset,
+                 std::uint64_t window_length, bool byte_swapped = false);
 
-    /** Returns the underlying buffer start pointer. */
+    /** Returns the underlying buffer start pointer, or null for source-backed readers. */
     const std::uint8_t* data() const noexcept {
         return data_.data();
     }
-    /** Returns the total buffer size in bytes. */
+    /** Returns the window size in bytes. */
     std::uint64_t size() const noexcept {
-        return static_cast<std::uint64_t>(data_.size());
+        return source_ != nullptr ? window_length_ : static_cast<std::uint64_t>(data_.size());
     }
     /** Returns the current read offset from the buffer start. */
     std::uint64_t position() const noexcept {
@@ -86,6 +98,22 @@ class BinaryReader {
      * @return Empty Status on success or malformed_structure on truncation.
      */
     Status read_bytes(std::uint64_t count, std::span<const std::uint8_t>& out);
+    /**
+     * Reads exactly dst.size() bytes into caller-owned storage and advances.
+     *
+     * @param dst Destination bytes.
+     * @return Empty Status on success or a structured bounds/source Error.
+     */
+    Status read_into(std::span<std::uint8_t> dst);
+    /**
+     * Copies count bytes at absolute_offset without moving this cursor.
+     *
+     * @param absolute_offset Absolute byte offset within this reader.
+     * @param length Number of bytes to copy.
+     * @return Owned bytes or a structured bounds/source Error.
+     */
+    ValueResult<std::vector<std::uint8_t>> copy_at(std::uint64_t absolute_offset,
+                                                   std::uint64_t length) const;
     /**
      * Reads count bytes and returns a borrowed span.
      *
@@ -200,11 +228,16 @@ class BinaryReader {
 
   private:
     Status require_bytes(std::uint64_t count, std::uint64_t& offset) const;
+    Status read_raw(std::uint64_t count, std::span<std::uint8_t> dst);
+    Error translate_source_error(Error error) const;
     std::uint16_t swap16(std::uint16_t value) const noexcept;
     std::uint32_t swap32(std::uint32_t value) const noexcept;
     std::uint64_t swap64(std::uint64_t value) const noexcept;
 
     std::span<const std::uint8_t> data_;
+    std::shared_ptr<const ByteSource> source_;
+    std::uint64_t source_offset_ = 0;
+    std::uint64_t window_length_ = 0;
     std::uint64_t position_ = 0;
     bool byte_swapped_ = false;
 };

@@ -97,9 +97,18 @@ void swap_engine_version_fields(std::vector<std::uint8_t>& bytes, std::size_t ba
 }
 
 std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& summary) {
+    libuasset::PackageSummary effective = summary;
     libuasset::BinaryWriter writer;
-    const libuasset::Status status = libuasset::write_package_summary(writer, summary);
+    libuasset::Status status = libuasset::write_package_summary(writer, effective);
     CHECK(status.has_value());
+    if (effective.total_header_size == 0) {
+        const std::size_t summary_size = writer.size();
+        effective.total_header_size = static_cast<std::int32_t>(summary_size);
+        libuasset::BinaryWriter sized_writer;
+        status = libuasset::write_package_summary(sized_writer, effective);
+        CHECK(status.has_value());
+        return sized_writer.bytes();
+    }
     return writer.bytes();
 }
 
@@ -113,7 +122,8 @@ std::vector<std::uint8_t> build_legacy_minus4_summary() {
     append_guid(out, libuasset::kCoreObjectVersionKey);
     append_i32(out, kCoreCustomVersion);
     append_fstring_ascii(out, "Core");
-    append_i32(out, 0); // TotalHeaderSize.
+    const std::size_t total_header_field = out.size();
+    append_i32(out, 0); // TotalHeaderSize patched to final summary length below.
     append_fstring_ascii(out, "Legacy4");
     append_u32(out, 0);                          // PackageFlags.
     append_zeros(out, 2U * kU32Size);            // NameCount, NameOffset.
@@ -131,6 +141,11 @@ std::vector<std::uint8_t> build_legacy_minus4_summary() {
     append_i32(out, kLegacyAssetRegistryOffset); // AssetRegistryDataOffset.
     append_u64(out, static_cast<std::uint64_t>(kLegacyAltBulkStart)); // BulkDataStartOffset.
     append_zeros(out, 2U * kU32Size); // WorldTileInfoDataOffset, ChunkIDs count.
+    const std::uint32_t summary_size = static_cast<std::uint32_t>(out.size());
+    for (std::size_t index = 0U; index < kU32Size; ++index) {
+        out[total_header_field + index] =
+            static_cast<std::uint8_t>((summary_size >> (index * 8U)) & 0xFFU);
+    }
     return out;
 }
 

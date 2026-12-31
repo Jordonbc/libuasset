@@ -4,6 +4,7 @@
 #define LIBUASSET_ADVANCED_PACKAGE_SECTION_INSPECTION_H
 
 #include <libuasset/advanced/package/limits.h>
+#include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/object_tables.h>
@@ -19,12 +20,13 @@ extern "C" {
  * The package summary is always inspected. Selecting imports also selects the
  * name table needed to validate import name references. Selecting exports
  * additionally selects imports, names, and the preload dependency array needed
- * to validate export dependency metadata. Selecting soft package references,
- * soft object paths, searchable names, import type hierarchies, or the asset
- * registry additionally selects names for name-reference validation. Preload
- * dependencies, thumbnails, world tile info, the depends map, the legacy offset
- * table, and the package trailer can be selected independently using only
- * summary metadata for locating and package-index validation.
+ * to validate export dependency metadata. Selecting package metadata
+ * additionally selects names and soft object paths. Selecting soft package
+ * references, soft object paths, searchable names, import type hierarchies, or
+ * the asset registry additionally selects names for name-reference validation.
+ * Preload dependencies, thumbnails, world tile info, the depends map, the
+ * legacy offset table, and the package trailer can be selected independently
+ * using only summary metadata for locating and package-index validation.
  */
 typedef enum uasset_inspection_section_flags {
     /** Serialized name table. */
@@ -69,11 +71,16 @@ typedef enum uasset_inspection_section_flags {
 /**
  * Immutable opaque handle for a bounded selective package inspection.
  *
- * The handle owns only decoded summary and selected-table snapshots. It never
- * exposes a mutable or writable package, never verifies the package SavedHash
- * (because that would require reading unselected body bytes), and does not
- * validate unselected tables, export payload bodies, the trailing end tag, or
- * the package trailer.
+ * The handle owns only decoded summary and selected-table snapshot data and
+ * does not retain the input buffer, file descriptor, or mapping after open
+ * returns. It never exposes a mutable or writable package and never verifies
+ * the package SavedHash (because that would require reading unselected body
+ * bytes). Unselected tables, export payload bodies, the ordinary end tag, and
+ * the package trailer are not validated unless selected; selecting thumbnails
+ * reads their encoded payload bodies, and selecting the trailer validates the
+ * located trailer including local compressed-buffer headers and its preceding
+ * ordinary end tag. Independent handles and shared const queries are
+ * thread-safe; release requires caller synchronization.
  */
 typedef struct uasset_package_inspection uasset_package_inspection;
 
@@ -160,12 +167,13 @@ typedef struct uasset_package_inspection_summary {
  *
  * The summary is always parsed and validated using the supplied or default
  * parsing limits. Only requested tables and their validation dependencies are
- * parsed. Malformed unselected table bodies are not touched and do not cause
- * failure; malformed selected tables fail with a structured error. Selecting
- * the trailer validates the located trailer header/entries/footer and the
- * ordinary end tag immediately preceding it; it does not verify SavedHash or
- * validate unselected sections or payload bodies. The input buffer is not
- * retained after the call returns.
+ * read and parsed; unselected section bodies are not read. Malformed unselected
+ * table bodies do not cause failure; malformed selected tables fail with a
+ * structured error. Selecting thumbnails reads their encoded payload bodies.
+ * Selecting the trailer validates the located trailer header/entries/footer,
+ * local compressed-buffer headers, and the ordinary end tag immediately
+ * preceding it; it does not verify SavedHash or validate unselected sections
+ * or payload bodies. The input buffer is not retained after the call returns.
  *
  * @param data Input package bytes; may be NULL only when size is zero.
  * @param size Input byte count.
@@ -177,6 +185,41 @@ typedef struct uasset_package_inspection_summary {
 UASSET_API uasset_package_inspection*
 uasset_package_inspection_open_memory(const uint8_t* data, size_t size, uint32_t section_flags,
                                       const uasset_parse_limits* limits, uasset_error* error);
+
+/**
+ * Opens a read-only selective inspection over a package file using positioned reads.
+ *
+ * Semantics match uasset_package_inspection_open_memory, with section_flags 0
+ * selecting the summary only. The file descriptor is closed before the call
+ * returns; the input file may be removed or replaced after success. Positioned
+ * reads are recommended when the file may be truncated concurrently.
+ *
+ * @param path_utf8 Non-empty UTF-8 path to a package file.
+ * @param section_flags Bitwise OR of uasset_inspection_section_flags values.
+ * @param limits Optional parsing limits; NULL uses defaults.
+ * @param error Optional structured error output.
+ * @return New inspection handle, or NULL on failure.
+ */
+UASSET_API uasset_package_inspection*
+uasset_package_inspection_open_file(const char* path_utf8, uint32_t section_flags,
+                                    const uasset_parse_limits* limits, uasset_error* error);
+
+/**
+ * Opens a read-only selective inspection over a memory-mapped package file.
+ *
+ * Semantics match uasset_package_inspection_open_file. The mapping is released
+ * before the call returns and is not retained by the handle. Mapping faults if
+ * the file is truncated concurrently; use positioned open when that is possible.
+ *
+ * @param path_utf8 Non-empty UTF-8 path to a package file.
+ * @param section_flags Bitwise OR of uasset_inspection_section_flags values.
+ * @param limits Optional parsing limits; NULL uses defaults.
+ * @param error Optional structured error output.
+ * @return New inspection handle, or NULL on failure.
+ */
+UASSET_API uasset_package_inspection*
+uasset_package_inspection_open_file_mapped(const char* path_utf8, uint32_t section_flags,
+                                           const uasset_parse_limits* limits, uasset_error* error);
 
 /**
  * Releases a selective inspection handle; NULL is ignored.
@@ -587,6 +630,266 @@ uasset_package_inspection_trailer_entry_count(const uasset_package_inspection* i
 UASSET_API uasset_status uasset_package_inspection_get_trailer_entry(
     const uasset_package_inspection* inspection, uint32_t index,
     uasset_trailer_entry_info* out_info, uasset_string* out_access_mode_name, uasset_error* error);
+
+/** Resolution state for an inspected object identity field. */
+typedef enum uasset_inspection_identity_state {
+    /** Identity resolved from package data. */
+    UASSET_INSPECTION_IDENTITY_RESOLVED = 0,
+    /** Identity known absent by package layout. */
+    UASSET_INSPECTION_IDENTITY_ABSENT = 1,
+    /** Identity unavailable because required data was not loaded or supported. */
+    UASSET_INSPECTION_IDENTITY_UNAVAILABLE = 2,
+    /** Identity present but could not be resolved. */
+    UASSET_INSPECTION_IDENTITY_UNRESOLVED = 3
+} uasset_inspection_identity_state;
+
+/** Per-object identity resolution report for inspected metadata. */
+typedef struct uasset_inspection_object_resolution {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** uasset_inspection_identity_state for the object path. */
+    uint32_t object_path_state;
+    /** uasset_inspection_identity_state for the class path. */
+    uint32_t class_path_state;
+    /** Resolved class name text, empty when unavailable. */
+    uasset_string class_name;
+} uasset_inspection_object_resolution;
+
+/**
+ * Extracts semantic metadata for one selected import or export object.
+ *
+ * The primary IMPORTS or EXPORTS section must be loaded; otherwise returns
+ * UASSET_ERROR_UNSUPPORTED_OPERATION with error section
+ * "inspection-section-unavailable". Each identity field reports RESOLVED,
+ * ABSENT, UNAVAILABLE, or UNRESOLVED. Malformed outer or class chains return
+ * UASSET_ERROR_MALFORMED_STRUCTURE. ClassIndex 0 reports the known class name
+ * "Class"; qualified "/Script/CoreUObject.Class" is emitted only when
+ * stored/serialized identity establishes it without the caller hint. The hint
+ * is ignored for that qualification and cannot upgrade a nameless zero-class
+ * export. A root import whose unnumbered ObjectName is None remains an
+ * unresolved placeholder even when PackageName is present and yields no
+ * Package.None path. For nonzero class targets, class_path is emitted only
+ * when class_path_state is RESOLVED; otherwise it is empty. Imported and local
+ * class identities resolve from loaded tables. The legacy simple
+ * uasset_package_get_object_metadata projection is unchanged and retains
+ * relative class paths for nameless local class targets and an empty
+ * zero-class path. Serialized import package identity takes priority;
+ * otherwise package_path_hint_utf8 overrides the summary package name
+ * fallback. No export payload is read and no identity is inferred from a file
+ * name. Outputs are unchanged on error; the resolution class_name string must
+ * be released with uasset_string_release.
+ *
+ * @param inspection Non-NULL inspection handle.
+ * @param kind Object table kind (imports or exports).
+ * @param index Object index within the selected table.
+ * @param package_path_hint_utf8 Optional UTF-8 package path fallback; NULL or
+ *        empty means no hint.
+ * @param out_metadata Non-NULL output metadata structure.
+ * @param out_resolution Non-NULL output resolution report.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT,
+ *         UASSET_ERROR_UNSUPPORTED_OPERATION, UASSET_ERROR_MALFORMED_STRUCTURE,
+ *         or UASSET_ERROR_INTERNAL.
+ */
+UASSET_API uasset_status uasset_package_inspection_get_object_metadata(
+    const uasset_package_inspection* inspection, uasset_object_kind kind, uint32_t index,
+    const char* package_path_hint_utf8, uasset_object_metadata* out_metadata,
+    uasset_inspection_object_resolution* out_resolution, uasset_error* error);
+
+/**
+ * Scope report for one inspection dependency read request.
+ *
+ * The three source fields are bitmasks of dependency source section flags, not
+ * counts. requested_sources is source_flags. present_sources is the requested
+ * subset that is both layout-supported and present: imports (ImportCount > 0
+ * or ImportOffset != 0), depends (DependsOffset != 0), preload
+ * (PreloadDependencyCount > 0; -1 sentinel absent), soft package references
+ * (count > 0 or offset != 0), soft object paths (count > 0 or offset != 0),
+ * and asset registry (AssetRegistryDataOffset != 0; when the registry section
+ * is loaded, both the main registry record and dependency subrecord must be
+ * present). not_in_layout_sources is the requested subset excluded by
+ * historical version gates for the source: preload UE4 < 507, soft package
+ * references UE4 < 384, soft object paths UE5 < 1008, and a present registry
+ * main record under FilterEditorOnly or UE4 below the dependency-flags gate.
+ * Empty present sections with a nonzero summary descriptor count as present;
+ * absent descriptors and version-gated sources are not present; fully absent
+ * registry main records are proven absent rather than version-excluded.
+ */
+typedef struct uasset_inspection_dependency_scope {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Bitmask of requested dependency source section flags. */
+    uint32_t requested_sources;
+    /** Bitmask of requested sources present in the package layout. */
+    uint32_t present_sources;
+    /** Bitmask of requested sources excluded by historical version gates. */
+    uint32_t not_in_layout_sources;
+} uasset_inspection_dependency_scope;
+
+/** Source of one inspected dependency record. */
+typedef enum uasset_dependency_record_source {
+    /** Import object package contribution. */
+    UASSET_DEPENDENCY_RECORD_IMPORT_OBJECT = 1,
+    /** Import class package contribution. */
+    UASSET_DEPENDENCY_RECORD_IMPORT_CLASS = 2,
+    /** Per-export depends-map entry. */
+    UASSET_DEPENDENCY_RECORD_DEPENDS = 3,
+    /** Per-export preload dependency edge. */
+    UASSET_DEPENDENCY_RECORD_PRELOAD = 4,
+    /** Soft package reference declaration. */
+    UASSET_DEPENDENCY_RECORD_SOFT_PACKAGE = 5,
+    /** Soft object path package component. */
+    UASSET_DEPENDENCY_RECORD_SOFT_OBJECT_PATH = 6,
+    /** Asset registry import-used dependency. */
+    UASSET_DEPENDENCY_RECORD_REGISTRY_IMPORT = 7,
+    /** Asset registry soft-package-used dependency. */
+    UASSET_DEPENDENCY_RECORD_REGISTRY_SOFT_PACKAGE = 8,
+    /** Asset registry extra package dependency. */
+    UASSET_DEPENDENCY_RECORD_REGISTRY_EXTRA = 9
+} uasset_dependency_record_source;
+
+/**
+ * Decoded provenance information for one dependency record.
+ *
+ * source_index addresses the source table/list (import index, owning export
+ * index, soft reference index, soft path index, asset registry import index,
+ * registry soft reference index, or extra dependency index).
+ * target_package_index is the raw package index for DEPENDS/PRELOAD records
+ * (negative import, positive local export, zero null), the negative import
+ * package index for IMPORT_OBJECT and REGISTRY_IMPORT records, and 0 for
+ * records that are not package-index addressed. Unresolved target package and
+ * object path strings are empty. Records are never deduplicated; aggregate
+ * class lists retain first-spelling case-folded dedup and self exclusion.
+ */
+typedef struct uasset_dependency_record_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** uasset_dependency_record_source value. */
+    uint32_t source;
+    /** Source table/export/object index for the record. */
+    uint32_t source_index;
+    /** Target package index, or 0 when not package-index addressed. */
+    int32_t target_package_index;
+    /** Preload dependency category, or 0 when not a preload record. */
+    uint32_t preload_category;
+    /** Asset registry extra dependency flags, or 0 otherwise. */
+    uint32_t registry_extra_flags;
+} uasset_dependency_record_info;
+
+/**
+ * Reads dependency records from selected inspection tables into an owned snapshot.
+ *
+ * source_flags must be a nonzero subset of UASSET_INSPECTION_IMPORTS,
+ * UASSET_INSPECTION_DEPENDS, UASSET_INSPECTION_PRELOAD_DEPENDENCIES,
+ * UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES, UASSET_INSPECTION_SOFT_OBJECT_PATHS,
+ * and UASSET_INSPECTION_ASSET_REGISTRY. Selection is explicit: loading more
+ * sections never adds sources. Requested sources absent from the summary/layout
+ * or excluded by historical version gates contribute no rows; a requested
+ * source that is present in layout but whose section was not loaded, or whose
+ * required prerequisite is missing, fails with
+ * UASSET_ERROR_UNSUPPORTED_OPERATION and section
+ * "inspection-section-unavailable" without publishing outputs.
+ *
+ * Prerequisites: imports need the import table and names; depends needs the
+ * depends map and, when any raw negative target exists, imports and names
+ * (positive local edges are valid without exports); nonempty preload needs
+ * exports and names and, when negative targets exist, imports; soft package
+ * references and paths need names; asset registry needs the loaded registry
+ * section with dependency subrecord and names, plus imports when import-used
+ * bits are set or soft references when soft-package-used bits are set;
+ * registry extras need names only. Records are ordered by source kind 1..9
+ * then serialized/source order and are never deduplicated. Per source:
+ * IMPORT_OBJECT/IMPORT_CLASS use import index as source_index and the negative
+ * import package index/0 as target_package_index; DEPENDS uses owning export
+ * index, raw target index, and an import or local export object path when
+ * fully qualified; PRELOAD uses owning export index, raw target index,
+ * category 1..4; SOFT_PACKAGE uses reference index with target index 0;
+ * SOFT_OBJECT_PATH uses path index, target index 0, extracted package and
+ * formatted full path; REGISTRY_IMPORT uses import index, negative import
+ * target index, resolved package/object path; REGISTRY_SOFT_PACKAGE uses
+ * reference index with target index 0; REGISTRY_EXTRA uses entry index, target
+ * index 0, and raw flags. The snapshot is immutable, independent of the
+ * inspection handle, and has no external target existence resolution or
+ * reverse dependencies. *out_snapshot must be NULL on entry; on failure
+ * out_snapshot and out_scope are unchanged. Aggregate class lists and simple
+ * hard/soft dependency categories are populated from the same selection; simple
+ * full-package snapshots report zero records.
+ *
+ * @param inspection Non-NULL inspection handle.
+ * @param source_flags Nonzero bitmask subset of the six dependency source
+ *        section flags.
+ * @param out_snapshot Non-NULL pointer to a NULL snapshot pointer output.
+ * @param out_scope Non-NULL scope report output.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT,
+ *         UASSET_ERROR_UNSUPPORTED_OPERATION, UASSET_ERROR_MALFORMED_STRUCTURE,
+ *         or UASSET_ERROR_INTERNAL.
+ */
+UASSET_API uasset_status uasset_package_inspection_read_dependencies(
+    const uasset_package_inspection* inspection, uint32_t source_flags,
+    uasset_dependency_snapshot** out_snapshot, uasset_inspection_dependency_scope* out_scope,
+    uasset_error* error);
+
+/**
+ * Returns the number of package names in one dependency class.
+ *
+ * @param snapshot Snapshot handle; NULL returns 0.
+ * @param dependency_class Dependency class to query; invalid values return 0.
+ * @return Number of package names in the class.
+ */
+UASSET_API uint32_t uasset_dependency_snapshot_class_count(
+    const uasset_dependency_snapshot* snapshot, uasset_dependency_class dependency_class);
+
+/**
+ * Copies one dependency class package name as UTF-8.
+ *
+ * Outputs are unchanged on error.
+ *
+ * @param snapshot Non-NULL snapshot handle.
+ * @param dependency_class Valid dependency class.
+ * @param index Index within the selected class list.
+ * @param out_package_name Non-NULL output string released with
+ *        uasset_string_release.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
+ */
+UASSET_API uasset_status uasset_dependency_snapshot_get_class(
+    const uasset_dependency_snapshot* snapshot, uasset_dependency_class dependency_class,
+    uint32_t index, uasset_string* out_package_name, uasset_error* error);
+
+/**
+ * Returns the number of decoded dependency records in the snapshot.
+ *
+ * Simple uasset_package_read_dependencies snapshots populate class lists and
+ * hard/soft categories only and report zero records; inspection snapshots
+ * report selected provenance rows including duplicates.
+ *
+ * @param snapshot Snapshot handle; NULL returns 0.
+ * @return Number of decoded dependency records.
+ */
+UASSET_API uint32_t
+uasset_dependency_snapshot_record_count(const uasset_dependency_snapshot* snapshot);
+
+/**
+ * Copies one dependency record and its resolved target names as UTF-8.
+ *
+ * Outputs are unchanged on error. Simple full-package snapshots report zero
+ * records, so every index is out of range.
+ *
+ * @param snapshot Non-NULL snapshot handle.
+ * @param index Record index within the snapshot.
+ * @param out_info Non-NULL output record info structure.
+ * @param out_target_package Non-NULL output package string released with
+ *        uasset_string_release; empty when unresolved.
+ * @param out_target_object_path Non-NULL output object path string released
+ *        with uasset_string_release; empty when unresolved.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
+ */
+UASSET_API uasset_status uasset_dependency_snapshot_get_record(
+    const uasset_dependency_snapshot* snapshot, uint32_t index,
+    uasset_dependency_record_info* out_info, uasset_string* out_target_package,
+    uasset_string* out_target_object_path, uasset_error* error);
 
 #ifdef __cplusplus
 }

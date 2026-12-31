@@ -247,6 +247,8 @@ struct SummaryReadOptions {
     bool verify_saved_hash = false;
     /** Source label prefixed into error messages. */
     std::string source_name;
+    /** True to reject oversized TotalHeaderSize immediately during decoding. */
+    bool strict_total_header_size = false;
 };
 
 /**
@@ -259,6 +261,22 @@ struct SummaryReadOptions {
  */
 ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const ParseLimits& limits,
                                                  const SummaryReadOptions& options);
+
+/**
+ * Probes the filtered-summary layout after the header prefix.
+ *
+ * @param summary Partially decoded summary locator state.
+ * @param reader Reader positioned at the filtered-layout probe point.
+ * @param limits Bounded parsing limits.
+ * @param strict_boundaries True to share discovered active locator bounds across
+ *        filtered and unfiltered probe candidates.
+ * @return True when unfiltered fields are present, false when filtered, or Error
+ *         on I/O or strict boundary crossing.
+ */
+ValueResult<bool> summary_filter_fields_present_after_flags(const PackageSummary& summary,
+                                                            BinaryReader& reader,
+                                                            const ParseLimits& limits,
+                                                            bool strict_boundaries = false);
 /**
  * Writes a package summary to writer.
  *

@@ -2,9 +2,11 @@
 
 #include "package/package_section_inspection.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "core/ascii_case.h"
 #include "format/binary_io.h"
@@ -142,9 +144,115 @@ Status read_selected_preload_dependencies(Package& package, BinaryReader& reader
     return {};
 }
 
+/** Identifies one active summary/header section start. */
+struct ActiveSectionStart {
+    std::uint64_t offset = 0U;
+    std::uint32_t section = 0U;
+};
+
+/** Returns true when a summary locator points inside the header region. */
+bool active_section_offset(std::int64_t offset, const PackageSummary& summary,
+                           std::uint64_t header_limit) noexcept {
+    if (offset <= 0) {
+        return false;
+    }
+    const std::uint64_t value = static_cast<std::uint64_t>(offset);
+    return value >= summary.summary_end_offset && value <= header_limit;
+}
+
+/** Collects active summary-declared starts preserving section identity. */
+std::vector<ActiveSectionStart> collect_active_section_starts(const PackageSummary& summary,
+                                                              std::uint64_t header_limit) {
+    std::vector<ActiveSectionStart> starts;
+    auto add = [&](std::int32_t offset, std::int32_t count, std::uint32_t section,
+                   bool count_required) {
+        if (count_required && count <= 0) {
+            return;
+        }
+        if (active_section_offset(static_cast<std::int64_t>(offset), summary, header_limit)) {
+            starts.push_back(ActiveSectionStart{static_cast<std::uint64_t>(offset), section});
+        }
+    };
+    add(summary.name_offset, summary.name_count, kInspectionNames, true);
+    add(summary.import_offset, summary.import_count, kInspectionImports, true);
+    add(summary.export_offset, summary.export_count, kInspectionExports, true);
+    add(summary.soft_package_references_offset, summary.soft_package_references_count,
+        kInspectionSoftPackageReferences, true);
+    add(summary.soft_object_paths_offset, summary.soft_object_paths_count,
+        kInspectionSoftObjectPaths, true);
+    add(summary.gatherable_text_data_offset, summary.gatherable_text_data_count,
+        kInspectionGatherableText, true);
+    add(summary.metadata_offset, 1, kInspectionPackageMetadata, false);
+    add(summary.searchable_names_offset, 1, kInspectionSearchableNames, false);
+    add(summary.import_type_hierarchies_offset, 1, kInspectionImportTypeHierarchies, false);
+    add(summary.thumbnail_table_offset, 1, kInspectionThumbnails, false);
+    add(summary.asset_registry_data_offset, 1, kInspectionAssetRegistry, false);
+    if (summary.versions.ue4_at_least(ue4_version::kWorldLevelInfo)) {
+        add(summary.world_tile_info_data_offset, 1, kInspectionWorldTileInfo, false);
+    }
+    add(summary.depends_offset, summary.export_count, kInspectionDepends, true);
+    add(summary.preload_dependency_offset, summary.preload_dependency_count,
+        kInspectionPreloadDependencies, true);
+    if (active_section_offset(summary.legacy_unpacked.offset_table_offset, summary, header_limit)) {
+        starts.push_back(ActiveSectionStart{
+            static_cast<std::uint64_t>(summary.legacy_unpacked.offset_table_offset),
+            kInspectionOffsetTable});
+    }
+    std::stable_sort(starts.begin(), starts.end(),
+                     [](const ActiveSectionStart& left, const ActiveSectionStart& right) {
+                         return left.offset < right.offset;
+                     });
+    return starts;
+}
+
+/** Flattens active starts for upper-bound and independently bounded readers. */
+std::vector<std::uint64_t> flatten_section_starts(const std::vector<ActiveSectionStart>& active) {
+    std::vector<std::uint64_t> starts;
+    starts.reserve(active.size());
+    for (const ActiveSectionStart& entry : active) {
+        starts.push_back(entry.offset);
+    }
+    return starts;
+}
+
+/** Rejects any selection containing a distinct live section at a shared offset. */
+Status reject_selected_aliases(const std::vector<ActiveSectionStart>& active,
+                               std::uint32_t loaded_sections) {
+    for (std::size_t group = 0U; group < active.size();) {
+        std::size_t group_end = group + 1U;
+        while (group_end < active.size() && active[group_end].offset == active[group].offset) {
+            ++group_end;
+        }
+        if (group_end - group < 2U) {
+            group = group_end;
+            continue;
+        }
+        bool selected = false;
+        bool distinct = false;
+        for (std::size_t index = group; index < group_end; ++index) {
+            selected = selected || has_section(loaded_sections, active[index].section);
+            for (std::size_t other = index + 1U; other < group_end; ++other) {
+                distinct = distinct || active[index].section != active[other].section;
+            }
+        }
+        if (selected && distinct) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Selected inspection section aliases another active section at offset " +
+                    std::to_string(active[group].offset),
+                "section-inspection", active[group].offset));
+        }
+        group = group_end;
+    }
+    return {};
+}
+
 /** Reads and validates the selected legacy offset table. */
 Status read_selected_offset_table(Package& package, BinaryReader& reader,
-                                  std::uint64_t header_limit, const ParseLimits& limits) {
+                                  std::uint64_t header_limit,
+                                  std::span<const ActiveSectionStart> active,
+                                  std::span<const std::uint64_t> section_starts,
+                                  std::uint64_t overflow_limit, const ParseLimits& limits) {
     const std::int64_t offset = package.summary.legacy_unpacked.offset_table_offset;
     if (offset <= 0) {
         return {};
@@ -155,8 +263,19 @@ Status read_selected_offset_table(Package& package, BinaryReader& reader,
                                           "Packed offset-table location is outside the header",
                                           "offset-table", table_offset));
     }
-    return package.offset_table.read(reader, table_offset, header_limit, limits,
-                                     package.diagnostics);
+    for (const ActiveSectionStart& entry : active) {
+        if (entry.offset == table_offset && entry.section != kInspectionOffsetTable) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Packed offset-table location aliases another active section at offset " +
+                    std::to_string(table_offset),
+                "section-inspection", table_offset));
+        }
+    }
+    const std::uint64_t table_limit =
+        section_upper_bound(table_offset, header_limit, section_starts);
+    return package.offset_table.read(reader, table_offset, table_limit, limits, package.diagnostics,
+                                     overflow_limit, header_limit);
 }
 
 /** Reads and validates the selected package trailer using summary locating fields. */
@@ -201,11 +320,9 @@ Status read_selected_trailer(Package& package, BinaryReader& reader, std::uint64
     return {};
 }
 
-} // namespace
-
-ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const std::uint8_t> bytes,
-                                                                std::uint32_t requested_sections,
-                                                                const ParseLimits& limits) {
+ValueResult<SectionInspectionSnapshot>
+inspect_package_sections_core(BinaryReader& reader, std::uint64_t file_size,
+                              std::uint32_t requested_sections, const ParseLimits& limits) {
     const std::uint32_t allowed = requested_table_mask();
     if ((requested_sections & ~allowed) != 0U) {
         return std::unexpected(make_error(
@@ -213,15 +330,13 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
             "section_flags contains bits outside the supported inspection selection mask",
             "section-inspection"));
     }
-    const std::uint64_t file_size = static_cast<std::uint64_t>(bytes.size());
     if (file_size < GMinimumPackageSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package is shorter than the advisory 32-byte minimum",
                                           "summary", 0));
     }
-    BinaryReader reader(bytes);
     ValueResult<PackageSummary> summary_result =
-        read_package_summary(reader, limits, SummaryReadOptions{false, {}});
+        read_package_summary(reader, limits, SummaryReadOptions{false, {}, true});
     if (!summary_result) {
         return std::unexpected(summary_result.error());
     }
@@ -242,6 +357,10 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     const std::uint32_t loaded_sections = resolve_dependencies(requested_sections);
     const std::uint64_t header_limit =
         static_cast<std::uint64_t>(package.summary.total_header_size);
+    const std::uint64_t ordinary_end_tag_offset =
+        package.summary.payload_toc_offset > 0
+            ? static_cast<std::uint64_t>(package.summary.payload_toc_offset) - GPackageEndTagSize
+            : file_size - GPackageEndTagSize;
 
     if (has_section(loaded_sections, kInspectionTrailer)) {
         status = read_selected_trailer(package, reader, file_size, limits);
@@ -249,19 +368,29 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
             return std::unexpected(status.error());
         }
     }
+    const std::vector<ActiveSectionStart> active_section_starts =
+        collect_active_section_starts(package.summary, header_limit);
+    const std::vector<std::uint64_t> section_starts = flatten_section_starts(active_section_starts);
+    status = reject_selected_aliases(active_section_starts, loaded_sections);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
 
     if (has_section(loaded_sections, kInspectionOffsetTable)) {
-        status = read_selected_offset_table(package, reader, header_limit, limits);
+        status = read_selected_offset_table(package, reader, header_limit, active_section_starts,
+                                            section_starts, ordinary_end_tag_offset, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
 
     if (has_section(loaded_sections, kInspectionNames)) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.name_offset), header_limit, section_starts);
         std::uint64_t end_offset = 0U;
         status = package.names.read(reader, package.summary.name_count, package.summary.name_offset,
-                                    package.summary.versions, header_limit, limits,
-                                    package.diagnostics, end_offset);
+                                    package.summary.versions, limit, limits, package.diagnostics,
+                                    end_offset);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -270,11 +399,14 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionImports)) {
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.import_offset),
+                                header_limit, section_starts);
         std::uint64_t end_offset = 0U;
         status = package.imports.read(reader, package.summary.import_count,
                                       package.summary.import_offset, package.summary.versions,
-                                      package.names, header_limit, limits, package.diagnostics,
-                                      end_offset, package.summary.is_filter_editor_only());
+                                      package.names, limit, limits, package.diagnostics, end_offset,
+                                      package.summary.is_filter_editor_only());
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -284,11 +416,14 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionExports)) {
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.export_offset),
+                                header_limit, section_starts);
         std::uint64_t end_offset = 0U;
-        status = package.exports.read(reader, package.summary.export_count,
-                                      package.summary.export_offset, package.summary.versions,
-                                      package.names, header_limit, limits, package.diagnostics,
-                                      end_offset);
+        status =
+            package.exports.read(reader, package.summary.export_count,
+                                 package.summary.export_offset, package.summary.versions,
+                                 package.names, limit, limits, package.diagnostics, end_offset);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -302,17 +437,23 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionPreloadDependencies)) {
-        status = read_selected_preload_dependencies(package, reader, header_limit, limits);
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.preload_dependency_offset), header_limit,
+            section_starts);
+        status = read_selected_preload_dependencies(package, reader, limit, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
 
     if (has_section(loaded_sections, kInspectionSoftPackageReferences)) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.soft_package_references_offset),
+            header_limit, section_starts);
         std::uint64_t end_offset = 0U;
         status = package.soft_package_references.read(
             reader, package.summary.soft_package_references_count,
-            package.summary.soft_package_references_offset, package.names, header_limit, limits,
+            package.summary.soft_package_references_offset, package.names, limit, limits,
             package.diagnostics, end_offset);
         if (!status) {
             return std::unexpected(status.error());
@@ -323,10 +464,13 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionDepends)) {
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.depends_offset),
+                                header_limit, section_starts);
         std::uint64_t end_offset = 0U;
         status = package.depends_map.read(
             reader, package.summary.export_count, package.summary.depends_offset,
-            package.summary.import_count, header_limit, limits, package.diagnostics, end_offset);
+            package.summary.import_count, limit, limits, package.diagnostics, end_offset);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -337,11 +481,14 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
 
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     if (has_section(loaded_sections, kInspectionSoftObjectPaths)) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.soft_object_paths_offset), header_limit,
+            section_starts);
         std::uint64_t end_offset = 0U;
         status = package.soft_object_paths.read(reader, package.summary.soft_object_paths_count,
                                                 package.summary.soft_object_paths_offset, versions,
-                                                package.names, header_limit, limits,
-                                                package.diagnostics, end_offset);
+                                                package.names, limit, limits, package.diagnostics,
+                                                end_offset);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -351,9 +498,12 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionGatherableText)) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.gatherable_text_data_offset), header_limit,
+            section_starts);
         status = package.gatherable_text.read(reader, package.summary.gatherable_text_data_count,
                                               package.summary.gatherable_text_data_offset, versions,
-                                              header_limit, limits, package.diagnostics,
+                                              limit, limits, package.diagnostics,
                                               package.summary.is_filter_editor_only());
         if (!status) {
             return std::unexpected(status.error());
@@ -364,9 +514,12 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionPackageMetadata)) {
-        status = package.metadata.read(reader, package.summary.metadata_offset, versions,
-                                       package.names, package.soft_object_paths, header_limit,
-                                       limits, package.diagnostics);
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.metadata_offset),
+                                header_limit, section_starts);
+        status =
+            package.metadata.read(reader, package.summary.metadata_offset, versions, package.names,
+                                  package.soft_object_paths, limit, limits, package.diagnostics);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -376,9 +529,12 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionSearchableNames)) {
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.searchable_names_offset),
+                                header_limit, section_starts);
         status = package.searchable_names.read(
             reader, static_cast<std::uint64_t>(package.summary.searchable_names_offset),
-            package.summary.export_count, package.summary.import_count, package.names, header_limit,
+            package.summary.export_count, package.summary.import_count, package.names, limit,
             limits, package.diagnostics);
         if (!status) {
             return std::unexpected(status.error());
@@ -389,10 +545,13 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionImportTypeHierarchies)) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.import_type_hierarchies_offset),
+            header_limit, section_starts);
         status = package.import_type_hierarchies.read(
             reader, package.summary.import_type_hierarchies_offset,
             package.summary.import_type_hierarchies_count, package.summary.export_count,
-            package.summary.import_count, package.names, header_limit, limits, package.diagnostics);
+            package.summary.import_count, package.names, limit, limits, package.diagnostics);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -402,8 +561,15 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     if (has_section(loaded_sections, kInspectionThumbnails)) {
-        status = package.thumbnails.read(reader, package.summary.thumbnail_table_offset,
-                                         header_limit, limits, package.diagnostics);
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.thumbnail_table_offset), header_limit,
+            section_starts);
+        const std::uint64_t payload_lower_limit =
+            package.name_range.present ? package.name_range.offset
+                                       : package.summary.summary_end_offset;
+        status = package.thumbnails.read(reader, package.summary.thumbnail_table_offset, limit,
+                                         limits, package.diagnostics, section_starts,
+                                         payload_lower_limit);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -421,7 +587,8 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
         status = package.asset_registry.read(
             reader, package.summary.asset_registry_data_offset, package.summary.versions,
             package.summary.import_count, package.summary.soft_package_references_count,
-            package.names, header_limit, limits, package.diagnostics);
+            package.names, header_limit, limits, package.diagnostics, false, section_starts,
+            package.summary.summary_end_offset);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -438,8 +605,11 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     if (has_section(loaded_sections, kInspectionWorldTileInfo) &&
         package.summary.versions.ue4_at_least(ue4_version::kWorldLevelInfo) &&
         package.summary.world_tile_info_data_offset != 0) {
+        const std::uint64_t limit = section_upper_bound(
+            static_cast<std::uint64_t>(package.summary.world_tile_info_data_offset), header_limit,
+            section_starts);
         status = package.world_tile_info.read(reader, package.summary.world_tile_info_data_offset,
-                                              package.summary.versions, header_limit, limits,
+                                              package.summary.versions, limit, limits,
                                               package.diagnostics);
         if (!status) {
             return std::unexpected(status.error());
@@ -489,7 +659,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     snapshot.loaded_sections = loaded_sections;
     snapshot.file_size = file_size;
     snapshot.summary = std::move(package.summary);
-    snapshot.names = package.names.take_entries();
+    snapshot.names = std::move(package.names);
     snapshot.imports = package.imports.take_entries();
     snapshot.exports = package.exports.take_entries();
     snapshot.depends_export_dependencies = std::move(package.depends_map.export_dependencies);
@@ -509,36 +679,40 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     return snapshot;
 }
 
+} // namespace
+
+ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const std::uint8_t> bytes,
+                                                                std::uint32_t requested_sections,
+                                                                const ParseLimits& limits) {
+    BinaryReader reader(bytes);
+    return inspect_package_sections_core(reader, static_cast<std::uint64_t>(bytes.size()),
+                                         requested_sections, limits);
+}
+
+ValueResult<SectionInspectionSnapshot>
+inspect_package_sections_source(const std::shared_ptr<const ByteSource>& source,
+                                std::uint32_t requested_sections, const ParseLimits& limits) {
+    if (source == nullptr) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Inspection byte source must be non-NULL",
+                                          "section-inspection"));
+    }
+    BinaryReader reader(source, 0U, source->size());
+    return inspect_package_sections_core(reader, source->size(), requested_sections, limits);
+}
+
 bool resolve_inspection_name(const SectionInspectionSnapshot& snapshot, const NameRef& reference,
                              std::string& out) {
-    if (reference.index < 0 || static_cast<std::size_t>(reference.index) >= snapshot.names.size()) {
+    ValueResult<std::string> resolved = snapshot.names.resolve_utf8(reference);
+    if (!resolved) {
         return false;
     }
-    out = snapshot.names[static_cast<std::size_t>(reference.index)].name.to_utf8();
-    if (reference.number != 0) {
-        out.push_back('_');
-        out += std::to_string(reference.number);
-    }
+    out = std::move(*resolved);
     return true;
 }
 
 bool snapshot_is_none(const SectionInspectionSnapshot& snapshot, const NameRef& reference) {
-    if (reference.index < 0 || reference.number != 0 ||
-        static_cast<std::size_t>(reference.index) >= snapshot.names.size()) {
-        return false;
-    }
-    const std::string text =
-        snapshot.names[static_cast<std::size_t>(reference.index)].name.to_utf8();
-    constexpr const char* kNoneName = "None";
-    if (text.size() != 4U) {
-        return false;
-    }
-    for (std::size_t index = 0U; index < 4U; ++index) {
-        if (ascii_lower(text[index]) != ascii_lower(kNoneName[index])) {
-            return false;
-        }
-    }
-    return true;
+    return snapshot.names.is_none(reference);
 }
 
 std::string format_inspection_soft_object_path(const SectionInspectionSnapshot& snapshot,

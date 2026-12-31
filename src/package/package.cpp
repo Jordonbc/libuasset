@@ -609,7 +609,8 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
                                    effective.source_name));
         }
         status = package.offset_table.read(reader, table_offset, header_limit, effective.limits,
-                                           package.diagnostics);
+                                           package.diagnostics, package.end_tag_offset,
+                                           package.summary.summary_end_offset);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -749,7 +750,8 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
 
     if (package.summary.thumbnail_table_offset != 0) {
         status = package.thumbnails.read(reader, package.summary.thumbnail_table_offset,
-                                         header_limit, effective.limits, package.diagnostics);
+                                         header_limit, effective.limits, package.diagnostics, {},
+                                         package.summary.summary_end_offset);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -767,7 +769,8 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         status = package.asset_registry.read(
             reader, package.summary.asset_registry_data_offset, package.summary.versions,
             package.summary.import_count, package.summary.soft_package_references_count,
-            package.names, header_limit, effective.limits, package.diagnostics);
+            package.names, header_limit, effective.limits, package.diagnostics, false, {},
+            package.summary.summary_end_offset);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }

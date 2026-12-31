@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <span>
@@ -15,9 +16,12 @@
 
 #include "api/advanced/package/c_api_section_inspection_internal.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_options.h"
 #include "api/common/c_api_parse_limits_internal.h"
 #include "core/parse_limits.h"
+#include "package/package.h"
 #include "package/package_section_inspection.h"
+#include "package/package_source.h"
 #include "package/package_util.h"
 
 namespace {
@@ -29,12 +33,69 @@ using libuasset::c_api_detail::fill_export_info;
 using libuasset::c_api_detail::fill_import_info;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_public_parse_limits;
+using libuasset::c_api_detail::path_from_utf8;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::status_from_category;
 using namespace libuasset::inspection_api;
 
 /** Source label used for opened in-memory inputs. */
 constexpr const char* GMemorySource = "<memory>";
+
+/** Opens one file-backed inspection with shared validation and cleanup. */
+uasset_package_inspection* open_file_inspection(const char* path_utf8, uint32_t section_flags,
+                                                const uasset_parse_limits* limits,
+                                                uasset_error* error, bool mapped) {
+    if (error != nullptr) {
+        uasset_error_clear(error);
+    }
+    uasset_package_inspection* result = nullptr;
+    const uasset_status status = guarded_inspection_operation(
+        error,
+        [&]() -> uasset_status {
+            libuasset::ValueResult<std::filesystem::path> path = path_from_utf8(path_utf8);
+            if (!path) {
+                set_error(error, path.error());
+                return status_from_category(path.error().category);
+            }
+            ParseLimits parsed_limits;
+            if (!parse_public_parse_limits(limits, parsed_limits)) {
+                return make_error_status(
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    "uasset_parse_limits is malformed or out of range", kInspectionSection);
+            }
+            const libuasset::Status classification = libuasset::classify_package_path(*path);
+            if (!classification) {
+                set_error(error, libuasset::add_source_context(classification.error(), path_utf8));
+                return status_from_category(classification.error().category);
+            }
+            const libuasset::Status siblings = libuasset::check_split_segments(*path);
+            if (!siblings) {
+                set_error(error, libuasset::add_source_context(siblings.error(), path_utf8));
+                return status_from_category(siblings.error().category);
+            }
+            libuasset::ValueResult<std::shared_ptr<libuasset::ByteSource>> source =
+                mapped ? libuasset::open_mapped_file_source(*path)
+                       : libuasset::open_positioned_file_source(*path);
+            if (!source) {
+                set_error(error, libuasset::add_source_context(source.error(), path_utf8));
+                return status_from_category(source.error().category);
+            }
+            libuasset::ValueResult<SectionInspectionSnapshot> snapshot =
+                libuasset::inspect_package_sections_source(*source, section_flags, parsed_limits);
+            if (!snapshot) {
+                set_error(error, libuasset::add_source_context(snapshot.error(), path_utf8));
+                return status_from_category(snapshot.error().category);
+            }
+            std::unique_ptr<uasset_package_inspection> handle =
+                std::make_unique<uasset_package_inspection>();
+            handle->snapshot = std::move(*snapshot);
+            result = handle.release();
+            return UASSET_OK;
+        },
+        "Unexpected selective inspection failure", "Failed to allocate selective inspection",
+        false);
+    return status == UASSET_OK ? result : nullptr;
+}
 
 } // namespace
 
@@ -81,6 +142,19 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
         // Preserve the original routing of length_error through the unexpected failure message.
         false);
     return status == UASSET_OK ? result : nullptr;
+}
+
+uasset_package_inspection* uasset_package_inspection_open_file(const char* path_utf8,
+                                                               uint32_t section_flags,
+                                                               const uasset_parse_limits* limits,
+                                                               uasset_error* error) {
+    return open_file_inspection(path_utf8, section_flags, limits, error, false);
+}
+
+uasset_package_inspection*
+uasset_package_inspection_open_file_mapped(const char* path_utf8, uint32_t section_flags,
+                                           const uasset_parse_limits* limits, uasset_error* error) {
+    return open_file_inspection(path_utf8, section_flags, limits, error, true);
 }
 
 void uasset_package_inspection_release(uasset_package_inspection* inspection) {

@@ -509,10 +509,15 @@ struct ThumbnailSection {
      * @param header_limit End of the header region.
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal warnings.
+     * @param section_starts Active section start offsets for independent payload bounds;
+     *        empty uses header_limit.
+     * @param payload_lower_limit Lower bound for table and payload offsets; 0U uses offset 1.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t section_offset, std::uint64_t header_limit,
-                const ParseLimits& limits, Diagnostics& diagnostics);
+                const ParseLimits& limits, Diagnostics& diagnostics,
+                std::span<const std::uint64_t> section_starts = {},
+                std::uint64_t payload_lower_limit = 0U);
     /**
      * Serializes the table and payloads using section_file_offset as the base.
      */
@@ -621,13 +626,19 @@ struct AssetRegistrySection {
      * @param diagnostics Receives non-fatal warnings.
      * @param filter_editor_only True when the package has PKG_FilterEditorOnly,
      *        which omits the DependencyDataOffset field even at UE4 >= 521.
+     * @param section_starts Active section start offsets for independent dependency bounds;
+     *        empty uses header_limit.
+     * @param section_lower_limit Lower bound for section and dependency offsets; 0U disables
+     *        the summary lower-bound check.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t section_offset,
                 const PackageFileVersion& versions, std::int32_t import_count,
                 std::int32_t soft_package_count, const NameTable& names, std::uint64_t header_limit,
                 const ParseLimits& limits, Diagnostics& diagnostics,
-                bool filter_editor_only = false);
+                bool filter_editor_only = false,
+                std::span<const std::uint64_t> section_starts = {},
+                std::uint64_t section_lower_limit = 0U);
     /**
      * Serializes the registry section using section_file_offset as base.
      */
@@ -692,10 +703,16 @@ struct OffsetTable {
      * @param header_limit End of the header region.
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal warnings.
+     * @param overflow_limit Upper bound for overflow tables; 0U uses the
+     *        package end-tag-bounded file limit.
+     * @param overflow_lower_limit Lower bound for overflow tables; 0U disables
+     *        the lower-bound check.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::uint64_t table_offset, std::uint64_t header_limit,
-                const ParseLimits& limits, Diagnostics& diagnostics);
+                const ParseLimits& limits, Diagnostics& diagnostics,
+                std::uint64_t overflow_limit = 0U,
+                std::uint64_t overflow_lower_limit = 0U);
 };
 
 /**

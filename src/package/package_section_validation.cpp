@@ -138,6 +138,51 @@ Status validate_section_range_bounds(std::uint64_t offset, std::uint64_t length,
     return {};
 }
 
+std::uint64_t section_upper_bound(std::uint64_t section_offset, std::uint64_t header_limit,
+                                  std::span<const std::uint64_t> section_starts) {
+    std::uint64_t bound = header_limit;
+    for (std::uint64_t start : section_starts) {
+        if (start > section_offset && start < bound) {
+            bound = start;
+        }
+    }
+    return bound;
+}
+
+Status validate_unsectioned_offset(std::uint64_t offset, std::uint64_t lower_limit,
+                                   std::uint64_t header_limit,
+                                   std::span<const std::uint64_t> section_starts,
+                                   std::string_view section) {
+    if (offset < lower_limit) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            std::string(section) + " offset " + std::to_string(offset) +
+                " lies inside the package summary",
+            std::string(section), offset));
+    }
+    if (offset > header_limit) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            std::string(section) + " offset " + std::to_string(offset) +
+                " is outside the header",
+            std::string(section), offset));
+    }
+    std::uint32_t matches = 0U;
+    for (std::uint64_t start : section_starts) {
+        if (start == offset) {
+            ++matches;
+        }
+    }
+    if (matches != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            std::string(section) + " offset " + std::to_string(offset) +
+                " aliases an active section",
+            std::string(section), offset));
+    }
+    return {};
+}
+
 Status validate_loc_metadata_value_type(std::int32_t type, std::uint64_t offset) {
     constexpr const char* kLocMetadataSection = "loc-metadata";
     constexpr const char* kLocMetadataPath = "LocMetadataValue.Type";

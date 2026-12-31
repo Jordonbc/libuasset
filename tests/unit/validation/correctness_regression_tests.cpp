@@ -383,9 +383,18 @@ parse_summary(const std::vector<std::uint8_t>& bytes) {
 }
 
 std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& summary) {
+    libuasset::PackageSummary effective = summary;
     libuasset::BinaryWriter writer;
-    const libuasset::Status status = libuasset::write_package_summary(writer, summary);
+    libuasset::Status status = libuasset::write_package_summary(writer, effective);
     CHECK(status.has_value());
+    if (effective.total_header_size == 0) {
+        const std::size_t summary_size = writer.size();
+        effective.total_header_size = static_cast<std::int32_t>(summary_size);
+        libuasset::BinaryWriter sized_writer;
+        status = libuasset::write_package_summary(sized_writer, effective);
+        CHECK(status.has_value());
+        return sized_writer.bytes();
+    }
     return writer.bytes();
 }
 

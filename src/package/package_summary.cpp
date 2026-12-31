@@ -13,8 +13,10 @@ namespace libuasset {
  * from a genuinely filtered summary layout so bounds validation can run before
  * the forbidden flag is classified.
  */
-bool summary_filter_fields_present_after_flags(const PackageSummary& summary, BinaryReader& reader,
-                                               const ParseLimits& limits);
+ValueResult<bool> summary_filter_fields_present_after_flags(const PackageSummary& summary,
+                                                            BinaryReader& reader,
+                                                            const ParseLimits& limits,
+                                                            bool strict_boundaries);
 
 namespace {
 
@@ -74,6 +76,51 @@ std::string hex_u32(std::uint32_t value) {
     return out;
 }
 
+/** Narrows a summary reader to TotalHeaderSize once the field is known. */
+Status narrow_summary_reader(BinaryReader& reader, std::int32_t total_header_size,
+                             bool strict_total_header_size) {
+    const std::uint64_t header_size =
+        total_header_size > 0 ? static_cast<std::uint64_t>(total_header_size) : 0U;
+    if (header_size < reader.position()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Summary end offset exceeds TotalHeaderSize", "summary"));
+    }
+    if (header_size > reader.size()) {
+        if (strict_total_header_size) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "TotalHeaderSize is outside file size", "summary"));
+        }
+        return {};
+    }
+    ValueResult<BinaryReader> bounded = reader.reader_at(0U, header_size);
+    if (!bounded) {
+        return std::unexpected(bounded.error());
+    }
+    const Status seek_status = bounded->seek(reader.position());
+    if (!seek_status) {
+        return seek_status;
+    }
+    reader = std::move(*bounded);
+    return {};
+}
+
+/** Narrows a summary reader to a known section start at or above its cursor. */
+Status narrow_summary_to_offset(BinaryReader& reader, std::uint64_t section_offset) {
+    if (section_offset < reader.position() || section_offset > reader.size()) {
+        return {};
+    }
+    ValueResult<BinaryReader> narrowed = reader.reader_at(0U, section_offset);
+    if (!narrowed) {
+        return std::unexpected(narrowed.error());
+    }
+    const Status seek_status = narrowed->seek(reader.position());
+    if (!seek_status) {
+        return seek_status;
+    }
+    reader = std::move(*narrowed);
+    return {};
+}
+
 } // namespace
 
 PackageSummary make_default_summary() {
@@ -105,8 +152,11 @@ PackageSummary make_default_summary() {
     return summary;
 }
 
-ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const ParseLimits& limits,
+ValueResult<PackageSummary> read_package_summary(BinaryReader& caller_reader,
+                                                 const ParseLimits& limits,
                                                  const SummaryReadOptions& options) {
+    BinaryReader reader = caller_reader;
+    const std::uint64_t input_file_size = reader.size();
     PackageSummary summary;
     std::uint32_t raw_tag = 0;
     Status status = reader.read_u32(raw_tag);
@@ -225,6 +275,13 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             }
         }
     }
+    if (saved_hash_gate) {
+        status = narrow_summary_reader(reader, summary.total_header_size,
+                                       options.strict_total_header_size);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
 
     status = summary.custom_versions.read(reader, summary.versions.legacy_file_version, limits);
     if (!status) {
@@ -233,6 +290,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (!saved_hash_gate) {
         LoadArchive archive(reader, SerializationContext(summary.versions, limits, nullptr));
         status = summary_fields::total_header_size(archive, summary);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = narrow_summary_reader(reader, summary.total_header_size,
+                                       options.strict_total_header_size);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -249,19 +311,40 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (!status) {
         return std::unexpected(status.error());
     }
+    if (summary.name_count > 0 && summary.name_offset > 0) {
+        status = narrow_summary_to_offset(reader,
+                                          static_cast<std::uint64_t>(summary.name_offset));
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
+    if (summary.soft_object_paths_count > 0 && summary.soft_object_paths_offset > 0) {
+        status = narrow_summary_to_offset(
+            reader, static_cast<std::uint64_t>(summary.soft_object_paths_offset));
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
+    LoadArchive bounded_archive(reader, SerializationContext(versions, limits, nullptr));
 
     // Filtered-layout probe runs at the original point: after PackageFlags,
     // NameCount/NameOffset and SoftObjectPaths, before LocalizationId.
     bool omit_filtered_fields = summary.is_filter_editor_only();
     if (omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
-        omit_filtered_fields = !summary_filter_fields_present_after_flags(summary, reader, limits);
+        const ValueResult<bool> fields_present = summary_filter_fields_present_after_flags(
+            summary, reader, limits, options.strict_total_header_size);
+        if (!fields_present) {
+            return std::unexpected(fields_present.error());
+        }
+        omit_filtered_fields = !*fields_present;
     }
-    status = summary_fields::fields_after_filter_probe(archive, summary, omit_filtered_fields,
+    status = summary_fields::fields_after_filter_probe(bounded_archive, summary,
+                                                       omit_filtered_fields,
                                                        &summary.parsed_field_offsets);
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = summary_fields::guid_fields(archive, summary, omit_filtered_fields);
+    status = summary_fields::guid_fields(bounded_archive, summary, omit_filtered_fields);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -301,12 +384,12 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             (static_cast<std::uint32_t>(summary.saved_hash[15]) << GByteShift3);
     }
 
-    status = summary_fields::generations_block(archive, summary);
+    status = summary_fields::generations_block(bounded_archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
 
-    status = summary_fields::engine_versions_block(archive, summary);
+    status = summary_fields::engine_versions_block(bounded_archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -323,9 +406,9 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
 
     const bool has_forbidden_flags = (summary.package_flags & package_flags::kForbiddenMask) != 0U;
-    const std::uint64_t compression_flags_offset = archive.position();
+    const std::uint64_t compression_flags_offset = bounded_archive.position();
     summary.parsed_field_offsets.compression_flags = compression_flags_offset;
-    status = summary_fields::compression_flags(archive, summary);
+    status = summary_fields::compression_flags(bounded_archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -339,32 +422,43 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             compression_flags_offset, "summary.CompressionFlags", "required=0"));
     }
     status = summary_fields::compression_chunks_block(
-        archive, summary, &summary.parsed_field_offsets.compressed_chunks);
+        bounded_archive, summary, &summary.parsed_field_offsets.compressed_chunks);
     if (!status) {
         return std::unexpected(status.error());
     }
 
-    status = summary_fields::package_source_block(archive, summary);
+    status = summary_fields::package_source_block(bounded_archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = summary_fields::cook_packages_block(archive, summary);
+    status = summary_fields::cook_packages_block(bounded_archive, summary);
     if (!status) {
         return std::unexpected(status.error());
     }
 
-    status = summary_fields::tail_fields_block(archive, summary,
+    status = summary_fields::tail_fields_block(bounded_archive, summary,
                                                &summary.parsed_field_offsets.data_resource);
     if (!status) {
         return std::unexpected(status.error());
     }
-    summary.summary_end_offset = archive.position();
+    summary.summary_end_offset = bounded_archive.position();
+
+    if (summary.total_header_size <= 0 ||
+        static_cast<std::uint64_t>(summary.total_header_size) > input_file_size) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "TotalHeaderSize is outside file size", "summary"));
+    }
 
     // Real UE5 editor packages use both -1 and 0 for an absent data-resource
     // table; 0 cannot locate a table because it is the package summary offset.
     // Positive offsets remain rejected as cooked-only data resources. Sentinel
     // and cooked-only classification is deferred to validate_package_summary
     // after summary bounds and forbidden-flag checks.
+    caller_reader.set_byte_swapped(bounded_archive.reader().byte_swapped());
+    const Status sync_status = caller_reader.seek(bounded_archive.position());
+    if (!sync_status) {
+        return std::unexpected(sync_status.error());
+    }
     return summary;
 }
 

@@ -3,6 +3,7 @@
 #include "format/binary_io.h"
 
 #include <bit>
+#include <cstring>
 #include <limits>
 
 namespace libuasset {
@@ -30,6 +31,11 @@ constexpr std::uint64_t GUint64Bits = 64U;
 
 BinaryReader::BinaryReader(std::span<const std::uint8_t> data, bool byte_swapped)
     : data_(data), byte_swapped_(byte_swapped) {}
+
+BinaryReader::BinaryReader(std::shared_ptr<const ByteSource> source, std::uint64_t window_offset,
+                           std::uint64_t window_length, bool byte_swapped)
+    : source_(std::move(source)), source_offset_(window_offset), window_length_(window_length),
+      byte_swapped_(byte_swapped) {}
 
 Status BinaryReader::seek(std::uint64_t absolute_position) {
     if (absolute_position > size()) {
@@ -65,11 +71,79 @@ Status BinaryReader::require_bytes(std::uint64_t count, std::uint64_t& offset) c
     return {};
 }
 
+Error BinaryReader::translate_source_error(Error error) const {
+    if (error.has_offset && error.offset >= source_offset_) {
+        error.offset -= source_offset_;
+    }
+    if (error.section == "byte-source") {
+        error.section = "binary-reader";
+    }
+    return error;
+}
+
+Status BinaryReader::read_raw(std::uint64_t count, std::span<std::uint8_t> dst) {
+    std::uint64_t offset = 0;
+    const Status status = require_bytes(count, offset);
+    if (!status) {
+        return status;
+    }
+    if (source_ == nullptr) {
+        if (count != 0U) {
+            std::memcpy(dst.data(), data_.data() + static_cast<std::size_t>(offset),
+                        static_cast<std::size_t>(count));
+        }
+        position_ += count;
+        return {};
+    }
+    const Status read_status = source_->read_exact(source_offset_ + offset, dst);
+    if (!read_status) {
+        return std::unexpected(translate_source_error(read_status.error()));
+    }
+    position_ += count;
+    return {};
+}
+
+Status BinaryReader::read_into(std::span<std::uint8_t> dst) {
+    return read_raw(static_cast<std::uint64_t>(dst.size()), dst);
+}
+
+ValueResult<std::vector<std::uint8_t>> BinaryReader::copy_at(std::uint64_t absolute_offset,
+                                                             std::uint64_t length) const {
+    if (absolute_offset > size() || length > size() - absolute_offset) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Range [" + std::to_string(absolute_offset) + ", +" +
+                                              std::to_string(length) + ") exceeds buffer size " +
+                                              std::to_string(size()),
+                                          "binary-reader", absolute_offset));
+    }
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(length));
+    if (length == 0U) {
+        return out;
+    }
+    if (source_ == nullptr) {
+        std::memcpy(out.data(), data_.data() + static_cast<std::size_t>(absolute_offset),
+                    static_cast<std::size_t>(length));
+        return out;
+    }
+    const Status read_status = source_->read_exact(source_offset_ + absolute_offset,
+                                                   std::span<std::uint8_t>(out.data(), out.size()));
+    if (!read_status) {
+        return std::unexpected(translate_source_error(read_status.error()));
+    }
+    return out;
+}
+
 Status BinaryReader::read_bytes(std::uint64_t count, std::span<const std::uint8_t>& out) {
     std::uint64_t offset = 0;
     const Status status = require_bytes(count, offset);
     if (!status) {
         return status;
+    }
+    if (source_ != nullptr) {
+        return std::unexpected(
+            make_error(ErrorCategory::internal_error,
+                       "Borrowed byte spans are unavailable for source-backed readers",
+                       "binary-reader", offset));
     }
     out = data_.subspan(static_cast<std::size_t>(offset), static_cast<std::size_t>(count));
     position_ += count;
@@ -86,11 +160,21 @@ ValueResult<std::span<const std::uint8_t>> BinaryReader::read_span(std::uint64_t
 }
 
 ValueResult<BinaryReader> BinaryReader::subreader(std::uint64_t count) {
-    const ValueResult<std::span<const std::uint8_t>> span = read_span(count);
-    if (!span) {
-        return std::unexpected(span.error());
+    std::uint64_t offset = 0;
+    const Status bounds = require_bytes(count, offset);
+    if (!bounds) {
+        return std::unexpected(bounds.error());
     }
-    return BinaryReader(*span, byte_swapped_);
+    if (source_ != nullptr) {
+        BinaryReader child(source_, source_offset_ + offset, count, byte_swapped_);
+        position_ += count;
+        return child;
+    }
+    BinaryReader child(
+        data_.subspan(static_cast<std::size_t>(offset), static_cast<std::size_t>(count)),
+        byte_swapped_);
+    position_ += count;
+    return child;
 }
 
 ValueResult<BinaryReader> BinaryReader::reader_at(std::uint64_t absolute_offset,
@@ -101,6 +185,9 @@ ValueResult<BinaryReader> BinaryReader::reader_at(std::uint64_t absolute_offset,
                                               std::to_string(length) + ") exceeds buffer size " +
                                               std::to_string(size()),
                                           "binary-reader", absolute_offset));
+    }
+    if (source_ != nullptr) {
+        return BinaryReader(source_, source_offset_ + absolute_offset, length, byte_swapped_);
     }
     return BinaryReader(
         data_.subspan(static_cast<std::size_t>(absolute_offset), static_cast<std::size_t>(length)),
@@ -120,14 +207,7 @@ std::uint64_t BinaryReader::swap64(std::uint64_t value) const noexcept {
 }
 
 Status BinaryReader::read_u8(std::uint8_t& out) {
-    std::uint64_t offset = 0;
-    const Status status = require_bytes(1, offset);
-    if (!status) {
-        return status;
-    }
-    out = data_[static_cast<std::size_t>(offset)];
-    ++position_;
-    return {};
+    return read_raw(1U, std::span<std::uint8_t>(&out, 1U));
 }
 
 Status BinaryReader::read_i8(std::int8_t& out) {
@@ -141,17 +221,15 @@ Status BinaryReader::read_i8(std::int8_t& out) {
 }
 
 Status BinaryReader::read_u16(std::uint16_t& out) {
-    std::uint64_t offset = 0;
-    const Status status = require_bytes(GUint16SizeBytes, offset);
+    std::uint8_t bytes[GUint16SizeBytes];
+    const Status status = read_raw(GUint16SizeBytes, bytes);
     if (!status) {
         return status;
     }
-    const std::size_t base = static_cast<std::size_t>(offset);
     const std::uint16_t raw =
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(data_[base]) |
-                                   (static_cast<std::uint16_t>(data_[base + 1]) << GBitsPerByte));
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[0]) |
+                                   (static_cast<std::uint16_t>(bytes[1]) << GBitsPerByte));
     out = swap16(raw);
-    position_ += GUint16SizeBytes;
     return {};
 }
 
@@ -166,18 +244,16 @@ Status BinaryReader::read_i16(std::int16_t& out) {
 }
 
 Status BinaryReader::read_u32(std::uint32_t& out) {
-    std::uint64_t offset = 0;
-    const Status status = require_bytes(GUint32SizeBytes, offset);
+    std::uint8_t bytes[GUint32SizeBytes];
+    const Status status = read_raw(GUint32SizeBytes, bytes);
     if (!status) {
         return status;
     }
-    const std::size_t base = static_cast<std::size_t>(offset);
-    const std::uint32_t raw = static_cast<std::uint32_t>(data_[base]) |
-                              (static_cast<std::uint32_t>(data_[base + 1]) << GBitsPerByte) |
-                              (static_cast<std::uint32_t>(data_[base + 2]) << (2U * GBitsPerByte)) |
-                              (static_cast<std::uint32_t>(data_[base + 3]) << (3U * GBitsPerByte));
+    const std::uint32_t raw = static_cast<std::uint32_t>(bytes[0]) |
+                              (static_cast<std::uint32_t>(bytes[1]) << GBitsPerByte) |
+                              (static_cast<std::uint32_t>(bytes[2]) << (2U * GBitsPerByte)) |
+                              (static_cast<std::uint32_t>(bytes[3]) << (3U * GBitsPerByte));
     out = swap32(raw);
-    position_ += GUint32SizeBytes;
     return {};
 }
 
@@ -192,19 +268,17 @@ Status BinaryReader::read_i32(std::int32_t& out) {
 }
 
 Status BinaryReader::read_u64(std::uint64_t& out) {
-    std::uint64_t offset = 0;
-    const Status status = require_bytes(GUint64SizeBytes, offset);
+    std::uint8_t bytes[GUint64SizeBytes];
+    const Status status = read_raw(GUint64SizeBytes, bytes);
     if (!status) {
         return status;
     }
-    const std::size_t base = static_cast<std::size_t>(offset);
     std::uint64_t raw = 0;
     for (std::uint64_t index = 0; index < GUint64SizeBytes; ++index) {
-        raw |= static_cast<std::uint64_t>(data_[base + static_cast<std::size_t>(index)])
+        raw |= static_cast<std::uint64_t>(bytes[static_cast<std::size_t>(index)])
                << (index * GBitsPerByte);
     }
     out = swap64(raw);
-    position_ += GUint64SizeBytes;
     return {};
 }
 
@@ -318,22 +392,26 @@ ValueResult<FString> BinaryReader::read_fstring(const ParseLimits& limits,
                                                   " exceeds limit " + std::to_string(limit),
                                               "fstring", position_ - GUint32SizeBytes));
         }
-        const ValueResult<std::span<const std::uint8_t>> bytes = read_span(count);
-        if (!bytes) {
-            return std::unexpected(bytes.error());
-        }
-        if (bytes->back() != 0U) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "FString ANSI payload is missing NUL terminator",
-                                              "fstring", position_ - count));
+        std::uint64_t offset = 0U;
+        const Status bounds = require_bytes(count, offset);
+        if (!bounds) {
+            return std::unexpected(bounds.error());
         }
         FString value;
         value.encoding = FString::Encoding::ansi;
         value.encoded_as_zero_length = false;
-        value.ansi.resize(static_cast<std::size_t>(count - GFstringTerminatorSize));
-        for (std::size_t index = 0; index < value.ansi.size(); ++index) {
-            value.ansi[index] = static_cast<char>((*bytes)[index]);
+        value.ansi.resize(static_cast<std::size_t>(count));
+        const Status bytes_status = read_into(std::span<std::uint8_t>(
+            reinterpret_cast<std::uint8_t*>(value.ansi.data()), value.ansi.size()));
+        if (!bytes_status) {
+            return std::unexpected(bytes_status.error());
         }
+        if (value.ansi.back() != '\0') {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "FString ANSI payload is missing NUL terminator",
+                                              "fstring", position_ - count));
+        }
+        value.ansi.pop_back();
         return value;
     }
     const std::uint64_t units = static_cast<std::uint64_t>(-static_cast<std::int64_t>(length));
@@ -386,14 +464,19 @@ ValueResult<std::string> BinaryReader::read_compact_bytes(const ParseLimits& lim
                                           "Compact string length exceeds configured limit",
                                           "compact-string", position_ - GUint32SizeBytes));
     }
-    const ValueResult<std::span<const std::uint8_t>> bytes = read_span(length);
-    if (!bytes) {
-        return std::unexpected(bytes.error());
+    std::uint64_t offset = 0U;
+    const Status bounds = require_bytes(length, offset);
+    if (!bounds) {
+        return std::unexpected(bounds.error());
     }
     std::string result;
     result.resize(static_cast<std::size_t>(length));
-    for (std::size_t index = 0; index < result.size(); ++index) {
-        result[index] = static_cast<char>((*bytes)[index]);
+    if (length != 0U) {
+        const Status bytes_status = read_into(std::span<std::uint8_t>(
+            reinterpret_cast<std::uint8_t*>(result.data()), static_cast<std::size_t>(length)));
+        if (!bytes_status) {
+            return std::unexpected(bytes_status.error());
+        }
     }
     return result;
 }

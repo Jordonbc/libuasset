@@ -2,6 +2,7 @@
 
 #include "package/package_sections.h"
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -165,12 +166,11 @@ Status archive_thumbnail_payload(Archive& archive, Thumbnail& thumbnail,
                 ErrorCategory::malformed_structure, "Thumbnail data size is invalid/truncated",
                 "thumbnail-payload", archive.position() - package_sections_archive::GInt32Size));
         }
-        std::span<const std::uint8_t> data;
-        status = archive.bytes(data, static_cast<std::uint64_t>(data_size));
+        thumbnail.compressed_data.resize(static_cast<std::size_t>(data_size));
+        status = archive.reader().read_into(thumbnail.compressed_data);
         if (!status) {
             return status;
         }
-        thumbnail.compressed_data.assign(data.begin(), data.end());
     } else {
         status = archive.bytes(std::span<const std::uint8_t>(thumbnail.compressed_data.data(),
                                                              thumbnail.compressed_data.size()));
@@ -390,7 +390,9 @@ Status validate_programmatic_package(const Package& package) {
 
 Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                               std::uint64_t header_limit, const ParseLimits& limits,
-                              Diagnostics& diagnostics) {
+                              Diagnostics& diagnostics,
+                              std::span<const std::uint64_t> section_starts,
+                              std::uint64_t payload_lower_limit) {
     ThumbnailSection parsed;
     parsed.present = section_offset != 0;
     parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
@@ -404,6 +406,12 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         section_offset, header_limit, "thumbnails", "ThumbnailTableOffset");
     if (!offset_status) {
         return offset_status;
+    }
+    if (payload_lower_limit != 0U && parsed.offset < payload_lower_limit) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Thumbnail table offset points inside the package summary", "thumbnails",
+            parsed.offset));
     }
     BinaryReader table_reader;
     const Status reader_status =
@@ -421,6 +429,9 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         return status;
     }
     parsed.entries.reserve(static_cast<std::size_t>(count));
+    std::vector<std::uint64_t> payload_starts;
+    payload_starts.reserve(static_cast<std::size_t>(count));
+    const std::uint64_t payload_lower = payload_lower_limit == 0U ? 1U : payload_lower_limit;
     for (std::int32_t index = 0; index < count; ++index) {
         ThumbnailTableEntry entry;
         status = archive_thumbnail_table_entry(table_archive, entry, 0U);
@@ -435,16 +446,68 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                                               "thumbnails", entry.original_file_offset));
         }
         const std::string payload_field = "Thumbnails[" + std::to_string(index) + "].FileOffset";
-        const Status payload_span = validate_section_range_bounds(
-            static_cast<std::uint64_t>(entry.original_file_offset), GThumbnailPayloadHeaderSize,
-            header_limit, "thumbnails", payload_field);
+        const std::uint64_t payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
+        const Status payload_offset_status =
+            section_starts.empty()
+                ? validate_section_range_bounds(payload_offset, 1U, header_limit, "thumbnails",
+                                                payload_field)
+                : validate_unsectioned_offset(payload_offset, payload_lower, header_limit,
+                                              section_starts, "thumbnails");
+        if (!payload_offset_status) {
+            return payload_offset_status;
+        }
+        if (section_starts.empty() && payload_offset < payload_lower) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Thumbnail payload offset points inside the package summary", "thumbnails",
+                payload_offset));
+        }
+        const std::uint64_t section_limit =
+            section_starts.empty()
+                ? header_limit
+                : section_upper_bound(payload_offset, header_limit, section_starts);
+        if (!section_starts.empty()) {
+            if (payload_offset >= parsed.offset) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Thumbnail payload offset is not before the thumbnail table", "thumbnails",
+                    payload_offset));
+            }
+            if (section_limit > parsed.offset) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Thumbnail payload window crosses the thumbnail table", "thumbnails",
+                    payload_offset));
+            }
+        }
+        payload_starts.push_back(payload_offset);
+        parsed.entries.push_back(std::move(entry));
+    }
+    parsed.end_offset = parsed.offset + table_archive.position();
+    std::sort(payload_starts.begin(), payload_starts.end());
+    for (std::size_t index = 0U; index < parsed.entries.size(); ++index) {
+        ThumbnailTableEntry& entry = parsed.entries[index];
+        const std::string payload_field = "Thumbnails[" + std::to_string(index) + "].FileOffset";
+        const std::uint64_t payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
+        std::uint64_t payload_limit =
+            section_starts.empty()
+                ? header_limit
+                : section_upper_bound(payload_offset, header_limit, section_starts);
+        const std::vector<std::uint64_t>::const_iterator next_payload =
+            std::upper_bound(payload_starts.begin(), payload_starts.end(), payload_offset);
+        if (next_payload != payload_starts.end() && *next_payload < payload_limit) {
+            payload_limit = *next_payload;
+        }
+        const Status payload_span =
+            validate_section_range_bounds(payload_offset, GThumbnailPayloadHeaderSize,
+                                          payload_limit, "thumbnails", payload_field);
         if (!payload_span) {
             return payload_span;
         }
         BinaryReader payload_reader;
-        const Status payload_status = make_header_reader(
-            reader, static_cast<std::uint64_t>(entry.original_file_offset), header_limit,
-            "thumbnail-payload", GThumbnailPayloadHeaderSize, payload_reader);
+        const Status payload_status =
+            make_header_reader(reader, payload_offset, payload_limit, "thumbnail-payload",
+                               GThumbnailPayloadHeaderSize, payload_reader);
         if (!payload_status) {
             return payload_status;
         }
@@ -455,13 +518,11 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         if (!status) {
             return status;
         }
-        entry.original_payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
+        entry.original_payload_offset = payload_offset;
         entry.original_payload_size =
             GThumbnailPayloadHeaderSize +
             static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
-        parsed.entries.push_back(std::move(entry));
     }
-    parsed.end_offset = parsed.offset + table_archive.position();
     *this = std::move(parsed);
     return {};
 }

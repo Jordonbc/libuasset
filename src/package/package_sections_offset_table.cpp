@@ -41,7 +41,8 @@ Error offset_table_error(std::string message, std::uint64_t offset, std::string 
 
 Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                          std::uint64_t header_limit, const ParseLimits& limits,
-                         Diagnostics& diagnostics) {
+                         Diagnostics& diagnostics, std::uint64_t overflow_limit,
+                         std::uint64_t overflow_lower_limit) {
     OffsetTable parsed;
     parsed.offset = table_offset;
     if (table_offset == 0) {
@@ -53,6 +54,8 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             offset_table_error("Package buffer is too small for offset table bounds", table_offset,
                                "offset-table", "file_size>=" + std::to_string(GPackageEndTagSize)));
     }
+    const std::uint64_t effective_overflow_limit =
+        overflow_limit == 0U ? reader.size() - GPackageEndTagSize : overflow_limit;
     std::vector<std::uint64_t> visited;
     std::uint64_t current = table_offset;
     bool primary = true;
@@ -78,8 +81,13 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                                           "acyclic-chain"));
             }
         }
-        const std::uint64_t allowed_limit =
-            primary ? header_limit : reader.size() - GPackageEndTagSize;
+        const std::uint64_t allowed_limit = primary ? header_limit : effective_overflow_limit;
+        if (!primary && overflow_lower_limit != 0U && current < overflow_lower_limit) {
+            return std::unexpected(offset_table_error(
+                "Overflow table offset points inside a known earlier region", current,
+                "offset-table.OverflowOffset",
+                "minimum=" + std::to_string(overflow_lower_limit)));
+        }
         const char* const offset_field = primary ? "OffsetTableOffset" : "OverflowOffset";
         const Status header_span = validate_section_range_bounds(
             current, kOffsetTableFixedHeaderSize, allowed_limit, "offset-table", offset_field);
@@ -93,13 +101,11 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         if (!status) {
             return status;
         }
-        std::span<const std::uint8_t> fourcc;
-        const ValueResult<std::span<const std::uint8_t>> fourcc_result =
-            table_reader.read_span(kOffsetTableFourCcBytes);
-        if (!fourcc_result) {
-            return std::unexpected(fourcc_result.error());
+        std::uint8_t fourcc[kOffsetTableFourCcBytes];
+        const Status fourcc_status = table_reader.read_into(fourcc);
+        if (!fourcc_status) {
+            return fourcc_status;
         }
-        fourcc = *fourcc_result;
         if (fourcc[0] != 'S' || fourcc[1] != 'P' || fourcc[2] != 'O' || fourcc[3] != 'T') {
             return std::unexpected(offset_table_error("Offset table header FourCC is not 'SPOT'",
                                                       current, "offset-table.Header.FourCC",
@@ -190,13 +196,11 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         parsed.table_ranges.push_back(OffsetTableRange{current, current + table_bytes});
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {
             const std::uint64_t wire_offset = current + table_reader.position();
-            std::span<const std::uint8_t> row_fourcc;
-            const ValueResult<std::span<const std::uint8_t>> row_fourcc_result =
-                table_reader.read_span(kOffsetTableFourCcBytes);
-            if (!row_fourcc_result) {
-                return std::unexpected(row_fourcc_result.error());
+            std::uint8_t row_fourcc[kOffsetTableFourCcBytes];
+            const Status row_fourcc_status = table_reader.read_into(row_fourcc);
+            if (!row_fourcc_status) {
+                return row_fourcc_status;
             }
-            row_fourcc = *row_fourcc_result;
             std::uint16_t reserved = 0;
             std::uint8_t row_offset_high = 0;
             std::uint8_t row_size_high = 0;

@@ -60,7 +60,6 @@ constexpr std::uint32_t kBoolTrue = 1U;
 constexpr std::uint32_t kBoolFalse = 0U;
 constexpr std::size_t kExportTableOffset = 8U;
 constexpr std::size_t kExportObjectNameIndex = 0U;
-constexpr std::size_t kSummaryHeaderSize = 4096U;
 constexpr std::int32_t kIgnoredPreloadOffset = 1234;
 constexpr std::size_t kSummaryPreloadFieldsSize = 8U;
 constexpr std::size_t kExportPreloadFieldsSize = 20U;
@@ -238,11 +237,18 @@ std::vector<std::uint8_t> encode_summary_preload(std::int32_t ue4, bool swapped)
     summary.versions.ue4 = ue4;
     summary.versions.ue5 = 0;
     summary.versions.licensee = 0;
-    summary.total_header_size = static_cast<std::int32_t>(kSummaryHeaderSize);
+    summary.total_header_size = 0;
     summary.preload_dependency_count = -1;
     summary.preload_dependency_offset = kIgnoredPreloadOffset;
+    libuasset::BinaryWriter probe(swapped);
+    libuasset::Status status = libuasset::write_package_summary(probe, summary);
+    CHECK(status.has_value());
+    if (!status) {
+        return {};
+    }
+    summary.total_header_size = static_cast<std::int32_t>(probe.size());
     libuasset::BinaryWriter writer(swapped);
-    const libuasset::Status status = libuasset::write_package_summary(writer, summary);
+    status = libuasset::write_package_summary(writer, summary);
     CHECK(status.has_value());
     if (!status) {
         return {};

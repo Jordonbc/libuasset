@@ -3,12 +3,14 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "core/error.h"
 #include "core/parse_limits.h"
+#include "format/byte_source.h"
 #include "package/package_sections.h"
 #include "package/package_summary.h"
 #include "package/package_tables.h"
@@ -51,8 +53,8 @@ struct SectionInspectionSnapshot {
     std::uint64_t file_size = 0U;
     /** Parsed package summary. */
     PackageSummary summary;
-    /** Decoded name entries when the name table was loaded. */
-    std::vector<NameEntry> names;
+    /** Decoded name table when the name table was loaded. */
+    NameTable names;
     /** Decoded import entries when the import table was loaded. */
     std::vector<ImportEntry> imports;
     /** Decoded export entries when the export table was loaded. */
@@ -106,6 +108,21 @@ struct SectionInspectionSnapshot {
 ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const std::uint8_t> bytes,
                                                                 std::uint32_t requested_sections,
                                                                 const ParseLimits& limits);
+
+/**
+ * Parses and validates selected sections from a random-access byte source.
+ *
+ * Semantics match inspect_package_sections; only summary fields and selected
+ * section bytes are requested from the source.
+ *
+ * @param source Non-null shared byte source.
+ * @param requested_sections Bitwise OR of kInspection* section flag values.
+ * @param limits Bounded parsing limits.
+ * @return Immutable snapshot or structured Error.
+ */
+ValueResult<SectionInspectionSnapshot>
+inspect_package_sections_source(const std::shared_ptr<const ByteSource>& source,
+                                std::uint32_t requested_sections, const ParseLimits& limits);
 
 /** Resolves one NameRef using snapshot decoded name-table entries. */
 bool resolve_inspection_name(const SectionInspectionSnapshot& snapshot, const NameRef& reference,
