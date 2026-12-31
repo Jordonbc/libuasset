@@ -1045,7 +1045,7 @@ void test_context_registration_and_argument_errors(bool swapped) {
     std::memset(&bad_versions, 0, sizeof(bad_versions));
     bad_versions.struct_size = sizeof(bad_versions) - 1U;
     output = sentinel;
-    std::memset(&error, 0, sizeof(error));
+    error = uasset_error{};
     CHECK(uasset_package_validate_ofpa_external_packages_with_context(
               package.get(), &bad_versions, context.get(), &output, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);

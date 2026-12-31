@@ -365,8 +365,7 @@ void test_asset_fields_and_prefixes() {
                                                   script_end, data_asset_names);
         uint8_t present = 0U;
         uint32_t ordinal = 0U;
-        uasset_tagged_property_info info;
-        std::memset(&info, 0, sizeof(info));
+        uasset_tagged_property_info info{};
         CHECK(uasset_package_find_asset_tagged_property(package.get(), 0U, "AssetBundleData",
                                                         &present, &ordinal, &info,
                                                         nullptr) == UASSET_OK);

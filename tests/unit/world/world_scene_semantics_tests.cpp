@@ -397,7 +397,7 @@ void test_actor_containment(bool swapped) {
 
     const std::uint32_t invalid_outer_actor =
         builder.add_tagged_export(engine.actor, "InvalidOuterActor", 999, {});
-    std::memset(&sentinel, 0x5A, sizeof(sentinel));
+    sentinel = unchanged;
     CHECK(uasset_package_query_actor_containment(builder.package.get(), invalid_outer_actor,
                                                  &sentinel,
                                                  nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE &&

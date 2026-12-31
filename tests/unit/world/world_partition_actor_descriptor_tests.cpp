@@ -703,7 +703,7 @@ void test_gate_stream_fail_closed() {
         versions.ue5_main = 89;
         uasset_wp_actor_descriptor* descriptor = nullptr;
         size_t consumed = 0U;
-        std::memset(&err, 0, sizeof(err));
+        err = uasset_error{};
         CHECK(uasset_package_decode_world_partition_actor_descriptor(
                   package.get(), payload, sizeof(payload), &versions, &descriptor, &consumed,
                   &err) == UASSET_ERROR_UNSUPPORTED_VERSION);

@@ -334,15 +334,14 @@ void test_auto_row_decode(bool swapped) {
         return;
     }
     uasset_data_table_rows* rows = nullptr;
-    uasset_error error;
-    std::memset(&error, 0, sizeof(error));
+    uasset_error error{};
     CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, &error) == UASSET_OK);
     CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
     if (rows == nullptr) {
         return;
     }
     uasset_data_table_row_values* values = nullptr;
-    std::memset(&error, 0, sizeof(error));
+    error = uasset_error{};
     CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &values,
                                                                &error) == UASSET_OK);
     CHECK(values != nullptr && uasset_data_table_row_values_count(values) == GRowFieldCount);

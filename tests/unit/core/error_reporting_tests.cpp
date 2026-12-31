@@ -11,6 +11,7 @@
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/libuasset.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -386,7 +387,7 @@ void test_hook_error_mapping() {
 
     uasset_error long_error{};
     std::memset(long_error.path, 'P', sizeof(long_error.path));
-    std::memset(long_error.limit, 'L', sizeof(long_error.limit));
+    std::fill_n(long_error.limit, sizeof(long_error.limit), 'L');
     const libuasset::Error bounded = libuasset::c_api_detail::hook_error_from_status(
         UASSET_ERROR_MALFORMED_PROPERTY, long_error, "fallback-section", 0U);
     CHECK(bounded.path == std::string(sizeof(long_error.path), 'P'));
