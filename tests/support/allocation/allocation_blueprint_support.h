@@ -488,7 +488,8 @@ inline bool add_graph_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_i32(&value, 0);
     put_array_tag(&payload, package, "Nodes", "ObjectProperty", value);
     value.size = 0U;
-    blueprint_fixture_put_i32(&value, 0);
+    blueprint_fixture_put_i32(&value, 1);
+    blueprint_fixture_put_i32(&value, 2); /* positive local graph export index 1 + 1 */
     put_array_tag(&payload, package, "SubGraphs", "ObjectProperty", value);
     put_bool_tag(&payload, package, "bEditable", true);
     put_bool_tag(&payload, package, "bAllowDeletion", false);

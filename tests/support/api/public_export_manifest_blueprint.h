@@ -10,7 +10,64 @@
 namespace public_export_manifest::blueprint_family {
 
 /** Blueprint-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 54> GSweptExports{{
+inline constexpr std::array<ExportClassification, 73> GSweptExports{{
+    ExportClassification{"uasset_blueprint_classify_graph_node_export",
+                         "classifies a graph/node export class with owned class path under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_classify_graph_node_class",
+                         "classifies a graph/node class reference with owned class path under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_user_pin_infos",
+                         "decodes FUserPinInfo entries with owned names and pin types under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_encode_user_pin_infos",
+                         "encodes FUserPinInfo entries into allocated bytes under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_user_pin_list_get",
+                         "copies one FUserPinInfo with owned strings and pin type under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_encode_dynamic_cast_payload",
+                         "allocates the DynamicCast PureState byte output under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_encode_dynamic_cast_payload_form",
+                         "allocates the DynamicCast enum or legacy bool payload output under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_node_native",
+                         "decodes node Pins, class payload and opaque tail under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_decode_graph_reconstruction",
+                         "decodes Blueprint graph role arrays and semantic graphs under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_encode_graph_reflected_payload",
+                         "encodes reflected Blueprint graph role payloads through allocated "
+                         "buffers under allocation failure"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_get_info",
+                         "copies reconstruction summary with owned class path under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_get_ref",
+                         "copies reconstruction role entry with owned class path under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_get_graph",
+                         "copies reconstruction graph metadata with owned class path under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_graph_get_class_info",
+                         "copies graph classification class path string under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_node_native_get_info",
+                         "copies node native summary with owned class path under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_node_native_get_user_pin",
+                         "copies one native node user pin with owned strings under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_encode_node_payload",
+                         "encodes a full node payload through allocated buffers under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin_detail",
+                         "copies full decoded pin detail with owned strings and lists under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_graph_network_get_node_class",
+                         "copies node classification with owned class path string under "
+                         "allocation failure"},
     ExportClassification{"uasset_blueprint_decode_editor_tags",
                          "decodes FEditorTags bytes into an allocated snapshot under allocation "
                          "failure"},
@@ -174,7 +231,52 @@ inline constexpr std::array<ExportClassification, 54> GSweptExports{{
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** Blueprint-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 44> GExactAllocationFreeExports{{
+inline constexpr std::array<ExportClassification, 66> GExactAllocationFreeExports{{
+    ExportClassification{"uasset_blueprint_node_payload_kind_for_class_path",
+                         "maps a class path constant to a payload kind without allocating"},
+    ExportClassification{"uasset_blueprint_user_pin_list_count",
+                         "returns a stored count without allocating"},
+    ExportClassification{"uasset_blueprint_user_pin_info_release",
+                         "releases owned string and pin type buffers and zeroes caller storage"},
+    ExportClassification{"uasset_blueprint_user_pin_list_release",
+                         "releases an owned user pin list without allocating"},
+    ExportClassification{"uasset_blueprint_decode_dynamic_cast_payload",
+                         "reads one Fixed PureState byte into caller storage without allocating"},
+    ExportClassification{"uasset_blueprint_decode_dynamic_cast_payload_form",
+                         "reads an enum byte or legacy bool into caller storage without "
+                         "allocating"},
+    ExportClassification{"uasset_blueprint_node_native_pin_count",
+                         "returns the decoded pin count without allocating"},
+    ExportClassification{"uasset_blueprint_node_native_get_pin",
+                         "returns a borrowed pin pointer without allocating"},
+    ExportClassification{"uasset_blueprint_node_native_user_pin_count",
+                         "returns the decoded user pin count without allocating"},
+    ExportClassification{"uasset_blueprint_node_native_get_opaque_tail",
+                         "returns a borrowed opaque tail span without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_node_ref",
+                         "reads one raw Nodes package reference without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_reflected_info",
+                         "copies cached graph reflected summary fields without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_subgraph_ref",
+                         "reads one raw SubGraphs package reference without allocating"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_get_role",
+                         "counts stored role entries into caller storage without allocating"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_info_release",
+                         "releases owned class path strings and zeroes caller storage"},
+    ExportClassification{"uasset_blueprint_graph_ref_info_release",
+                         "releases owned class path strings and zeroes caller storage"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_graph_info_release",
+                         "releases owned class path strings and zeroes caller storage"},
+    ExportClassification{"uasset_blueprint_graph_reconstruction_release",
+                         "releases an owned graph reconstruction snapshot without allocating"},
+    ExportClassification{"uasset_blueprint_node_native_release",
+                         "releases an owned node native snapshot without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin_sub_link",
+                         "copies one cached SubPins link record without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin_parent_link",
+                         "copies one cached ParentPin link record without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin_reference_pass_through_link",
+                         "copies one cached pass-through link record without allocating"},
     ExportClassification{"uasset_blueprint_editor_tags_get_entry",
                          "copies stored editor tag strings through the C string helper; no C++ "
                          "allocation point"},

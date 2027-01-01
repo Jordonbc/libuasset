@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/blueprint/blueprint_graph_reconstruction.h>
 #include <libuasset/advanced/blueprint/blueprint_graph_semantic.h>
 
 #include <array>
@@ -19,8 +20,37 @@ struct GraphPointerOutputs {
     uasset_blueprint_graph* graph = nullptr;
 };
 
+struct ReconstructionPointerOutputs {
+    uasset_blueprint_graph_reconstruction* reconstruction = nullptr;
+};
+
+struct ReconstructionInfoOutputs {
+    uasset_blueprint_graph_reconstruction_info info{};
+};
+
+struct ReconstructionRoleOutputs {
+    uasset_blueprint_graph_role_info info{};
+};
+
+struct ReconstructionRefOutputs {
+    uasset_blueprint_graph_ref_info info{};
+};
+
+struct ReconstructionGraphOutputs {
+    uasset_blueprint_graph_reconstruction_graph_info info{};
+};
+
+struct BufferOutputs {
+    std::uint8_t* data = nullptr;
+    std::size_t size = 0U;
+};
+
 struct NetworkPointerOutputs {
     uasset_blueprint_graph_network* network = nullptr;
+};
+
+struct ReflectedInfoOutputs {
+    uasset_blueprint_graph_reflected_info info{};
 };
 
 struct NetworkPinOutputs {
@@ -56,6 +86,28 @@ void release_graph(uasset_blueprint_graph* graph) {
     if (graph != nullptr) {
         uasset_blueprint_graph_release(graph);
     }
+}
+
+void release_reconstruction(uasset_blueprint_graph_reconstruction* reconstruction) {
+    if (reconstruction != nullptr) {
+        uasset_blueprint_graph_reconstruction_release(reconstruction);
+    }
+}
+
+bool add_reconstruction_blueprint_export(BlueprintSweepFixture& fixture) {
+    blueprint_fixture_pkg* package = &fixture.package;
+    blueprint_fixture_buf payload{};
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_buf value{};
+    blueprint_fixture_put_i32(&value, 1);
+    blueprint_fixture_put_i32(&value, static_cast<std::int32_t>(fixture.graph_export + 1U));
+    put_array_tag(&payload, package, "UbergraphPages", "ObjectProperty", value);
+    blueprint_fixture_put_terminator(&payload);
+    const std::int64_t script_end = static_cast<std::int64_t>(payload.size);
+    blueprint_fixture_put_bool32(&payload, 0);
+    return blueprint_fixture_add_export(package, package->class_blueprint_ref,
+                                        tag_name(package, "ReconBP"), payload.data, payload.size,
+                                        script_end, 0U) == 6;
 }
 
 /**
@@ -214,6 +266,9 @@ void test_graph_getters(const uasset_blueprint_graph* graph,
 int main() {
     BlueprintSweepFixture fixture{};
     CHECK(build_fixture(fixture));
+    if (fixture.package.package != nullptr) {
+        CHECK(add_reconstruction_blueprint_export(fixture));
+    }
     if (fixture.package.package == nullptr) {
         std::fprintf(stderr, "%d allocation graph check(s) failed\n", GFailures);
         return 1;
@@ -261,6 +316,35 @@ int main() {
             }
         });
 
+    sweep_case<ReconstructionPointerOutputs>(
+        "uasset_blueprint_decode_graph_reconstruction",
+        [&fixture](ReconstructionPointerOutputs& o, uasset_error* e) {
+            return uasset_blueprint_decode_graph_reconstruction(
+                fixture.package.package, 6U, &fixture.format, &o.reconstruction, e);
+        },
+        [](const ReconstructionPointerOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.reconstruction != nullptr);
+            }
+        },
+        [](ReconstructionPointerOutputs& o) { release_reconstruction(o.reconstruction); });
+
+    sweep_case<BufferOutputs>(
+        "uasset_blueprint_encode_graph_reflected_payload",
+        [&fixture](BufferOutputs& o, uasset_error* e) {
+            uasset_blueprint_graph_reflected_desc desc{};
+            desc.struct_size = static_cast<std::uint32_t>(sizeof(desc));
+            desc.include_marker = 1U;
+            return uasset_blueprint_encode_graph_reflected_payload(
+                fixture.package.package, &fixture.format, &desc, &o.data, &o.size, e);
+        },
+        [](const BufferOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.data != nullptr && o.size > 0U);
+            }
+        },
+        [](BufferOutputs& o) { uasset_buffer_release(o.data); });
+
     uasset_error error{};
     uasset_blueprint_graph* graph = nullptr;
     uasset_blueprint_graph* node_graph = nullptr;
@@ -286,7 +370,91 @@ int main() {
                 }
             },
             [](NetworkPinOutputs& o) { uasset_blueprint_graph_pin_info_release(&o.info); });
+
+        free_case<ReflectedInfoOutputs>(
+            "uasset_blueprint_graph_network_get_reflected_info",
+            [network](ReflectedInfoOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_network_get_reflected_info(network, &o.info, e);
+            },
+            [](const ReflectedInfoOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](ReflectedInfoOutputs&) {});
+
+        free_case<RefOutputs>(
+            "uasset_blueprint_graph_network_get_node_ref",
+            [network](RefOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_network_get_node_ref(network, 0U, &o.ref, e);
+            },
+            [](const RefOutputs&, const SweepResult&) {}, [](RefOutputs&) {});
+
+        free_case<RefOutputs>(
+            "uasset_blueprint_graph_network_get_subgraph_ref",
+            [network](RefOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_network_get_subgraph_ref(network, 0U, &o.ref, e);
+            },
+            [](const RefOutputs&, const SweepResult&) {}, [](RefOutputs&) {});
         uasset_blueprint_graph_network_release(network);
+    }
+
+    uasset_blueprint_graph_reconstruction* reconstruction = nullptr;
+    CHECK(uasset_blueprint_decode_graph_reconstruction(fixture.package.package, 6U, &fixture.format,
+                                                       &reconstruction, &error) == UASSET_OK);
+    if (reconstruction != nullptr) {
+        sweep_case<ReconstructionInfoOutputs>(
+            "uasset_blueprint_graph_reconstruction_get_info",
+            [reconstruction](ReconstructionInfoOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_reconstruction_get_info(reconstruction, &o.info, e);
+            },
+            [](const ReconstructionInfoOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](ReconstructionInfoOutputs& o) {
+                uasset_blueprint_graph_reconstruction_info_release(&o.info);
+            });
+        free_case<ReconstructionRoleOutputs>(
+            "uasset_blueprint_graph_reconstruction_get_role",
+            [reconstruction](ReconstructionRoleOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_reconstruction_get_role(
+                    reconstruction, UASSET_BLUEPRINT_GRAPH_ROLE_UBERGRAPH_PAGES, &o.info, e);
+            },
+            [](const ReconstructionRoleOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](ReconstructionRoleOutputs&) {});
+        sweep_case<ReconstructionRefOutputs>(
+            "uasset_blueprint_graph_reconstruction_get_ref",
+            [reconstruction](ReconstructionRefOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_reconstruction_get_ref(
+                    reconstruction, UASSET_BLUEPRINT_GRAPH_ROLE_UBERGRAPH_PAGES, 0U, &o.info, e);
+            },
+            [](const ReconstructionRefOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](ReconstructionRefOutputs& o) { uasset_blueprint_graph_ref_info_release(&o.info); });
+        sweep_case<ReconstructionGraphOutputs>(
+            "uasset_blueprint_graph_reconstruction_get_graph",
+            [reconstruction](ReconstructionGraphOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_reconstruction_get_graph(
+                    reconstruction, UASSET_BLUEPRINT_GRAPH_ROLE_UBERGRAPH_PAGES, 0U, &o.info, e);
+            },
+            [](const ReconstructionGraphOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](ReconstructionGraphOutputs& o) {
+                uasset_blueprint_graph_reconstruction_graph_info_release(&o.info);
+            });
+        release_reconstruction(reconstruction);
     }
     release_graph(node_graph);
     release_graph(graph);

@@ -386,16 +386,34 @@ static void test_blueprint_blocker_refusals(void) {
 
     uasset_error error;
     memset(&error, 0, sizeof error);
-    const uasset_status opcode_status =
-        uasset_blueprint_decode_kismet_opcodes(dummy, sizeof dummy, &error);
-    CHECK(opcode_status == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          strstr(error.message, "U-010") != NULL);
+    /* Valid framed script block from 19.2 decodes and validates. */
+    const uint8_t framed[15] = {7U,    0U,    0U,    0U,    7U, 0U, 0U, 0U,
+                                0x25U, 0x04U, 0x1DU, 0x2AU, 0U, 0U, 0U};
+    CHECK(uasset_blueprint_decode_kismet_opcodes(framed, sizeof framed, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
+    /* Truncated/mistyped framing is a validation failure, not a wall. */
+    uint8_t bad_framed[15];
+    memcpy(bad_framed, framed, sizeof framed);
+    bad_framed[0] = 6U;
+    memset(&error, 0, sizeof error);
+    CHECK(uasset_blueprint_decode_kismet_opcodes(bad_framed, sizeof bad_framed, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY);
+    memset(&error, 0, sizeof error);
+    CHECK(uasset_blueprint_decode_kismet_opcodes(dummy, sizeof dummy, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
+    memset(&error, 0, sizeof error);
+    CHECK(uasset_blueprint_decode_kismet_opcodes(NULL, 0U, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_blueprint_decode_kismet_opcodes(NULL, 3U, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+
+    /* Regeneration boundary is the external Blueprint compiler, not U-010. */
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_regenerate_kismet_bytecode(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          strstr(error.message, "U-010") != NULL);
+          strstr(error.message, "U-010") == NULL &&
+          strstr(error.message, "editor Blueprint compiler") != NULL);
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_decode_bgc_sparse_class_data(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
@@ -412,7 +430,6 @@ static void test_blueprint_blocker_refusals(void) {
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_bgc_sparse_class_data(pkg.package, 7U, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_blueprint_decode_kismet_opcodes(NULL, 3U, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_release(pkg.package);
 }
 

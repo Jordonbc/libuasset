@@ -209,19 +209,23 @@ UASSET_API void uasset_blueprint_graph_release(uasset_blueprint_graph* graph);
 /**
  * Discovers and decodes the native owning-node Pins array automatically.
  *
- * Automatic discovery is only attempted when the export class path is exactly
- * /Script/Engine.EdGraphNode, the package has authoritative UE5 script offsets,
- * the export is not a CDO, the EdGraphPinOptimized gate is satisfied, the
- * object frame and lazy GUID marker are valid, and the remaining payload bytes
- * decode as exactly one complete owning-node Pins array ending at the export
- * boundary. Only the exact UEdGraphNode native framing is specified
- * (UEdGraphNode::Serialize Pins array); derived node subclasses may add
- * unspecified native fields and are rejected here. Callers with a
- * caller-verified offset for a derived node class can use
- * uasset_blueprint_decode_node_pins_explicit. No offset scan or heuristic
- * retry is performed. out_pins_offset receives the export-payload-relative pins
- * start. Old pre-optimized layouts return UASSET_ERROR_UNSUPPORTED_OPERATION;
- * unprovable trailing bytes fail as malformed.
+ * Automatic discovery requires a proven UEdGraphNode-family export class
+ * (exact UEdGraphNode, local ancestry-resolved derived node classes, or
+ * documented native K2Node_/EdGraphNode_ subclasses), authoritative UE5
+ * script offsets, a non-CDO body, a satisfied EdGraphPinOptimized gate, a valid
+ * object frame and lazy GUID marker, and native bytes beginning with the
+ * owning-node Pins array. The same rules as uasset_blueprint_decode_node_native
+ * apply: exact UEdGraphNode and documented native payload classes require full
+ * payload consumption with no trailing bytes; undocumented derived classes
+ * preserve unknown trailing bytes as an opaque class tail; documented
+ * class-specific payloads (EditablePinBase/CastPatchToType FUserPinInfo arrays,
+ * DynamicCast current enum-byte PureState) are parsed and validated through the
+ * same class-payload rules. Unrelated classes and proven-incompatible derived
+ * classes return UASSET_ERROR_UNSUPPORTED_OPERATION; old pre-optimized layouts
+ * return UASSET_ERROR_UNSUPPORTED_OPERATION; malformed payload, gate, CDO and
+ * trailing checks fail as malformed. No offset scan or heuristic retry is
+ * performed. out_pins_offset receives the export-payload-relative pins start,
+ * and on failure outputs remain unchanged.
  */
 UASSET_API uasset_status uasset_blueprint_decode_node_pins_auto(
     uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format,
@@ -235,8 +239,10 @@ UASSET_API uasset_status uasset_blueprint_decode_node_pins_auto(
  * format_or_null behaves like the explicit format when non-NULL. When NULL the
  * format is derived from the package through uasset_package_blueprint_format;
  * unresolved required streams return UASSET_ERROR_SCHEMA_UNRESOLVED naming the
- * missing stream rather than a guessed value. On failure *out and
- * out_pins_offset are unchanged. error may be NULL.
+ * missing stream rather than a guessed value. Class family, payload,
+ * CDO/gate/unrelated-class and trailing rules match
+ * uasset_blueprint_decode_node_pins_auto. On failure *out and out_pins_offset
+ * are unchanged. error may be NULL.
  */
 UASSET_API uasset_status uasset_blueprint_decode_node_pins_auto_package(
     uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,

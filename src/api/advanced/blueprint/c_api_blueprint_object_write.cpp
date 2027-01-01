@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
+#include <libuasset/advanced/blueprint/kismet.h>
 #include <libuasset/advanced/objects/object_payload.h>
 
 #include <cstdlib>
@@ -45,9 +46,11 @@ using libuasset::value_detail::DecodeState;
 
 constexpr const char* GSection = "blueprint-object-write";
 constexpr const char* GEncodeSection = "blueprint-sparse-encode";
-constexpr const char* GKismetBlocker =
-    "Kismet/Blueprint bytecode opcode stream and compiler semantics are unspecified (U-010); "
-    "preserve opaque bytecode bytes instead of interpreting or regenerating them";
+constexpr const char* GKismetRegenerationBlocker =
+    "Blueprint bytecode regeneration from source graphs is performed by the editor Blueprint "
+    "compiler and is outside this library; validate existing bytecode with "
+    "uasset_kismet_validate_bytecode and re-encode preserved bytes with "
+    "uasset_kismet_encode_script";
 constexpr const char* GSparseBlocker =
     "BlueprintGeneratedClass sparse class data requires a resolved sparse struct schema; use "
     "the schema-driven sparse class data APIs instead of the layout-free boundary entry point";
@@ -295,7 +298,14 @@ uasset_status uasset_blueprint_decode_kismet_opcodes(const std::uint8_t* bytecod
             if (bytecode == nullptr && bytecode_size != 0U) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing bytecode bytes");
             }
-            return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION, GKismetBlocker);
+            uasset_kismet_script* script = nullptr;
+            const uasset_status decoded =
+                uasset_kismet_decode_script(bytecode, bytecode_size, nullptr, &script, error);
+            if (decoded != UASSET_OK) {
+                return decoded;
+            }
+            uasset_kismet_script_release(script);
+            return UASSET_OK;
         },
         GSection, "Unexpected Kismet opcode decode failure");
 }
@@ -314,7 +324,7 @@ uasset_status uasset_blueprint_regenerate_kismet_bytecode(const uasset_package* 
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Export index is outside the package export table");
             }
-            return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION, GKismetBlocker);
+            return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION, GKismetRegenerationBlocker);
         },
         GSection, "Unexpected Kismet bytecode regeneration failure");
 }

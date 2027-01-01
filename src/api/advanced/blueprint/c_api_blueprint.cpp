@@ -11,17 +11,10 @@
 #include <vector>
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
+#include "api/advanced/blueprint/c_api_blueprint_pin_adapter.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
-
-/**
- * Owned C ABI pin reference list.
- */
-struct uasset_blueprint_pin_ref_list {
-    /** Decoded pin reference entries in wire order. */
-    std::vector<uasset_blueprint_pin_ref> entries;
-};
 
 /**
  * Owned C ABI decoded pin list.
@@ -45,10 +38,7 @@ using libuasset::Guid;
 using libuasset::ValueResult;
 using libuasset::c_api_blueprint_detail::PinListDeleter;
 using libuasset::c_api_blueprint_detail::PinReleaseGuard;
-using libuasset::c_api_blueprint_detail::PinTypeReleaseGuard;
-using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_uasset_strings_stack;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -60,149 +50,6 @@ constexpr const char* GSection = "blueprint";
  */
 uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
-}
-
-/**
- * Allocates all owned pin type strings, releasing partial results on failure.
- */
-uasset_status allocate_pin_type_strings(const DecodedBlueprintPinType& decoded,
-                                        uasset_blueprint_pin_type& target, uasset_error* error) {
-    return make_uasset_strings_stack(
-        {{&decoded.pin_category, &target.pin_category},
-         {&decoded.pin_category_normalized, &target.pin_category_normalized},
-         {&decoded.pin_sub_category, &target.pin_sub_category},
-         {&decoded.terminal.category, &target.terminal_category},
-         {&decoded.terminal.category_normalized, &target.terminal_category_normalized},
-         {&decoded.terminal.sub_category, &target.terminal_sub_category}},
-        error);
-}
-
-/**
- * Copies decoded scalar fields and GUID bytes into an output structure.
- */
-void copy_pin_type_scalars(const DecodedBlueprintPinType& source,
-                           uasset_blueprint_pin_type& target) {
-    target.pin_sub_category_object = source.pin_sub_category_object;
-    target.has_pin_sub_category_object = source.has_pin_sub_category_object ? 1U : 0U;
-    target.container_type = source.container_type;
-    target.has_terminal_type = source.has_terminal_type ? 1U : 0U;
-    target.pin_category_is_fname = source.pin_category_is_fname ? 1U : 0U;
-    target.terminal_sub_category_object = source.terminal.sub_category_object;
-    target.has_terminal_sub_category_object = source.terminal.has_sub_category_object ? 1U : 0U;
-    target.terminal_is_const = source.terminal.is_const ? 1U : 0U;
-    target.terminal_is_weak_pointer = source.terminal.is_weak_pointer ? 1U : 0U;
-    target.terminal_is_uobject_wrapper = source.terminal.is_uobject_wrapper ? 1U : 0U;
-    target.pin_is_reference = source.is_reference ? 1U : 0U;
-    target.pin_is_weak_pointer = source.is_weak_pointer ? 1U : 0U;
-    target.pin_is_const = source.is_const ? 1U : 0U;
-    target.pin_is_uobject_wrapper = source.is_uobject_wrapper ? 1U : 0U;
-    target.pin_is_single_precision = source.is_single_precision ? 1U : 0U;
-    target.has_member_reference = source.has_member_reference ? 1U : 0U;
-    target.member_parent_ref = source.member_parent_ref;
-    target.member_name.index = source.member_name.index;
-    target.member_name.number = source.member_name.number;
-    store_guid_bytes(source.member_guid, target.member_guid);
-}
-
-/**
- * Fills a public pin reference from a decoded internal reference.
- */
-void copy_pin_ref(const DecodedBlueprintPinRef& source, uasset_blueprint_pin_ref& target) {
-    target.struct_size = static_cast<std::uint32_t>(sizeof(target));
-    target.kind = static_cast<std::uint32_t>(source.kind);
-    target.owning_node = source.owning_node;
-    store_guid_bytes(source.pin_id, target.pin_id);
-}
-
-/** Copies one internal FText span record into the public structure. */
-void copy_text_span(const DecodedBlueprintTextSpan& source, uasset_blueprint_text_span& target) {
-    target = {};
-    target.offset = source.offset;
-    target.size = source.size;
-    target.flags = source.flags;
-    target.history = source.history;
-    target.present = source.present ? 1U : 0U;
-}
-
-/** Builds an owned pin reference list from internal decoded entries. */
-uasset_status allocate_ref_list(const DecodedBlueprintPinRefList& source,
-                                uasset_blueprint_pin_ref_list** out, uasset_error* error) {
-    try {
-        std::unique_ptr<uasset_blueprint_pin_ref_list> list =
-            std::make_unique<uasset_blueprint_pin_ref_list>();
-        list->entries.reserve(source.entries.size());
-        for (const DecodedBlueprintPinRef& entry : source.entries) {
-            uasset_blueprint_pin_ref converted{};
-            copy_pin_ref(entry, converted);
-            list->entries.push_back(converted);
-        }
-        *out = list.release();
-        return UASSET_OK;
-    } catch (const std::bad_alloc&) {
-        return fail(error, UASSET_ERROR_INTERNAL, "Failed to allocate pin reference list");
-    }
-}
-
-/** Fills an owned public pin from internal decoded fields. */
-uasset_status fill_pin(const DecodedBlueprintPin& source, uasset_blueprint_pin& target,
-                       uasset_error* error) {
-    target = {};
-    PinReleaseGuard guard(target);
-    target.struct_size = static_cast<std::uint32_t>(sizeof(target));
-    target.pin_name_is_fname = source.pin_name_is_fname ? 1U : 0U;
-    target.has_friendly_name = source.friendly_name.present ? 1U : 0U;
-    target.has_source_index = source.has_source_index ? 1U : 0U;
-    target.has_default_object = source.has_default_object ? 1U : 0U;
-    target.has_persistent_guid = source.has_persistent_guid ? 1U : 0U;
-    target.has_flags = source.has_flags ? 1U : 0U;
-    target.direction = source.direction;
-    target.owning_node = source.owning_node;
-    store_guid_bytes(source.pin_id, target.pin_id);
-    target.pin_name_ref.index = source.pin_name_ref.index;
-    target.pin_name_ref.number = source.pin_name_ref.number;
-    target.source_index = source.source_index;
-    target.default_object = source.default_object;
-    copy_text_span(source.friendly_name, target.friendly_name);
-    copy_text_span(source.default_text_value, target.default_text_value);
-    copy_pin_ref(source.parent_pin, target.parent_pin);
-    copy_pin_ref(source.reference_pass_through, target.reference_pass_through_connection);
-    store_guid_bytes(source.persistent_guid, target.persistent_guid);
-    target.flags = source.flags;
-    target.is_hidden = source.is_hidden ? 1U : 0U;
-    target.is_not_connectable = source.is_not_connectable ? 1U : 0U;
-    target.is_default_value_read_only = source.is_default_value_read_only ? 1U : 0U;
-    target.is_default_value_ignored = source.is_default_value_ignored ? 1U : 0U;
-    target.is_advanced_view = source.is_advanced_view ? 1U : 0U;
-    target.is_orphaned_pin = source.is_orphaned_pin ? 1U : 0U;
-    target.has_snapped_child = source.has_snapped_child ? 1U : 0U;
-    target.has_snapped_parent = source.has_snapped_parent ? 1U : 0U;
-
-    const uasset_status strings_status = make_uasset_strings_stack(
-        {{&source.pin_name, &target.pin_name},
-         {&source.pin_tool_tip, &target.pin_tool_tip},
-         {&source.default_value, &target.default_value},
-         {&source.autogenerated_default_value, &target.autogenerated_default_value}},
-        error);
-    if (strings_status != UASSET_OK) {
-        return strings_status;
-    }
-    const uasset_status type_status =
-        allocate_pin_type_strings(source.pin_type, target.pin_type, error);
-    if (type_status != UASSET_OK) {
-        return type_status;
-    }
-    copy_pin_type_scalars(source.pin_type, target.pin_type);
-    target.pin_type.struct_size = static_cast<std::uint32_t>(sizeof(target.pin_type));
-    uasset_status status = allocate_ref_list(source.linked_to, &target.linked_to, error);
-    if (status != UASSET_OK) {
-        return status;
-    }
-    status = allocate_ref_list(source.sub_pins, &target.sub_pins, error);
-    if (status != UASSET_OK) {
-        return status;
-    }
-    guard.dismiss();
-    return UASSET_OK;
 }
 
 } // namespace
@@ -232,16 +79,13 @@ uasset_status uasset_blueprint_decode_pin_type(const uasset_package* package, co
                 return set_error(error, decoded.error());
             }
             uasset_blueprint_pin_type result{};
-            PinTypeReleaseGuard result_guard(result);
-            const uasset_status allocated = allocate_pin_type_strings(*decoded, result, error);
-            if (allocated != UASSET_OK) {
-                return allocated;
+            const uasset_status filled =
+                libuasset::c_api_blueprint_detail::fill_pin_type(*decoded, result, error);
+            if (filled != UASSET_OK) {
+                return filled;
             }
-            copy_pin_type_scalars(*decoded, result);
-            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             *out = result;
             *out_consumed = consumed;
-            result_guard.dismiss();
             return UASSET_OK;
         },
         GSection, "Unexpected blueprint pin type decode failure");
@@ -285,7 +129,7 @@ uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, con
                 return set_error(error, decoded.error());
             }
             uasset_blueprint_pin_ref result{};
-            copy_pin_ref(*decoded, result);
+            libuasset::c_api_blueprint_detail::copy_pin_ref(*decoded, result);
             *out = result;
             *out_consumed = consumed;
             return UASSET_OK;
@@ -319,15 +163,11 @@ uasset_status uasset_blueprint_decode_pin_ref_array(const uasset_package* packag
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
-            std::unique_ptr<uasset_blueprint_pin_ref_list> result =
-                std::make_unique<uasset_blueprint_pin_ref_list>();
-            result->entries.reserve(decoded->entries.size());
-            for (const DecodedBlueprintPinRef& entry : decoded->entries) {
-                uasset_blueprint_pin_ref converted{};
-                copy_pin_ref(entry, converted);
-                result->entries.push_back(converted);
+            const uasset_status allocated =
+                libuasset::c_api_blueprint_detail::allocate_ref_list(*decoded, out, error);
+            if (allocated != UASSET_OK) {
+                return allocated;
             }
-            *out = result.release();
             *out_consumed = consumed;
             return UASSET_OK;
         },
@@ -388,7 +228,8 @@ uasset_status uasset_blueprint_decode_pin(const uasset_package* package, const u
             }
             uasset_blueprint_pin result{};
             PinReleaseGuard result_guard(result);
-            const uasset_status filled = fill_pin(*decoded, result, error);
+            const uasset_status filled =
+                libuasset::c_api_blueprint_detail::fill_pin(*decoded, result, error);
             if (filled != UASSET_OK) {
                 return filled;
             }
@@ -452,7 +293,8 @@ uasset_status uasset_blueprint_decode_pin_array(const uasset_package* package, c
                 if (entry.is_null) {
                     converted.is_null = 1U;
                 } else {
-                    const uasset_status filled = fill_pin(entry.pin, converted, error);
+                    const uasset_status filled =
+                        libuasset::c_api_blueprint_detail::fill_pin(entry.pin, converted, error);
                     if (filled != UASSET_OK) {
                         return filled;
                     }

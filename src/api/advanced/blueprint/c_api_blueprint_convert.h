@@ -10,10 +10,12 @@
 
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
+#include "blueprint/blueprint_node_native.h"
 #include "blueprint/blueprint_reflected.h"
 #include "format/binary_types.h"
 #include <libuasset/advanced/blueprint/blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/blueprint/blueprint_node_native.h>
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
 
 namespace libuasset::c_api_blueprint_detail {
@@ -370,6 +372,21 @@ class TagInfoGuard {
 /** Allocates strings in a public pin type and copies scalars. */
 uasset_status fill_pin_type(const DecodedBlueprintPinType& source,
                             uasset_blueprint_pin_type& target, uasset_error* error);
+
+/** Maps an internal graph/node class family to the public enum. */
+std::uint32_t public_class_family(blueprint_native::ClassFamily family);
+
+/** Maps an internal documented payload kind to the public enum. */
+std::uint32_t public_payload_kind(blueprint_native::PayloadKind kind);
+
+/** Fills public family/payload/class flags from one internal class resolution. */
+void fill_class_fields(const blueprint_native::ClassResolution& classification,
+                       std::uint32_t& family, std::uint32_t& payload_kind, std::uint8_t& exact,
+                       std::uint8_t& derived, std::uint8_t& documented_native);
+
+/** Fills a public class info snapshot including the owned class path. */
+uasset_status fill_class_info(const blueprint_native::ClassResolution& classification,
+                              uasset_blueprint_graph_node_class_info& out, uasset_error* error);
 
 /** Reports an error with the blueprint section. */
 inline uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {

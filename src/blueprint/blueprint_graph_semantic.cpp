@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "blueprint/blueprint_graph_common.h"
+#include "blueprint/blueprint_node_native.h"
 #include "blueprint/blueprint_reflected.h"
 #include "blueprint/blueprint_value_node.h"
 #include "package/package_lookup.h"
@@ -24,63 +26,6 @@ namespace {
 constexpr const char* GSection = "blueprint";
 
 constexpr std::int32_t GEdGraphPinOptimizedBlueprints = 4;
-
-/** Copies the private frame metadata shared with reflected parsing. */
-blueprint_reflected::ReflectedFrame reflected_frame_from(const ObjectPropertyFrameRead& read) {
-    blueprint_reflected::ReflectedFrame frame;
-    frame.stream_offset = read.stream_offset;
-    frame.stream_length = read.stream_length;
-    frame.native_tail_offset = read.native_tail_offset;
-    frame.lazy_guid_words[0] = read.lazy_guid.a;
-    frame.lazy_guid_words[1] = read.lazy_guid.b;
-    frame.lazy_guid_words[2] = read.lazy_guid.c;
-    frame.lazy_guid_words[3] = read.lazy_guid.d;
-    frame.is_class_default_object = read.is_class_default_object;
-    frame.has_lazy_guid_marker = read.has_lazy_guid_marker;
-    frame.has_lazy_guid = read.has_lazy_guid;
-    frame.class_stream = read.class_stream;
-    return frame;
-}
-
-/** Returns true for decoded value kinds that represent object references. */
-bool is_reference_kind(std::uint32_t kind) {
-    return kind == GValueKindObjectRef || kind == GValueKindClassRef ||
-           kind == GValueKindInterfaceRef || kind == GValueKindWeakObjectRef ||
-           kind == GValueKindLazyObjectRef;
-}
-
-/** Checks the Nodes tag type tree for an ArrayProperty(ObjectProperty) type. */
-bool nodes_type_is_object_array(const Package& package,
-                                const blueprint_reflected::ReflectedTag& tag) {
-    bool found_object_child = false;
-    if (!tag.tag.type_tree.empty()) {
-        for (const TypeNameNode& child : tag.tag.type_tree[0].children) {
-            if (package_ascii_name_equal(child.name_text, "ObjectProperty")) {
-                found_object_child = true;
-                break;
-            }
-        }
-        return found_object_child;
-    }
-    if (tag.tag.has_legacy_inner_type) {
-        const ValueResult<std::string> inner =
-            package.names.resolve_utf8(tag.tag.legacy_inner_type);
-        if (inner && package_ascii_name_equal(*inner, "ObjectProperty")) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/** Resolves a raw package reference to a local export index when possible. */
-std::optional<std::uint32_t> local_export_index(const Package& package, std::int32_t raw) {
-    const PackageIndexClassification classified = classify_package_index_for(package, raw);
-    if (!classified.valid || classified.kind != PackageIndexKind::local_export ||
-        classified.resolved_index < 0) {
-        return std::nullopt;
-    }
-    return static_cast<std::uint32_t>(classified.resolved_index);
-}
 
 /** Builds a stable 16-byte key from a GUID. */
 std::string guid_key(const Guid& guid) {
@@ -98,6 +43,105 @@ std::string guid_key(const Guid& guid) {
 /** Propagates only operational errors; content failures become caller states. */
 bool is_operational_error(const Error& error) {
     return error.category == ErrorCategory::internal_error;
+}
+
+/** Extracts an optional bool scalar reflected field. */
+void extract_bool_field(const blueprint_reflected::ReflectedObject& object,
+                        blueprint_reflected::ReflectedField field, bool& has_value,
+                        bool& out_value) {
+    const blueprint_reflected::ReflectedTag* tag = blueprint_reflected::find_tag(object, field);
+    if (tag == nullptr || tag->state != blueprint_reflected::ReflectedTagState::decoded ||
+        tag->document.nodes.empty()) {
+        return;
+    }
+    const ValueResult<bool> value = blueprint_value::node_to_bool(tag->document, 0U);
+    if (!value) {
+        return;
+    }
+    has_value = true;
+    out_value = *value;
+}
+
+/** Extracts an optional object reference scalar reflected field. */
+void extract_ref_field(const blueprint_reflected::ReflectedObject& object,
+                       blueprint_reflected::ReflectedField field, bool& has_value,
+                       std::int32_t& out_ref) {
+    const blueprint_reflected::ReflectedTag* tag = blueprint_reflected::find_tag(object, field);
+    if (tag == nullptr || tag->state != blueprint_reflected::ReflectedTagState::decoded ||
+        tag->document.nodes.empty()) {
+        return;
+    }
+    const ValueResult<std::int32_t> value =
+        blueprint_value::node_to_package_index(tag->document, 0U);
+    if (!value) {
+        return;
+    }
+    has_value = true;
+    out_ref = *value;
+}
+
+/** Extracts an optional GUID struct reflected field. */
+void extract_guid_field(const blueprint_reflected::ReflectedObject& object,
+                        blueprint_reflected::ReflectedField field, bool& has_value,
+                        Guid& out_guid) {
+    const blueprint_reflected::ReflectedTag* tag = blueprint_reflected::find_tag(object, field);
+    if (tag == nullptr || tag->state != blueprint_reflected::ReflectedTagState::decoded ||
+        tag->document.nodes.empty()) {
+        return;
+    }
+    const ValueResult<Guid> value = blueprint_value::node_to_guid(tag->document, 0U);
+    if (!value) {
+        return;
+    }
+    has_value = true;
+    out_guid = *value;
+}
+
+/** Extracts an optional ObjectProperty reference array field. */
+void extract_ref_array_field(const Package& package,
+                             const blueprint_reflected::ReflectedObject& object,
+                             blueprint_reflected::ReflectedField field, bool& has_property,
+                             std::vector<std::int32_t>& out_refs) {
+    const blueprint_reflected::ReflectedTag* tag = blueprint_reflected::find_tag(object, field);
+    if (tag == nullptr || tag->state != blueprint_reflected::ReflectedTagState::decoded ||
+        tag->document.nodes.empty() || tag->document.nodes[0].kind != GValueKindArray ||
+        !blueprint_graph_common::array_type_is_object_array(package, *tag)) {
+        return;
+    }
+    std::vector<std::int32_t> refs;
+    for (const std::uint32_t child : blueprint_value::child_nodes(tag->document, 0U)) {
+        const DecodedValueNode* node = blueprint_value::node_at(tag->document, child);
+        if (node == nullptr || !blueprint_graph_common::is_reference_kind(node->kind)) {
+            return;
+        }
+        const ValueResult<std::int32_t> reference =
+            blueprint_value::node_to_package_index(tag->document, child);
+        if (!reference) {
+            return;
+        }
+        refs.push_back(*reference);
+    }
+    has_property = true;
+    out_refs = std::move(refs);
+}
+
+/** Extracts reflected UEdGraph fields alongside the semantic network. */
+void extract_graph_fields(const Package& package,
+                          const blueprint_reflected::ReflectedObject& object, GraphReflected& out) {
+    extract_ref_field(object, blueprint_reflected::ReflectedField::schema, out.has_schema,
+                      out.schema_ref);
+    extract_bool_field(object, blueprint_reflected::ReflectedField::b_editable, out.has_editable,
+                       out.editable);
+    extract_bool_field(object, blueprint_reflected::ReflectedField::b_allow_deletion,
+                       out.has_allow_deletion, out.allow_deletion);
+    extract_bool_field(object, blueprint_reflected::ReflectedField::b_allow_renaming,
+                       out.has_allow_renaming, out.allow_renaming);
+    extract_guid_field(object, blueprint_reflected::ReflectedField::graph_guid, out.has_graph_guid,
+                       out.graph_guid);
+    extract_guid_field(object, blueprint_reflected::ReflectedField::interface_guid,
+                       out.has_interface_guid, out.interface_guid);
+    extract_ref_array_field(package, object, blueprint_reflected::ReflectedField::subgraphs,
+                            out.has_subgraphs_property, out.subgraph_refs);
 }
 
 /** Extracts an optional NodeGuid from a decoded reflected frame. */
@@ -120,24 +164,23 @@ Status extract_node_guid(const blueprint_reflected::ReflectedObject& object, Net
     return {};
 }
 
-/** Decodes one UEdGraphNode export and its owning-node Pins array. */
+/** Decodes one UEdGraphNode family export and its owning-node Pins array. */
 Status decode_node(const Package& package, std::uint32_t export_index,
                    const BlueprintFormat& format, NetworkNode& out) {
     out.export_index = export_index;
     const ExportTable& exports = package.exports;
-    const std::uint32_t kind =
-        blueprint_reflected::classify_object_path(package, exports[export_index].class_index);
-    if (kind != blueprint_reflected::object_kind::ed_graph_node) {
-        out.state = NodeState::unsupported_class;
-        return {};
-    }
-    const ValueResult<std::string> class_path =
-        resolve_object_path(package, exports[export_index].class_index, {});
-    if (!class_path) {
-        if (is_operational_error(class_path.error())) {
-            return std::unexpected(class_path.error());
+    const blueprint_native::ClassResolution classification =
+        blueprint_native::classify_class(package, exports[export_index].class_index, nullptr);
+    out.classification = classification;
+    if (classification.error.category != ErrorCategory::none) {
+        if (is_operational_error(classification.error)) {
+            return std::unexpected(classification.error);
         }
         out.state = NodeState::malformed;
+        return {};
+    }
+    if (classification.family != blueprint_native::ClassFamily::node) {
+        out.state = NodeState::unsupported_class;
         return {};
     }
     const ValueResult<ObjectPropertyFrameRead> read =
@@ -149,11 +192,12 @@ Status decode_node(const Package& package, std::uint32_t export_index,
         out.state = NodeState::malformed;
         return {};
     }
-    const blueprint_reflected::ReflectedFrame frame = reflected_frame_from(*read);
+    const blueprint_reflected::ReflectedFrame frame =
+        blueprint_graph_common::reflected_frame_from(*read);
     ValueResult<blueprint_reflected::ReflectedObject> reflected =
         blueprint_reflected::parse_reflected_object(package, export_index, frame,
                                                     blueprint_reflected::object_kind::ed_graph_node,
-                                                    *class_path);
+                                                    classification.class_path);
     if (!reflected) {
         if (is_operational_error(reflected.error())) {
             return std::unexpected(reflected.error());
@@ -173,44 +217,27 @@ Status decode_node(const Package& package, std::uint32_t export_index,
         out.state = NodeState::pins_unavailable;
         return {};
     }
-    std::span<const std::uint8_t> payload;
-    if (!package.get_export_payload(export_index, payload)) {
-        out.state = NodeState::malformed;
-        return {};
-    }
-    if (frame.native_tail_offset > payload.size() || frame.native_tail_offset == payload.size()) {
-        out.state = NodeState::malformed;
-        return {};
-    }
-    const std::uint64_t pins_offset = frame.native_tail_offset;
-    std::size_t consumed = 0U;
-    const std::span<const std::uint8_t> tail =
-        payload.subspan(static_cast<std::size_t>(pins_offset));
-    ValueResult<DecodedBlueprintPinList> decoded =
-        decode_blueprint_pin_array(package, tail, format, consumed);
-    if (!decoded) {
-        if (is_operational_error(decoded.error())) {
-            return std::unexpected(decoded.error());
+    ValueResult<blueprint_native::DecodedNodeNative> native =
+        blueprint_native::decode_node_native(package, export_index, format, nullptr);
+    if (!native) {
+        if (is_operational_error(native.error())) {
+            return std::unexpected(native.error());
         }
-        out.state = decoded.error().category == ErrorCategory::unsupported_operation
+        out.state = native.error().category == ErrorCategory::unsupported_operation
                         ? NodeState::pins_unavailable
                         : NodeState::malformed;
         return {};
     }
-    if (consumed != tail.size()) {
-        out.state = NodeState::malformed;
-        return {};
-    }
     const std::int32_t expected_owner = static_cast<std::int32_t>(export_index + 1U);
-    for (const DecodedBlueprintPinEntry& entry : decoded->entries) {
+    for (const DecodedBlueprintPinEntry& entry : native->pins.entries) {
         if (!entry.is_null && entry.pin.owning_node != expected_owner) {
             out.state = NodeState::malformed;
             return {};
         }
     }
     out.state = NodeState::decoded;
-    out.pins.reserve(decoded->entries.size());
-    for (DecodedBlueprintPinEntry& entry : decoded->entries) {
+    out.pins.reserve(native->pins.entries.size());
+    for (DecodedBlueprintPinEntry& entry : native->pins.entries) {
         NetworkPin pin;
         pin.is_null = entry.is_null;
         if (!entry.is_null) {
@@ -248,6 +275,26 @@ void resolve_links(Network& network) {
             }
         }
     }
+    const auto resolve_one = [&index](const DecodedBlueprintPinRef& ref, NetworkLink& link) {
+        if (ref.kind == BlueprintPinRefKind::null_reference) {
+            link.is_null = true;
+            return;
+        }
+        link.owning_node = ref.owning_node;
+        link.pin_id = ref.pin_id;
+        const std::map<std::pair<std::int32_t, std::string>, Location>::iterator found =
+            index.find(std::make_pair(ref.owning_node, guid_key(ref.pin_id)));
+        if (found == index.end()) {
+            return;
+        }
+        if (found->second.ambiguous) {
+            link.ambiguous = true;
+            return;
+        }
+        link.resolved = true;
+        link.node_index = found->second.node_index;
+        link.pin_index = found->second.pin_index;
+    };
     for (NetworkNode& node : network.nodes) {
         for (NetworkPin& pin : node.pins) {
             if (pin.is_null) {
@@ -256,23 +303,29 @@ void resolve_links(Network& network) {
             pin.links.reserve(pin.pin.linked_to.entries.size());
             for (const DecodedBlueprintPinRef& ref : pin.pin.linked_to.entries) {
                 NetworkLink link;
-                if (ref.kind == BlueprintPinRefKind::null_reference) {
-                    link.is_null = true;
-                    pin.links.push_back(link);
-                    continue;
-                }
-                link.owning_node = ref.owning_node;
-                link.pin_id = ref.pin_id;
-                const std::map<std::pair<std::int32_t, std::string>, Location>::iterator found =
-                    index.find(std::make_pair(ref.owning_node, guid_key(ref.pin_id)));
-                if (found != index.end() && !found->second.ambiguous) {
-                    link.resolved = true;
-                    link.node_index = found->second.node_index;
-                    link.pin_index = found->second.pin_index;
-                } else {
+                resolve_one(ref, link);
+                if (!link.is_null && !link.resolved) {
                     ++network.unresolved_link_count;
                 }
                 pin.links.push_back(link);
+            }
+            pin.sub_pin_links.reserve(pin.pin.sub_pins.entries.size());
+            for (const DecodedBlueprintPinRef& ref : pin.pin.sub_pins.entries) {
+                NetworkLink link;
+                resolve_one(ref, link);
+                if (!link.is_null && !link.resolved) {
+                    ++network.unresolved_link_count;
+                }
+                pin.sub_pin_links.push_back(link);
+            }
+            resolve_one(pin.pin.parent_pin, pin.parent_link);
+            if (!pin.parent_link.is_null && !pin.parent_link.resolved) {
+                ++network.unresolved_link_count;
+            }
+            resolve_one(pin.pin.reference_pass_through, pin.reference_pass_through_link);
+            if (!pin.reference_pass_through_link.is_null &&
+                !pin.reference_pass_through_link.resolved) {
+                ++network.unresolved_link_count;
             }
         }
     }
@@ -287,31 +340,34 @@ ValueResult<Network> decode_network(const Package& package, std::uint32_t export
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = package.exports[export_index];
-    const std::uint32_t root_kind =
-        blueprint_reflected::classify_object_path(package, entry.class_index);
-    if (root_kind != blueprint_reflected::object_kind::ed_graph) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Graph network root export is not a UEdGraph", GSection));
+    const blueprint_native::ClassResolution root_classification =
+        blueprint_native::classify_class(package, entry.class_index, nullptr);
+    if (root_classification.error.category != ErrorCategory::none) {
+        return std::unexpected(root_classification.error);
     }
-    const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
-    if (!class_path) {
-        return std::unexpected(class_path.error());
+    if (root_classification.family != blueprint_native::ClassFamily::graph) {
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Graph network root export is not a proven UEdGraph family", GSection));
     }
     const ValueResult<ObjectPropertyFrameRead> read =
         read_export_property_frame(package, export_index);
     if (!read) {
         return std::unexpected(read.error());
     }
-    const blueprint_reflected::ReflectedFrame frame = reflected_frame_from(*read);
+    const blueprint_reflected::ReflectedFrame frame =
+        blueprint_graph_common::reflected_frame_from(*read);
     ValueResult<blueprint_reflected::ReflectedObject> reflected =
-        blueprint_reflected::parse_reflected_object(package, export_index, frame, root_kind,
-                                                    *class_path);
+        blueprint_reflected::parse_reflected_object(package, export_index, frame,
+                                                    blueprint_reflected::object_kind::ed_graph,
+                                                    root_classification.class_path);
     if (!reflected) {
         return std::unexpected(reflected.error());
     }
 
     Network network;
     network.graph_export_index = export_index;
+    extract_graph_fields(package, *reflected, network.graph);
     const blueprint_reflected::ReflectedTag* nodes_tag =
         blueprint_reflected::find_tag(*reflected, blueprint_reflected::ReflectedField::nodes);
     if (nodes_tag == nullptr) {
@@ -321,7 +377,7 @@ ValueResult<Network> decode_network(const Package& package, std::uint32_t export
     network.has_nodes_property = true;
     if (nodes_tag->state != blueprint_reflected::ReflectedTagState::decoded ||
         nodes_tag->document.nodes.empty() || nodes_tag->document.nodes[0].kind != GValueKindArray ||
-        !nodes_type_is_object_array(package, *nodes_tag)) {
+        !blueprint_graph_common::array_type_is_object_array(package, *nodes_tag)) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "Graph Nodes property is not a decoded ObjectProperty reference array", GSection));
@@ -330,7 +386,7 @@ ValueResult<Network> decode_network(const Package& package, std::uint32_t export
         blueprint_value::child_nodes(nodes_tag->document, 0U);
     for (const std::uint32_t child : children) {
         const DecodedValueNode* node = blueprint_value::node_at(nodes_tag->document, child);
-        if (node == nullptr || !is_reference_kind(node->kind)) {
+        if (node == nullptr || !blueprint_graph_common::is_reference_kind(node->kind)) {
             return std::unexpected(
                 make_error(ErrorCategory::unsupported_operation,
                            "Graph Nodes array element is not an object reference", GSection));
@@ -349,11 +405,14 @@ ValueResult<Network> decode_network(const Package& package, std::uint32_t export
             if (is_operational_error(reference.error())) {
                 return std::unexpected(reference.error());
             }
+            network.graph.node_refs.push_back(0);
             node.state = NodeState::malformed;
             network.nodes.push_back(std::move(node));
             continue;
         }
-        const std::optional<std::uint32_t> target = local_export_index(package, *reference);
+        network.graph.node_refs.push_back(*reference);
+        const std::optional<std::uint32_t> target =
+            blueprint_graph_common::local_export_index(package, *reference);
         if (!target.has_value() || *target >= package.exports.size()) {
             node.state = NodeState::malformed;
             network.nodes.push_back(std::move(node));

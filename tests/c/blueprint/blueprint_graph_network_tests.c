@@ -368,6 +368,228 @@ static void test_null_pin_entry(void) {
     blueprint_fixture_release_package(&pkg);
 }
 
+static int add_node_export_ex(blueprint_fixture_pkg* pkg, int32_t class_ref, const char* name,
+                              uint32_t guid_a, const blueprint_graph_pin* pins, size_t pin_count,
+                              uint32_t object_flags, int is_cdo) {
+    const uint32_t n_guid_name = blueprint_fixture_tag_name(pkg, "NodeGuid");
+    const uint32_t n_struct_property = blueprint_fixture_tag_name(pkg, "StructProperty");
+    const uint32_t n_guid = blueprint_fixture_tag_name(pkg, "Guid");
+    blueprint_fixture_buf payload;
+    memset(&payload, 0, sizeof(payload));
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_buf value;
+    memset(&value, 0, sizeof(value));
+    blueprint_fixture_put_guid(&value, guid_a, 0xADU, 0xBEU, 0xEFU);
+    {
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg->n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_guid_name, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
+    }
+    blueprint_fixture_put_terminator(&payload);
+    const int64_t script_end = (int64_t)payload.size;
+    if (!is_cdo) {
+        blueprint_fixture_put_bool32(&payload, 0);
+        blueprint_graph_put_pin_array(pkg, &payload, pins, pin_count);
+    }
+    return blueprint_fixture_add_export(pkg, class_ref, blueprint_fixture_tag_name(pkg, name),
+                                        payload.data, payload.size, script_end, object_flags);
+}
+
+static int add_reflected_graph_export(blueprint_fixture_pkg* pkg, const char* name,
+                                      const uint32_t* node_refs, size_t node_count,
+                                      const uint32_t* subgraph_refs, size_t subgraph_count) {
+    const uint32_t n_schema = blueprint_fixture_tag_name(pkg, "Schema");
+    const uint32_t n_nodes = blueprint_fixture_tag_name(pkg, "Nodes");
+    const uint32_t n_subgraphs = blueprint_fixture_tag_name(pkg, "SubGraphs");
+    const uint32_t n_editable = blueprint_fixture_tag_name(pkg, "bEditable");
+    const uint32_t n_deletion = blueprint_fixture_tag_name(pkg, "bAllowDeletion");
+    const uint32_t n_renaming = blueprint_fixture_tag_name(pkg, "bAllowRenaming");
+    const uint32_t n_graph_guid = blueprint_fixture_tag_name(pkg, "GraphGuid");
+    const uint32_t n_interface_guid = blueprint_fixture_tag_name(pkg, "InterfaceGuid");
+    const uint32_t n_object_property = blueprint_fixture_tag_name(pkg, "ObjectProperty");
+    const uint32_t n_array_property = blueprint_fixture_tag_name(pkg, "ArrayProperty");
+    const uint32_t n_bool_property = blueprint_fixture_tag_name(pkg, "BoolProperty");
+    const uint32_t n_struct_property = blueprint_fixture_tag_name(pkg, "StructProperty");
+    const uint32_t n_guid = blueprint_fixture_tag_name(pkg, "Guid");
+    blueprint_fixture_buf payload;
+    memset(&payload, 0, sizeof(payload));
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_buf value;
+    memset(&value, 0, sizeof(value));
+    blueprint_fixture_put_i32(&value, pkg->obj_ed_graph_schema_ref);
+    blueprint_fixture_put_tag_simple(&payload, n_schema, n_object_property, 0U, value.data,
+                                     value.size);
+    const blueprint_fixture_type_node object_array[] = {{n_array_property, 1},
+                                                        {n_object_property, 0}};
+    value.size = 0U;
+    blueprint_fixture_put_i32(&value, (int32_t)node_count);
+    for (size_t i = 0U; i < node_count; ++i) {
+        blueprint_fixture_put_i32(&value, (int32_t)(node_refs[i] + 1U));
+    }
+    blueprint_fixture_put_tag(&payload, n_nodes, object_array, 2U, 0U, NULL, value.data,
+                              value.size);
+    blueprint_fixture_add_bool_tag(&payload, n_editable, n_bool_property, 1);
+    blueprint_fixture_add_bool_tag(&payload, n_deletion, n_bool_property, 0);
+    blueprint_fixture_add_bool_tag(&payload, n_renaming, n_bool_property, 1);
+    value.size = 0U;
+    blueprint_fixture_put_i32(&value, (int32_t)subgraph_count);
+    for (size_t i = 0U; i < subgraph_count; ++i) {
+        blueprint_fixture_put_i32(&value, (int32_t)(subgraph_refs[i] + 1U));
+    }
+    blueprint_fixture_put_tag(&payload, n_subgraphs, object_array, 2U, 0U, NULL, value.data,
+                              value.size);
+    value.size = 0U;
+    blueprint_fixture_put_guid(&value, 0x55U, 0x66U, 0x77U, 0x88U);
+    {
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg->n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_graph_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
+    }
+    value.size = 0U;
+    blueprint_fixture_put_guid(&value, 0x99U, 0xAAU, 0xBBU, 0xCCU);
+    {
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg->n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_interface_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
+    }
+    blueprint_fixture_put_terminator(&payload);
+    const int64_t script_end = (int64_t)payload.size;
+    blueprint_fixture_put_bool32(&payload, 0);
+    return blueprint_fixture_add_export(pkg, pkg->class_ed_graph_ref,
+                                        blueprint_fixture_tag_name(pkg, name), payload.data,
+                                        payload.size, script_end, 0U);
+}
+
+static int add_raw_graph_export(blueprint_fixture_pkg* pkg, const char* name,
+                                uint32_t element_type) {
+    const uint32_t n_nodes = blueprint_fixture_tag_name(pkg, "Nodes");
+    const uint32_t n_array_property = blueprint_fixture_tag_name(pkg, "ArrayProperty");
+    blueprint_fixture_buf payload;
+    memset(&payload, 0, sizeof(payload));
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_buf value;
+    memset(&value, 0, sizeof(value));
+    blueprint_fixture_put_i32(&value, 1);
+    blueprint_fixture_put_i32(&value, 42);
+    const blueprint_fixture_type_node nodes[] = {{n_array_property, 1}, {element_type, 0}};
+    blueprint_fixture_put_tag(&payload, n_nodes, nodes, 2U, 0U, NULL, value.data, value.size);
+    blueprint_fixture_put_terminator(&payload);
+    const int64_t script_end = (int64_t)payload.size;
+    blueprint_fixture_put_bool32(&payload, 0);
+    return blueprint_fixture_add_export(pkg, pkg->class_ed_graph_ref,
+                                        blueprint_fixture_tag_name(pkg, name), payload.data,
+                                        payload.size, script_end, 0U);
+}
+
+static void test_reflected_fields_and_network_gates(void) {
+    blueprint_fixture_pkg pkg;
+    CHECK(blueprint_fixture_setup_package(&pkg));
+    blueprint_graph_pin pins[1];
+    memset(pins, 0, sizeof(pins));
+    pins[0].owning_ref = 1;
+    pins[0].guid[0] = 0x91U;
+    CHECK(add_node_export(&pkg, pkg.class_ed_graph_node_ref, "GNode", 0x19U, pins, 1U) == 0);
+    /* Node with CDO flags and no marker/pins. */
+    CHECK(add_node_export_ex(&pkg, pkg.class_ed_graph_node_ref, "CdoNode", 0x29U, NULL, 0U,
+                             BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG, 1) == 1);
+    CHECK(add_node_export(&pkg, pkg.class_ed_graph_node_ref, "SlowNode", 0x39U, pins, 1U) == 2);
+    CHECK(add_reflected_graph_export(&pkg, "RGraph", (const uint32_t[]){0U, 1U, 2U}, 3U,
+                                     (const uint32_t[]){2U}, 1U) == 3);
+    /* Nodes array with a non-object element type is unsupported. */
+    CHECK(add_raw_graph_export(&pkg, "MalformedGraph",
+                               blueprint_fixture_tag_name(&pkg, "IntProperty")) == 4);
+    /* Non-local (import) node reference becomes a malformed node entry. */
+    blueprint_fixture_buf payload = {0};
+    {
+        const uint32_t n_nodes = blueprint_fixture_tag_name(&pkg, "Nodes");
+        const uint32_t n_array_property = blueprint_fixture_tag_name(&pkg, "ArrayProperty");
+        const uint32_t n_object_property = blueprint_fixture_tag_name(&pkg, "ObjectProperty");
+        blueprint_fixture_put_u8(&payload, 0U);
+        blueprint_fixture_buf value = {0};
+        blueprint_fixture_put_i32(&value, 1);
+        blueprint_fixture_put_i32(&value, pkg.class_ed_graph_node_ref);
+        const blueprint_fixture_type_node nodes[] = {{n_array_property, 1}, {n_object_property, 0}};
+        blueprint_fixture_put_tag(&payload, n_nodes, nodes, 2U, 0U, NULL, value.data, value.size);
+        blueprint_fixture_put_terminator(&payload);
+    }
+    const int64_t nonlocal_end = (int64_t)payload.size;
+    blueprint_fixture_put_bool32(&payload, 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref,
+                                       blueprint_fixture_tag_name(&pkg, "NonLocalGraph"),
+                                       payload.data, payload.size, nonlocal_end, 0U) == 5);
+
+    uasset_blueprint_format format = make_format();
+    uasset_error error;
+    memset(&error, 0, sizeof(error));
+    uasset_blueprint_graph_network* network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 3U, &format, &network, &error) ==
+          UASSET_OK);
+    uasset_blueprint_graph_network_info info;
+    memset(&info, 0, sizeof(info));
+    CHECK(uasset_blueprint_graph_network_get_info(network, &info, &error) == UASSET_OK);
+    CHECK(info.decoded_node_count == 1U && info.pins_unavailable_node_count == 1U);
+    CHECK(info.node_count == 3U);
+    uasset_blueprint_graph_node_info node_info;
+    memset(&node_info, 0, sizeof(node_info));
+    CHECK(uasset_blueprint_graph_network_get_node(network, 1U, &node_info, &error) == UASSET_OK);
+    CHECK(node_info.state == UASSET_BLUEPRINT_NODE_PINS_UNAVAILABLE &&
+          node_info.export_index == 1U);
+
+    uasset_blueprint_graph_reflected_info reflected;
+    memset(&reflected, 0, sizeof(reflected));
+    CHECK(uasset_blueprint_graph_network_get_reflected_info(network, &reflected, &error) ==
+          UASSET_OK);
+    CHECK(reflected.struct_size == (uint32_t)sizeof(reflected));
+    CHECK(reflected.has_schema == 1U && reflected.schema_ref == pkg.obj_ed_graph_schema_ref);
+    CHECK(reflected.has_editable == 1U && reflected.editable == 1U);
+    CHECK(reflected.has_allow_deletion == 1U && reflected.allow_deletion == 0U);
+    CHECK(reflected.has_allow_renaming == 1U && reflected.allow_renaming == 1U);
+    CHECK(reflected.has_graph_guid == 1U && reflected.graph_guid[0] == 0x55U);
+    CHECK(reflected.has_interface_guid == 1U && reflected.interface_guid[4] == 0xAAU);
+    CHECK(reflected.has_subgraphs_property == 1U && reflected.subgraph_ref_count == 1U);
+    CHECK(reflected.node_ref_count == 3U);
+    int32_t raw_ref = 0;
+    CHECK(uasset_blueprint_graph_network_get_subgraph_ref(network, 0U, &raw_ref, &error) ==
+          UASSET_OK);
+    CHECK(raw_ref == 3);
+    CHECK(uasset_blueprint_graph_network_get_node_ref(network, 2U, &raw_ref, &error) == UASSET_OK);
+    CHECK(raw_ref == 3);
+    CHECK(uasset_blueprint_graph_network_get_subgraph_ref(network, 1U, &raw_ref, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_blueprint_graph_network_release(network);
+
+    /* Pre-optimized Blueprint gate makes pins unavailable but still decodes the node. */
+    uasset_blueprint_format old_format = format;
+    old_format.blueprints_object_version = 3;
+    network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 3U, &old_format, &network, &error) ==
+          UASSET_OK);
+    CHECK(uasset_blueprint_graph_network_get_info(network, &info, &error) == UASSET_OK);
+    CHECK(info.pins_unavailable_node_count == 3U && info.decoded_node_count == 0U &&
+          info.pin_count == 0U);
+    uasset_blueprint_graph_network_release(network);
+
+    /* Malformed Nodes property shape is rejected, not parsed as references. */
+    network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 4U, &format, &network, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(network == NULL);
+
+    /* Non-local node reference becomes a malformed node entry. */
+    network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 5U, &format, &network, &error) ==
+          UASSET_OK);
+    CHECK(uasset_blueprint_graph_network_get_info(network, &info, &error) == UASSET_OK);
+    CHECK(info.malformed_node_count == 1U && info.node_count == 1U);
+    CHECK(uasset_blueprint_graph_network_get_node(network, 0U, &node_info, &error) == UASSET_OK);
+    CHECK(node_info.state == UASSET_BLUEPRINT_NODE_MALFORMED && node_info.export_index == 0U);
+    uasset_blueprint_graph_network_release(network);
+    blueprint_fixture_release_package(&pkg);
+}
+
 static void test_node_shaped_root_and_null_format(void) {
     blueprint_fixture_pkg pkg;
     CHECK(blueprint_fixture_setup_package(&pkg));
@@ -393,12 +615,88 @@ static void test_node_shaped_root_and_null_format(void) {
     blueprint_fixture_release_package(&pkg);
 }
 
+static void test_malformed_node_payload_and_refs(void) {
+    blueprint_fixture_pkg pkg;
+    CHECK(blueprint_fixture_setup_package(&pkg));
+    /* Node with a truncated Pins array (count claims one pin, body missing). */
+    blueprint_graph_pin valid_pin;
+    memset(&valid_pin, 0, sizeof(valid_pin));
+    valid_pin.owning_ref = 1;
+    valid_pin.guid[0] = 0x51U;
+    valid_pin.guid[1] = 0x52U;
+    valid_pin.guid[2] = 0x53U;
+    valid_pin.guid[3] = 0x54U;
+    blueprint_fixture_buf payload;
+    memset(&payload, 0, sizeof(payload));
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_put_terminator(&payload);
+    const int64_t script_end = (int64_t)payload.size;
+    blueprint_fixture_put_bool32(&payload, 0);
+    blueprint_graph_put_pin_array(&pkg, &payload, &valid_pin, 1U);
+    /* Truncate the last byte of the pin body so the array is malformed. */
+    CHECK(payload.size > 1U);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BrokenPinsNode"),
+                                       payload.data, payload.size - 1U, script_end, 0U) == 0);
+    /* Nodes reference export 0, then a malformed encoded element, then an import. */
+    {
+        const uint32_t n_nodes = blueprint_fixture_tag_name(&pkg, "Nodes");
+        const uint32_t n_array = blueprint_fixture_tag_name(&pkg, "ArrayProperty");
+        const uint32_t n_object = blueprint_fixture_tag_name(&pkg, "ObjectProperty");
+        blueprint_fixture_buf graph;
+        memset(&graph, 0, sizeof(graph));
+        blueprint_fixture_put_u8(&graph, 0U);
+        blueprint_fixture_buf value;
+        memset(&value, 0, sizeof(value));
+        blueprint_fixture_put_i32(&value, 3);
+        blueprint_fixture_put_i32(&value, 1);
+        blueprint_fixture_put_i32(&value, 0);
+        blueprint_fixture_put_i32(&value, pkg.class_ed_graph_node_ref);
+        const blueprint_fixture_type_node nodes[] = {{n_array, 1}, {n_object, 0}};
+        blueprint_fixture_put_tag(&graph, n_nodes, nodes, 2U, 0U, NULL, value.data, value.size);
+        blueprint_fixture_put_terminator(&graph);
+        const int64_t graph_end = (int64_t)graph.size;
+        blueprint_fixture_put_bool32(&graph, 0);
+        CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref,
+                                           blueprint_fixture_tag_name(&pkg, "BadRefGraph"),
+                                           graph.data, graph.size, graph_end, 0U) == 1);
+    }
+
+    uasset_blueprint_format format = make_format();
+    uasset_error error;
+    memset(&error, 0, sizeof(error));
+    uasset_blueprint_graph_network* network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 1U, &format, &network, &error) ==
+          UASSET_OK);
+    CHECK(network != NULL);
+    uasset_blueprint_graph_network_info info;
+    memset(&info, 0, sizeof(info));
+    CHECK(uasset_blueprint_graph_network_get_info(network, &info, &error) == UASSET_OK);
+    CHECK(info.node_count == 3U && info.malformed_node_count == 3U &&
+          info.decoded_node_count == 0U);
+    uasset_blueprint_graph_node_info node_info;
+    memset(&node_info, 0, sizeof(node_info));
+    CHECK(uasset_blueprint_graph_network_get_node(network, 0U, &node_info, &error) == UASSET_OK);
+    CHECK(node_info.state == UASSET_BLUEPRINT_NODE_MALFORMED && node_info.export_index == 0U);
+    int32_t raw_ref = 0;
+    CHECK(uasset_blueprint_graph_network_get_node_ref(network, 0U, &raw_ref, &error) == UASSET_OK);
+    CHECK(raw_ref == 1);
+    CHECK(uasset_blueprint_graph_network_get_node_ref(network, 1U, &raw_ref, &error) == UASSET_OK);
+    CHECK(raw_ref == 0);
+    CHECK(uasset_blueprint_graph_network_get_node_ref(network, 2U, &raw_ref, &error) == UASSET_OK);
+    CHECK(raw_ref == pkg.class_ed_graph_node_ref);
+    uasset_blueprint_graph_network_release(network);
+    blueprint_fixture_release_package(&pkg);
+}
+
 int main(void) {
     test_cross_node_links();
     test_owner_mismatch_and_duplicates();
     test_empty_absent_and_unsupported();
     test_null_pin_entry();
+    test_reflected_fields_and_network_gates();
     test_node_shaped_root_and_null_format();
+    test_malformed_node_payload_and_refs();
     if (GFailures != 0) {
         fprintf(stderr, "%d failures\n", GFailures);
         return 1;

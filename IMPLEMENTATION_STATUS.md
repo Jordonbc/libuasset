@@ -84,11 +84,21 @@ ABI/package-info versions remain 1. Not a release sign-off.
 ### Blueprints, bytecode, worlds and asset families
 
 - Blueprint object/class/pin/graph readers and variants; Blueprint export and
-  native layouts; graph/pin semantic connections; Kismet bytecode framing
-  plus semantic decode/validate/encode for the documented script block,
-  operand encodings, token/operand set, control-flow targets and preservation
-  modes; bytecode count/framing checks, owner-gate tri-state selection and
-  target validation are enforced.
+  native layouts; exact, ancestry-proven derived and documented
+  `K2Node_*`/`EdGraphNode_*` graph/node classes; automatic owning-node pin
+  discovery with strict documented-class trailing rules; documented K2 native
+  payloads (`FUserPinInfo` for `EditablePinBase`/`CastPatchToType`, current
+  `DynamicCast` `PureState` byte plus explicit legacy bool32 form APIs,
+  zero-payload `BitmaskLiteral`/`GameplayCueEvent`) and opaque tails for
+  undocumented derived classes; full semantic graph networks with derived/full
+  pins, links, endpoints, reflected metadata and raw node/subgraph reference
+  accessors; Blueprint graph role reconstruction
+  (`UbergraphPages`/`FunctionGraphs`/`EventGraphs`/`DelegateSignatureGraphs`/
+  `MacroGraphs`) and reflected graph payload encoding; Kismet bytecode framing
+  plus semantic decode/validate/encode for the documented script block, opcode
+  script validation, operand encodings, token/operand set, control-flow
+  targets and preservation modes; bytecode count/framing checks, owner-gate
+  tri-state selection and target validation are enforced.
 - World/map readers and writers: UWorld/ULevel native and reflected data,
   actor/component/scene queries and ownership/ancestry/attachment chains,
   level actor membership, streaming/world settings/level instances/data
@@ -169,6 +179,11 @@ itself is closed with no unresolved format-enumeration gaps.
   implementation.
 - Pre-324 pin-type bodies and pre-400 bytecode content (only field order and
   skip/seek boundaries are documented; content skipped).
+- Pre-456 `FUserPinInfo` old layouts are not specified and are rejected.
+- The `DynamicCastNodesUsePureStateEnum` gate ordinal is not enumerated by the
+  public specification: automatic `UK2Node_DynamicCast` decoding uses the
+  current enum-byte form only, while the legacy pre-gate bool32 wire form is
+  available only through the explicit form APIs.
 - Historical payload evolution beyond recorded absence gates (for example
   pre-521 registry dependency evolution).
 
@@ -204,6 +219,12 @@ itself is closed with no unresolved format-enumeration gaps.
   overridden-node/property-bag descriptors without caller-supplied sizes,
   fail closed.
 - Kismet `InstrumentationEvent` archive layout ambiguity is fail-closed.
+- Unproven native graph/node subclasses resolve to UNKNOWN and are rejected;
+  unknown derived class tails are preserved opaquely rather than interpreted.
+- Layout-free BGC sparse class data that cannot expose its sparse-class data
+  boundary remains opaque; semantic sparse decode/encode requires a resolved
+  sparse-class schema. Blueprint compilation and bytecode regeneration from
+  graph source remain external.
 - Cooked streaming SoundWave requires the explicit-gate sequence API
   (`uasset_sound_wave_sequence_decode`); allocation-free legacy native decode
   defaults to uncooked/non-streaming.

@@ -138,20 +138,26 @@ static void test_auto_discovery_rejects_other_classes(void) {
     make_standard_pins(&pkg, pins, links);
     uint64_t pins_offset = 0U;
     CHECK(add_node_export(&pkg, actor_ref, "ActorExport", pins, 2U, 0, 0U, &pins_offset) == 0);
-    CHECK(add_node_export(&pkg, derived_ref, "DerivedExport", pins, 2U, 0, 0U, &pins_offset) == 1);
+    CHECK(add_node_export(&pkg, derived_ref, "DerivedExport", pins, 2U, 1, 0U, &pins_offset) == 1);
     uasset_blueprint_format format = make_format();
     uasset_error error;
     memset(&error, 0, sizeof(error));
     uasset_blueprint_pin_list* sentinel = (uasset_blueprint_pin_list*)(uintptr_t)0x55U;
-    for (uint32_t export_index = 0U; export_index < 2U; ++export_index) {
-        uasset_blueprint_pin_list* unchanged = sentinel;
-        uint64_t offset_sentinel = 999U;
-        uint64_t held_offset = offset_sentinel;
-        CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, export_index, &format, &unchanged,
-                                                     &held_offset,
-                                                     &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(unchanged == sentinel && held_offset == offset_sentinel);
-    }
+    uasset_blueprint_pin_list* unchanged = sentinel;
+    uint64_t offset_sentinel = 999U;
+    uint64_t held_offset = offset_sentinel;
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 0U, &format, &unchanged, &held_offset,
+                                                 &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(unchanged == sentinel && held_offset == offset_sentinel);
+
+    /* Documented K2Node derived class is accepted with its opaque tail preserved. */
+    uasset_blueprint_pin_list* derived_pins = NULL;
+    uint64_t derived_offset = 0U;
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &format, &derived_pins,
+                                                 &derived_offset, &error) == UASSET_OK);
+    CHECK(derived_pins != NULL && derived_offset == pins_offset);
+    CHECK(uasset_blueprint_pin_list_count(derived_pins) == 2U);
+    uasset_blueprint_pin_list_release(derived_pins);
     blueprint_fixture_release_package(&pkg);
 }
 
@@ -193,10 +199,43 @@ static void test_auto_discovery_rejects_trailing_byte_cdo_and_gate(void) {
     blueprint_fixture_release_package(&pkg);
 }
 
+static void test_auto_discovery_rejects_malformed_pins(void) {
+    blueprint_fixture_pkg pkg;
+    CHECK(blueprint_fixture_setup_package(&pkg));
+    /* Node whose Pins array count claims one pin but the body is truncated. */
+    const uint32_t n_guid_name = blueprint_fixture_tag_name(&pkg, "NodeGuid");
+    blueprint_fixture_buf payload;
+    memset(&payload, 0, sizeof(payload));
+    blueprint_fixture_put_u8(&payload, 0U);
+    blueprint_fixture_put_terminator(&payload);
+    const int64_t script_end = (int64_t)payload.size;
+    blueprint_fixture_put_bool32(&payload, 0);
+    blueprint_fixture_put_i32(&payload, 1);
+    (void)n_guid_name;
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "TruncatedPins"),
+                                       payload.data, payload.size, script_end, 0U) == 0);
+
+    uasset_blueprint_format format = make_format();
+    uasset_error error;
+    memset(&error, 0, sizeof(error));
+    uasset_blueprint_pin_list* sentinel = (uasset_blueprint_pin_list*)(uintptr_t)0x55U;
+    uasset_blueprint_pin_list* unchanged = sentinel;
+    uint64_t held_offset = 777U;
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 0U, &format, &unchanged, &held_offset,
+                                                 &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(unchanged == sentinel && held_offset == 777U && error.message[0] != '\0');
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 9U, &format, &unchanged, &held_offset,
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(unchanged == sentinel && held_offset == 777U);
+    blueprint_fixture_release_package(&pkg);
+}
+
 int main(void) {
     test_auto_discovery_accepts_exact_node();
     test_auto_discovery_rejects_other_classes();
     test_auto_discovery_rejects_trailing_byte_cdo_and_gate();
+    test_auto_discovery_rejects_malformed_pins();
     if (GFailures != 0) {
         fprintf(stderr, "%d failures\n", GFailures);
         return 1;

@@ -202,6 +202,20 @@ static void test_graph_big_endian_pins(void) {
                  0xB1U, 1U, 1U);
     CHECK(encoded_size == expected.size && memcmp(encoded, expected.data, expected.size) == 0);
     uasset_buffer_release(encoded);
+
+    /* DefaultTextValue FText record is required by the pin encoder contract. */
+    uasset_blueprint_pin_desc missing_text = pin;
+    missing_text.default_text_value = NULL;
+    missing_text.default_text_value_size = 0U;
+    uasset_blueprint_pin_array_entry text_entry;
+    memset(&text_entry, 0, sizeof text_entry);
+    text_entry.pin = &missing_text;
+    uint8_t sentinel = 0x5AU;
+    uint8_t* bad_out = &sentinel;
+    size_t bad_size = 11U;
+    CHECK(uasset_blueprint_encode_pin_array(package, &text_entry, 1U, &format, &bad_out, &bad_size,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(bad_out == &sentinel && bad_size == 11U);
     uasset_package_release(package);
 }
 

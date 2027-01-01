@@ -9,6 +9,7 @@
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "blueprint/blueprint_graph_common.h"
 #include "blueprint/blueprint_objects_decode.h"
 #include "blueprint/blueprint_reflected.h"
 #include "blueprint/blueprint_value_node.h"
@@ -150,24 +151,6 @@ inline std::uint32_t decoded_array_count(const blueprint_reflected::ReflectedTag
     return static_cast<std::uint32_t>(blueprint_value::child_nodes(*document, 0U).size());
 }
 
-/** Converts the private property frame read into the private reflected frame. */
-inline blueprint_reflected::ReflectedFrame
-reflected_frame_from(const ObjectPropertyFrameRead& read) {
-    blueprint_reflected::ReflectedFrame frame;
-    frame.stream_offset = read.stream_offset;
-    frame.stream_length = read.stream_length;
-    frame.native_tail_offset = read.native_tail_offset;
-    frame.lazy_guid_words[0] = read.lazy_guid.a;
-    frame.lazy_guid_words[1] = read.lazy_guid.b;
-    frame.lazy_guid_words[2] = read.lazy_guid.c;
-    frame.lazy_guid_words[3] = read.lazy_guid.d;
-    frame.is_class_default_object = read.is_class_default_object;
-    frame.has_lazy_guid_marker = read.has_lazy_guid_marker;
-    frame.has_lazy_guid = read.has_lazy_guid;
-    frame.class_stream = read.class_stream;
-    return frame;
-}
-
 /** Discovers one export's private reflected frame, preserving property discovery errors. */
 inline ValueResult<blueprint_reflected::ReflectedFrame>
 read_reflected_frame(const Package& package, std::uint32_t export_index) {
@@ -175,7 +158,7 @@ read_reflected_frame(const Package& package, std::uint32_t export_index) {
     if (!read) {
         return std::unexpected(read.error());
     }
-    return reflected_frame_from(*read);
+    return blueprint_graph_common::reflected_frame_from(*read);
 }
 
 } // namespace libuasset::c_api_blueprint_detail

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/blueprint/blueprint_node_native.h>
 
 #include <cstring>
 #include <new>
@@ -13,6 +14,7 @@
 #include "api/advanced/blueprint/c_api_blueprint_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
+#include "blueprint/blueprint_node_native.h"
 #include "blueprint/blueprint_reflected.h"
 #include "blueprint/blueprint_value_node.h"
 #include "package/package_object_class.h"
@@ -22,6 +24,8 @@
 struct uasset_blueprint_graph {
     /** Generic reflected model for the graph or node. */
     libuasset::blueprint_reflected::ReflectedObject data;
+    /** Resolved graph/node family classification. */
+    libuasset::blueprint_native::ClassResolution classification;
 };
 
 namespace {
@@ -148,18 +152,20 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             const libuasset::ExportEntry& entry = package->package.exports[export_index];
-            const uint32_t object_kind = libuasset::blueprint_reflected::classify_object_path(
-                package->package, entry.class_index);
-            if (object_kind != libuasset::blueprint_reflected::object_kind::ed_graph &&
-                object_kind != libuasset::blueprint_reflected::object_kind::ed_graph_node) {
+            libuasset::blueprint_native::ClassResolution classification =
+                libuasset::blueprint_native::classify_class(package->package, entry.class_index,
+                                                            nullptr);
+            if (classification.error.category != libuasset::ErrorCategory::none) {
+                return set_error(error, classification.error);
+            }
+            if (classification.family == libuasset::blueprint_native::ClassFamily::unknown) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                            "Export class path is not UEdGraph or UEdGraphNode");
+                            "Export class path is not a proven UEdGraph or UEdGraphNode family");
             }
-            const ValueResult<std::string> class_path =
-                libuasset::resolve_object_path(package->package, entry.class_index, {});
-            if (!class_path) {
-                return set_error(error, class_path.error());
-            }
+            const uint32_t object_kind =
+                classification.family == libuasset::blueprint_native::ClassFamily::graph
+                    ? libuasset::blueprint_reflected::object_kind::ed_graph
+                    : libuasset::blueprint_reflected::object_kind::ed_graph_node;
             const ValueResult<libuasset::blueprint_reflected::ReflectedFrame> frame =
                 libuasset::c_api_blueprint_detail::read_reflected_frame(package->package,
                                                                         export_index);
@@ -168,13 +174,14 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
             }
             ValueResult<ReflectedObject> reflected =
                 libuasset::blueprint_reflected::parse_reflected_object(
-                    package->package, export_index, *frame, object_kind, *class_path);
+                    package->package, export_index, *frame, object_kind, classification.class_path);
             if (!reflected) {
                 return set_error(error, reflected.error());
             }
             try {
                 uasset_blueprint_graph* result = new uasset_blueprint_graph();
                 result->data = std::move(*reflected);
+                result->classification = std::move(classification);
                 *out = result;
                 return UASSET_OK;
             } catch (const std::bad_alloc&) {
@@ -299,6 +306,27 @@ uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* grap
             return UASSET_OK;
         },
         GSection, "Unexpected Blueprint graph info failure");
+}
+
+uasset_status uasset_blueprint_graph_get_class_info(const uasset_blueprint_graph* graph,
+                                                    uasset_blueprint_graph_node_class_info* out,
+                                                    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (graph == nullptr || out == nullptr) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Graph and output are required");
+            }
+            uasset_blueprint_graph_node_class_info info{};
+            const uasset_status status = libuasset::c_api_blueprint_detail::fill_class_info(
+                graph->classification, info, error);
+            if (status != UASSET_OK) {
+                return status;
+            }
+            *out = info;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected Blueprint graph class info failure");
 }
 
 uasset_status uasset_blueprint_graph_get_class_path(const uasset_blueprint_graph* graph,
@@ -517,52 +545,27 @@ uasset_status uasset_blueprint_decode_node_pins_auto(uasset_package* package, ui
             if (export_index >= exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
-            const libuasset::ExportEntry& entry = exports[export_index];
-            const ValueResult<std::string> class_path =
-                libuasset::resolve_object_path(package->package, entry.class_index, {});
-            if (!class_path ||
-                !libuasset::package_ascii_name_equal(*class_path, "/Script/Engine.EdGraphNode")) {
-                return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                            "Automatic Pins discovery requires an exact UEdGraphNode export");
+            libuasset::ValueResult<libuasset::blueprint_native::DecodedNodeNative> decoded =
+                libuasset::blueprint_native::decode_node_native(package->package, export_index,
+                                                                *parsed_format, nullptr);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
-            const ValueResult<libuasset::blueprint_reflected::ReflectedFrame> frame =
-                libuasset::c_api_blueprint_detail::read_reflected_frame(package->package,
-                                                                        export_index);
-            if (!frame) {
-                return set_error(error, frame.error());
-            }
-            if (frame->is_class_default_object) {
-                return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                            "CDO bodies do not carry the UEdGraphNode native Pins array");
-            }
-            std::span<const std::uint8_t> payload;
-            if (!package->package.get_export_payload(export_index, payload)) {
-                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "Export payload is unavailable");
-            }
-            if (frame->native_tail_offset > payload.size()) {
-                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "UEdGraphNode native tail offset exceeds payload");
-            }
-            const std::uint64_t pins_offset = frame->native_tail_offset;
-            if (pins_offset == payload.size()) {
-                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "UEdGraphNode payload lacks the required native Pins array");
-            }
+            const libuasset::blueprint_native::DecodedNodeNative& native = *decoded;
             uasset_blueprint_pin_list* pins = nullptr;
             std::size_t consumed = 0U;
             const uasset_status pins_status = uasset_blueprint_decode_node_pins_explicit(
-                package, export_index, pins_offset, format, &pins, &consumed, error);
+                package, export_index, native.pins_offset, format, &pins, &consumed, error);
             if (pins_status != UASSET_OK) {
                 return pins_status;
             }
-            if (consumed != payload.size() - static_cast<std::size_t>(pins_offset)) {
+            if (consumed != native.pins_size) {
                 uasset_blueprint_pin_list_release(pins);
                 return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "Native Pins array does not consume the exact native tail");
+                            "Native Pins array extent changed during automatic discovery");
             }
             *out = pins;
-            *out_pins_offset = pins_offset;
+            *out_pins_offset = native.pins_offset;
             return UASSET_OK;
         },
         GSection, "Unexpected Blueprint node Pins automatic discovery failure");
