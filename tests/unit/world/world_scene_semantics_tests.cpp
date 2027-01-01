@@ -427,7 +427,7 @@ void test_actor_containment(bool swapped) {
         EngineClasses external_engine = add_engine_classes(external);
         CHECK(world_scene_fixture::set_package_name(
             external.package.get(),
-            "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
+            "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"));
         const std::uint32_t actor =
             external.add_tagged_export(external_engine.actor, "ExtActor", 0, {});
         uasset_actor_containment_info external_info;

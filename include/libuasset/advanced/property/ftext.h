@@ -26,9 +26,10 @@ extern "C" {
 #define UASSET_FTEXT_GATE_PRESENT 2U
 
 /**
- * Caller callback decoding one NamedFormat argument-key string whose exact
- * string class is unresolved by specification U-001.
+ * Optional caller callback overriding the built-in NamedFormat argument-key
+ * codec (an FString sorted string-keyed map per specification U-001).
  *
+ * When no hook is supplied, keys are decoded and validated as FString values.
  * The callback receives the remaining bytes at the key position and must set
  * consumed to the exact positive number of bytes read (at most available_size)
  * and out_key_text to an owned NUL-terminated UTF-8 string allocated with
@@ -92,7 +93,7 @@ typedef struct uasset_ftext_decode_gates {
     uint8_t argument_data_uint64_support;
     /** Reserved padding; must be zero. */
     uint8_t reserved[7];
-    /** Optional NamedFormat key codec hook; NULL leaves U-001 unresolved. */
+    /** Optional NamedFormat key codec override; NULL uses FString keys. */
     const uasset_ftext_named_format_hook* named_format_hook;
 } uasset_ftext_decode_gates;
 
@@ -104,8 +105,8 @@ typedef struct uasset_ftext_decode_gates {
  * tables. gates may be NULL (all auto); for pre-FTEXT_HISTORY packages the
  * caller must explicitly supply legacy_namespace_key because the namespace/
  * key gate ordinal is not enumerated. gates->named_format_hook may be NULL;
- * without it NamedFormat count>0 returns UASSET_ERROR_SCHEMA_UNRESOLVED (U-001),
- * while provided it decodes argument keys and pairs. Decoding consumes exactly
+ * without it NamedFormat arguments are decoded as FString keys and re-sorted
+ * case-sensitively, while a supplied hook overrides key decoding. Decoding consumes exactly
  * one FText record and reports its encoded size in consumed without requiring
  * the input to end there. Nested FText values inherit the same gates and hook.
  * Unknown histories, unresolved gates and unsupported arguments return
@@ -307,9 +308,9 @@ UASSET_API uasset_status uasset_ftext_encode_desc_set_argument_data(uasset_ftext
                                                                     uint32_t count,
                                                                     uasset_error* error);
 
-/** Set NamedFormat pair wire records. Nonzero counts require caller key wire
- * bytes whose string class is verified through the supplied
- * uasset_ftext_decode_gates.named_format_hook at encode time. */
+/** Set NamedFormat pair wire records. Key wires are FString values encoded by
+ * default and emitted in case-sensitive key-sorted order; an optional
+ * uasset_ftext_decode_gates.named_format_hook overrides key validation. */
 UASSET_API uasset_status uasset_ftext_encode_desc_set_named_format(
     uasset_ftext_encode_desc* desc, const uint8_t* const* key_wires, const size_t* key_sizes,
     const uint8_t* const* value_wires, const size_t* value_sizes, uint32_t count,

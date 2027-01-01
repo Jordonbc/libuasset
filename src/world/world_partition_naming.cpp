@@ -64,6 +64,22 @@ ValueResult<std::u16string> lower_wide_units(std::string_view text) {
     return converted;
 }
 
+/** Serializes UTF-16 code units as a positive-length FString including NUL. */
+std::string serialize_wide_units(const std::u16string& units) {
+    if (units.size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return {};
+    }
+    std::string bytes;
+    append_le32(bytes, static_cast<std::uint32_t>(units.size() + 1U));
+    for (const char16_t unit : units) {
+        bytes.push_back(static_cast<char>(unit & 0xFFU));
+        bytes.push_back(static_cast<char>((unit >> GByteBits) & 0xFFU));
+    }
+    bytes.push_back('\0');
+    bytes.push_back('\0');
+    return bytes;
+}
+
 /** Formats one unsigned 128-bit value as zero-padded base36. */
 std::string format_base36(std::uint64_t hi, std::uint64_t lo) {
     std::string digits;
@@ -119,28 +135,16 @@ ValueResult<std::string> serialize_lower_wide_fstring(std::string_view text) {
     if (!units) {
         return std::unexpected(units.error());
     }
-    if (units->size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    std::string bytes = serialize_wide_units(*units);
+    if (bytes.empty()) {
         return std::unexpected(make_error(
             ErrorCategory::invalid_argument,
-            "Lowercased wide string length exceeds the negative FString length range", GSection));
+            "Lowercased wide string length exceeds the positive FString length range", GSection));
     }
-    std::string bytes;
-    const std::int32_t length = -static_cast<std::int32_t>(units->size() + 1U);
-    append_le32(bytes, static_cast<std::uint32_t>(length));
-    for (const char16_t unit : *units) {
-        bytes.push_back(static_cast<char>(unit & 0xFFU));
-        bytes.push_back(static_cast<char>((unit >> GByteBits) & 0xFFU));
-    }
-    bytes.push_back('\0');
-    bytes.push_back('\0');
     return bytes;
 }
 
 ValueResult<std::array<std::uint32_t, 4>> ofpa_actor_path_guid(std::string_view actor_path) {
-    if (actor_path.empty()) {
-        return std::unexpected(
-            make_error(ErrorCategory::invalid_argument, "Actor path is empty", GSection));
-    }
     ValueResult<std::string> serialized = serialize_lower_wide_fstring(actor_path);
     if (!serialized) {
         return std::unexpected(serialized.error());
@@ -171,6 +175,10 @@ ValueResult<std::string>
 ofpa_actor_package_path(std::string_view actor_path, std::string_view mount_point,
                         std::string_view package_path, std::string_view short_name,
                         OfpaPackagingScheme scheme, bool external_objects) {
+    if (actor_path.empty()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Actor path is empty", GSection));
+    }
     if (mount_point.empty() || short_name.empty()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Mount point and short name are required", GSection));
@@ -274,6 +282,146 @@ spatial_cell_guid(std::string_view grid_name, std::int64_t x, std::int64_t y, st
     return std::array<std::uint32_t, 4>{read_le32(digest.data()), read_le32(digest.data() + 4U),
                                         read_le32(digest.data() + 8U),
                                         read_le32(digest.data() + 12U)};
+}
+
+std::uint32_t guid_type_hash(const std::uint32_t* words) noexcept {
+    bool valid = false;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        valid = valid || words[index] != 0U;
+    }
+    if (!valid) {
+        return 0U;
+    }
+    return static_cast<std::uint32_t>(guid_cityhash64(words) & GUint32Mask);
+}
+
+ValueResult<std::array<std::uint32_t, 4>>
+runtime_hash_set_cell_guid(std::string_view cell_name_id, std::uint32_t data_layer_id,
+                           const std::uint32_t content_bundle_words[4],
+                           std::string_view partition_name, std::int32_t hlod_index,
+                           std::int32_t cell_size) {
+    if (content_bundle_words == nullptr) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Content bundle GUID is required", GSection));
+    }
+    ValueResult<std::u16string> cell_units = utf8_to_utf16(cell_name_id);
+    if (!cell_units) {
+        return std::unexpected(cell_units.error());
+    }
+    std::string input = serialize_wide_units(*cell_units);
+    if (input.empty()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument,
+                       "Cell name ID length exceeds the positive FString length range", GSection));
+    }
+    append_le32(input, data_layer_id);
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        append_le32(input, content_bundle_words[index]);
+    }
+    const std::span<const std::uint8_t> first_bytes(
+        reinterpret_cast<const std::uint8_t*>(input.data()), input.size());
+    const std::array<std::uint8_t, 16> intermediate = md5_digest(first_bytes);
+    ValueResult<std::u16string> partition_units = utf8_to_utf16(partition_name);
+    if (!partition_units) {
+        return std::unexpected(partition_units.error());
+    }
+    const std::string partition = serialize_wide_units(*partition_units);
+    if (partition.empty()) {
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "Partition name length exceeds the positive FString length range", GSection));
+    }
+    std::string second_input(reinterpret_cast<const char*>(intermediate.data()),
+                             intermediate.size());
+    second_input.append(partition);
+    append_le32(second_input, static_cast<std::uint32_t>(hlod_index));
+    append_le32(second_input, static_cast<std::uint32_t>(cell_size));
+    const std::span<const std::uint8_t> second_bytes(
+        reinterpret_cast<const std::uint8_t*>(second_input.data()), second_input.size());
+    const std::array<std::uint8_t, 16> digest = md5_digest(second_bytes);
+    return std::array<std::uint32_t, 4>{read_le32(digest.data()), read_le32(digest.data() + 4U),
+                                        read_le32(digest.data() + 8U),
+                                        read_le32(digest.data() + 12U)};
+}
+
+namespace {
+
+/** Appends the scheme-specific key split after a directory path. */
+void append_actor_key_split(std::string& path, const std::string& key, OfpaPackagingScheme scheme) {
+    if (scheme == OfpaPackagingScheme::original) {
+        path.append(key.substr(0U, 2U));
+        path.push_back('/');
+        path.append(key.substr(2U, 2U));
+        path.push_back('/');
+        path.append(key.substr(4U));
+    } else {
+        path.append(key.substr(0U, 1U));
+        path.push_back('/');
+        path.append(key.substr(1U, 2U));
+        path.push_back('/');
+        path.append(key.substr(3U));
+    }
+}
+
+} // namespace
+
+ValueResult<std::string> ofpa_content_bundle_actor_path(std::string_view external_actors_root,
+                                                        std::string_view container_guid_text,
+                                                        std::string_view relative_path,
+                                                        std::string_view actor_path,
+                                                        OfpaPackagingScheme scheme) {
+    if (external_actors_root.empty() || container_guid_text.empty() || relative_path.empty()) {
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "External actors root, content bundle GUID and relative path are required", GSection));
+    }
+    if (actor_path.empty()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Actor path is empty", GSection));
+    }
+    ValueResult<std::string> key = ofpa_actor_key_base36(actor_path);
+    if (!key) {
+        return std::unexpected(key.error());
+    }
+    std::string path(external_actors_root);
+    path.append("/ContentBundle/");
+    path.append(container_guid_text);
+    path.push_back('/');
+    path.append(relative_path);
+    path.push_back('/');
+    append_actor_key_split(path, *key, scheme);
+    return path;
+}
+
+ValueResult<std::string>
+ofpa_edl_actor_path(std::string_view external_actors_root, std::string_view edl_guid_text,
+                    std::string_view object_path_root, std::string_view relative_path,
+                    std::string_view actor_path, OfpaPackagingScheme scheme) {
+    if (external_actors_root.empty() || edl_guid_text.empty() || object_path_root.empty() ||
+        relative_path.empty()) {
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "External actors root, EDL GUID, object path root and relative path are required",
+            GSection));
+    }
+    if (actor_path.empty()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Actor path is empty", GSection));
+    }
+    ValueResult<std::string> key = ofpa_actor_key_base36(actor_path);
+    if (!key) {
+        return std::unexpected(key.error());
+    }
+    std::string path(external_actors_root);
+    path.append("/EDL/");
+    path.append(edl_guid_text);
+    path.push_back('/');
+    path.append(object_path_root);
+    path.push_back('/');
+    path.append(relative_path);
+    path.push_back('/');
+    append_actor_key_split(path, *key, scheme);
+    return path;
 }
 
 std::uint64_t guid_cityhash64(const std::uint32_t* words) noexcept {

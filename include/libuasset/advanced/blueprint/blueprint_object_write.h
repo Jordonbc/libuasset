@@ -9,6 +9,7 @@
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
 #include <libuasset/advanced/objects/native_object.h>
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/property/struct_decode.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -81,6 +82,111 @@ UASSET_API uasset_status uasset_blueprint_decode_bgc_sparse_class_data(
  */
 UASSET_API uasset_status uasset_blueprint_encode_bgc_sparse_class_data(
     const uasset_package* package, uint32_t export_index, uasset_error* error);
+
+/**
+ * Decodes a recognized BGC CDO sparse class data boundary using a schema list.
+ *
+ * The object must expose a recognized sparse-class-data byte range (not absent,
+ * skipped or struct-unavailable); otherwise returns UASSET_ERROR_UNSUPPORTED_OPERATION
+ * with the unavailable/skipped state preserved on the object snapshot. Schema
+ * fields follow uasset_package_decode_immutable_struct_value_from_schema;
+ * the untagged binary sparse data must be consumed exactly. Release success
+ * with uasset_property_value_release; output is unchanged on failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param object Non-NULL decoded Blueprint object snapshot.
+ * @param schema Non-NULL schema list describing the sparse data struct.
+ * @param struct_node_index Root struct node index inside schema.
+ * @param out_value Required output receiving the owned decoded value on success.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_sparse_class_data_from_schema(
+    const uasset_package* package, const uasset_blueprint_object* object,
+    const uasset_schema_list* schema, uint32_t struct_node_index, uasset_property_value** out_value,
+    uasset_error* error);
+
+/**
+ * Native-UScriptStruct-schema variant of the sparse class data decoder.
+ *
+ * @param package Non-NULL package handle.
+ * @param object Non-NULL decoded Blueprint object snapshot.
+ * @param schema_object Non-NULL native UScriptStruct snapshot supplying the schema.
+ * @param out_value Required output receiving the owned decoded value on success.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_sparse_class_data_from_native_schema(
+    const uasset_package* package, const uasset_blueprint_object* object,
+    const uasset_native_object* schema_object, uasset_property_value** out_value,
+    uasset_error* error);
+
+/**
+ * Encodes BGC CDO sparse class data bytes from a schema list and ordered direct
+ * field values (same direct-value conventions as
+ * uasset_package_encode_immutable_struct_value_from_schema).
+ *
+ * @param package Non-NULL package handle.
+ * @param schema Non-NULL schema list describing the sparse data struct.
+ * @param struct_node_index Root struct node index inside schema.
+ * @param values Direct field values in schema field order.
+ * @param value_count Number of field values.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_encode_sparse_class_data_from_schema(
+    const uasset_package* package, const uasset_schema_list* schema, uint32_t struct_node_index,
+    const uasset_struct_field_value* values, uint32_t value_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
+
+/**
+ * Native-UScriptStruct-schema variant of the sparse class data encoder.
+ *
+ * @param package Non-NULL package handle.
+ * @param schema_object Non-NULL native UScriptStruct snapshot supplying the schema.
+ * @param values Direct field values in schema field order.
+ * @param value_count Number of field values.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_encode_sparse_class_data_from_native_schema(
+    const uasset_package* package, const uasset_native_object* schema_object,
+    const uasset_struct_field_value* values, uint32_t value_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
+
+/**
+ * Encodes the full BGC CDO sparse-class tail (SparseClassDataStruct reference
+ * plus sparse data) under the 19.1/14 save rules.
+ *
+ * format supplies UE5MainStream >= 33; context supplies serializable/cooked
+ * block condition, save-side override decision, skip and struct ref. At gate
+ * >= 33 a missing override writes a null struct reference and blocks; an
+ * overridden class writes the struct reference and, when the block condition
+ * holds and not skipped, the schema-encoded sparse data. Below gate 33, only
+ * the block condition/not-skipped path emits direct sparse bytes (no ref).
+ * Unavailable schemas fail closed.
+ *
+ * @param package Non-NULL package handle.
+ * @param format Non-NULL Blueprint format/gate description.
+ * @param context Non-NULL save context.
+ * @param schema Non-NULL schema list describing the sparse data struct.
+ * @param struct_node_index Root struct node index inside schema.
+ * @param values Direct field values in schema field order.
+ * @param value_count Number of field values.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_encode_sparse_class_data_tail(
+    const uasset_package* package, const uasset_blueprint_format* format,
+    const uasset_blueprint_object_context* context, const uasset_schema_list* schema,
+    uint32_t struct_node_index, const uasset_struct_field_value* values, uint32_t value_count,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /** One FBPVariableDescription MetaDataArray entry. */
 typedef struct uasset_blueprint_variable_metadata_desc {

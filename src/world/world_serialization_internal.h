@@ -19,6 +19,61 @@
 namespace libuasset {
 
 /**
+ * Structured UWorld native layout encoding input.
+ *
+ * Non-persistent fields are emitted only for archive_mode 1
+ * (!loading && !saving); loading/saving mode rejects non-empty non-persistent
+ * fields. ExtraReferencedObjects and StreamingLevels are always emitted in
+ * spec order before the optional PIE-duplicate tail.
+ */
+struct WorldNativeEncodeInput {
+    std::uint32_t archive_mode = 0U;
+    std::uint32_t flags = 0U;
+    std::int32_t persistent_level = 0;
+    std::int32_t legacy_savegame_summary_ref = 0;
+    std::span<const std::int32_t> levels;
+    std::int32_t current_level = 0;
+    const FString* url = nullptr;
+    std::int32_t net_driver = 0;
+    std::span<const std::int32_t> line_batchers;
+    std::int32_t physics_field = 0;
+    std::int32_t game_state = 0;
+    std::int32_t authority_game_mode = 0;
+    std::int32_t network_manager = 0;
+    std::int32_t navigation_system = 0;
+    std::int32_t avoidance_manager = 0;
+    std::span<const std::int32_t> extra_referenced_objects;
+    std::span<const std::int32_t> streaming_levels;
+    std::int32_t pie_origin_location[3] = {0, 0, 0};
+    std::int32_t pie_requested_origin_location[3] = {0, 0, 0};
+    const FString* pie_original_world_name = nullptr;
+    /** Raw bytes after CurrentLevel (FURL and following non-persistent fields). */
+    std::span<const std::uint8_t> opaque_tail;
+};
+
+/** Encodes the full UWorld native layout for the selected archive mode and flags. */
+ValueResult<std::vector<std::uint8_t>>
+encode_world_native_prefix_full(const Package& package, const WorldNativeEncodeInput& input);
+
+/** Structured ULevel native encoding input up to the opaque precomputed/nav tail. */
+struct LevelNativeEncodeInput {
+    std::uint32_t flags = 0U;
+    std::span<const std::int32_t> actors;
+    FString url;
+    std::int32_t model = 0;
+    std::span<const std::int32_t> model_components;
+    std::int32_t level_script_blueprint = 0;
+    std::int32_t level_script_actor = 0;
+    std::int32_t nav_list_start = 0;
+    std::int32_t nav_list_end = 0;
+    std::span<const std::uint8_t> opaque_tail;
+};
+
+/** Encodes the ULevel native sequence; unsupported legacy gates fail closed. */
+ValueResult<std::vector<std::uint8_t>> encode_level_native(const Package& package,
+                                                           const LevelNativeEncodeInput& input);
+
+/**
  * Encodes one UWorld native/legacy prefix using the caller's archive mode.
  *
  * Loading/saving mode emits PersistentLevel (4 bytes). Non-loading mode emits
@@ -77,6 +132,14 @@ encode_wp_runtime_cell_data_prefix(bool swapped, const FString& debug_name);
  * the PropertyOverrides count, followed by caller-supplied opaque override
  * bytes. Element overrides remain opaque until their layout is specified.
  */
+/** One structured FWorldPartitionRuntimeCellPropertyOverride encoding entry. */
+struct WpCellPropertyOverrideEncoding {
+    std::array<std::uint32_t, 4> owner_container_id_words{};
+    FString asset_path;
+    NameRef package_name{};
+    std::span<const std::array<std::uint32_t, 4>> container_path;
+};
+
 struct WpCellMappingEncoding {
     const Package* package = nullptr;
     NameRef package_name{};
@@ -98,6 +161,7 @@ struct WpCellMappingEncoding {
     NameRef loaded_path{};
     bool is_editor_only = false;
     std::uint32_t property_override_count = 0U;
+    std::span<const WpCellPropertyOverrideEncoding> property_overrides;
     std::span<const std::uint8_t> opaque_override_bytes;
 };
 ValueResult<std::vector<std::uint8_t>>

@@ -35,72 +35,43 @@ constexpr std::int32_t kNegativeRevision = -1;
 void test_builtin_custom_version_bounds() {
     const std::vector<libuasset::RegisteredCustomVersion>& registered =
         libuasset::registered_custom_versions();
-    CHECK(!registered.empty());
+    CHECK(registered.size() == 39U);
     for (const libuasset::RegisteredCustomVersion& descriptor : registered) {
-        if (descriptor.has_latest_supported) {
-            libuasset::CustomVersionContainer negative;
-            negative.set(descriptor.key, kNegativeRevision);
-            libuasset::Diagnostics negative_diagnostics;
-            const libuasset::Status negative_status =
-                libuasset::validate_custom_version_container(negative, negative_diagnostics);
-            CHECK(!negative_status.has_value());
-            if (!negative_status) {
-                CHECK(negative_status.error().category ==
-                      libuasset::ErrorCategory::malformed_structure);
-                CHECK(negative_status.error().limit == "minimum=0");
-                CHECK(contains(negative_status.error().path, descriptor.name));
-                const libuasset::CustomVersionContext& context =
-                    negative_status.error().custom_version;
-                CHECK(context.present);
-                CHECK(context.key_words[0] == descriptor.key.a &&
-                      context.key_words[1] == descriptor.key.b &&
-                      context.key_words[2] == descriptor.key.c &&
-                      context.key_words[3] == descriptor.key.d);
-                CHECK(context.stored_version == kNegativeRevision);
-                CHECK(context.has_allowed_bound && context.allowed_bound == 0);
-            }
+        CHECK(descriptor.has_latest_supported);
+        CHECK(descriptor.validator == nullptr);
 
-            libuasset::CustomVersionContainer latest;
-            latest.set(descriptor.key, descriptor.latest_supported);
-            libuasset::Diagnostics latest_diagnostics;
-            CHECK(libuasset::validate_custom_version_container(latest, latest_diagnostics)
-                      .has_value());
-            CHECK(!latest_diagnostics.has_warnings());
+        // Without a validator, older revisions including negative values are
+        // accepted; Invalid is validator-predicate-driven only.
+        libuasset::CustomVersionContainer older;
+        older.set(descriptor.key, kNegativeRevision);
+        libuasset::Diagnostics older_diagnostics;
+        CHECK(libuasset::validate_custom_version_container(older, older_diagnostics).has_value());
+        CHECK(!older_diagnostics.has_warnings());
 
-            libuasset::CustomVersionContainer newer;
-            newer.set(descriptor.key, descriptor.latest_supported + 1);
-            libuasset::Diagnostics newer_diagnostics;
-            const libuasset::Status newer_status =
-                libuasset::validate_custom_version_container(newer, newer_diagnostics);
-            CHECK(!newer_status.has_value());
-            if (!newer_status) {
-                CHECK(newer_status.error().category ==
-                      libuasset::ErrorCategory::unsupported_version);
-                CHECK(contains(newer_status.error().limit, "latest_supported="));
-                const libuasset::CustomVersionContext& context =
-                    newer_status.error().custom_version;
-                CHECK(context.present);
-                CHECK(context.key_words[0] == descriptor.key.a &&
-                      context.key_words[1] == descriptor.key.b &&
-                      context.key_words[2] == descriptor.key.c &&
-                      context.key_words[3] == descriptor.key.d);
-                CHECK(context.stored_version == descriptor.latest_supported + 1);
-                CHECK(context.has_allowed_bound &&
-                      context.allowed_bound == descriptor.latest_supported);
-            }
-        } else {
-            libuasset::CustomVersionContainer signed_values;
-            signed_values.set(descriptor.key, kNegativeRevision);
-            libuasset::Diagnostics negative_diagnostics;
-            CHECK(libuasset::validate_custom_version_container(signed_values, negative_diagnostics)
-                      .has_value());
-            CHECK(!negative_diagnostics.has_warnings());
+        libuasset::CustomVersionContainer latest;
+        latest.set(descriptor.key, descriptor.latest_supported);
+        libuasset::Diagnostics latest_diagnostics;
+        CHECK(libuasset::validate_custom_version_container(latest, latest_diagnostics).has_value());
+        CHECK(!latest_diagnostics.has_warnings());
 
-            signed_values.set(descriptor.key, std::numeric_limits<std::int32_t>::max());
-            libuasset::Diagnostics upper_diagnostics;
-            CHECK(libuasset::validate_custom_version_container(signed_values, upper_diagnostics)
-                      .has_value());
-            CHECK(!upper_diagnostics.has_warnings());
+        libuasset::CustomVersionContainer newer;
+        newer.set(descriptor.key, descriptor.latest_supported + 1);
+        libuasset::Diagnostics newer_diagnostics;
+        const libuasset::Status newer_status =
+            libuasset::validate_custom_version_container(newer, newer_diagnostics);
+        CHECK(!newer_status.has_value());
+        if (!newer_status) {
+            CHECK(newer_status.error().category == libuasset::ErrorCategory::unsupported_version);
+            CHECK(contains(newer_status.error().limit, "latest_supported="));
+            const libuasset::CustomVersionContext& context = newer_status.error().custom_version;
+            CHECK(context.present);
+            CHECK(context.key_words[0] == descriptor.key.a &&
+                  context.key_words[1] == descriptor.key.b &&
+                  context.key_words[2] == descriptor.key.c &&
+                  context.key_words[3] == descriptor.key.d);
+            CHECK(context.stored_version == descriptor.latest_supported + 1);
+            CHECK(context.has_allowed_bound &&
+                  context.allowed_bound == descriptor.latest_supported);
         }
     }
 }
@@ -139,20 +110,25 @@ void test_dynamic_registration_bounds() {
 
     bounded.set(bounded_key, -1);
     libuasset::Diagnostics negative_diagnostics;
-    const libuasset::Status negative_status =
-        libuasset::validate_custom_version_container(bounded, negative_diagnostics);
-    CHECK(!negative_status.has_value());
-    if (!negative_status) {
-        CHECK(negative_status.error().category == libuasset::ErrorCategory::malformed_structure);
-        CHECK(negative_status.error().limit == "minimum=0");
-        CHECK(negative_status.error().custom_version.present);
-        CHECK(negative_status.error().custom_version.key_words[0] == bounded_key.a &&
-              negative_status.error().custom_version.key_words[1] == bounded_key.b &&
-              negative_status.error().custom_version.key_words[2] == bounded_key.c &&
-              negative_status.error().custom_version.key_words[3] == bounded_key.d);
-        CHECK(negative_status.error().custom_version.stored_version == -1);
-        CHECK(negative_status.error().custom_version.has_allowed_bound &&
-              negative_status.error().custom_version.allowed_bound == 0);
+    CHECK(libuasset::validate_custom_version_container(bounded, negative_diagnostics).has_value());
+    CHECK(!negative_diagnostics.has_warnings());
+
+    bounded.set(bounded_key, 4);
+    libuasset::Diagnostics newer_diagnostics;
+    const libuasset::Status newer_status =
+        libuasset::validate_custom_version_container(bounded, newer_diagnostics);
+    CHECK(!newer_status.has_value());
+    if (!newer_status) {
+        CHECK(newer_status.error().category == libuasset::ErrorCategory::unsupported_version);
+        CHECK(newer_status.error().limit == "latest_supported=3");
+        CHECK(newer_status.error().custom_version.present);
+        CHECK(newer_status.error().custom_version.key_words[0] == bounded_key.a &&
+              newer_status.error().custom_version.key_words[1] == bounded_key.b &&
+              newer_status.error().custom_version.key_words[2] == bounded_key.c &&
+              newer_status.error().custom_version.key_words[3] == bounded_key.d);
+        CHECK(newer_status.error().custom_version.stored_version == 4);
+        CHECK(newer_status.error().custom_version.has_allowed_bound &&
+              newer_status.error().custom_version.allowed_bound == 3);
     }
 }
 

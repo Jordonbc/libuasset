@@ -257,7 +257,7 @@ void test_world_setting_custom_version() {
     constexpr uasset_custom_version_key world{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
     for (const bool swapped : {false, true}) {
         for (const std::int32_t version : {-1, 0, 1, 2}) {
-            auto bytes = test_fixtures::build_f1_package();
+            std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
             const std::array<std::uint32_t, 5> entry{world.a, world.b, world.c, world.d,
                                                      static_cast<std::uint32_t>(version)};
             for (std::size_t i = 0; i < entry.size(); ++i) {
@@ -269,10 +269,9 @@ void test_world_setting_custom_version() {
             uasset_error error{};
             uasset_package* package =
                 uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
-            if (version < 0 || version > 1) {
+            if (version > 1) {
                 CHECK(package == nullptr);
-                CHECK(error.code == (version < 0 ? UASSET_ERROR_MALFORMED_STRUCTURE
-                                                 : UASSET_ERROR_UNSUPPORTED_VERSION));
+                CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
             } else {
                 CHECK(package != nullptr);
                 std::uint8_t found = 0;
@@ -288,7 +287,7 @@ void test_world_setting_custom_version() {
                 if (size == bytes.size() && written != nullptr) {
                     // Synthetic fixture's hash placeholder is replaced by a real SavedHash.
                     CHECK(std::equal(bytes.begin(), bytes.begin() + kSavedHashOffset, written));
-                    const auto first = kSavedHashOffset + kSavedHashSize;
+                    const std::size_t first = kSavedHashOffset + kSavedHashSize;
                     CHECK(std::equal(bytes.begin() + first, bytes.end(), written + first));
                 }
                 uasset_buffer_release(written);
@@ -565,7 +564,8 @@ void check_legacy_engine_metadata(uasset_package* package, std::uint32_t changel
                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched_branch.data == nullptr && untouched_branch.length == 0U);
 
-    for (const auto kind : {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE}) {
+    for (const uasset_engine_version_kind kind :
+         {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE}) {
         uasset_engine_version_info version{};
         uasset_string branch{};
         CHECK(uasset_package_get_engine_version(package, kind, &version, &branch, &error) ==
@@ -585,10 +585,14 @@ void check_legacy_engine_metadata(uasset_package* package, std::uint32_t changel
 
 void test_legacy_engine_metadata_view() {
     for (const bool swapped : {false, true}) {
-        for (const auto& [ue4, changelist] :
-             {std::pair{335, 0U}, std::pair{335, 123456U}, std::pair{335, 0x81234567U},
-              std::pair{336, 234567U}}) {
-            auto original = libuasset::create_empty_package();
+        for (const std::pair<std::int32_t, std::uint32_t>& entry :
+             {std::pair<std::int32_t, std::uint32_t>{335, 0U},
+              std::pair<std::int32_t, std::uint32_t>{335, 123456U},
+              std::pair<std::int32_t, std::uint32_t>{335, 0x81234567U},
+              std::pair<std::int32_t, std::uint32_t>{336, 234567U}}) {
+            const std::int32_t ue4 = entry.first;
+            const std::uint32_t changelist = entry.second;
+            libuasset::ValueResult<libuasset::Package> original = libuasset::create_empty_package();
             CHECK(original.has_value());
             if (!original) {
                 return;
@@ -602,7 +606,8 @@ void test_legacy_engine_metadata_view() {
             original->summary.saved_by_engine_version.patch = 7;
             original->summary.saved_by_engine_version.changelist = changelist;
             original->byte_swapped = swapped;
-            const auto encoded = libuasset::serialize_package(*original);
+            const libuasset::ValueResult<libuasset::WriteResult> encoded =
+                libuasset::serialize_package(*original);
             CHECK(encoded.has_value());
             if (!encoded) {
                 continue;

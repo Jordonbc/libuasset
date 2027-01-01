@@ -45,6 +45,33 @@ inline constexpr auto GSweptExports = std::array{
                          "parses FString wire units under allocation failure"},
     ExportClassification{"uasset_kismet_decode_bytecode",
                          "allocates Kismet bytecode snapshot under allocation failure"},
+    ExportClassification{"uasset_native_struct_decode",
+                         "allocates native struct handle and decoded entries under allocation "
+                         "failure"},
+    ExportClassification{"uasset_native_struct_encode",
+                         "translates and encodes native struct bytes under allocation failure"},
+    ExportClassification{"uasset_native_struct_wire_size",
+                         "translates native struct value while computing wire size under "
+                         "allocation failure"},
+    ExportClassification{"uasset_kismet_decode_script",
+                         "decodes a Kismet script and allocates script storage under allocation "
+                         "failure"},
+    ExportClassification{"uasset_kismet_encode_script",
+                         "encodes a Kismet script and allocates output bytes under allocation "
+                         "failure"},
+    ExportClassification{"uasset_kismet_parse_bytecode",
+                         "parses package export bytecode and allocates script storage under "
+                         "allocation failure"},
+    ExportClassification{"uasset_kismet_script_get_operand",
+                         "builds operand storage while copying instruction operand fields under "
+                         "allocation failure"},
+    ExportClassification{"uasset_kismet_script_get_operand_segment",
+                         "builds operand storage while resolving a FieldPath segment under "
+                         "allocation failure"},
+    ExportClassification{"uasset_kismet_validate_bytecode",
+                         "validates package export bytecode under allocation failure"},
+    ExportClassification{"uasset_kismet_validate_script",
+                         "validates a Kismet script under allocation failure"},
     ExportClassification{"uasset_object_graph_get_outer_chain",
                          "resolves graph outer chain under allocation failure"},
     ExportClassification{"uasset_property_lookup_result_decode_value",
@@ -143,8 +170,15 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "exposes a borrowed FString view without allocating"},
     ExportClassification{"uasset_kismet_bytecode_get_bytes",
                          "returns a borrowed byte span without allocating"},
+    ExportClassification{"uasset_kismet_script_get_instruction",
+                         "builds operand scratch storage while copying instruction summary under "
+                         "allocation failure"},
     ExportClassification{"uasset_kismet_bytecode_get_info",
                          "copies cached bytecode summary without allocating"},
+    ExportClassification{"uasset_native_struct_get_value",
+                         "copies stored native struct value into caller output without allocating"},
+    ExportClassification{"uasset_native_struct_select",
+                         "compares struct names into caller selection info without allocating"},
     ExportClassification{"uasset_kismet_validate_bytecode_framing",
                          "compares scalar size fields without allocating"},
     ExportClassification{"uasset_level_instance_id_build",

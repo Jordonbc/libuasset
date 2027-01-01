@@ -54,7 +54,7 @@ void test_resolve_context_modern_package() {
           UASSET_OK);
     CHECK(uasset_package_declare_custom_version(package.get(), GReleaseKey, 32, &error) ==
           UASSET_OK);
-    CHECK(uasset_package_declare_custom_version(package.get(), GEditorKey, 64, &error) ==
+    CHECK(uasset_package_declare_custom_version(package.get(), GEditorKey, 40, &error) ==
           UASSET_OK);
     CHECK(uasset_package_declare_custom_version(package.get(), GFortniteMainKey, 273, &error) ==
           UASSET_OK);
@@ -81,7 +81,7 @@ void test_resolve_context_modern_package() {
     CHECK(context.has_editor_only_data == 1U);
     CHECK(context.blueprints_object_version == 10 && context.has_blueprints_object_version == 1U);
     CHECK(context.release_object_version == 32 && context.has_release_object_version == 1U);
-    CHECK(context.editor_object_version == 64 && context.has_editor_object_version == 1U);
+    CHECK(context.editor_object_version == 40 && context.has_editor_object_version == 1U);
     CHECK(context.fortnite_main_branch_version == 273 &&
           context.has_fortnite_main_branch_version == 1U);
     CHECK(context.fortnite_release_branch_version == 20 &&
@@ -109,7 +109,7 @@ void test_resolve_context_modern_package() {
 
     /* Fill the spec-blocked streams to make the context complete. */
     context.has_framework_object_version = 1U;
-    context.framework_object_version = 40;
+    context.framework_object_version = 37;
     context.has_ue5_main_stream_version = 1U;
     context.ue5_main_stream_version = 50;
     context.has_ue5_release_stream_version = 1U;
@@ -235,7 +235,7 @@ void test_context_to_blueprint_format_missing_stream() {
 
     /* Supply streams in missing-detection order. */
     context.has_framework_object_version = 1U;
-    context.framework_object_version = 40;
+    context.framework_object_version = 37;
     CHECK(uasset_decode_context_to_blueprint_format(&context, &out, &error) ==
           UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(std::string(error.message).find("ue5_main_stream_version") != std::string::npos);
@@ -253,7 +253,7 @@ void test_context_to_blueprint_format_missing_stream() {
     CHECK(out.swapped == 1U);
     CHECK(out.file_version_ue4 == context.file_version_ue4);
     CHECK(out.blueprints_object_version == 10);
-    CHECK(out.framework_object_version == 40);
+    CHECK(out.framework_object_version == 37);
     CHECK(out.release_object_version == 32);
     CHECK(out.ue5_main_stream_version == 50);
     CHECK(out.ue5_release_stream_version == 36);

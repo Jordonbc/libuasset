@@ -22,11 +22,135 @@ using world_prefix_layout::GNameRefBytes;
 
 constexpr const char* GSection = world_prefix_layout::GWorldLevelsSection;
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
+constexpr const char* GLevelClassPath = "/Script/Engine.Level";
 constexpr std::size_t GTransformRotationCount = world_prefix_layout::GTransformRotationCount;
 constexpr std::size_t GTransformTranslationCount = world_prefix_layout::GTransformTranslationCount;
 constexpr std::size_t GTransformScaleCount = world_prefix_layout::GTransformScaleCount;
 
+/** Builds a section-tagged error with a path (no offset). */
+Error path_error(ErrorCategory category, std::string message, const char* path,
+                 const char* limit = nullptr) {
+    Error error = make_error(category, std::move(message), GSection);
+    error.path = path != nullptr ? path : "";
+    if (limit != nullptr) {
+        error.limit = limit;
+    }
+    return error;
+}
+
+/** Locates the native section after Super's script span and lazy-GUID marker. */
+Status locate_native_start(const Package& package, const ExportEntry& entry,
+                           std::span<const std::uint8_t> payload, bool require_offsets,
+                           std::uint64_t& out_offset) {
+    out_offset = 0U;
+    const bool has_offsets =
+        package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) &&
+        entry.has_script_offsets;
+    if (!has_offsets) {
+        return require_offsets
+                   ? Status(std::unexpected(make_error(
+                         ErrorCategory::unsupported_operation,
+                         "Native layout requires authoritative UE5 script offsets", GSection)))
+                   : Status{};
+    }
+    const std::int64_t start = entry.script_serialization_start_offset;
+    const std::int64_t end = entry.script_serialization_end_offset;
+    if (start < 0 || end < start || static_cast<std::uint64_t>(end) > payload.size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Export script offsets exceed the payload", GSection));
+    }
+    BinaryReader reader(payload, package.byte_swapped);
+    const Status seek = reader.seek(static_cast<std::uint64_t>(end));
+    if (!seek) {
+        return std::unexpected(seek.error());
+    }
+    bool has_guid = false;
+    if (!reader.read_bool32(has_guid)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Object lazy-GUID marker is truncated", GSection));
+    }
+    if (!has_guid) {
+        out_offset = reader.position();
+        return {};
+    }
+    Guid guid{};
+    if (!reader.read_guid(guid)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Object lazy-GUID annotation is truncated", GSection));
+    }
+    out_offset = reader.position();
+    return {};
+}
+
+/** Reads and validates one package reference with a field path. */
+Status read_validated_ref(BinaryReader& reader, const Package& package, const char* label,
+                          const char* path, std::int32_t& out) {
+    if (!reader.read_i32(out)) {
+        Error error = make_error(ErrorCategory::malformed_structure,
+                                 std::string(label) + " reference is truncated", GSection);
+        error.path = path;
+        return std::unexpected(error);
+    }
+    return validate_world_package_reference(package, out, label, GSection, path,
+                                            "valid-package-index");
+}
+
+/** Reads and validates one reference array, rejecting count/truncation anomalies. */
+Status read_validated_ref_array(BinaryReader& reader, const Package& package, const char* label,
+                                const char* path, std::vector<std::int32_t>& out) {
+    out.clear();
+    std::int32_t count = 0;
+    if (!reader.read_i32(count)) {
+        Error error = make_error(ErrorCategory::malformed_structure,
+                                 std::string(label) + " count is truncated", GSection);
+        error.path = path;
+        return std::unexpected(error);
+    }
+    const std::size_t max_refs =
+        bounded_limit(effective_max_entries(package.limits), world_prefix_layout::GMaxLevelRefs);
+    if (count < 0 || static_cast<std::uint64_t>(count) > max_refs) {
+        Error error =
+            bounded_limit_error(ErrorCategory::malformed_structure,
+                                std::string(label) + " count is invalid", GSection, path, max_refs);
+        return std::unexpected(error);
+    }
+    if (static_cast<std::uint64_t>(count) * world_prefix_layout::GLevelRefBytes >
+        reader.remaining()) {
+        Error error = make_error(ErrorCategory::malformed_structure,
+                                 std::string(label) + " array is truncated", GSection);
+        error.path = path;
+        return std::unexpected(error);
+    }
+    out.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t index = 0; index < count; ++index) {
+        std::int32_t ref = 0;
+        const Status status = read_validated_ref(reader, package, label, path, ref);
+        if (!status) {
+            return status;
+        }
+        out.push_back(ref);
+    }
+    return {};
+}
+
+/** Reads an FIntVector (three int32 values) for PIE-duplicate fields. */
+Status read_int_vector(BinaryReader& reader, const char* label, std::int32_t out[3]) {
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        if (!reader.read_i32(out[index])) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              std::string(label) + " is truncated", GSection));
+        }
+    }
+    return {};
+}
+
 } // namespace
+
+Status locate_object_native_start(const Package& package, const ExportEntry& entry,
+                                  std::span<const std::uint8_t> payload, bool require_offsets,
+                                  std::uint64_t& out_offset) {
+    return locate_native_start(package, entry, payload, require_offsets, out_offset);
+}
 
 Status require_world_export(const Package& package, std::uint32_t export_index) {
     const ExportTable& exports = package.exports;
@@ -56,74 +180,56 @@ Status validate_world_prefix_offsets(const Package& package, std::uint32_t expor
         !entry.has_script_offsets) {
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
-                       "Loading/saving UWorld prefix requires UE5 script offsets", GSection));
+                       "Loading/saving UWorld layout requires UE5 script offsets", GSection));
     }
-    if (entry.script_serialization_start_offset != world_prefix_layout::GWorldPrefixBytes ||
-        entry.script_serialization_end_offset <= entry.script_serialization_start_offset) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "UWorld loading/saving prefix is not four bytes",
-                                          GSection));
+    if (entry.script_serialization_start_offset < 0 ||
+        entry.script_serialization_end_offset < entry.script_serialization_start_offset) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "UWorld script offsets are out of range", GSection));
     }
     return {};
 }
 
 ValueResult<WorldPrefixDecode> decode_world_prefix(const Package& package,
                                                    std::uint32_t export_index) {
-    const Status world = require_world_export(package, export_index);
-    if (!world) {
-        return std::unexpected(world.error());
+    const Status offsets = validate_world_prefix_offsets(package, export_index);
+    if (!offsets) {
+        return std::unexpected(offsets.error());
     }
-    const ExportEntry& entry = package.exports[export_index];
-    if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
-        !entry.has_script_offsets) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "UWorld prefix requires authoritative UE5 script offsets",
-                                          GSection));
+    const ValueResult<WorldNativePrefixDecoded> decoded = decode_world_native_prefix(
+        package, export_index, world_prefix_layout::GWorldArchiveModeLoadingSaving, 0U);
+    if (!decoded) {
+        return std::unexpected(decoded.error());
     }
-    const std::int64_t start = entry.script_serialization_start_offset;
-    const std::int64_t end = entry.script_serialization_end_offset;
-    if (start != world_prefix_layout::GWorldPrefixBytes || end <= start) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "UWorld prefix is not the four-byte loading/saving PersistentLevel form", GSection));
-    }
-    std::span<const std::uint8_t> payload;
-    if (!package.get_export_payload(export_index, payload)) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Export payload is unavailable", GSection));
-    }
-    if (end < 0 || static_cast<std::uint64_t>(end) > payload.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Export script offsets exceed the payload", GSection));
-    }
-    BinaryReader reader(payload, package.byte_swapped);
-    SerializationContext context = world_prefix_layout::make_context(package.limits);
-    LoadArchive archive(reader, context);
-    std::int32_t persistent_level = 0;
-    if (!archive.i32(persistent_level)) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UWorld PersistentLevel reference is truncated",
-                                          GSection));
-    }
-    const PackageIndexClassification classified =
-        classify_package_index_for(package, persistent_level);
-    if (!classified.valid) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "UWorld PersistentLevel package index is out of range",
-                                          GSection));
-    }
-    WorldPrefixDecode decoded;
-    decoded.persistent_level = persistent_level;
-    decoded.script_end_offset = static_cast<std::uint64_t>(end);
-    return decoded;
+    WorldPrefixDecode prefix;
+    prefix.persistent_level = decoded->persistent_level;
+    prefix.script_end_offset =
+        static_cast<std::uint64_t>(package.exports[export_index].script_serialization_end_offset);
+    return prefix;
 }
 
 ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& package,
                                                                  std::uint32_t export_index,
-                                                                 std::uint32_t archive_mode) {
+                                                                 std::uint32_t archive_mode,
+                                                                 std::uint32_t flags) {
     const Status world = require_world_export(package, export_index);
     if (!world) {
         return std::unexpected(world.error());
+    }
+    if ((flags & world_prefix_layout::GWorldNativeFlagKnownFlags) != flags) {
+        return std::unexpected(path_error(ErrorCategory::invalid_argument,
+                                          "UWorld native flag bits are invalid", "World.Flags"));
+    }
+    if (world_prefix_layout::world_mode_is_legacy_editors(archive_mode)) {
+        return std::unexpected(path_error(ErrorCategory::unsupported_operation,
+                                          "Legacy UWorld EditorViews layout is not specified",
+                                          "World.ArchiveMode"));
+    }
+    const bool loading_saving = world_prefix_layout::world_mode_is_loading(archive_mode);
+    if (!loading_saving && !world_prefix_layout::world_mode_is_non_loading(archive_mode)) {
+        return std::unexpected(path_error(ErrorCategory::invalid_argument,
+                                          "UWorld archive mode value is invalid",
+                                          "World.ArchiveMode"));
     }
     const ExportEntry& entry = package.exports[export_index];
     std::span<const std::uint8_t> payload;
@@ -131,54 +237,150 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Export payload is unavailable", GSection));
     }
-    const std::int64_t script_start =
-        entry.has_script_offsets ? entry.script_serialization_start_offset : 0;
-    const std::int64_t script_end =
-        entry.has_script_offsets ? entry.script_serialization_end_offset : 0;
-    if (world_prefix_layout::world_mode_is_loading(archive_mode)) {
-        if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
-            !entry.has_script_offsets) {
-            return std::unexpected(
-                make_error(ErrorCategory::unsupported_operation,
-                           "Loading/saving UWorld prefix requires UE5 script offsets", GSection));
-        }
-        if (script_start != world_prefix_layout::GWorldPrefixBytes || script_end <= script_start) {
-            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                              "UWorld loading/saving prefix is not four bytes",
-                                              GSection));
-        }
+    std::uint64_t native_start = 0U;
+    const Status located =
+        locate_native_start(package, entry, payload, loading_saving, native_start);
+    if (!located) {
+        return std::unexpected(located.error());
     }
     BinaryReader reader(payload, package.byte_swapped);
-    SerializationContext context = world_prefix_layout::make_context(package.limits);
-    LoadArchive archive(reader, context);
-    world_prefix_layout::WorldNativePrefixWire wire;
-    const auto validate_ref = [&package](std::int32_t reference) -> Status {
-        return validate_world_package_reference(package, reference, "World/level", GSection);
-    };
-    const Status transferred = world_prefix_layout::transfer_world_native_prefix(
-        archive, wire, archive_mode, validate_ref);
-    if (!transferred) {
-        return std::unexpected(transferred.error());
+    const Status seek = reader.seek(native_start);
+    if (!seek) {
+        return std::unexpected(seek.error());
     }
     WorldNativePrefixDecoded decoded;
-    decoded.persistent_level = wire.persistent_level;
-    decoded.current_level = wire.current_level;
-    decoded.levels = std::move(wire.levels);
-    decoded.url = std::move(wire.url_text);
-    if (world_prefix_layout::world_mode_is_non_loading(archive_mode)) {
-        if (entry.has_script_offsets && script_start > 0 &&
-            script_start != static_cast<std::int64_t>(reader.position())) {
-            return std::unexpected(
-                make_error(ErrorCategory::malformed_structure,
-                           "UWorld script start disagrees with non-loading prefix end", GSection));
+    decoded.flags = flags;
+    decoded.persistent_level = 0;
+    Status status = read_validated_ref(reader, package, "UWorld PersistentLevel",
+                                       "World.PersistentLevel", decoded.persistent_level);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    if ((flags & world_prefix_layout::GWorldNativeFlagLegacyEditorViews) != 0U) {
+        return std::unexpected(path_error(ErrorCategory::unsupported_operation,
+                                          "Legacy FLevelViewportInfo layout is not specified",
+                                          "World.LegacyEditorViews"));
+    }
+    if ((flags & world_prefix_layout::GWorldNativeFlagLegacySavegameSummary) != 0U) {
+        status =
+            read_validated_ref(reader, package, "UWorld legacy savegame summary",
+                               "World.LegacySavegameSummary", decoded.legacy_savegame_summary_ref);
+        if (!status) {
+            return std::unexpected(status.error());
         }
     }
-    if (entry.has_script_offsets && static_cast<std::uint64_t>(script_end) > payload.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "UWorld script bounds exceed the export payload",
-                                          GSection));
+    if (!loading_saving) {
+        status = read_validated_ref_array(reader, package, "UWorld Levels", "World.Levels",
+                                          decoded.levels);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = read_validated_ref(reader, package, "UWorld CurrentLevel", "World.CurrentLevel",
+                                    decoded.current_level);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        // FURL member widths are not specified; stop before the URL record and
+        // preserve the remaining non-persistent block bytes opaque.
+        decoded.native_end_offset = reader.position();
+        decoded.opaque_tail_offset = reader.position();
+        decoded.opaque_tail_size = reader.remaining();
+        return decoded;
+    }
+    status =
+        read_validated_ref_array(reader, package, "UWorld ExtraReferencedObjects",
+                                 "World.ExtraReferencedObjects", decoded.extra_referenced_objects);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    status = read_validated_ref_array(reader, package, "UWorld StreamingLevels",
+                                      "World.StreamingLevels", decoded.streaming_levels);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    if ((flags & world_prefix_layout::GWorldNativeFlagPieDuplicate) != 0U) {
+        status = read_int_vector(reader, "UWorld OriginLocation", decoded.pie_origin_location);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = read_int_vector(reader, "UWorld RequestedOriginLocation",
+                                 decoded.pie_requested_origin_location);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        const ValueResult<FString> original = reader.read_fstring(package.limits);
+        if (!original) {
+            return std::unexpected(path_error(ErrorCategory::malformed_structure,
+                                              "UWorld OriginalWorldName FString is truncated",
+                                              "World.OriginalWorldName"));
+        }
+        decoded.pie_original_world_name = original->to_utf8();
+    }
+    if (reader.remaining() != 0U) {
+        return std::unexpected(path_error(ErrorCategory::malformed_structure,
+                                          "UWorld native layout has unexpected trailing bytes",
+                                          "World.Trailing"));
     }
     decoded.native_end_offset = reader.position();
+    return decoded;
+}
+
+ValueResult<LevelNativeDecoded>
+decode_level_native(const Package& package, std::uint32_t export_index, std::uint32_t flags) {
+    if (export_index >= package.exports.size()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
+    }
+    const ExportEntry& entry = package.exports[export_index];
+    const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
+    if (!class_path) {
+        return std::unexpected(class_path.error());
+    }
+    if (*class_path != GLevelClassPath) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Export class is not /Script/Engine.Level", GSection));
+    }
+    if ((flags & world_prefix_layout::GLevelNativeFlagKnownFlags) != flags) {
+        return std::unexpected(path_error(ErrorCategory::invalid_argument,
+                                          "ULevel native flag bits are invalid", "Level.Flags"));
+    }
+    if ((flags & world_prefix_layout::GLevelNativeFlagLegacyTransArray) != 0U) {
+        return std::unexpected(path_error(ErrorCategory::unsupported_operation,
+                                          "Legacy ULevel TTransArray actor layout is not specified",
+                                          "Level.Actors"));
+    }
+    if ((flags & world_prefix_layout::GLevelNativeFlagLegacyLoadBlocks) != 0U) {
+        return std::unexpected(
+            path_error(ErrorCategory::unsupported_operation,
+                       "Legacy ULevel texture-streaming/light/tile load blocks are not specified",
+                       "Level.LegacyBlocks"));
+    }
+    std::span<const std::uint8_t> payload;
+    if (!package.get_export_payload(export_index, payload)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Export payload is unavailable", GSection));
+    }
+    std::uint64_t native_start = 0U;
+    const Status located = locate_native_start(package, entry, payload, true, native_start);
+    if (!located) {
+        return std::unexpected(located.error());
+    }
+    BinaryReader reader(payload, package.byte_swapped);
+    const Status seek = reader.seek(native_start);
+    if (!seek) {
+        return std::unexpected(seek.error());
+    }
+    LevelNativeDecoded decoded;
+    Status status =
+        read_validated_ref_array(reader, package, "ULevel Actors", "Level.Actors", decoded.actors);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    // FURL member widths are not specified; stop before URL and preserve all
+    // following level fields as opaque bytes rather than misparsing them.
+    decoded.opaque_tail_offset = reader.position();
+    decoded.opaque_tail_size = reader.remaining();
+    decoded.native_end_offset = payload.size();
     return decoded;
 }
 
@@ -410,6 +612,39 @@ decode_runtime_cell_mapping(const Package& package, std::span<const std::uint8_t
     decoded.loaded_path = wire.loaded_path;
     decoded.is_editor_only = wire.is_editor_only;
     decoded.property_override_count = wire.property_override_count;
+    decoded.opaque_tail_offset = wire.opaque_tail_offset;
+    decoded.opaque_tail_size = wire.opaque_tail_size;
+    return decoded;
+}
+
+ValueResult<RuntimeCellMappingDecoded>
+decode_runtime_cell_mapping_overrides(const Package& package, std::span<const std::uint8_t> bytes,
+                                      const char* section) {
+    const ValueResult<RuntimeCellMappingDecoded> base =
+        decode_runtime_cell_mapping(package, bytes, section);
+    if (!base) {
+        return base;
+    }
+    BinaryReader reader(bytes, package.byte_swapped);
+    world_prefix_layout::CellMappingContext context(package);
+    LoadArchive archive(reader, context.context());
+    world_prefix_layout::RuntimeCellMappingWire wire;
+    const Status status = world_prefix_layout::transfer_runtime_cell_mapping_overrides(
+        archive, package, wire, section);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    RuntimeCellMappingDecoded decoded = *base;
+    decoded.property_overrides.clear();
+    for (const world_prefix_layout::RuntimeCellPropertyOverrideWire& entry :
+         wire.property_overrides) {
+        RuntimeCellPropertyOverrideDecoded converted;
+        converted.owner_container_id_words = entry.owner_container_id_words;
+        converted.asset_path = entry.asset_path_text;
+        converted.package_name = entry.package_name;
+        converted.container_path = entry.container_path;
+        decoded.property_overrides.push_back(std::move(converted));
+    }
     decoded.opaque_tail_offset = wire.opaque_tail_offset;
     decoded.opaque_tail_size = wire.opaque_tail_size;
     return decoded;

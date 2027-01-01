@@ -90,7 +90,7 @@ void test_decode_record(void) {
     extended.push_back(0x34U);
     extended.push_back(0x12U);
     append_le32(extended, 3U);
-    append_le32(extended, 2U);
+    append_le64(extended, 2U);
     append_le64(extended, 32U);
     libuasset::BulkRecordInfo extended_decoded;
     const libuasset::ValueResult<std::size_t> extended_consumed =
@@ -599,6 +599,53 @@ void test_package_payload_bounds(void) {
     CHECK(shifted_bounds.region_end == 670U);
 }
 
+void test_legacy_compressed_encode_chunk_requirement() {
+    libuasset::BulkCompressedEncodeDesc empty;
+    empty.format = libuasset::BulkCompressedFormat::v2;
+    empty.chunk_size = 8;
+    const libuasset::ValueResult<std::vector<std::uint8_t>> rejected =
+        libuasset::encode_bulk_compressed_stream(empty);
+    CHECK(!rejected.has_value());
+    if (!rejected) {
+        CHECK(rejected.error().category == libuasset::ErrorCategory::invalid_argument);
+    }
+
+    const std::uint8_t single_payload[] = {1U, 2U, 3U};
+    const libuasset::BulkCompressedChunkInput single[] = {{single_payload, 5}};
+    libuasset::BulkCompressedEncodeDesc one;
+    one.format = libuasset::BulkCompressedFormat::legacy_v1;
+    one.chunk_size = 16;
+    one.chunks = single;
+    const libuasset::ValueResult<std::vector<std::uint8_t>> single_bytes =
+        libuasset::encode_bulk_compressed_stream(one);
+    CHECK(single_bytes.has_value());
+    if (single_bytes) {
+        const libuasset::ValueResult<libuasset::BulkCompressedStreamInfo> decoded =
+            libuasset::decode_bulk_compressed_stream(*single_bytes, false, 5);
+        CHECK(decoded.has_value() && decoded->chunks.size() == 1U &&
+              decoded->summary_uncompressed_size == 5 && decoded->summary_compressed_size == 3);
+    }
+
+    const std::uint8_t multi_payloads[2][2] = {{4U, 5U}, {6U}};
+    const libuasset::BulkCompressedChunkInput multi[] = {
+        {std::span<const std::uint8_t>(multi_payloads[0], 2U), 8},
+        {std::span<const std::uint8_t>(multi_payloads[1], 1U), 3},
+    };
+    libuasset::BulkCompressedEncodeDesc many;
+    many.format = libuasset::BulkCompressedFormat::v2;
+    many.chunk_size = 8;
+    many.chunks = multi;
+    const libuasset::ValueResult<std::vector<std::uint8_t>> many_bytes =
+        libuasset::encode_bulk_compressed_stream(many);
+    CHECK(many_bytes.has_value());
+    if (many_bytes) {
+        const libuasset::ValueResult<libuasset::BulkCompressedStreamInfo> decoded =
+            libuasset::decode_bulk_compressed_stream(*many_bytes, false, 11);
+        CHECK(decoded.has_value() && decoded->chunks.size() == 2U &&
+              decoded->chunks[0].compressed_size == 2 && decoded->chunks[1].uncompressed_size == 3);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -608,5 +655,6 @@ int main() {
     test_resolve_payload_offset();
     test_validate_payload_range();
     test_package_payload_bounds();
+    test_legacy_compressed_encode_chunk_requirement();
     return GFailures == 0 ? 0 : 1;
 }

@@ -50,24 +50,24 @@ int main(void) {
     int32_t value = 99;
     REQUIRE(p != NULL);
     {
-        uasset_package* unbounded = uasset_package_create(&error);
-        REQUIRE(unbounded != NULL);
-        REQUIRE(uasset_package_declare_custom_version(unbounded, editor, kNegativeRevision,
-                                                      &error) == UASSET_OK);
-        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
+        uasset_package* older = uasset_package_create(&error);
+        REQUIRE(older != NULL);
+        REQUIRE(uasset_package_declare_custom_version(older, editor, kNegativeRevision, &error) ==
+                UASSET_OK);
+        REQUIRE(uasset_package_find_custom_version(older, editor, &found, &value, &error) ==
                 UASSET_OK);
         REQUIRE(found == 1 && value == kNegativeRevision);
-        uasset_package_release(unbounded);
+        uasset_package_release(older);
     }
     {
-        uasset_package* unbounded = uasset_package_create(&error);
-        REQUIRE(unbounded != NULL);
-        REQUIRE(uasset_package_declare_custom_version(unbounded, editor, kUnresolvedUpperRevision,
-                                                      &error) == UASSET_OK);
-        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
-                UASSET_OK);
-        REQUIRE(found == 1 && value == kUnresolvedUpperRevision);
-        uasset_package_release(unbounded);
+        uasset_package* newer = uasset_package_create(&error);
+        REQUIRE(newer != NULL);
+        REQUIRE(uasset_package_declare_custom_version(newer, editor, kUnresolvedUpperRevision,
+                                                      &error) == UASSET_ERROR_UNSUPPORTED_VERSION);
+        REQUIRE(error.has_custom_version == 1U);
+        REQUIRE(error.custom_version_stored == kUnresolvedUpperRevision);
+        REQUIRE(error.custom_version_bound == 40);
+        uasset_package_release(newer);
     }
     REQUIRE(uasset_package_find_custom_version(p, world, &found, &value, &error) == UASSET_OK);
     REQUIRE(found == 0 && value == 0);
@@ -79,16 +79,18 @@ int main(void) {
             UASSET_ERROR_INVALID_ARGUMENT);
     REQUIRE(uasset_package_declare_custom_version(NULL, world, 1, NULL) ==
             UASSET_ERROR_INVALID_ARGUMENT);
-    REQUIRE(uasset_package_declare_custom_version(p, world, -1, &error) ==
-            UASSET_ERROR_MALFORMED_STRUCTURE);
-    REQUIRE(error.has_custom_version == 1U);
-    REQUIRE(error.has_custom_version_bound == 1U);
-    REQUIRE(error.custom_version_key_words[0] == world.a);
-    REQUIRE(error.custom_version_key_words[1] == world.b);
-    REQUIRE(error.custom_version_key_words[2] == world.c);
-    REQUIRE(error.custom_version_key_words[3] == world.d);
-    REQUIRE(error.custom_version_stored == -1);
-    REQUIRE(error.custom_version_bound == 0);
+    {
+        uasset_package* negative_world = uasset_package_create(&error);
+        REQUIRE(negative_world != NULL);
+        REQUIRE(uasset_package_declare_custom_version(negative_world, world, -1, &error) ==
+                UASSET_OK);
+        REQUIRE(uasset_package_find_custom_version(negative_world, world, &found, &value, &error) ==
+                UASSET_OK);
+        REQUIRE(found == 1 && value == -1);
+        uasset_package_release(negative_world);
+        found = 99;
+        value = 99;
+    }
     REQUIRE(uasset_package_declare_custom_version(p, world, 2, &error) ==
             UASSET_ERROR_UNSUPPORTED_VERSION);
     REQUIRE(error.has_custom_version == 1U);
@@ -124,23 +126,11 @@ int main(void) {
             const size_t world_version_offset =
                 kCustomVersionContainerOffset + kCustomVersionCountSize + kCustomVersionGuidSize;
             store_i32_le(malformed + world_version_offset, kNegativeRevision);
-            uasset_error malformed_error;
-            uasset_package* rejected =
-                uasset_package_open_memory(malformed, length, NULL, &malformed_error);
-            REQUIRE(rejected == NULL);
-            REQUIRE(malformed_error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
-            REQUIRE(malformed_error.no_output == 1U);
-            REQUIRE(malformed_error.path[0] != '\0');
-            REQUIRE(strstr(malformed_error.path, "WorldSettingVer") != NULL);
-            REQUIRE(strstr(malformed_error.limit, "minimum=0") != NULL);
-            REQUIRE(malformed_error.has_custom_version == 1U);
-            REQUIRE(malformed_error.has_custom_version_bound == 1U);
-            REQUIRE(malformed_error.custom_version_key_words[0] == world.a);
-            REQUIRE(malformed_error.custom_version_key_words[1] == world.b);
-            REQUIRE(malformed_error.custom_version_key_words[2] == world.c);
-            REQUIRE(malformed_error.custom_version_key_words[3] == world.d);
-            REQUIRE(malformed_error.custom_version_stored == kNegativeRevision);
-            REQUIRE(malformed_error.custom_version_bound == 0);
+            uasset_error older_error;
+            uasset_package* older_package =
+                uasset_package_open_memory(malformed, length, NULL, &older_error);
+            REQUIRE(older_package != NULL);
+            uasset_package_release(older_package);
 
             store_i32_le(malformed + world_version_offset, 2);
             uasset_error newer_error;

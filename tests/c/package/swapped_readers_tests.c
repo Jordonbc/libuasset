@@ -319,26 +319,28 @@ static void test_swapped_public_buffer_readers(void) {
           placement_sentinel.payload_size == 7777 && consumed == 88U);
 
     /* Legacy compressed bulk framing v2 swapped. */
-    uint8_t framing[43] = {0};
+    uint8_t framing[53] = {0};
     at = 0U;
     put_be64(framing, &at, 0x222222229E2A83C1ULL);
     put_be64(framing, &at, 65536ULL);
-    put_be32(framing, &at, 5U);
-    put_be32(framing, &at, 0U);
-    put_be64(framing, &at, 100ULL);
-    put_be64(framing, &at, 12345ULL);
+    framing[at++] = 5U;
+    put_be64(framing, &at, 4ULL);
+    put_be64(framing, &at, 6ULL);
+    put_be64(framing, &at, 4ULL);
+    put_be64(framing, &at, 6ULL);
     framing[at++] = 1U;
     framing[at++] = 2U;
     framing[at++] = 3U;
+    framing[at++] = 4U;
     uasset_bulk_compressed_framing_info framing_info;
     memset(&framing_info, 0, sizeof(framing_info));
     CHECK(uasset_bulk_compressed_framing_decode(1U, framing, sizeof(framing), &framing_info,
                                                 NULL) == UASSET_OK);
     CHECK(framing_info.format == UASSET_BULK_COMPRESSED_FORMAT_V2 &&
           framing_info.chunk_size == 65536 && framing_info.compressor_name.index == 5 &&
-          framing_info.summary_compressed_size == 100 &&
-          framing_info.summary_uncompressed_size == 12345 &&
-          framing_info.opaque_tail_offset == 40U && framing_info.opaque_tail_size == 3U);
+          framing_info.summary_compressed_size == 4 &&
+          framing_info.summary_uncompressed_size == 6 && framing_info.opaque_tail_offset == 53U &&
+          framing_info.opaque_tail_size == 0U);
     uasset_bulk_compressed_framing_info framing_sentinel = framing_info;
     framing_sentinel.chunk_size = 777;
     CHECK(uasset_bulk_compressed_framing_decode(1U, framing, 20U, &framing_sentinel, NULL) ==
@@ -516,7 +518,7 @@ static void test_swapped_public_buffer_readers(void) {
 
     /* USoundCue swapped graph reference. */
     uint8_t cue[8] = {0};
-    cue[0] = 0x01U;
+    cue[0] = 0x02U;
     cue[1] = 0x02U;
     at = 2U;
     put_be32(cue, &at, (uint32_t)-5);

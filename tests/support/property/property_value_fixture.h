@@ -120,7 +120,7 @@ static inline pv_package pv_make_package(const char* const* extra_names, size_t 
         return result;
     }
     if (uasset_package_declare_custom_version(package, pv_fortnite_key, 273, NULL) != UASSET_OK ||
-        uasset_package_declare_custom_version(package, pv_editor_key, 64, NULL) != UASSET_OK) {
+        uasset_package_declare_custom_version(package, pv_editor_key, 40, NULL) != UASSET_OK) {
         return result;
     }
     uint32_t index = 0U;

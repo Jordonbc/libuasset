@@ -154,18 +154,17 @@ Status validate_unsectioned_offset(std::uint64_t offset, std::uint64_t lower_lim
                                    std::span<const std::uint64_t> section_starts,
                                    std::string_view section) {
     if (offset < lower_limit) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(section) + " offset " + std::to_string(offset) +
-                " lies inside the package summary",
-            std::string(section), offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          std::string(section) + " offset " +
+                                              std::to_string(offset) +
+                                              " lies inside the package summary",
+                                          std::string(section), offset));
     }
     if (offset > header_limit) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(section) + " offset " + std::to_string(offset) +
-                " is outside the header",
-            std::string(section), offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          std::string(section) + " offset " +
+                                              std::to_string(offset) + " is outside the header",
+                                          std::string(section), offset));
     }
     std::uint32_t matches = 0U;
     for (std::uint64_t start : section_starts) {
@@ -174,11 +173,10 @@ Status validate_unsectioned_offset(std::uint64_t offset, std::uint64_t lower_lim
         }
     }
     if (matches != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(section) + " offset " + std::to_string(offset) +
-                " aliases an active section",
-            std::string(section), offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          std::string(section) + " offset " +
+                                              std::to_string(offset) + " aliases an active section",
+                                          std::string(section), offset));
     }
     return {};
 }

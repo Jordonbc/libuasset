@@ -225,10 +225,15 @@ void test_static_mesh_prefix_and_tail() {
 void test_sound_wave_and_cue_roundtrip() {
     for (const bool swapped : {false, true}) {
         SoundWaveNativeWriteDesc desc;
-        desc.flags = 0x0000000DU;
+        desc.flags = 0x0000000EU;
         desc.has_legacy_compression_name = true;
         desc.legacy_compression_name = NameRef{2, 0};
-        const std::uint8_t payload[] = {0xAAU, 0xBBU};
+        std::vector<std::uint8_t> payload;
+        append_u32(payload, 1U, swapped);
+        append_u32(payload, 0U, swapped);
+        append_u32(payload, 0U, swapped);
+        for (std::size_t index = 0U; index < 8U; ++index)
+            payload.push_back(0U);
         desc.opaque_payload = payload;
         desc.compressed_data_guid_words = {1U, 2U, 3U, 4U};
         const ValueResult<std::vector<std::uint8_t>> encoded =
@@ -240,12 +245,14 @@ void test_sound_wave_and_cue_roundtrip() {
             decode_sound_wave_native_tail(swapped, *encoded, true, "test-wire");
         CHECK(decoded.has_value());
         if (decoded) {
-            CHECK(decoded->flags.is_cooked && decoded->flags.loading_behavior == 3U);
+            CHECK(!decoded->flags.is_cooked && decoded->flags.loading_behavior == 3U);
             CHECK(decoded->has_legacy_compression_name &&
                   decoded->legacy_compression_name.index == 2);
-            CHECK(decoded->has_opaque_payload && decoded->opaque_payload_size == 2U);
+            CHECK(decoded->has_opaque_payload && decoded->opaque_payload_size == payload.size());
             CHECK(decoded->compressed_data_guid.a == 1U && decoded->compressed_data_guid.d == 4U);
         }
+        desc.flags = 0x00000001U;
+        CHECK(!encode_sound_wave_native_tail(swapped, desc, "test-wire"));
     }
 }
 

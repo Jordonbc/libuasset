@@ -49,8 +49,10 @@ typedef struct uasset_trailer_payload_input {
  * SavedHash/PayloadTocOffset are recomputed. On any failure the package is
  * unchanged and no output exists.
  *
+ * Readers accept trailer versions 0, 1 and 2; version 0 is read-only here.
+ *
  * @param package Non-NULL package handle.
- * @param version Trailer version (1 or 2).
+ * @param version Trailer version to write (1 or 2).
  * @param payloads Optional array of entries; may be NULL when count is zero.
  * @param count Number of entries.
  * @param error Optional structured error output.
@@ -74,7 +76,7 @@ UASSET_API uasset_status uasset_package_clear_trailer(uasset_package* package, u
  * Borrows the exact encoded FCompressedBuffer for a local UE5 trailer entry.
  *
  * Use uasset_package_get_trailer_info and uasset_package_get_trailer_entry to enumerate
- * the v1/v2 lookup entries. This returns the complete stored buffer, including
+ * the v0/v1/v2 lookup entries. This returns the complete stored buffer, including
  * its header, not the decompressed payload. It does not resolve referenced or
  * virtualized payloads and performs no decoding or additional validation of
  * the encoded format beyond the package reader's structural checks.
@@ -177,9 +179,9 @@ UASSET_API uasset_status uasset_package_find_trailer_payload_by_id(const uasset_
  * header/magic/CRC/block table and agreement of stored CompressedSize/RawSize
  * with the encoded buffer. Referenced entries require nonnegative offsets and
  * are reported as external; virtualized entries require the INDEX_NONE offset
- * and all-ones compressed-size sentinels. Invalid access modes and structural
- * failures return UASSET_ERROR_MALFORMED_STRUCTURE without fabricating payloads.
- * No decompression is performed.
+ * and all-ones compressed-size sentinels and carry no local payload. Invalid
+ * access modes and structural failures return UASSET_ERROR_MALFORMED_STRUCTURE
+ * without fabricating payloads. No decompression is performed.
  */
 UASSET_API uasset_status uasset_package_validate_trailer_payloads(
     const uasset_package* package, uint32_t* out_entry_count, uint32_t* out_local_count,

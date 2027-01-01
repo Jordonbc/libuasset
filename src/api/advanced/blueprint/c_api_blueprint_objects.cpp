@@ -2,6 +2,7 @@
 
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <optional>
@@ -14,6 +15,7 @@
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
 #include "blueprint/blueprint_objects_decode.h"
+#include "blueprint/blueprint_objects_editor_tags.h"
 #include "blueprint/blueprint_value_node.h"
 #include "property/object_property_frame.h"
 
@@ -88,13 +90,19 @@ uasset_status parse_context(const uasset_blueprint_object_context* context,
         context->sparse_class_data_skipped > 1U ||
         context->sparse_class_data_struct_unavailable > 1U ||
         context->user_defined_struct_status_up_to_date > 1U ||
-        context->user_defined_struct_cdo_or_duplicate > 1U) {
+        context->user_defined_struct_cdo_or_duplicate > 1U ||
+        context->sparse_class_data_cooked > 1U ||
+        context->sparse_class_data_overrides_archetype > 1U || context->reserved[0] != 0U ||
+        context->reserved[1] != 0U || context->reserved[2] != 0U) {
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
-                    "uasset_blueprint_object_context flags must be 0 or 1");
+                    "uasset_blueprint_object_context flags must be 0 or 1 with zero reserved");
     }
     out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
     out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
+    out.sparse_class_data_cooked = context->sparse_class_data_cooked != 0U;
     out.sparse_class_data_skipped = context->sparse_class_data_skipped != 0U;
+    out.sparse_class_data_overrides_archetype =
+        context->sparse_class_data_overrides_archetype != 0U;
     out.sparse_class_data_struct_unavailable = context->sparse_class_data_struct_unavailable != 0U;
     out.user_defined_struct_status_up_to_date =
         context->user_defined_struct_status_up_to_date != 0U;
@@ -298,6 +306,15 @@ uasset_status uasset_blueprint_object_get_info(const uasset_blueprint_object* ob
                 decoded.sparse_class_data_struct_unavailable ? 1U : 0U;
             info.sparse_class_data_offset = decoded.sparse_class_data_offset;
             info.sparse_class_data_size = decoded.sparse_class_data_size;
+            if (decoded.has_sparse_class_data) {
+                info.sparse_class_data_state = UASSET_BLUEPRINT_SPARSE_DATA_PRESENT_OPAQUE;
+            } else if (decoded.sparse_class_data_struct_unavailable) {
+                info.sparse_class_data_state = UASSET_BLUEPRINT_SPARSE_DATA_STRUCT_UNAVAILABLE;
+            } else if (decoded.sparse_class_data_skipped) {
+                info.sparse_class_data_state = UASSET_BLUEPRINT_SPARSE_DATA_SKIPPED;
+            } else {
+                info.sparse_class_data_state = UASSET_BLUEPRINT_SPARSE_DATA_ABSENT;
+            }
             info.has_user_struct_data = decoded.has_user_struct_data ? 1U : 0U;
             info.user_struct_data_gate_satisfied =
                 decoded.user_struct_data_gate_satisfied ? 1U : 0U;
@@ -322,6 +339,11 @@ uasset_status uasset_blueprint_object_get_info(const uasset_blueprint_object* ob
             info.has_blueprint_guid = present ? 1U : 0U;
             if (present) {
                 store_guid_bytes(blueprint_guid, info.blueprint_guid);
+                const bool is_zero = blueprint_guid.a == 0U && blueprint_guid.b == 0U &&
+                                     blueprint_guid.c == 0U && blueprint_guid.d == 0U;
+                info.blueprint_guid_is_zero = is_zero ? 1U : 0U;
+                info.blueprint_guid_is_valid = is_zero ? 0U : 1U;
+                info.blueprint_guid_fill_unavailable = is_zero ? 1U : 0U;
             }
             info.parent_class_ref = optional_ref(decoded, ReflectedField::parent_class, present);
             info.has_parent_class = present ? 1U : 0U;
@@ -791,6 +813,207 @@ uasset_status uasset_blueprint_object_get_variable(const uasset_blueprint_object
             return UASSET_OK;
         },
         GSection, "Unexpected Blueprint variable retrieval failure");
+}
+
+/** Owned decoded FEditorTags map. */
+struct uasset_blueprint_editor_tags {
+    /** Decoded sorted entries. */
+    std::vector<libuasset::blueprint_objects::EditorTagEntry> entries;
+};
+
+namespace {
+
+/** Validates the editor-tags context and applies the filtered/FM >= 57 gate. */
+uasset_status validate_editor_tags_context(const uasset_blueprint_editor_tags_context* context,
+                                           bool& swapped, uasset_error* error) {
+    if (context == nullptr) {
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Editor tags context is required");
+    }
+    if (context->struct_size != 0U &&
+        context->struct_size <
+            static_cast<std::uint32_t>(sizeof(uasset_blueprint_editor_tags_context))) {
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "uasset_blueprint_editor_tags_context struct_size is too small");
+    }
+    if (context->swapped > 1U || context->editor_only_filtered > 1U || context->reserved[0] != 0U ||
+        context->reserved[1] != 0U) {
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Editor tags context flags must be 0 or 1 with zero reserved padding");
+    }
+    constexpr std::int32_t kBpgcCookedEditorTagsVersion = 57;
+    if (context->fortnite_main_branch_version < kBpgcCookedEditorTagsVersion ||
+        context->editor_only_filtered == 0U) {
+        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                    "FEditorTags is emitted only for editor-only-filtered/cooked archives at "
+                    "FFortniteMainBranchObjectVersion >= 57; cooked inputs are not admitted");
+    }
+    swapped = context->swapped != 0U;
+    return UASSET_OK;
+}
+
+void release_editor_tags_entry(uasset_blueprint_editor_tags_entry& value) {
+    uasset_string_release(&value.name_text);
+    uasset_string_release(&value.value);
+    std::memset(&value, 0, sizeof(value));
+}
+
+} // namespace
+
+uasset_status
+uasset_blueprint_decode_editor_tags(const uasset_package* package, const uint8_t* data, size_t size,
+                                    const uasset_blueprint_editor_tags_context* context,
+                                    uasset_blueprint_editor_tags** out, size_t* out_consumed,
+                                    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out == nullptr || out_consumed == nullptr ||
+                (data == nullptr && size != 0U)) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package, input, context and outputs are required");
+            }
+            bool swapped = false;
+            const uasset_status context_status =
+                validate_editor_tags_context(context, swapped, error);
+            if (context_status != UASSET_OK) {
+                return context_status;
+            }
+            const std::span<const std::uint8_t> bytes(data, size);
+            std::size_t consumed = 0U;
+            ValueResult<std::vector<libuasset::blueprint_objects::EditorTagEntry>> decoded =
+                libuasset::blueprint_objects::decode_editor_tags(package->package, bytes, swapped,
+                                                                 consumed);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            try {
+                uasset_blueprint_editor_tags* result = new uasset_blueprint_editor_tags();
+                result->entries = std::move(*decoded);
+                *out = result;
+                *out_consumed = consumed;
+                return UASSET_OK;
+            } catch (const std::bad_alloc&) {
+                return fail(error, UASSET_ERROR_INTERNAL,
+                            "Failed to allocate FEditorTags snapshot");
+            }
+        },
+        GSection, "Unexpected FEditorTags decode failure");
+}
+
+uasset_status uasset_blueprint_encode_editor_tags(
+    const uasset_package* package, const uasset_blueprint_editor_tags_entry* entries,
+    size_t entry_count, const uasset_blueprint_editor_tags_context* context, uint8_t** out_data,
+    size_t* out_size, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_data == nullptr || out_size == nullptr ||
+                (entries == nullptr && entry_count != 0U)) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package, entries and outputs are required");
+            }
+            bool swapped = false;
+            const uasset_status context_status =
+                validate_editor_tags_context(context, swapped, error);
+            if (context_status != UASSET_OK) {
+                return context_status;
+            }
+            std::vector<libuasset::blueprint_objects::EditorTagEntry> converted;
+            converted.reserve(entry_count);
+            for (size_t index = 0; index < entry_count; ++index) {
+                const uasset_blueprint_editor_tags_entry& source = entries[index];
+                if (source.struct_size != 0U &&
+                    source.struct_size <
+                        static_cast<std::uint32_t>(sizeof(uasset_blueprint_editor_tags_entry))) {
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                "Editor tags entry struct_size is too small");
+                }
+                libuasset::blueprint_objects::EditorTagEntry entry;
+                entry.name.index = source.name.index;
+                entry.name.number = source.name.number;
+                if (source.name_text.length != 0U) {
+                    if (source.name_text.data == nullptr) {
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Editor tags key text is NULL");
+                    }
+                    entry.name_text.assign(source.name_text.data, source.name_text.length);
+                }
+                if (source.value.length != 0U) {
+                    if (source.value.data == nullptr) {
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Editor tags value text is NULL");
+                    }
+                    entry.value.assign(source.value.data, source.value.length);
+                }
+                converted.push_back(std::move(entry));
+            }
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::blueprint_objects::encode_editor_tags(package->package, converted,
+                                                                 swapped);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            std::uint8_t* buffer =
+                static_cast<std::uint8_t*>(std::malloc(encoded->empty() ? 1U : encoded->size()));
+            if (buffer == nullptr) {
+                return fail(error, UASSET_ERROR_INTERNAL, "Failed to allocate FEditorTags bytes");
+            }
+            if (!encoded->empty()) {
+                std::memcpy(buffer, encoded->data(), encoded->size());
+            }
+            *out_data = buffer;
+            *out_size = encoded->size();
+            return UASSET_OK;
+        },
+        GSection, "Unexpected FEditorTags encode failure");
+}
+
+uint32_t uasset_blueprint_editor_tags_count(const uasset_blueprint_editor_tags* tags) {
+    return tags == nullptr ? 0U : static_cast<uint32_t>(tags->entries.size());
+}
+
+uasset_status uasset_blueprint_editor_tags_get_entry(const uasset_blueprint_editor_tags* tags,
+                                                     uint32_t index,
+                                                     uasset_blueprint_editor_tags_entry* out,
+                                                     uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (tags == nullptr || out == nullptr ||
+                static_cast<std::size_t>(index) >= tags->entries.size()) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Editor tags, index or output is invalid");
+            }
+            const libuasset::blueprint_objects::EditorTagEntry& entry = tags->entries[index];
+            uasset_blueprint_editor_tags_entry result{};
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            result.name.index = entry.name.index;
+            result.name.number = entry.name.number;
+            const uasset_status name_status =
+                copy_string(entry.name_text, &result.name_text, error);
+            if (name_status != UASSET_OK) {
+                return name_status;
+            }
+            const uasset_status value_status = copy_string(entry.value, &result.value, error);
+            if (value_status != UASSET_OK) {
+                release_editor_tags_entry(result);
+                return value_status;
+            }
+            *out = result;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected FEditorTags entry failure");
+}
+
+void uasset_blueprint_editor_tags_entry_release(uasset_blueprint_editor_tags_entry* value) {
+    if (value == nullptr) {
+        return;
+    }
+    release_editor_tags_entry(*value);
+}
+
+void uasset_blueprint_editor_tags_release(uasset_blueprint_editor_tags* tags) {
+    delete tags;
 }
 
 void uasset_blueprint_object_release(uasset_blueprint_object* object) {

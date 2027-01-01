@@ -5,15 +5,20 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "api/common/c_api_bulk_record_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/bulk_data.h"
 
 namespace {
 
+using libuasset::BulkCompressedChunkInput;
+using libuasset::BulkCompressedEncodeDesc;
+using libuasset::BulkCompressedFormat;
 using libuasset::BulkPayloadBounds;
 using libuasset::BulkPayloadRange;
 using libuasset::BulkPlacement;
@@ -21,9 +26,16 @@ using libuasset::BulkRecordInfo;
 using libuasset::EditorBulkDataInfo;
 using libuasset::Error;
 using libuasset::ValueResult;
+using libuasset::c_api_detail::bulk_placement_from_public;
+using libuasset::c_api_detail::bulk_record_fits_public;
+using libuasset::c_api_detail::bulk_record_from_public;
+using libuasset::c_api_detail::copy_c_string;
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::public_bulk_record;
+using libuasset::c_api_detail::public_bulk_record_ext;
+using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
-using libuasset::c_api_detail::tagged_error;
+using libuasset::c_api_detail::valid_bulk_record_ext_size;
 
 constexpr const char* GSection = "bulk-data";
 
@@ -50,61 +62,17 @@ void fill_editor_flag_fields(std::uint32_t flags, uasset_editor_bulk_data_info& 
     out.was_detached = (flags & UASSET_EDITOR_BULK_FLAG_WAS_DETACHED) != 0U ? 1U : 0U;
 }
 
-/** Maps internal placement classification to the public enumeration. */
-std::uint32_t public_placement(BulkPlacement placement) noexcept {
-    switch (placement) {
-    case BulkPlacement::none:
-        return UASSET_BULK_PLACEMENT_NONE;
-    case BulkPlacement::inline_payload:
-        return UASSET_BULK_PLACEMENT_INLINE;
-    case BulkPlacement::end_of_package:
-        return UASSET_BULK_PLACEMENT_END_OF_PACKAGE;
-    case BulkPlacement::separate_file:
-        return UASSET_BULK_PLACEMENT_SEPARATE_FILE;
-    case BulkPlacement::workspace_domain:
-        return UASSET_BULK_PLACEMENT_WORKSPACE_DOMAIN;
-    case BulkPlacement::unknown:
-        return UASSET_BULK_PLACEMENT_UNKNOWN;
+/** Builds public metadata while rejecting duplicate sizes outside the legacy int32 field. */
+bool fill_legacy_record(const BulkRecordInfo& decoded, uasset_bulk_record_info& result,
+                        uasset_error* error) {
+    if (!bulk_record_fits_public(decoded)) {
+        set_bounded_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                          "Duplicate size exceeds int32; use uasset_bulk_record_decode_ext",
+                          GSection);
+        return false;
     }
-    return UASSET_BULK_PLACEMENT_UNKNOWN;
-}
-
-/** Converts public record metadata into the internal decoder model. */
-BulkRecordInfo internal_record(const uasset_bulk_record_info& source) noexcept {
-    BulkRecordInfo record;
-    record.flags = source.flags;
-    record.element_count = source.element_count;
-    record.size_on_disk = source.size_on_disk;
-    record.offset = source.offset;
-    record.has_bad_data_version = source.has_bad_data_version != 0U;
-    record.bad_data_version = source.bad_data_version;
-    record.has_duplicate = source.has_duplicate != 0U;
-    record.duplicate_flags = source.duplicate_flags;
-    record.duplicate_size_on_disk = source.duplicate_size_on_disk;
-    record.duplicate_offset = source.duplicate_offset;
-    record.is_compressed = source.is_compressed != 0U;
-    record.has_unknown_flags = source.has_unknown_flags != 0U;
-    switch (source.placement) {
-    case UASSET_BULK_PLACEMENT_NONE:
-        record.placement = BulkPlacement::none;
-        break;
-    case UASSET_BULK_PLACEMENT_INLINE:
-        record.placement = BulkPlacement::inline_payload;
-        break;
-    case UASSET_BULK_PLACEMENT_END_OF_PACKAGE:
-        record.placement = BulkPlacement::end_of_package;
-        break;
-    case UASSET_BULK_PLACEMENT_SEPARATE_FILE:
-        record.placement = BulkPlacement::separate_file;
-        break;
-    case UASSET_BULK_PLACEMENT_WORKSPACE_DOMAIN:
-        record.placement = BulkPlacement::workspace_domain;
-        break;
-    default:
-        record.placement = BulkPlacement::unknown;
-        break;
-    }
-    return record;
+    result = public_bulk_record(decoded);
+    return true;
 }
 
 } // namespace
@@ -116,8 +84,8 @@ uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data, si
         error,
         [&]() -> uasset_status {
             if (out == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Output and input pointers are required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output and input pointers are required", GSection);
             }
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()
@@ -130,25 +98,42 @@ uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data, si
             }
             uasset_bulk_record_info result;
             std::memset(&result, 0, sizeof(result));
-            result.struct_size = sizeof(result);
-            result.flags = decoded.flags;
-            result.element_count = decoded.element_count;
-            result.size_on_disk = decoded.size_on_disk;
-            result.offset = decoded.offset;
-            result.has_bad_data_version = decoded.has_bad_data_version ? 1U : 0U;
-            result.bad_data_version = decoded.bad_data_version;
-            result.has_duplicate = decoded.has_duplicate ? 1U : 0U;
-            result.duplicate_flags = decoded.duplicate_flags;
-            result.duplicate_size_on_disk = decoded.duplicate_size_on_disk;
-            result.duplicate_offset = decoded.duplicate_offset;
-            result.placement = public_placement(decoded.placement);
-            result.is_compressed = decoded.is_compressed ? 1U : 0U;
-            result.has_unknown_flags = decoded.has_unknown_flags ? 1U : 0U;
+            if (!fill_legacy_record(decoded, result, error)) {
+                return UASSET_ERROR_UNSUPPORTED_OPERATION;
+            }
             *out = result;
             *out_consumed = *consumed;
             return UASSET_OK;
         },
         GSection, "Unexpected bulk record decode failure");
+}
+
+uasset_status uasset_bulk_record_decode_ext(uint8_t swapped, const uint8_t* data, size_t size,
+                                            uasset_bulk_record_info_ext* out, size_t* out_consumed,
+                                            uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (out == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U) ||
+                !valid_bulk_record_ext_size(out->base.struct_size)) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Extended output and input pointers are required",
+                                         GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            BulkRecordInfo decoded;
+            ValueResult<std::size_t> consumed =
+                libuasset::decode_bulk_record(bytes, swapped != 0U, decoded);
+            if (!consumed) {
+                return set_error(error, consumed.error());
+            }
+            *out = public_bulk_record_ext(decoded);
+            *out_consumed = *consumed;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected extended bulk record decode failure");
 }
 
 uasset_status uasset_bulk_record_validate_payload_support(const uasset_bulk_record_info* record,
@@ -157,10 +142,10 @@ uasset_status uasset_bulk_record_validate_payload_support(const uasset_bulk_reco
         error,
         [&]() -> uasset_status {
             if (record == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Bulk record metadata is required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Bulk record metadata is required", GSection);
             }
-            const BulkRecordInfo internal = internal_record(*record);
+            const BulkRecordInfo internal = bulk_record_from_public(*record);
             const libuasset::Status status = libuasset::validate_bulk_payload_support(internal);
             if (!status) {
                 return set_error(error, status.error());
@@ -180,8 +165,8 @@ uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const uint8_t* dat
         error,
         [&]() -> uasset_status {
             if (out == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Output and input pointers are required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output and input pointers are required", GSection);
             }
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()
@@ -222,10 +207,10 @@ uasset_status uasset_package_resolve_bulk_payload_offset(const uasset_package* p
         error,
         [&]() -> uasset_status {
             if (package == nullptr || record == nullptr || out_file_offset == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package, record and output are required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Package, record and output are required", GSection);
             }
-            const BulkRecordInfo internal = internal_record(*record);
+            const BulkRecordInfo internal = bulk_record_from_public(*record);
             const libuasset::Package& source = package->package;
             ValueResult<std::uint64_t> resolved = libuasset::resolve_bulk_payload_offset(
                 internal, source.summary.bulk_data_start_offset, source.summary.versions.ue5);
@@ -253,8 +238,8 @@ uasset_status uasset_package_replace_bulk_region(uasset_package* package, const 
         error,
         [&]() -> uasset_status {
             if (package == nullptr || (data == nullptr && size != 0U)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and bulk data bytes are required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Package and bulk data bytes are required", GSection);
             }
             std::vector<std::uint8_t> replacement;
             if (size != 0U) {
@@ -275,18 +260,16 @@ uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags,
         error,
         [&]() -> uasset_status {
             if (out_flags == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Flag output pointer is required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Flag output pointer is required", GSection);
             }
-            BulkPlacement internal = BulkPlacement::unknown;
-            if (placement == UASSET_BULK_PLACEMENT_INLINE)
-                internal = BulkPlacement::inline_payload;
-            else if (placement == UASSET_BULK_PLACEMENT_END_OF_PACKAGE)
-                internal = BulkPlacement::end_of_package;
-            else
-                return tagged_error(
+            const BulkPlacement internal = bulk_placement_from_public(placement);
+            if (internal != BulkPlacement::inline_payload &&
+                internal != BulkPlacement::end_of_package) {
+                return set_bounded_error(
                     error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Uncooked normalization requires inline or end-of-package placement", GSection);
+            }
             std::uint32_t normalized = 0U;
             const libuasset::Status status =
                 libuasset::normalize_uncooked_bulk_flags(stored_flags, internal, normalized);
@@ -308,30 +291,29 @@ uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_record_info* 
         [&]() -> uasset_status {
             if (record == nullptr || out == nullptr || out_consumed == nullptr ||
                 (payload == nullptr && payload_size != 0U)) {
-                return tagged_error(
+                return set_bounded_error(
                     error, UASSET_ERROR_INVALID_ARGUMENT,
                     "Record, payload, output buffer and consumed pointer are required", GSection);
             }
-            BulkPlacement internal = BulkPlacement::unknown;
-            if (placement == UASSET_BULK_PLACEMENT_INLINE)
-                internal = BulkPlacement::inline_payload;
-            else if (placement == UASSET_BULK_PLACEMENT_END_OF_PACKAGE)
-                internal = BulkPlacement::end_of_package;
-            else
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Uncooked encoding requires inline or end-of-package placement",
-                                    GSection);
+            const BulkPlacement internal = bulk_placement_from_public(placement);
+            if (internal != BulkPlacement::inline_payload &&
+                internal != BulkPlacement::end_of_package) {
+                return set_bounded_error(
+                    error, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                    "Uncooked encoding requires inline or end-of-package placement", GSection);
+            }
             const std::span<const std::uint8_t> payload_span =
                 payload == nullptr ? std::span<const std::uint8_t>()
                                    : std::span<const std::uint8_t>(payload, payload_size);
-            const BulkRecordInfo converted = internal_record(*record);
+            const BulkRecordInfo converted = bulk_record_from_public(*record);
             ValueResult<std::vector<std::uint8_t>> encoded = libuasset::encode_uncooked_bulk_record(
                 converted, internal, payload_span, swapped != 0U);
             if (!encoded)
                 return set_error(error, encoded.error());
             if (encoded->size() > out_capacity)
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Output buffer is too small for encoded bulk record", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output buffer is too small for encoded bulk record",
+                                         GSection);
             std::memcpy(out, encoded->data(), encoded->size());
             *out_consumed = encoded->size();
             return UASSET_OK;
@@ -346,25 +328,57 @@ uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record, u
         error,
         [&]() -> uasset_status {
             if (record == nullptr || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Record, output buffer and consumed pointer are required",
-                                    GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Record, output buffer and consumed pointer are required",
+                                         GSection);
             }
-            const BulkRecordInfo internal = internal_record(*record);
+            const BulkRecordInfo internal = bulk_record_from_public(*record);
             ValueResult<std::vector<std::uint8_t>> encoded =
                 libuasset::encode_bulk_record(internal, swapped != 0U);
             if (!encoded) {
                 return set_error(error, encoded.error());
             }
             if (encoded->size() > out_capacity) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Output buffer is too small for encoded bulk record", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output buffer is too small for encoded bulk record",
+                                         GSection);
             }
             std::memcpy(out, encoded->data(), encoded->size());
             *out_consumed = encoded->size();
             return UASSET_OK;
         },
         GSection, "Unexpected bulk record encode failure");
+}
+
+uasset_status uasset_bulk_record_encode_ext(const uasset_bulk_record_info_ext* record,
+                                            uint8_t swapped, uint8_t* out, size_t out_capacity,
+                                            size_t* out_consumed, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (record == nullptr || out == nullptr || out_consumed == nullptr ||
+                !valid_bulk_record_ext_size(record->base.struct_size)) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Extended record, output buffer and consumed pointer are "
+                                         "required",
+                                         GSection);
+            }
+            const BulkRecordInfo internal = bulk_record_from_public(*record);
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_bulk_record(internal, swapped != 0U);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (encoded->size() > out_capacity) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output buffer is too small for encoded bulk record",
+                                         GSection);
+            }
+            std::memcpy(out, encoded->data(), encoded->size());
+            *out_consumed = encoded->size();
+            return UASSET_OK;
+        },
+        GSection, "Unexpected extended bulk record encode failure");
 }
 
 uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data,
@@ -375,8 +389,8 @@ uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8
         error,
         [&]() -> uasset_status {
             if (out == nullptr || (data == nullptr && size != 0U)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and output are required", GSection);
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Input and output are required", GSection);
             }
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()
@@ -402,4 +416,127 @@ uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8
             return UASSET_OK;
         },
         GSection, "Unexpected compressed bulk framing decode failure");
+}
+
+uasset_status uasset_bulk_compressed_stream_decode(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, int64_t expected_size,
+                                                   uint8_t allow_partial, uint8_t require_zlib,
+                                                   uasset_bulk_compressed_stream_info* info,
+                                                   uasset_bulk_compressed_chunk_info* out_chunks,
+                                                   size_t out_chunks_capacity,
+                                                   uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (info == nullptr || (data == nullptr && size != 0U) ||
+                (out_chunks == nullptr && out_chunks_capacity != 0U)) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Stream input, info and chunk storage are required",
+                                         GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            const libuasset::ValueResult<libuasset::BulkCompressedStreamInfo> decoded =
+                libuasset::decode_bulk_compressed_stream(bytes, swapped != 0U, expected_size,
+                                                         allow_partial != 0U, require_zlib != 0U,
+                                                         GSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            if (decoded->chunks.size() > out_chunks_capacity) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Chunk output capacity is too small", GSection);
+            }
+            uasset_bulk_compressed_stream_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            result.format = static_cast<std::uint32_t>(decoded->format);
+            result.field_swapped = decoded->field_swapped ? 1U : 0U;
+            result.compressor_index = decoded->compressor_index;
+            result.has_custom_compressor_name = decoded->has_custom_compressor_name ? 1U : 0U;
+            result.compression_format = static_cast<std::uint32_t>(decoded->compression_format);
+            result.compression_format_valid = decoded->compression_format_valid ? 1U : 0U;
+            result.chunk_size = decoded->chunk_size;
+            result.summary_compressed_size = decoded->summary_compressed_size;
+            result.summary_uncompressed_size = decoded->summary_uncompressed_size;
+            result.consumed = decoded->consumed;
+            copy_c_string(result.custom_compressor_name, sizeof(result.custom_compressor_name),
+                          decoded->custom_compressor_name);
+            result.chunk_count = decoded->chunks.size();
+            result.out_chunks = out_chunks;
+            result.out_chunks_capacity = out_chunks_capacity;
+            for (std::size_t index = 0U; index < decoded->chunks.size(); ++index) {
+                out_chunks[index].struct_size =
+                    static_cast<std::uint32_t>(sizeof(uasset_bulk_compressed_chunk_info));
+                out_chunks[index].compressed_size = decoded->chunks[index].compressed_size;
+                out_chunks[index].uncompressed_size = decoded->chunks[index].uncompressed_size;
+                out_chunks[index].payload_offset = decoded->chunks[index].payload_offset;
+            }
+            *info = result;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected compressed bulk stream decode failure");
+}
+
+uasset_status uasset_bulk_compressed_stream_encode(const uasset_bulk_compressed_encode_desc* desc,
+                                                   uint8_t* out, size_t out_capacity,
+                                                   size_t* out_size, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (desc == nullptr || out_size == nullptr || (out == nullptr && out_capacity != 0U) ||
+                (desc->chunks == nullptr && desc->chunk_count != 0U)) {
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Encoding description and outputs are required", GSection);
+            }
+            std::vector<BulkCompressedChunkInput> chunks;
+            chunks.reserve(desc->chunk_count);
+            for (std::size_t index = 0U; index < desc->chunk_count; ++index) {
+                const uasset_bulk_compressed_chunk_input& source = desc->chunks[index];
+                if ((source.compressed_data == nullptr && source.compressed_size != 0U) ||
+                    source.uncompressed_size < 0) {
+                    return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                             "Chunk input is invalid", GSection);
+                }
+                chunks.push_back(BulkCompressedChunkInput{
+                    source.compressed_data == nullptr
+                        ? std::span<const std::uint8_t>()
+                        : std::span<const std::uint8_t>(source.compressed_data,
+                                                        source.compressed_size),
+                    source.uncompressed_size});
+            }
+            BulkCompressedEncodeDesc internal;
+            internal.format = desc->format == UASSET_BULK_COMPRESSED_FORMAT_V2
+                                  ? BulkCompressedFormat::v2
+                                  : BulkCompressedFormat::legacy_v1;
+            internal.chunk_size = desc->chunk_size;
+            internal.chunks = chunks;
+            internal.swapped = desc->swapped != 0U;
+            const libuasset::ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_bulk_compressed_stream(internal, GSection);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (out != nullptr) {
+                if (encoded->size() > out_capacity) {
+                    return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                             "Output buffer is too small for encoded stream",
+                                             GSection);
+                }
+                std::memcpy(out, encoded->data(), encoded->size());
+            }
+            *out_size = encoded->size();
+            return UASSET_OK;
+        },
+        GSection, "Unexpected compressed bulk stream encode failure");
+}
+
+uint32_t uasset_bulk_compression_format_from_flags(uint32_t flags) {
+    return static_cast<std::uint32_t>(libuasset::compression_format_from_deprecated_flags(flags));
+}
+
+uint32_t uasset_bulk_v2_compressor_format(uint8_t index, const char* custom_name) {
+    return static_cast<std::uint32_t>(libuasset::compression_format_from_v2_name(
+        index, custom_name == nullptr ? std::string_view() : std::string_view(custom_name)));
 }

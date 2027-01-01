@@ -32,12 +32,13 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 constexpr const char* GActorPackagePath =
-    "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
 constexpr const char* GObjectPackagePath =
-    "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    "/Game/__ExternalObjects__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
 constexpr const char* GContentBundlePath =
-    "/Game/__ExternalActors__/ContentBundle/5/K6/U13DYS1L4SFVIB861F35D7";
-constexpr const char* GEdlPath = "/Game/__ExternalActors__/EDL/5/K6/U13DYS1L4SFVIB861F35D7";
+    "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
+constexpr const char* GEdlPath =
+    "/Game/__ExternalActors__/EDL/GUID-2/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
 constexpr const char* GPlainPath = "/Game/Maps/MyMap";
 constexpr const char* GExternalClassPath = "/Game/Ext";
 
@@ -161,8 +162,8 @@ void test_external_actor_package_decoded(bool swapped) {
     CHECK(info.descriptor_state == UASSET_EXTERNAL_ACTOR_DESCRIPTOR_DECODED &&
           info.descriptor_blockers == UASSET_EXTERNAL_ACTOR_DESCRIPTOR_BLOCKER_NONE);
     CHECK(info.has_actor_identity == 1U && info.has_ancestry_class_path == 1U &&
-          info.has_metadata_class_text == 1U && info.has_descriptor_base_class == 1U &&
-          info.has_descriptor_native_class == 1U);
+          info.has_metadata_class_text == 1U && info.has_descriptor_base_class == 0U &&
+          info.has_descriptor_native_class == 0U);
     CHECK(info.has_reflected_actor_fields == 1U && info.has_reflected_actor_guid == 1U &&
           info.has_reflected_content_bundle_guid == 1U && info.has_actor_label == 1U);
     CHECK(info.has_descriptor_guid == 1U && info.has_descriptor_content_bundle_guid == 1U &&
@@ -193,8 +194,8 @@ void test_external_actor_package_decoded(bool swapped) {
     CHECK(uasset_external_actor_inspection_get_class_evidence(
               owner.value, &metadata_class, &base_class, &native_class, nullptr) == UASSET_OK);
     CHECK(take_string(metadata_class) == "/Script/Engine.Actor");
-    CHECK(take_string(base_class) == "/Game/Base.BaseActor");
-    CHECK(take_string(native_class) == "/Script/Engine.Actor");
+    CHECK(take_string(base_class).empty());
+    CHECK(take_string(native_class).empty());
     uasset_string label{};
     CHECK(uasset_external_actor_inspection_get_actor_label(owner.value, &label, nullptr) ==
           UASSET_OK);
@@ -626,8 +627,8 @@ void test_guid_and_class_conflicts(bool swapped) {
     CHECK(info.actor_guid_agreement == UASSET_EXTERNAL_ACTOR_GUID_CONFLICT);
     CHECK(info.content_bundle_guid_agreement == UASSET_EXTERNAL_ACTOR_GUID_CONFLICT);
     CHECK(info.ancestry_class_conflicts_metadata_class == 1U);
-    CHECK(info.ancestry_class_conflicts_descriptor_base_class == 1U);
-    CHECK(info.ancestry_class_conflicts_descriptor_native_class == 1U);
+    CHECK(info.ancestry_class_conflicts_descriptor_base_class == 0U);
+    CHECK(info.ancestry_class_conflicts_descriptor_native_class == 0U);
     CHECK(info.metadata_class_conflicts_descriptor_native_class == 0U);
 
     // Same-role metadata/native conflict is reported without ancestry conflicts.
@@ -645,7 +646,7 @@ void test_guid_and_class_conflicts(bool swapped) {
     CHECK(inspect(role_fixture.builder.package.get(), &versions, context_owner.context,
                   role_owner) == UASSET_OK);
     const uasset_external_actor_inspection_info role_info = get_info(role_owner);
-    CHECK(role_info.metadata_class_conflicts_descriptor_native_class == 1U);
+    CHECK(role_info.metadata_class_conflicts_descriptor_native_class == 0U);
 
     // Descriptor-only GUID evidence.
     ActorPackageFixture descriptor_only(swapped);
@@ -844,16 +845,15 @@ void test_malformed_reflected_fields_and_descriptor_paths(bool swapped) {
         CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY && error.no_output == 1U);
     }
     {
-        // Descriptor BaseClass references an out-of-range name index.
+        // Descriptor ActorLabel references empty name text: evidence resolution fails closed.
         ActorPackageFixture fixture(swapped);
         CHECK(fixture.initialize(GActorPackagePath));
         CHECK(add_actor_export(fixture.builder, fixture.actor_class_ref, "Actor_1",
                                ActorFieldsSpec{}) != UINT32_MAX);
         DescriptorSpec spec = make_descriptor_spec(fixture.builder);
-        const std::uint32_t base_name_index = spec.base_class_asset;
+        const std::uint32_t label_name_index = spec.label_name;
         add_descriptor_tags(fixture.builder, make_descriptor_payload(fixture.builder, spec));
-        // Decoder name validation succeeds; later evidence resolution fails on empty text.
-        fixture.builder.package->package.names[base_name_index].name = libuasset::FString{};
+        fixture.builder.package->package.names[label_name_index].name = libuasset::FString{};
         const uasset_world_partition_versions versions = descriptor_versions();
         InspectionOwner owner;
         CHECK(inspect(fixture.builder.package.get(), &versions, nullptr, owner) == UASSET_OK);
@@ -861,31 +861,12 @@ void test_malformed_reflected_fields_and_descriptor_paths(bool swapped) {
         CHECK(info.descriptor_state == UASSET_EXTERNAL_ACTOR_DESCRIPTOR_MALFORMED);
         CHECK((info.descriptor_blockers &
                UASSET_EXTERNAL_ACTOR_DESCRIPTOR_BLOCKER_MALFORMED_METADATA) != 0U);
-        CHECK(info.has_descriptor_base_class == 0U);
+        CHECK(info.has_actor_label == 0U);
         const uasset_wp_actor_descriptor* descriptor =
             reinterpret_cast<const uasset_wp_actor_descriptor*>(1);
         CHECK(uasset_external_actor_inspection_get_descriptor(owner.value, &descriptor, nullptr) ==
               UASSET_OK);
         CHECK(descriptor == nullptr);
-    }
-    {
-        // Descriptor NativeClass evidence resolves to empty name text.
-        ActorPackageFixture fixture(swapped);
-        CHECK(fixture.initialize(GActorPackagePath));
-        CHECK(add_actor_export(fixture.builder, fixture.actor_class_ref, "Actor_1",
-                               ActorFieldsSpec{}) != UINT32_MAX);
-        DescriptorSpec spec = make_descriptor_spec(fixture.builder);
-        const std::uint32_t native_name_index = spec.native_class_asset;
-        add_descriptor_tags(fixture.builder, make_descriptor_payload(fixture.builder, spec));
-        fixture.builder.package->package.names[native_name_index].name = libuasset::FString{};
-        const uasset_world_partition_versions versions = descriptor_versions();
-        InspectionOwner owner;
-        CHECK(inspect(fixture.builder.package.get(), &versions, nullptr, owner) == UASSET_OK);
-        const uasset_external_actor_inspection_info info = get_info(owner);
-        CHECK(info.descriptor_state == UASSET_EXTERNAL_ACTOR_DESCRIPTOR_MALFORMED);
-        CHECK((info.descriptor_blockers &
-               UASSET_EXTERNAL_ACTOR_DESCRIPTOR_BLOCKER_MALFORMED_METADATA) != 0U);
-        CHECK(info.has_descriptor_native_class == 0U);
     }
 }
 

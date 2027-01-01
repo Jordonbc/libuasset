@@ -10,7 +10,35 @@
 namespace public_export_manifest::world_family {
 
 /** World-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 77U> GSweptExports = {
+inline constexpr std::array<ExportClassification, 89U> GSweptExports = {
+    ExportClassification{"uasset_actor_native_get_pre_super_owned_component",
+                         "decodes actor native components under allocation failure"},
+    ExportClassification{"uasset_package_decode_actor_component_native",
+                         "decodes actor component native data into an allocated handle under "
+                         "allocation failure"},
+    ExportClassification{"uasset_package_decode_actor_native",
+                         "decodes actor native data and label text under allocation failure"},
+    ExportClassification{"uasset_package_decode_world_native_ex",
+                         "decodes world native data into an allocated handle under allocation "
+                         "failure"},
+    ExportClassification{"uasset_package_decode_world_settings_native",
+                         "decodes world settings native data under allocation failure"},
+    ExportClassification{"uasset_package_encode_actor_native",
+                         "encodes actor native data into allocated output bytes under allocation "
+                         "failure"},
+    ExportClassification{"uasset_package_encode_world_native_full",
+                         "encodes full world native data into allocated output bytes under "
+                         "allocation failure"},
+    ExportClassification{"uasset_package_encode_world_settings_native",
+                         "encodes world settings native data into allocated output bytes under "
+                         "allocation failure"},
+    ExportClassification{"uasset_actor_metadata_check_consistency",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_ofpa_content_bundle_actor_path",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_ofpa_edl_actor_path", "invoked under injected allocation failure"},
+    ExportClassification{"uasset_world_partition_runtime_cell_guid",
+                         "invoked under injected allocation failure"},
     ExportClassification{"uasset_actor_is_main_package_actor",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_actor_metadata_classify_descriptor",
@@ -171,7 +199,19 @@ inline constexpr std::array<ExportClassification, 77U> GSweptExports = {
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** World-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 106U> GExactAllocationFreeExports = {
+inline constexpr std::array<ExportClassification, 112U> GExactAllocationFreeExports = {
+    ExportClassification{"uasset_actor_component_native_get_info",
+                         "copies cached component native info without allocating"},
+    ExportClassification{"uasset_actor_component_native_get_ucs_modified_property",
+                         "copies a stored UCS member reference without allocating"},
+    ExportClassification{"uasset_world_native_get_extra_referenced_object",
+                         "copies a stored extra referenced object without allocating"},
+    ExportClassification{"uasset_world_native_get_streaming_level",
+                         "copies a stored streaming level reference without allocating"},
+    ExportClassification{"uasset_world_partition_guid_type_hash",
+                         "hashes caller GUID words into caller output without allocating"},
+    ExportClassification{"uasset_wp_actor_descriptor_get_component_base_class",
+                         "copies a stored component base class without allocating"},
     ExportClassification{"uasset_world_partition_cityhash64",
                          "hashes caller data into caller output without allocating"},
     ExportClassification{"uasset_world_partition_cityhash64_with_seed",

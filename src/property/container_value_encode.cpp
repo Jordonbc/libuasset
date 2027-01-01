@@ -761,6 +761,11 @@ class Encoder {
     }
 
     Status write_optional(const TypeSpec& type, const Value& value, std::size_t depth) {
+        if ((type.flags & GStepFlagLegacyOptionProperty) != 0U) {
+            return std::unexpected(container_error(
+                ErrorCategory::unsupported_operation,
+                "Legacy OptionProperty is a read-only conversion boundary and cannot be written"));
+        }
         const bool legacy_tag = has_legacy_inner_tag(type);
         const bool present = !value.children.empty();
         if (present && value.children.size() != 1U) {

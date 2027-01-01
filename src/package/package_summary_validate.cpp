@@ -109,8 +109,7 @@ struct ProbeReadRecorder {
         if (reader->position() > shared->max_read_end) {
             shared->max_read_end = reader->position();
         }
-        if (!completed && reader->position() == reader->size() &&
-            reader->size() == shared->bound) {
+        if (!completed && reader->position() == reader->size() && reader->size() == shared->bound) {
             shared->crossed = true;
         }
     }
@@ -420,8 +419,7 @@ ValueResult<bool> probe_layouts_strict(const PackageSummary& summary, BinaryRead
                                        const ParseLimits& limits, std::uint64_t minimum_offset,
                                        std::uint64_t probe_bound) {
     ProbeSharedBound shared{probe_bound, minimum_offset, false};
-    const bool has_gatherable =
-        summary.versions.ue4 >= ue4_version::kSerializeTextInPackages;
+    const bool has_gatherable = summary.versions.ue4 >= ue4_version::kSerializeTextInPackages;
     StrictProbeCandidate candidates[2];
     for (int index = 0; index < 2; ++index) {
         candidates[index].reader = base_reader;
@@ -449,8 +447,8 @@ ValueResult<bool> probe_layouts_strict(const PackageSummary& summary, BinaryRead
             const StrictProbeCandidate& current = candidates[index];
             const StrictProbeCandidate& best = candidates[selected];
             if (current.pending_end < best.pending_end ||
-                (current.pending_end == best.pending_end &&
-                 current.pending_locator && !best.pending_locator)) {
+                (current.pending_end == best.pending_end && current.pending_locator &&
+                 !best.pending_locator)) {
                 selected = index;
             }
         }
@@ -524,10 +522,10 @@ ValueResult<bool> probe_layouts_strict(const PackageSummary& summary, BinaryRead
                                         minimum_offset, limits);
     }
     if (shared.crossed || shared.max_read_end > shared.bound) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Filtered summary layout probe crossed an active section boundary", "summary",
-            shared.bound));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Filtered summary layout probe crossed an active section boundary",
+                       "summary", shared.bound));
     }
     return candidates[1].plausible && !candidates[0].plausible;
 }
@@ -759,17 +757,17 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
                                      std::to_string(summary.data_resource_offset) + ")",
                                  "summary", offsets.data_resource);
         error.path = "summary.DataResourceOffset";
-        error.limit = "absent-sentinel=-1|0";
+        error.limit = "absent-sentinel=-1";
         return std::unexpected(std::move(error));
     }
-    if (summary.data_resource_offset > 0) {
+    if (summary.data_resource_offset >= 0) {
         Error error = make_error(ErrorCategory::unsupported_cooked,
-                                 "DataResourceOffset is positive (" +
+                                 "DataResourceOffset is non-negative (" +
                                      std::to_string(summary.data_resource_offset) +
                                      "), indicating a cooked-only data resource table",
                                  "summary", offsets.data_resource);
         error.path = "summary.DataResourceOffset";
-        error.limit = "absent-sentinel=-1|0";
+        error.limit = "absent-sentinel=-1";
         return std::unexpected(std::move(error));
     }
     if (summary.cell_export_count != 0 || summary.cell_import_count != 0) {

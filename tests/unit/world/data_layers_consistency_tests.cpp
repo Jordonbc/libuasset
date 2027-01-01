@@ -263,8 +263,6 @@ std::string take_text(uasset_string& text) {
 std::vector<std::uint8_t> build_descriptor(bool swapped) {
     std::vector<std::uint8_t> bytes;
     put_word(bytes, 0U, swapped); /* bIsDefaultActorDesc */
-    put_name(bytes, 0U, swapped); /* BaseClass */
-    put_name(bytes, 0U, swapped); /* NativeClass */
     for (std::uint32_t index = 0U; index < 16U; ++index) {
         bytes.push_back(0U);
     }

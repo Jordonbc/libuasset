@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 #include "core/versioning.h"
 #include "format/serialization_archive.h"
@@ -72,6 +73,37 @@ bool legacy_array_struct_requires_inner_tag(std::int32_t ue4, std::int32_t ue5,
 bool legacy_inner_tag_version_mismatch(std::int32_t ue4, std::int32_t ue5) noexcept {
     return ue5 >= ue5_version::kPropertyTagCompleteTypeName ||
            ue4 < ue4_version::kInnerArrayTagInfo;
+}
+
+std::int32_t legacy_option_property_version(const Package& package) noexcept {
+    const std::optional<std::int32_t> version =
+        package.summary.custom_versions.version(kLegacyFOptionPropertyCustomVersionKey);
+    return version.value_or(custom_version::kLegacyFOptionPropertyBeforeCustomVersionWasAdded);
+}
+
+bool legacy_option_property_non_nullable(std::int32_t version, const TypeSpec& inner) noexcept {
+    if (version >= custom_version::kLegacyFOptionPropertyRemoveIsValueNonNullablePointerHack) {
+        return false;
+    }
+    if (inner.type_name == "ClassProperty") {
+        return false;
+    }
+    if (inner.type_name == "ObjectProperty") {
+        return true;
+    }
+    return false;
+}
+
+std::string format_legacy_option_text_slot(bool present, std::string_view inner_json) {
+    if (!present) {
+        return "[false]";
+    }
+    std::string result;
+    result.reserve(inner_json.size() + 8U);
+    result += "[true,";
+    result += inner_json;
+    result.push_back(']');
+    return result;
 }
 
 bool container_count_fits(std::int32_t count, const Limits& limits,

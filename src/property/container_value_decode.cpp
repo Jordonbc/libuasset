@@ -414,7 +414,57 @@ class Decoder {
         return {};
     }
 
+    Status read_legacy_option_property(const TypeSpec& type, std::size_t depth, Value& out) {
+        if (context_.package == nullptr) {
+            return std::unexpected(
+                unsupported("Legacy OptionProperty conversion requires a package context"));
+        }
+        const std::int32_t version = legacy_option_property_version(*context_.package);
+        if (version < custom_version::kLegacyFOptionPropertyBeforeCustomVersionWasAdded ||
+            version > custom_version::kLegacyFOptionPropertyLatest) {
+            return std::unexpected(
+                unsupported("Legacy OptionProperty custom version is outside 0..3"));
+        }
+        const TypeSpec& inner = type.children[0];
+        if (version < custom_version::kLegacyFOptionPropertyAlwaysSavingIsSetForFObjectProperty &&
+            legacy_option_property_non_nullable(version, inner)) {
+            Value child;
+            const Status status = read_value(inner, depth + 1U, child);
+            if (!status)
+                return status;
+            out.children.push_back(std::move(child));
+            return {};
+        }
+        bool present = false;
+        if (!archive_.bool32(present)) {
+            return std::unexpected(
+                malformed("OptionProperty presence must be the archive boolean 0 or 1"));
+        }
+        if (version < custom_version::kLegacyFOptionPropertyConditionalSerializeValue) {
+            Value child;
+            const Status status = read_value(inner, depth + 1U, child);
+            if (!status)
+                return status;
+            if (present) {
+                out.children.push_back(std::move(child));
+            }
+            return {};
+        }
+        if (!present) {
+            return {};
+        }
+        Value child;
+        const Status status = read_value(inner, depth + 1U, child);
+        if (!status)
+            return status;
+        out.children.push_back(std::move(child));
+        return {};
+    }
+
     Status read_optional(const TypeSpec& type, std::size_t depth, Value& out) {
+        if ((type.flags & GStepFlagLegacyOptionProperty) != 0U) {
+            return read_legacy_option_property(type, depth, out);
+        }
         bool present = false;
         if (!archive_.bool32(present)) {
             return std::unexpected(

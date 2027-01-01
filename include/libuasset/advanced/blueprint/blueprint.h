@@ -32,8 +32,7 @@ typedef struct uasset_blueprint_format {
     int32_t file_version_ue4;
     /**
      * FBlueprintsObjectVersion gates. AdvancedContainerSupport is 6 and
-     * EdGraphPinOptimized is 4; EdGraphPinOptimized is outside this decoder's
-     * scope and is not consulted here.
+     * EdGraphPinOptimized is 4 (optimized Pins array gate).
      */
     int32_t blueprints_object_version;
     /**
@@ -44,8 +43,8 @@ typedef struct uasset_blueprint_format {
     /** FReleaseObjectVersion; PinTypeIncludesUObjectWrapperFlag is 32. */
     int32_t release_object_version;
     /**
-     * FUE5MainStreamObjectVersion; EdGraphPinSourceIndex is 50 and is outside
-     * this decoder's scope.
+     * FUE5MainStreamObjectVersion; EdGraphPinSourceIndex is 50 (SourceIndex
+     * pin body field gate).
      */
     int32_t ue5_main_stream_version;
     /**
@@ -325,8 +324,8 @@ UASSET_API uasset_status uasset_package_blueprint_format(const uasset_package* p
  * inline terminal type in the modern Map branch or legacy bIsMap branch;
  * FSimpleMemberReference at UE4 >= 355; bIsConst at UE4 >= 456;
  * bIsUObjectWrapper at Release >= 32; bSerializeAsSinglePrecisionFloat at
- * UE5ReleaseStream >= 36. TerminalCategory and TerminalSubCategory are always
- * FName per section 5.2. The spec does not gate them on PinsStoreFName.
+ * UE5ReleaseStream >= 36. TerminalCategory and TerminalSubCategory follow the
+ * same PinsStoreFName (framework >= 31) FName/FString gate per section 5.1.
  * Stored PinCategory and TerminalCategory text is reported in pin_category and
  * terminal_category; load-time version fixups (double/float to real/double
  * before BlueprintPinsUseRealNumbers >= 29; asset/assetclass to
@@ -505,8 +504,9 @@ UASSET_API uasset_status uasset_blueprint_decode_node_pins_explicit(
     uasset_error* error);
 
 /** Caller-supplied inline FEdGraphTerminalType fields used when a map pin type
- * is encoded. Terminal categories are FName references. All boolean fields
- * must be 0 or 1; fields gated out by the format must be zero. */
+ * is encoded. Terminal category references follow the PinsStoreFName gate
+ * (FString legacy form resolved from the name when framework < 31). All
+ * boolean fields must be 0 or 1; fields gated out by the format must be zero. */
 typedef struct uasset_blueprint_terminal_type_desc {
     /** TerminalCategory FName reference. */
     uasset_name_ref category;
@@ -635,7 +635,11 @@ typedef struct uasset_blueprint_pin_desc {
     uasset_blueprint_pin_ref reference_pass_through_connection;
     /** Editor-only PersistentGuid in little-endian bytes per word. */
     uint8_t persistent_guid[16];
-    /** Editor-only Flags; only persistent bits 0..7 are accepted. */
+    /**
+     * Editor-only Flags bitfield. Persistent bits 0..7 are accepted; unknown
+     * and transacting-only bits are refused on encode (decode preserves the
+     * raw stored value in the decoded pin).
+     */
     uint32_t flags;
 } uasset_blueprint_pin_desc;
 

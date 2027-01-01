@@ -64,9 +64,9 @@ class RecordingSource final : public libuasset::ByteSource {
         }
         if (fail_offset_ != UINT64_MAX && offset <= fail_offset_ &&
             fail_offset_ < offset + dst.size()) {
-            return std::unexpected(libuasset::make_error(
-                libuasset::ErrorCategory::io_error, "injected source failure", "byte-source",
-                offset));
+            return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::io_error,
+                                                         "injected source failure", "byte-source",
+                                                         offset));
         }
         if (!dst.empty()) {
             std::memcpy(dst.data(), bytes_.data() + offset, dst.size());
@@ -574,8 +574,8 @@ void test_thumbnail_sibling_payload_bound() {
         cursor += 4U + 10U;
         append_fstring_at(bytes, cursor, "A");
         cursor += 4U + 2U;
-        patch_i32(bytes, cursor, static_cast<std::int32_t>(entry == 0U ? kFirstPayload
-                                                                        : kSecondPayload));
+        patch_i32(bytes, cursor,
+                  static_cast<std::int32_t>(entry == 0U ? kFirstPayload : kSecondPayload));
         cursor += 4U;
     }
     const std::shared_ptr<RecordingSource> source = std::make_shared<RecordingSource>(bytes);
@@ -584,9 +584,8 @@ void test_thumbnail_sibling_payload_bound() {
     libuasset::Diagnostics diagnostics;
     libuasset::ThumbnailSection section;
     const std::uint64_t starts[] = {kTableOffset};
-    const libuasset::Status status =
-        section.read(reader, static_cast<std::int32_t>(kTableOffset), 320U, limits, diagnostics,
-                     starts);
+    const libuasset::Status status = section.read(reader, static_cast<std::int32_t>(kTableOffset),
+                                                  320U, limits, diagnostics, starts);
     CHECK(!status.has_value());
     if (!status) {
         CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);

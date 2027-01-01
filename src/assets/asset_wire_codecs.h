@@ -233,6 +233,8 @@ struct SoundCuePrefix {
     std::uint8_t needed_for_cooking_strip_flag = 0;
     std::uint8_t unknown_global_bits = 0;
     std::uint8_t has_unknown_global_bits = 0;
+    bool has_strip_flags = false;
+    bool has_sound_cue_graph = false;
     bool has_strip_and_graph = false;
     std::int32_t sound_cue_graph_ref = 0;
     std::uint64_t opaque_tail_offset = 0;
@@ -245,7 +247,20 @@ ValueResult<SoundCuePrefix> decode_sound_cue_prefix(bool byte_swapped,
                                                     bool has_strip_and_graph,
                                                     const char* section = GWireSection);
 
-/** Decoded USoundWave native tail and its opaque payload boundary. */
+/** Sequence gates for decoding one USoundWave native tail. */
+struct SoundWaveNativeDecodeOptions {
+    bool has_legacy_compression_name = false;
+    bool serialize_cue_points = false;
+    bool use_editor_bulk_data = false;
+    bool streaming_disabled = false;
+    bool supports_streaming = true;
+    bool object_reference_collector = false;
+    bool is_streaming_sound = false;
+    bool should_stream_sound = false;
+    bool cooking_save = false;
+};
+
+/** Decoded USoundWave native tail and its documented field boundaries. */
 struct SoundWaveNativeTail {
     SoundWaveFlagsInfo flags;
     bool has_legacy_compression_name = false;
@@ -255,9 +270,29 @@ struct SoundWaveNativeTail {
     bool has_opaque_payload = false;
     std::uint64_t compressed_data_guid_offset = 0;
     Guid compressed_data_guid{};
+    bool has_cue_points = false;
+    std::uint64_t cue_point_count = 0;
+    std::uint64_t cue_points_size = 0;
+    bool has_cooked_format_container = false;
+    std::uint64_t format_count = 0;
+    std::uint64_t cooked_format_container_size = 0;
+    bool has_raw_payload = false;
+    std::uint64_t raw_payload_offset = 0;
+    std::uint64_t raw_payload_size = 0;
+    bool has_streamed_platform_data = false;
+    std::uint64_t streamed_chunk_count = 0;
+    std::uint64_t streamed_platform_data_offset = 0;
+    std::uint64_t streamed_platform_data_size = 0;
+    std::size_t consumed = 0;
 };
 
-/** Decodes the USoundWave native tail (Flags, legacy FName, opaque bytes, GUID). */
+/** Decodes the USoundWave native tail using explicit sequence gates. */
+ValueResult<SoundWaveNativeTail>
+decode_sound_wave_native_tail(bool byte_swapped, std::span<const std::uint8_t> bytes,
+                              const SoundWaveNativeDecodeOptions& options,
+                              const char* section = GWireSection);
+
+/** Decodes the legacy uncooked USoundWave native tail with default gates. */
 ValueResult<SoundWaveNativeTail> decode_sound_wave_native_tail(bool byte_swapped,
                                                                std::span<const std::uint8_t> bytes,
                                                                bool has_legacy_compression_name,
@@ -267,6 +302,7 @@ ValueResult<SoundWaveNativeTail> decode_sound_wave_native_tail(bool byte_swapped
 struct SoundWaveNativeWriteDesc {
     std::uint32_t flags = 0;
     bool has_legacy_compression_name = false;
+    bool use_editor_bulk_data = false;
     NameRef legacy_compression_name{};
     std::span<const std::uint8_t> opaque_payload;
     std::array<std::uint32_t, 4> compressed_data_guid_words{};

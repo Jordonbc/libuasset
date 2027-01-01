@@ -3,6 +3,8 @@
 #include "property/property_values_detail.h"
 
 #include "property/known_tagged_struct_value.h"
+#include "property/native_struct_serializers.h"
+#include "property/native_struct_value_decode.h"
 
 #include <array>
 #include <optional>
@@ -19,6 +21,7 @@ constexpr std::string_view GCoreOwner = "/Script/CoreUObject";
 constexpr std::size_t GMaxStructNameBytes = 128U;
 constexpr std::string_view GTextStructName = "Text";
 constexpr std::string_view GFTextStructName = "FText";
+constexpr std::string_view GSoftClassStructName = "SoftClassPath";
 constexpr std::size_t GGuidWordCount = 4U;
 constexpr std::size_t GGuidWordBytes = 4U;
 
@@ -754,27 +757,45 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         return finish(*decoded);
     }
     const NativeKind kind = native_kind(identity->name);
+    const NativeStructSelectionInfo native_selection = native_struct_selection(identity->name);
     const bool modern = state.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
     const bool native_core_enabled =
         state.versions.ue4_at_least(ue4_version::kNativeImmutableStructs);
+    constexpr std::int32_t GEditorAddedFontFaceAssets = 9;
+    const bool font_data_gate = native_selection.kind != NativeStructKind::font_data ||
+                                state.versions.editor_at_least(GEditorAddedFontFaceAssets);
+    const bool material_input_kind =
+        native_selection.kind == NativeStructKind::expression_input ||
+        native_selection.kind == NativeStructKind::color_material_input ||
+        native_selection.kind == NativeStructKind::scalar_material_input ||
+        native_selection.kind == NativeStructKind::shading_model_material_input ||
+        native_selection.kind == NativeStructKind::substrate_material_input ||
+        native_selection.kind == NativeStructKind::vector_material_input ||
+        native_selection.kind == NativeStructKind::vector2_material_input ||
+        native_selection.kind == NativeStructKind::material_attributes_input;
+    const bool material_input_gate =
+        !material_input_kind ||
+        state.versions.core_at_least(custom_version::kCoreMaterialInputNativeSerialize);
+    const bool native_struct_gate = font_data_gate && material_input_gate;
     const bool binary_flag = source_tag != nullptr && source_tag->has_binary_or_native_serialize;
     const bool bare_element = source_tag == nullptr;
-    if (identity->core_stock &&
-        (identity->name == "SoftObjectPath" || identity->name == "FSoftObjectPath")) {
-        if (binary_flag || !modern || bare_element) {
-            const PropertyTypeSpec soft_type = leaf_type("SoftObjectProperty");
-            const ValueResult<std::uint32_t> decoded = decode_typed_value(
-                state, reader, base_offset, soft_type, parent, role, depth + 1U, true, nullptr);
-            if (!decoded) {
-                return std::unexpected(decoded.error());
-            }
-            const Status named =
-                state.set_text(state.doc.nodes[*decoded].name_text, identity->name);
-            if (!named) {
-                return std::unexpected(named.error());
-            }
-            return finish(*decoded);
+    const bool soft_path_identity =
+        identity->name == "SoftObjectPath" || identity->name == "FSoftObjectPath" ||
+        identity->name == GSoftClassStructName || identity->name == "FSoftClassPath";
+    if (soft_path_identity && (binary_flag || !modern || bare_element)) {
+        // The structured/archive serializer value region is the shared soft
+        // object path encoding (indexed or inline, version-gated).
+        const PropertyTypeSpec soft_type = leaf_type("SoftObjectProperty");
+        const ValueResult<std::uint32_t> decoded = decode_typed_value(
+            state, reader, base_offset, soft_type, parent, role, depth + 1U, true, nullptr);
+        if (!decoded) {
+            return std::unexpected(decoded.error());
         }
+        const Status named = state.set_text(state.doc.nodes[*decoded].name_text, identity->name);
+        if (!named) {
+            return std::unexpected(named.error());
+        }
+        return finish(*decoded);
     }
     if (identity->core_stock &&
         (identity->name == GTextStructName || identity->name == GFTextStructName) &&
@@ -786,6 +807,24 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         }
         state.doc.nodes[*decoded].flags |= GValueFlagBinaryOrNative;
         return finish(*decoded);
+    }
+    if (native_selection.kind != NativeStructKind::none && native_struct_gate) {
+        if (!modern || binary_flag || bare_element) {
+            const ValueResult<std::uint32_t> decoded = decode_native_struct_serializer_value(
+                state, reader, base_offset, identity->name, parent, role, depth);
+            if (!decoded) {
+                return std::unexpected(decoded.error());
+            }
+            return finish(*decoded);
+        }
+    }
+    if (material_input_kind && !material_input_gate && binary_flag && !bare_element) {
+        // Below CoreObjectVersion MaterialInputNativeSerialize the bytes are
+        // tagged/fall-through; an explicit binary/native flag cannot be proven.
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Native material input bytes require the Core material input version gate",
+                       GStructSection));
     }
     // Core immutable structs use native serializers only from UE4 466
     // (Specifications/04-Versioning.md section 3.2). Older packages fall
@@ -806,8 +845,13 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
             ErrorCategory::schema_unresolved, "Unknown binary/native struct requires its schema",
             base_offset + reader.position(), "struct.identity", "binary/native-schema-required"));
     }
-    const bool known =
-        identity->core_stock && (kind != NativeKind::none || known_tagged_struct(identity->name));
+    const bool known_tagged_selection =
+        native_selection.selection == NativeStructSelection::tagged_only ||
+        native_selection.selection == NativeStructSelection::archive_fallthrough;
+    const bool known = (identity->core_stock &&
+                        (kind != NativeKind::none || known_tagged_struct(identity->name))) ||
+                       known_tagged_selection ||
+                       (native_selection.kind != NativeStructKind::none && !native_struct_gate);
     const bool require_exact_unknown = !bare && source_tag != nullptr;
     const ValueResult<std::uint32_t> decoded = decode_tagged_struct_stream(
         state, reader, base_offset, *identity, known, require_exact_unknown, parent, role, depth);

@@ -10,7 +10,28 @@
 namespace public_export_manifest::blueprint_family {
 
 /** Blueprint-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 47> GSweptExports{{
+inline constexpr std::array<ExportClassification, 54> GSweptExports{{
+    ExportClassification{"uasset_blueprint_decode_editor_tags",
+                         "decodes FEditorTags bytes into an allocated snapshot under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_decode_sparse_class_data_from_native_schema",
+                         "builds native schema fields and decodes sparse class data under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_sparse_class_data_from_schema",
+                         "builds schema fields and decodes sparse class data under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_encode_editor_tags",
+                         "encodes FEditorTags entries into allocated output bytes under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_encode_sparse_class_data_from_native_schema",
+                         "builds native schema fields and encodes sparse class data under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_encode_sparse_class_data_from_schema",
+                         "builds schema fields and encodes sparse class data under allocation "
+                         "failure"},
+    ExportClassification{"uasset_blueprint_encode_sparse_class_data_tail",
+                         "encodes a sparse class data tail into allocated output bytes under "
+                         "allocation failure"},
     ExportClassification{"uasset_animation_blueprint_get_target_skeleton",
                          "copies target-skeleton path text and decodes optional fields under "
                          "allocation failure"},
@@ -153,7 +174,10 @@ inline constexpr std::array<ExportClassification, 47> GSweptExports{{
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** Blueprint-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 43> GExactAllocationFreeExports{{
+inline constexpr std::array<ExportClassification, 44> GExactAllocationFreeExports{{
+    ExportClassification{"uasset_blueprint_editor_tags_get_entry",
+                         "copies stored editor tag strings through the C string helper; no C++ "
+                         "allocation point"},
     ExportClassification{"uasset_animation_blueprint_get_info",
                          "copies cached object and animation summary fields into caller storage"},
     ExportClassification{"uasset_blueprint_decode_pin_ref",

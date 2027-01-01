@@ -350,8 +350,8 @@ void test_summary_read_write_and_validation() {
         libuasset::BinaryWriter hash_writer;
         CHECK(libuasset::write_package_summary(hash_writer, *hash_parsed).has_value());
         CHECK(hash_writer.size() == 308U);
-        CHECK(std::equal(hash_writer.bytes().begin(), hash_writer.bytes().end(),
-                         with_hash.begin()));
+        CHECK(
+            std::equal(hash_writer.bytes().begin(), hash_writer.bytes().end(), with_hash.begin()));
     }
 }
 
@@ -485,9 +485,9 @@ void test_summary_rejections() {
         }
     }
     {
-        // Real UE5 editor packages use 0 as the absent DataResourceOffset
-        // sentinel in addition to the documented -1 sentinel; 0 cannot point
-        // at a data-resource table because offset 0 is the package summary.
+        // DataResourceOffset 0 is non-negative and therefore indicates a
+        // cooked-only table; summary validation rejects it, while parsing
+        // preserves the raw value for diagnostics and exact round-trip.
         std::vector<std::uint8_t> bytes = manual;
         patch_u32(bytes, 304, 0U);
         libuasset::BinaryReader reader(bytes);
@@ -496,6 +496,8 @@ void test_summary_rejections() {
         CHECK(parsed.has_value());
         if (parsed) {
             CHECK(parsed->data_resource_offset == 0);
+            check_summary_validation_category(*parsed, 664U, limits,
+                                              libuasset::ErrorCategory::unsupported_cooked);
             libuasset::BinaryWriter writer;
             CHECK(libuasset::write_package_summary(writer, *parsed).has_value());
             CHECK(writer.size() == 308U);
@@ -656,6 +658,33 @@ void test_custom_version_containers() {
         CHECK(reader.position() == 0U);
     }
 
+    // Duplicate keys are not rejected: lookup/set use the first entry.
+    {
+        libuasset::CustomVersionContainer container;
+        container.add(libuasset::CustomVersionEntry{libuasset::kCoreObjectVersionKey, 1,
+                                                    libuasset::FString::empty(), false});
+        container.add(libuasset::CustomVersionEntry{libuasset::kCoreObjectVersionKey, 2,
+                                                    libuasset::FString::empty(), false});
+        const libuasset::CustomVersionEntry* first =
+            container.find(libuasset::kCoreObjectVersionKey);
+        CHECK(first != nullptr && first->version == 1);
+        container.set(libuasset::kCoreObjectVersionKey, 3);
+        CHECK(container.entries().size() == 2U);
+        CHECK(container.entries()[0].version == 3);
+        CHECK(container.entries()[1].version == 2);
+
+        libuasset::BinaryWriter writer;
+        CHECK(container.write(writer, -9).has_value());
+        libuasset::BinaryReader reader(writer.bytes());
+        libuasset::CustomVersionContainer read_container;
+        CHECK(read_container.read(reader, -9, limits).has_value());
+        CHECK(read_container.size() == 2U);
+        if (read_container.size() == 2U) {
+            CHECK(read_container.entries()[0].version == 3);
+            CHECK(read_container.entries()[1].version == 2);
+        }
+    }
+
     // Invalid legacy generations for custom-version serialization.
     {
         libuasset::CustomVersionContainer container;
@@ -665,6 +694,13 @@ void test_custom_version_containers() {
         libuasset::BinaryReader reader(writer.bytes());
         libuasset::CustomVersionContainer read_container;
         CHECK(!read_container.read(reader, 0, limits).has_value());
+    }
+    {
+        std::vector<std::uint8_t> negative_count;
+        append_i32(negative_count, -1);
+        libuasset::BinaryReader reader(negative_count);
+        libuasset::CustomVersionContainer container;
+        CHECK(!container.read(reader, -9, limits).has_value());
     }
     {
         const std::vector<std::uint8_t> empty_bytes;
@@ -699,15 +735,16 @@ void test_custom_version_validation() {
         }
     }
     {
+        // Older revisions (including negative ones without a validator) are
+        // allowed; Invalid is validator-predicate-driven, not a sign check.
         libuasset::CustomVersionContainer container;
         container.set(libuasset::kCoreObjectVersionKey, -1);
+        container.set(libuasset::kEditorObjectVersionKey, -1);
         libuasset::Diagnostics diagnostics;
         libuasset::Status status =
             libuasset::validate_custom_version_container(container, diagnostics);
-        CHECK(!status.has_value());
-        if (!status) {
-            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
-        }
+        CHECK(status.has_value());
+        CHECK(!diagnostics.has_warnings());
     }
     {
         libuasset::CustomVersionContainer container;
@@ -717,6 +754,169 @@ void test_custom_version_validation() {
         libuasset::Diagnostics diagnostics;
         CHECK(libuasset::validate_custom_version_container(container, diagnostics).has_value());
         CHECK(!diagnostics.has_warnings());
+    }
+    {
+        // A registered validator predicate is the sole source of Invalid.
+        const libuasset::Guid key{0xA1B2C3D4U, 0x10203040U, 0x50607080U, 0x90A0B0C0U};
+        const auto validator = [](std::int32_t stored,
+                                  const libuasset::CustomVersionContainer& all) noexcept {
+            return stored != 3 && all.size() >= 1U;
+        };
+        CHECK(libuasset::register_custom_version_with_validator(key, "SyntheticValidatedKey", 10,
+                                                                true, validator)
+                  .has_value());
+        libuasset::CustomVersionContainer accepted;
+        accepted.set(key, 2);
+        libuasset::Diagnostics accepted_diagnostics;
+        CHECK(libuasset::validate_custom_version_container(accepted, accepted_diagnostics)
+                  .has_value());
+        CHECK(!accepted_diagnostics.has_warnings());
+
+        libuasset::CustomVersionContainer rejected;
+        rejected.set(key, 3);
+        libuasset::Diagnostics rejected_diagnostics;
+        const libuasset::Status rejected_status =
+            libuasset::validate_custom_version_container(rejected, rejected_diagnostics);
+        CHECK(!rejected_status.has_value());
+        if (!rejected_status) {
+            CHECK(rejected_status.error().category ==
+                  libuasset::ErrorCategory::malformed_structure);
+            CHECK(rejected_status.error().limit == "validator=false");
+            CHECK(rejected_status.error().custom_version.present);
+            CHECK(rejected_status.error().custom_version.key_words[0] == key.a);
+            CHECK(rejected_status.error().custom_version.stored_version == 3);
+        }
+    }
+}
+
+std::vector<std::uint8_t> build_summary_bytes(libuasset::PackageSummary summary) {
+    summary.total_header_size = 0;
+    libuasset::BinaryWriter placeholder;
+    const libuasset::Status first = libuasset::write_package_summary(placeholder, summary);
+    CHECK(first.has_value());
+    summary.total_header_size = static_cast<std::int32_t>(placeholder.size());
+    libuasset::BinaryWriter writer;
+    const libuasset::Status second = libuasset::write_package_summary(writer, summary);
+    CHECK(second.has_value());
+    return writer.bytes();
+}
+
+libuasset::ValueResult<libuasset::PackageSummary>
+parse_summary_bytes(const std::vector<std::uint8_t>& bytes) {
+    libuasset::BinaryReader reader(bytes);
+    libuasset::ParseLimits limits;
+    return libuasset::read_package_summary(reader, limits, libuasset::SummaryReadOptions{});
+}
+
+void test_version_boundary_gates() {
+    libuasset::ParseLimits limits;
+    {
+        // NamesReferencedFromExportDataCount exists only at UE5 >= 1001.
+        libuasset::PackageSummary older = libuasset::make_default_summary();
+        older.versions.ue5 = 1000;
+        older.name_count = 3;
+        older.names_referenced_from_export_data_count = 1;
+        const std::vector<std::uint8_t> older_bytes = build_summary_bytes(older);
+        const libuasset::ValueResult<libuasset::PackageSummary> parsed_older =
+            parse_summary_bytes(older_bytes);
+        CHECK(parsed_older.has_value());
+        if (parsed_older) {
+            CHECK(parsed_older->names_referenced_from_export_data_count == 3);
+        }
+
+        libuasset::PackageSummary current = libuasset::make_default_summary();
+        current.versions.ue5 = 1001;
+        current.name_count = 3;
+        current.names_referenced_from_export_data_count = 1;
+        const std::vector<std::uint8_t> current_bytes = build_summary_bytes(current);
+        const libuasset::ValueResult<libuasset::PackageSummary> parsed_current =
+            parse_summary_bytes(current_bytes);
+        CHECK(parsed_current.has_value());
+        if (parsed_current) {
+            CHECK(parsed_current->names_referenced_from_export_data_count == 1);
+        }
+    }
+    {
+        // SavedHash exists at UE5 >= 1016; earlier versions carry a legacy Guid.
+        libuasset::PackageSummary hash = libuasset::make_default_summary();
+        hash.versions.ue5 = 1016;
+        hash.has_saved_hash = true;
+        for (std::size_t index = 0U; index < hash.saved_hash.size(); ++index) {
+            hash.saved_hash[index] = static_cast<std::uint8_t>(0x40U + index);
+        }
+        const std::vector<std::uint8_t> hash_bytes = build_summary_bytes(hash);
+        const libuasset::ValueResult<libuasset::PackageSummary> parsed_hash =
+            parse_summary_bytes(hash_bytes);
+        CHECK(parsed_hash.has_value());
+        if (parsed_hash) {
+            CHECK(parsed_hash->has_saved_hash);
+            CHECK(!parsed_hash->has_legacy_guid);
+            CHECK(parsed_hash->saved_hash_offset == 24U);
+            CHECK(parsed_hash->saved_hash[19] == static_cast<std::uint8_t>(0x40U + 19U));
+        }
+
+        libuasset::PackageSummary guid = libuasset::make_default_summary();
+        guid.versions.ue5 = 1015;
+        guid.has_saved_hash = false;
+        guid.has_legacy_guid = true;
+        guid.has_persistent_guid = false;
+        guid.legacy_guid = libuasset::Guid{0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
+        const std::vector<std::uint8_t> guid_bytes = build_summary_bytes(guid);
+        const libuasset::ValueResult<libuasset::PackageSummary> parsed_guid =
+            parse_summary_bytes(guid_bytes);
+        CHECK(parsed_guid.has_value());
+        if (parsed_guid) {
+            CHECK(!parsed_guid->has_saved_hash);
+            CHECK(parsed_guid->has_legacy_guid);
+            CHECK(parsed_guid->legacy_guid == guid.legacy_guid);
+        }
+    }
+    {
+        // TotalHeaderSize is valid from 0 through file size; structural rules
+        // still require the summary end not to exceed it.
+        libuasset::PackageSummary summary = libuasset::make_default_summary();
+        summary.has_saved_hash = false;
+        summary.total_header_size = 0;
+        summary.summary_end_offset = 0;
+        libuasset::Diagnostics diagnostics;
+        CHECK(libuasset::validate_package_summary(summary, 0U, limits, diagnostics).has_value());
+
+        summary.summary_end_offset = 1;
+        CHECK(!libuasset::validate_package_summary(summary, 0U, limits, diagnostics).has_value());
+
+        summary.summary_end_offset = 0;
+        summary.total_header_size = -1;
+        CHECK(!libuasset::validate_package_summary(summary, 0U, limits, diagnostics).has_value());
+
+        summary.total_header_size = 1;
+        CHECK(!libuasset::validate_package_summary(summary, 0U, limits, diagnostics).has_value());
+    }
+    {
+        libuasset::PackageSummary summary = libuasset::make_default_summary();
+        summary.has_saved_hash = false;
+        summary.total_header_size = 308;
+        summary.summary_end_offset = 308;
+        libuasset::Diagnostics diagnostics;
+        summary.data_resource_offset = -1;
+        CHECK(libuasset::validate_package_summary(summary, 308U, limits, diagnostics).has_value());
+        summary.data_resource_offset = -2;
+        CHECK(!libuasset::validate_package_summary(summary, 308U, limits, diagnostics).has_value());
+        summary.data_resource_offset = 0;
+        const libuasset::Status zero =
+            libuasset::validate_package_summary(summary, 308U, limits, diagnostics);
+        CHECK(!zero.has_value());
+        if (!zero) {
+            CHECK(zero.error().category == libuasset::ErrorCategory::unsupported_cooked);
+            CHECK(zero.error().path == "summary.DataResourceOffset");
+            CHECK(zero.error().limit == "absent-sentinel=-1");
+        }
+        summary.data_resource_offset = 8;
+        const libuasset::Status positive =
+            libuasset::validate_package_summary(summary, 308U, limits, diagnostics);
+        CHECK(!positive.has_value());
+        if (!positive) {
+            CHECK(positive.error().category == libuasset::ErrorCategory::unsupported_cooked);
+        }
     }
 }
 
@@ -781,6 +981,7 @@ int main() {
     test_summary_rejections();
     test_custom_version_containers();
     test_custom_version_validation();
+    test_version_boundary_gates();
     test_version_view_predicates();
 
     if (GFailures == 0) {

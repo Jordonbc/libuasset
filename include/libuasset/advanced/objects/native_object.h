@@ -33,7 +33,8 @@ typedef enum uasset_native_object_kind {
     UASSET_NATIVE_OBJECT_STRUCT = 1,
     UASSET_NATIVE_OBJECT_CLASS = 2,
     UASSET_NATIVE_OBJECT_FUNCTION = 3,
-    UASSET_NATIVE_OBJECT_FIELD = 4
+    UASSET_NATIVE_OBJECT_FIELD = 4,
+    UASSET_NATIVE_OBJECT_PROPERTY = 5
 } uasset_native_object_kind;
 
 /**
@@ -173,10 +174,13 @@ typedef struct uasset_native_object_info {
  * class, package and outer identities; a matching resolved path alone is not
  * sufficient. Standalone UField payloads decode the base UObject sequence only
  * because the documented UField Next field is not written in UE 5.9. Pre-UE5
- * frameworks whose UField Next field may be present are rejected rather than
- * guessed because the FFrameworkObjectVersion GUID is not specified. Legacy
- * pre-FProperties schema layouts are rejected; packages with no
- * FCoreObjectVersion entry in the UE5 range use the modern schema layout.
+ * frameworks are rejected rather than guessed. Packages below
+ * FCoreObjectVersion::FProperties decode legacy UStruct layouts (UField Next,
+ * single-reference Children and absent schema list) and synthesize schema
+ * nodes from child UProperty exports; legacy UProperty exports are reported as
+ * UASSET_NATIVE_OBJECT_PROPERTY with a synthesized one-field schema. Packages
+ * with no FCoreObjectVersion entry in the UE5 range use the modern schema
+ * layout.
  *
  * On success *out_object owns all decoded values; release it with
  * uasset_native_object_release. On failure outputs are unchanged. Unsupported
@@ -288,14 +292,16 @@ UASSET_API uasset_status uasset_native_object_get_script_stream(const uasset_nat
                                                                 uasset_error* error);
 
 /**
- * Encodes one supported UField/UStruct/UClass/UFunction export payload.
+ * Encodes one supported UField/UStruct/UClass/UFunction/legacy UProperty
+ * export payload.
  *
  * Re-emits script properties (caller-supplied bytes, or the snapshot's decoded
- * stream when script_stream/script_size are NULL/0), lazy GUID marker, schema
- * property list, script bytecode, kind-specific native fields and opaque
- * trailing bytes in documented order with package byte order. Non-exact
- * objects validate the script stream as a complete class tagged stream ending
- * at None. Exact UClass exports carry no script stream. Pre-UE5/pre-FProperties
+ * stream when script_stream/script_size are NULL/0), lazy GUID marker, modern
+ * schema property list when FCoreObjectVersion >= FProperties, script bytecode,
+ * kind-specific native fields (including legacy UProperty fields below that
+ * gate) and opaque trailing bytes in documented order with package byte order.
+ * Non-exact objects validate the script stream as a complete class tagged
+ * stream ending at None. Exact UClass exports carry no script stream. Pre-UE5
  * layouts, unsupported classes and malformed references/counts are rejected.
  * On success out_data/out_size receive an allocated payload (release with
  * uasset_buffer_release); outputs are unchanged on failure. error may be NULL.

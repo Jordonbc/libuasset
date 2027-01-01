@@ -518,7 +518,8 @@ void test_super_relation_provenance(bool swapped) {
     CHECK(info.used_table_super == 1U && info.used_payload_super == 0U &&
           info.payload_verified == 0U);
 
-    // Unsupported legacy native payload layout also falls back with provenance.
+    // Legacy pre-FProperties payloads decode through the legacy layout, so
+    // their SuperStruct is verified against the table entry.
     Fixture legacy = create_fixture(swapped, GLocalPath);
     CHECK(legacy.package != nullptr);
     if (legacy.package == nullptr) {
@@ -533,8 +534,8 @@ void test_super_relation_provenance(bool swapped) {
     CHECK(resolve_export(legacy, legacy_index, GActorPath, nullptr, info) == UASSET_OK);
     CHECK(info.state == UASSET_CLASS_ANCESTRY_CONFIRMED_COMPATIBLE);
     CHECK(info.reason == UASSET_CLASS_ANCESTRY_REASON_BASE_MATCH && info.depth == 1U);
-    CHECK(info.used_table_super == 1U && info.used_payload_super == 0U &&
-          info.payload_verified == 0U);
+    CHECK(info.used_table_super == 1U && info.used_payload_super == 1U &&
+          info.payload_verified == 1U);
 
     // Unavailable payload also falls back to the table SuperIndex.
     std::uint32_t clear_index = 0U;

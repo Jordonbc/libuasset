@@ -330,7 +330,7 @@ void test_single_delegate_versions_both_endian() {
         value.struct_size = 88U;
         CHECK(uasset_package_decode_script_delegate(
                   package.get(), marker_payload.data(), marker_payload.size(), nullptr, &value,
-                  &consumed, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                  &consumed, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               value.struct_size == 88U);
         std::vector<std::uint8_t> bad_marker = unbound;
         word(bad_marker, 2U, swapped);
@@ -371,7 +371,7 @@ void test_single_delegate_versions_both_endian() {
         value.struct_size = 99U;
         CHECK(uasset_package_decode_script_delegate(package.get(), suffix.data(), suffix.size(),
                                                     nullptr, &value, &consumed,
-                                                    nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               value.struct_size == 99U);
 
         const std::vector<std::uint8_t> suffix_zero =
@@ -479,9 +479,9 @@ void test_multicast_versions_both_endian() {
               entry->payload_size == 0U);
         uasset_delegate_list_release(list);
         list = nullptr;
-        CHECK(uasset_package_decode_multicast_delegate(package.get(), payload_list.data(),
-                                                       payload_list.size(), nullptr, &list,
-                                                       nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+        CHECK(uasset_package_decode_multicast_delegate(
+                  package.get(), payload_list.data(), payload_list.size(), nullptr, &list,
+                  nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               list == nullptr);
 
         const std::vector<std::uint8_t> compactable_payload =

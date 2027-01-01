@@ -5,6 +5,7 @@
 
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -59,11 +60,13 @@ typedef struct uasset_delegate_payload_hook {
  *
  * The bound object is a four-byte package index (0 is unbound) and the
  * function is an eight-byte FName reference (None is no function). A record
- * with dynamic payload bytes requires a supplied payload hook; without one it
- * returns UASSET_ERROR_SCHEMA_UNRESOLVED and out remains unchanged. With a hook
- * payload_text owns malloc-compatible memory and must be released with
- * uasset_script_delegate_value_release (or it is released by list destruction for
- * list entries).
+ * with dynamic payload bytes is decoded by the built-in schema-derived direct
+ * binary codec when no payload hook is supplied; a supplied hook overrides
+ * payload decoding. An unsupported or unknown payload schema fails with
+ * UASSET_ERROR_SCHEMA_UNRESOLVED without skipping the bytes and leaves out
+ * unchanged. With a hook payload_text owns malloc-compatible memory and must be
+ * released with uasset_script_delegate_value_release (or it is released by list
+ * destruction for list entries).
  */
 typedef struct uasset_script_delegate_value {
     /** Size of this structure in bytes, set by the library. */
@@ -117,8 +120,9 @@ typedef struct uasset_delegate_list_value uasset_delegate_list_value;
  * before 262 no payload marker, exactly 262 a four-byte bHasPayload bool,
  * and 263+ a literal "[bHasPayload]" suffix in the function FName string.
  * Byte-swapping follows the package. The input must be consumed exactly.
- * payload_hook may be NULL: a record carrying schema-dependent payload bytes
- * then fails with UASSET_ERROR_SCHEMA_UNRESOLVED. On success consumed receives the
+ * payload_hook may be NULL: built-in schema-derived payload decoding is then
+ * used, and unsupported payload schemas fail with UASSET_ERROR_SCHEMA_UNRESOLVED
+ * rather than skipping bytes. On success consumed receives the
  * exact encoded record size; out is unchanged on error. Callers must release
  * out with uasset_script_delegate_value_release. error may be NULL.
  */
@@ -139,8 +143,9 @@ UASSET_API uasset_status uasset_package_get_delegate_property(
  *
  * The wire form is identical for both: a non-negative int32 invocation
  * count followed by that many ordered FScriptDelegate records. Negative
- * counts, trailing bytes and schema-dependent payload records without a hook
- * are rejected. After reading, compactable records (no function name or a
+ * counts, trailing bytes and unsupported schema-dependent payload records are
+ * rejected; payload_hook NULL selects built-in schema-derived decoding. After
+ * reading, compactable records (no function name or a
  * null target) are removed while preserving the order of the remaining
  * records per the load-time multicast compaction rule; removed records'
  * hook-owned payload text is released before erasure. A zero count or a list
@@ -246,6 +251,119 @@ UASSET_API uasset_status uasset_package_encode_script_delegate(
 UASSET_API uasset_status uasset_package_encode_multicast_delegate(
     const uasset_package* package, const uasset_multicast_delegate_spec* value, uint8_t** out_data,
     size_t* out_size, uasset_error* error);
+
+/**
+ * One descriptor in a dynamic delegate payload schema descriptor array.
+ *
+ * field_name is the parameter name, property_type_name is the property class
+ * name (for example IntProperty or StructProperty), and extended_type_name is
+ * the supplementary type path or None for simple types. Inner descriptors hold
+ * container inner fields (one for array/set/optional, two key/value for map,
+ * both with field_name None; empty otherwise).
+ */
+typedef struct uasset_delegate_payload_field_desc {
+    /** Size of this structure in bytes, 0 or sizeof(uasset_delegate_payload_field_desc). */
+    uint32_t struct_size;
+    /** Parameter FName reference. */
+    uasset_name_ref field_name;
+    /** Property type/class name FName reference. */
+    uasset_name_ref property_type_name;
+    /** Supplementary type path FName reference, or None. */
+    uasset_name_ref extended_type_name;
+    /** Number of recursive inner descriptors. */
+    uint32_t inner_count;
+    /** Contiguous inner descriptors; may be NULL when inner_count is 0. */
+    const struct uasset_delegate_payload_field_desc* inner_fields;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} uasset_delegate_payload_field_desc;
+
+/**
+ * Caller description of one dynamic delegate payload field to encode.
+ *
+ * value_wire holds the ordinary direct binary serialization of this field with
+ * no tag or length prefix; inner descriptors describe container inner fields
+ * and have no value_wire of their own. The built-in encoder validates every
+ * type name and value wire before emitting the descriptor array and binary
+ * payload data; unknown type names are rejected with
+ * UASSET_ERROR_SCHEMA_UNRESOLVED. Payload-bearing delegates are never silently
+ * skipped: decoding an unsupported payload fails rather than draining bytes.
+ */
+typedef struct uasset_delegate_payload_encode_desc {
+    /** Size of this structure in bytes, 0 or sizeof(uasset_delegate_payload_encode_desc). */
+    uint32_t struct_size;
+    /** Top-level payload field descriptors. */
+    const uasset_delegate_payload_field_desc* fields;
+    /** Number of top-level payload fields. */
+    uint32_t field_count;
+    /** Direct binary value wire bytes for each top-level field. */
+    const uint8_t* const* value_wires;
+    /** Exact length of each top-level value wire. */
+    const size_t* value_sizes;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} uasset_delegate_payload_encode_desc;
+
+/**
+ * Encode one dynamic delegate payload from schema descriptors and field wires.
+ *
+ * Emits the schema descriptor array followed by the binary field data in
+ * schema field order with no length prefix. The result can be supplied as
+ * uasset_script_delegate_spec.payload for versions 262 and later. Uses the
+ * package name table and byte order; outputs are allocated with
+ * malloc-compatible storage and released with uasset_buffer_release. On error
+ * both outputs remain unchanged.
+ *
+ * @param package Non-NULL package handle supplying byte order and names.
+ * @param desc Non-NULL payload schema descriptors and field wires.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_encode_delegate_payload(
+    const uasset_package* package, const uasset_delegate_payload_encode_desc* desc,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
+
+/**
+ * Decode one standalone dynamic delegate payload (descriptor array followed by
+ * binary field data, no length prefix) into a property value snapshot.
+ *
+ * Unknown property type names or unresolvable non-core struct schemas fail with
+ * UASSET_ERROR_SCHEMA_UNRESOLVED; payload bytes are never skipped or drained.
+ * The input must be consumed exactly.
+ *
+ * @param package Non-NULL package handle supplying byte order and names.
+ * @param data Pointer to payload bytes; may be NULL when size is zero.
+ * @param size Input byte count.
+ * @param out_value Required output receiving the owned value on success.
+ * @param consumed Required output receiving the exact bytes consumed.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_delegate_payload(const uasset_package* package,
+                                                                const uint8_t* data, size_t size,
+                                                                uasset_property_value** out_value,
+                                                                size_t* consumed,
+                                                                uasset_error* error);
+
+/**
+ * Decode the dynamic delegate payload of one plain tagged DelegateProperty.
+ *
+ * Rejects records with no payload, payload-bearing records that cannot be
+ * decoded through the built-in schema, and trailing bytes. Release success
+ * with uasset_property_value_release; output is unchanged on error.
+ *
+ * @param package Non-NULL package handle.
+ * @param range Non-NULL tagged property stream range containing the delegate.
+ * @param ordinal Zero-based delegate ordinal inside the tagged frame.
+ * @param out_value Required output receiving the owned value on success.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_get_delegate_property_payload(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_property_value** out_value, uasset_error* error);
 
 #ifdef __cplusplus
 }

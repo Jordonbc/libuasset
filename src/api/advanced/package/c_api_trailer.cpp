@@ -81,7 +81,7 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
             if (version == 0) {
                 return trailer_input_error(
                     error, UASSET_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
-                    "Package trailer version 0 layout is unresolved; refusing construction");
+                    "Package trailer version 0 is read-only; refusing construction");
             }
             if (version != static_cast<int32_t>(GTrailerVersionOne) &&
                 version != static_cast<int32_t>(GTrailerVersionTwo)) {

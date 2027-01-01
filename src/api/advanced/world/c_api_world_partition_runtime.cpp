@@ -24,6 +24,7 @@
 #include "package/package_tables.h"
 #include "world/level_property_access.h"
 #include "world/world_native_decode.h"
+#include "world/world_partition_runtime_mapping.h"
 
 struct uasset_wp_data_layer_names {
     std::uint8_t flag = 0U;
@@ -40,6 +41,7 @@ struct uasset_wp_runtime_cell {
 namespace {
 
 using libuasset::ValueResult;
+using libuasset::c_api_detail::copy_public_fstring;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
@@ -267,8 +269,9 @@ uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
-            const ValueResult<libuasset::RuntimeCellMappingDecoded> decoded =
-                libuasset::decode_runtime_cell_mapping(package->package, bytes, GWpRuntimeSection);
+            const ValueResult<libuasset::RuntimeCellMappingTaggedView> decoded =
+                libuasset::decode_wp_runtime_cell_mapping_view(package->package, bytes,
+                                                               GWpRuntimeSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -318,11 +321,10 @@ uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
             result.opaque_tail_offset = decoded->opaque_tail_offset;
             result.opaque_tail_size = decoded->opaque_tail_size;
             *out_info = result;
-            *out_consumed = bytes.size();
-            *out_opaque_data = decoded->opaque_tail_size == 0U
-                                   ? nullptr
-                                   : data + static_cast<std::size_t>(decoded->opaque_tail_offset);
-            *out_opaque_size = static_cast<size_t>(decoded->opaque_tail_size);
+            *out_consumed = decoded->consumed;
+            *out_opaque_data =
+                decoded->opaque_tail_size == 0U ? nullptr : data + decoded->opaque_tail_offset;
+            *out_opaque_size = decoded->opaque_tail_size;
             return UASSET_OK;
         },
         GWpRuntimeSection, "Unexpected runtime cell object mapping decode failure");

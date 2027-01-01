@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/error.h"
@@ -101,7 +103,8 @@ struct BulkRecordInfo {
     std::uint16_t bad_data_version = 0;
     bool has_duplicate = false;
     std::uint32_t duplicate_flags = 0;
-    std::int32_t duplicate_size_on_disk = 0;
+    /** Duplicate payload size; int32 on the wire when Size64Bit is clear, int64 when set. */
+    std::int64_t duplicate_size_on_disk = 0;
     std::int64_t duplicate_offset = 0;
     BulkPlacement placement = BulkPlacement::none;
     bool is_compressed = false;
@@ -139,8 +142,9 @@ ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, 
  * Encodes one FBulkData/FBulkMetaResource record to package byte order.
  *
  * Writes both 32-bit and Size64Bit base forms, the BadDataVersion dummy and
- * Optional duplicate extension. Compressed payloads, runtime-only persisted
- * flags, negative sizes/counts and inconsistent extension fields are refused.
+ * Optional duplicate extension. Runtime-only persisted flags, negative
+ * sizes/counts and inconsistent extension fields are refused. The
+ * SerializeCompressedZLIB flag is preserved as uncooked metadata.
  * Zero-size and zero-element records are encodable.
  *
  * @param record Validated metadata fields to serialize.
@@ -154,10 +158,11 @@ ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& 
  * Normalizes caller-supplied flags for ordinary uncooked record emission.
  *
  * Clears the documented writer-cleared flags (PayloadAtEndOfFile,
- * SerializeCompressedZLIB, ForceSingleElementSerialization,
- * PayloadInSeparateFile, NoOffsetFixUp, WorkspaceDomainPayload) and explicit
- * placement trigger bits, then sets ForceInlinePayload for inline placement or
- * PayloadAtEndOfFile for end-of-package placement. Unknown non-runtime bits
+ * ForceSingleElementSerialization, PayloadInSeparateFile, NoOffsetFixUp,
+ * WorkspaceDomainPayload) and explicit placement trigger bits, then sets
+ * ForceInlinePayload for inline placement or PayloadAtEndOfFile for
+ * end-of-package placement. SerializeCompressedZLIB is preserved on uncooked
+ * saves (cleared only when cooking). Unknown non-runtime bits
  * are preserved. Runtime-only bits are rejected as malformed.
  *
  * @param stored_flags Input record flags.
@@ -171,17 +176,20 @@ Status normalize_uncooked_bulk_flags(std::uint32_t stored_flags, BulkPlacement p
 /**
  * Encodes one ordinary uncooked bulk record with placement normalization.
  *
- * Inline placement appends the supplied raw payload bytes immediately after
+ * Inline placement appends the supplied payload bytes immediately after
  * the encoded record (zero-size payloads emit no byte), requiring
  * payload_size == record.size_on_disk and the caller-provided current offset.
- * End-of-package placement emits the record only and requires no payload bytes
- * here; the package writer places payloads at BulkDataStartOffset. Documented
- * writer-cleared flags are normalized. Compressed/cooked/duplicate/runtime-only
- * forms are refused.
+ * When SerializeCompressedZLIB is set, inline payload bytes must be a complete
+ * legacy Zlib compressed stream (15 section 5.2) and are emitted verbatim; raw
+ * payload bytes are rejected. End-of-package placement emits the record only;
+ * the caller places the payload (a legacy compressed stream when flagged) in
+ * the bulk region at BulkDataStartOffset. Documented writer-cleared flags are
+ * normalized. Cooked/duplicate/runtime-only forms are refused.
  *
  * @param record Record metadata; offset is the caller's current writer position.
  * @param placement Inline or end-of-package placement.
- * @param payload Raw inline payload bytes, or empty for end-of-package.
+ * @param payload Inline payload bytes (raw, or validated legacy compressed
+ *        stream when SerializeCompressedZLIB is set), or empty for end-of-package.
  * @param payload_size Inline payload byte count.
  * @param swapped True for byte-swapped multi-byte fields.
  * @return Encoded record (plus inline payload) or an error.
@@ -302,12 +310,7 @@ enum class BulkCompressedFormat : std::uint32_t {
     v2 = 2U,
 };
 
-/**
- * Decoded legacy compressed bulk framing metadata up to unresolved framing.
- *
- * Chunk-table entries and compressed chunk bytes remain opaque because the
- * exact v2 per-chunk validation framing is unresolved in the reference set.
- */
+/** Decoded framing metadata for a structurally validated legacy compressed stream. */
 struct BulkCompressedFraming {
     /** Detected framing version. */
     BulkCompressedFormat format = BulkCompressedFormat::legacy_v1;
@@ -321,27 +324,190 @@ struct BulkCompressedFraming {
     std::int64_t summary_compressed_size = 0;
     /** Summary total uncompressed bytes field (v2 only). */
     std::int64_t summary_uncompressed_size = 0;
-    /** Offset where the unresolved opaque tail begins. */
+    /** Consumed stream length (ABI-preserved field; equals the whole stream). */
     std::uint64_t opaque_tail_offset = 0;
-    /** Length of the unresolved opaque tail bytes. */
+    /** Unresolved tail length (ABI-preserved field; zero after validation). */
     std::uint64_t opaque_tail_size = 0;
 };
 
 /**
- * Decodes legacy `SerializeCompressedZLIB` header/summary framing metadata.
+ * Decodes legacy `SerializeCompressedZLIB` framing metadata.
  *
- * Reads only the documented first FCompressedChunkInfo tag/chunk size and, for
- * version 2, the compressor FName and summary FCompressedChunkInfo. Per-chunk
- * info entries and compressed chunk bytes remain opaque because exact v2
- * chunk framing validation is not specified in the reference documents. No
- * decompression or codec work is performed. The out parameter is modified only
- * on success.
+ * Performs the full structural v1/v2 validation of
+ * decode_bulk_compressed_stream (header tag/byte order, chunk size, v2
+ * compressor name, summary, chunk table and end-of-stream) and reports the
+ * header/summary fields. The stored v2 compressor name index is exposed in
+ * compressor_name; codec decompression is not performed. The out parameter is
+ * modified only on success.
  *
  * @param data Compressed stream bytes.
  * @param swapped True for byte-swapped multi-byte fields.
- * @return Decoded framing metadata or a malformed_structure Error.
+ * @return Decoded framing metadata or a malformed_structure/
+ *         unsupported_compression Error.
  */
 ValueResult<BulkCompressedFraming>
 decode_bulk_compressed_framing(std::span<const std::uint8_t> data, bool swapped);
+
+/** ECompressionFlags bit values from specification 15 section 5.2. */
+namespace compression_flags {
+inline constexpr std::uint32_t kNone = 0x00U;
+inline constexpr std::uint32_t kZlibDeprecated = 0x01U;
+inline constexpr std::uint32_t kGzipDeprecated = 0x02U;
+inline constexpr std::uint32_t kCustomDeprecated = 0x04U;
+inline constexpr std::uint32_t kDeprecatedFormatMask = 0x0FU;
+inline constexpr std::uint32_t kBiasMemory = 0x10U;
+inline constexpr std::uint32_t kBiasSpeed = 0x20U;
+inline constexpr std::uint32_t kSourceIsPadded = 0x80U;
+inline constexpr std::uint32_t kOptionsMask = 0xF0U;
+inline constexpr std::uint32_t kForPackaging = 0x100U;
+inline constexpr std::uint32_t kForPurposeMask = 0xF00U;
+inline constexpr std::uint32_t kValidMask = kDeprecatedFormatMask | kOptionsMask | kForPurposeMask;
+} // namespace compression_flags
+
+/** Built-in compression format identifiers mapped from flags and v2 names. */
+enum class CompressionFormat : std::uint8_t {
+    none = 0,
+    zlib = 1,
+    gzip = 2,
+    oodle = 3,
+    lz4 = 4,
+    custom = 5,
+};
+
+/** Codec level bias selected from ECompressionFlags. */
+enum class CompressionLevelBias : std::uint8_t {
+    default_level = 0,
+    fastest = 1,
+    best = 2,
+};
+
+/** Oodle usage selection derived from ECompressionFlags. */
+enum class OodleUsage : std::uint8_t {
+    fast = 0,
+    hyper_fast2 = 1,
+    normal = 2,
+    optimal2 = 3,
+};
+
+/** Oodle compressor ids verified in specification 15. */
+enum class OodleCompressor : std::uint8_t {
+    not_set = 0,
+    selkie = 1,
+    mermaid = 2,
+    kraken = 3,
+    leviathan = 4,
+};
+
+/** Returns true when compression flags contain only documented bits. */
+bool compression_flags_valid(std::uint32_t flags) noexcept;
+
+/** Maps deprecated low-nibble compression flags to a format (None otherwise). */
+CompressionFormat compression_format_from_deprecated_flags(std::uint32_t flags) noexcept;
+
+/** Selects Zlib/LZ4HC level bias from ECompressionFlags. */
+CompressionLevelBias compression_level_bias(std::uint32_t flags) noexcept;
+
+/** Selects the Oodle compressor/usage pair from ECompressionFlags. */
+void oodle_compression_selection(std::uint32_t flags, OodleCompressor& compressor,
+                                 OodleUsage& usage) noexcept;
+
+/**
+ * Maps a v2 compressor name index and optional custom string to a format.
+ *
+ * Index 0 uses the custom string (matching built-in names case-insensitively);
+ * 1=None, 2=Oodle, 3=Zlib, 4=Gzip, 5=LZ4. Unknown indices map to None.
+ */
+CompressionFormat compression_format_from_v2_name(std::uint8_t index,
+                                                  std::string_view custom_name) noexcept;
+
+/** Encoded compressor name index for a built-in format. */
+std::uint8_t compression_v2_name_index(CompressionFormat format) noexcept;
+
+/** One validated compressed chunk descriptor inside a legacy stream. */
+struct BulkCompressedChunkInfo {
+    /** Compressed payload byte count. */
+    std::int64_t compressed_size = 0;
+    /** Uncompressed byte count expected after decompression. */
+    std::int64_t uncompressed_size = 0;
+    /** Absolute byte offset of compressed payload bytes within the stream. */
+    std::uint64_t payload_offset = 0;
+};
+
+/** Fully framed and structurally validated legacy SerializeCompressed stream. */
+struct BulkCompressedStreamInfo {
+    /** Detected v1/v2 framing version. */
+    BulkCompressedFormat format = BulkCompressedFormat::legacy_v1;
+    /** True when multi-byte fields use byte-swapped wire encoding. */
+    bool field_swapped = false;
+    /** Effective chunk size used to derive the chunk count. */
+    std::int64_t chunk_size = 0;
+    /** Stored v2 compressor index; 0 for v1 (implicit Zlib). */
+    std::uint8_t compressor_index = 0;
+    /** True when v2 stored a custom compressor string. */
+    bool has_custom_compressor_name = false;
+    /** Custom compressor string (empty unless has_custom_compressor_name). */
+    std::string custom_compressor_name;
+    /** Mapped compression format for the stream. */
+    CompressionFormat compression_format = CompressionFormat::zlib;
+    /** True when the selected format is valid for legacy decompression. */
+    bool compression_format_valid = false;
+    /** Summary total compressed payload byte count. */
+    std::int64_t summary_compressed_size = 0;
+    /** Summary total uncompressed byte count. */
+    std::int64_t summary_uncompressed_size = 0;
+    /** Validated chunk table entries in stream order. */
+    std::vector<BulkCompressedChunkInfo> chunks;
+    /** Total stream bytes consumed (must equal input size for exact streams). */
+    std::size_t consumed = 0;
+};
+
+/**
+ * Decodes and structurally validates a complete legacy SerializeCompressed
+ * v1/v2 chunk stream.
+ *
+ * Validates the header tag (both byte orders), chunk-size bounds, v2
+ * compressor-name index/string mapping, summary bounds, chunk count formula
+ * ceil(UncompressedSize/chunkSize), per-chunk non-negative sizes, exact chunk
+ * sums matching the summary, and end-of-stream with no trailing bytes. No
+ * decompression is performed. When require_zlib is true (default), any
+ * non-Zlib compressor is rejected as unsupported_compression. expected_size < 0
+ * disables the read-length check; otherwise summary uncompressed must equal
+ * expected_size, or when allow_partial is true must be in [0, expected_size].
+ */
+ValueResult<BulkCompressedStreamInfo>
+decode_bulk_compressed_stream(std::span<const std::uint8_t> data, bool archive_swapped,
+                              std::int64_t expected_size = -1, bool allow_partial = false,
+                              bool require_zlib = true, const char* section = "bulk-data");
+
+/** One prepared compressed chunk supplied to the framing encoder. */
+struct BulkCompressedChunkInput {
+    /** Pre-compressed chunk payload bytes (codec bitstream permitted opaque). */
+    std::span<const std::uint8_t> compressed;
+    /** Uncompressed byte count of this chunk. */
+    std::int64_t uncompressed_size = 0;
+};
+
+/** Description of a legacy v1/v2 compressed stream to frame. */
+struct BulkCompressedEncodeDesc {
+    /** Framing version to emit. */
+    BulkCompressedFormat format = BulkCompressedFormat::v2;
+    /** Chunk size in (0, INT32_MAX). */
+    std::int64_t chunk_size = 131072;
+    /** Chunk descriptors in stream order. */
+    std::span<const BulkCompressedChunkInput> chunks;
+    /** Byte order of emitted fields. */
+    bool swapped = false;
+};
+
+/**
+ * Frames pre-compressed chunks into a structurally valid legacy stream.
+ *
+ * Only Zlib is accepted as the compressor (v2 emits index 3, v1 is implicit
+ * Zlib). Chunk uncompressed sizes must match the chunk-size split of their sum
+ * and exactly cover the declared total. No codec compression is performed.
+ */
+ValueResult<std::vector<std::uint8_t>>
+encode_bulk_compressed_stream(const BulkCompressedEncodeDesc& desc,
+                              const char* section = "bulk-data");
 
 } // namespace libuasset

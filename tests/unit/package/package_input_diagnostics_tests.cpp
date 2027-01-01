@@ -91,8 +91,10 @@ void test_summary_diagnostic_fields() {
          "summary.CompressionFlags", kCompressionFlagsOffset, "required=0", "0x00000007"},
         {kCompressedChunksCountOffset, 1U, libuasset::ErrorCategory::unsupported_compression,
          "summary.CompressedChunks", kCompressedChunksCountOffset, "count=0", "count 1"},
+        {kDataResourceOffset, 0U, libuasset::ErrorCategory::unsupported_cooked,
+         "summary.DataResourceOffset", kDataResourceOffset, "absent-sentinel=-1", "0"},
         {kDataResourceOffset, 4U, libuasset::ErrorCategory::unsupported_cooked,
-         "summary.DataResourceOffset", kDataResourceOffset, "absent-sentinel=-1|0", "4"},
+         "summary.DataResourceOffset", kDataResourceOffset, "absent-sentinel=-1", "4"},
     };
     for (const DiagnosticCase& test_case : cases) {
         std::vector<std::uint8_t> bytes = golden;

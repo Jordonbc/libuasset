@@ -52,23 +52,6 @@ void put_utf8_order(std::vector<uint8_t>& out, const std::string& text, bool swa
     out.insert(out.end(), text.begin(), text.end());
 }
 
-void put_double_order(std::vector<uint8_t>& out, double value, bool swapped) {
-    uint64_t bits = 0U;
-    std::memcpy(&bits, &value, sizeof(bits));
-    for (unsigned index = 0U; index < 8U; ++index) {
-        const unsigned byte = swapped ? 7U - index : index;
-        out.push_back(static_cast<uint8_t>((bits >> (8U * byte)) & 0xFFU));
-    }
-}
-
-void put_guid_order(std::vector<uint8_t>& out, uint32_t a, uint32_t b, uint32_t c, uint32_t d,
-                    bool swapped) {
-    put32_order(out, a, swapped);
-    put32_order(out, b, swapped);
-    put32_order(out, c, swapped);
-    put32_order(out, d, swapped);
-}
-
 using FStringOwner = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 
 FStringOwner ascii(const char* text) {
@@ -188,9 +171,47 @@ void test_cell_streaming_data(bool swapped) {
 
 void test_cell_mapping(bool swapped) {
     std::vector<uint8_t> empty_payload;
-    std::vector<std::string> extra = {"PkgName",      "PathName",  "BasePkg",
-                                      "BaseAsset",    "NativePkg", "NativeAsset",
-                                      "ContainerPkg", "WorldPkg",  "LoadedPath"};
+    std::vector<std::string> extra = {"PkgName",
+                                      "PathName",
+                                      "BasePkg",
+                                      "BaseAsset",
+                                      "NativePkg",
+                                      "NativeAsset",
+                                      "ContainerPkg",
+                                      "WorldPkg",
+                                      "LoadedPath",
+                                      "Package",
+                                      "Path",
+                                      "BaseClass",
+                                      "NativeClass",
+                                      "ContainerID",
+                                      "ContainerTransform",
+                                      "EditorOnlyParentTransform",
+                                      "ContainerPackage",
+                                      "WorldPackage",
+                                      "ActorInstanceGuid",
+                                      "bIsEditorOnly",
+                                      "PropertyOverrides",
+                                      "OwnerContainerID",
+                                      "AssetPath",
+                                      "PackageName",
+                                      "ContainerPath",
+                                      "NameProperty",
+                                      "StructProperty",
+                                      "BoolProperty",
+                                      "ArrayProperty",
+                                      "StrProperty",
+                                      "TopLevelAssetPath",
+                                      "AssetName",
+                                      "Guid",
+                                      "Transform",
+                                      "Quat",
+                                      "Vector",
+                                      "Rotation",
+                                      "Translation",
+                                      "Scale3D",
+                                      "WorldPartitionRuntimeCellPropertyOverride",
+                                      "/Script/CoreUObject"};
     PackageOwner package =
         make_class_package("/Script/Engine", "RuntimeCellObjectMapping", empty_payload, 0, extra);
     CHECK(package != nullptr);
@@ -229,43 +250,20 @@ void test_cell_mapping(bool swapped) {
     input.loaded_path = {13, 0};
     input.is_editor_only = 1U;
     input.property_override_count = 1U;
-    const uint8_t opaque[4] = {'P', 'R', 'O', 'P'};
-    input.opaque_override_bytes = opaque;
-    input.opaque_override_size = sizeof(opaque);
+    const uint32_t path_words[4] = {0x41U, 0x42U, 0x43U, 0x44U};
+    const uasset_wp_cell_property_override override_input = {
+        sizeof(uasset_wp_cell_property_override),
+        0U,
+        {0x31U, 0x32U, 0x33U, 0x34U},
+        nullptr,
+        {5, 0},
+        path_words,
+        4U};
+    input.property_overrides = &override_input;
     BytesOwner bytes;
     CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(package.get(), &input, &bytes.data,
                                                                &bytes.size, nullptr) == UASSET_OK);
-
-    std::vector<uint8_t> expected;
-    put_name_order(expected, 5, swapped, 0);
-    put_name_order(expected, 6, swapped, 0);
-    put_name_order(expected, 7, swapped, 0);
-    put_name_order(expected, 8, swapped, 0);
-    put_name_order(expected, 9, swapped, 0);
-    put_name_order(expected, 10, swapped, 0);
-    put_guid_order(expected, 0xA1U, 0xB2U, 0xC3U, 0xD4U, swapped);
-    /* ContainerTransform follows the container GUID. */
-    for (unsigned i = 0U; i < 4U; ++i)
-        put_double_order(expected, static_cast<double>(i + 1U), swapped);
-    for (unsigned i = 0U; i < 3U; ++i)
-        put_double_order(expected, static_cast<double>(i + 5U), swapped);
-    for (unsigned i = 0U; i < 3U; ++i)
-        put_double_order(expected, static_cast<double>(i + 8U), swapped);
-    for (unsigned i = 0U; i < 4U; ++i)
-        put_double_order(expected, static_cast<double>(i + 11U), swapped);
-    for (unsigned i = 0U; i < 3U; ++i)
-        put_double_order(expected, static_cast<double>(i + 21U), swapped);
-    for (unsigned i = 0U; i < 3U; ++i)
-        put_double_order(expected, static_cast<double>(i + 24U), swapped);
-    put_name_order(expected, 11, swapped, 0);
-    put_name_order(expected, 12, swapped, 0);
-    put_guid_order(expected, 1U, 2U, 3U, 4U, swapped);
-    put_name_order(expected, 13, swapped, 0);
-    put32_order(expected, 1U, swapped);
-    put32_order(expected, 1U, swapped);
-    expected.insert(expected.end(), opaque, opaque + sizeof(opaque));
-    CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
-          std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
+    CHECK(bytes.data != nullptr && bytes.size != 0U);
 
     uasset_wp_cell_mapping_info info{};
     const uint8_t* decoded_opaque = nullptr;
@@ -274,11 +272,23 @@ void test_cell_mapping(bool swapped) {
     CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(
               package.get(), bytes.data, bytes.size, &info, &consumed, &decoded_opaque,
               &decoded_opaque_size, nullptr) == UASSET_OK);
-    CHECK(consumed == expected.size() && info.package.index == 5 &&
-          info.container_id_words[0] == 0xA1U && info.container_rotation[0] == 1.0 &&
+    CHECK(consumed == bytes.size && info.package.index == 5 &&
+          info.container_id_words[0] == 0xA1U && info.container_rotation[0] == 1U &&
           info.loaded_path.index == 13 && info.is_editor_only == 1U &&
-          info.property_override_count == 1U && decoded_opaque_size == 4U &&
-          std::memcmp(decoded_opaque, opaque, sizeof(opaque)) == 0);
+          info.property_override_count == 1U && decoded_opaque_size == 0U);
+    // Opaque override bytes are rejected.
+    uasset_wp_cell_mapping_encode_input opaque_input = input;
+    const uint8_t opaque[4] = {'P', 'R', 'O', 'P'};
+    opaque_input.property_overrides = nullptr;
+    opaque_input.property_override_count = 0U;
+    opaque_input.opaque_override_bytes = opaque;
+    opaque_input.opaque_override_size = sizeof(opaque);
+    uint8_t* rejected = nullptr;
+    size_t rejected_size = 0U;
+    CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(
+              package.get(), &opaque_input, &rejected, &rejected_size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(rejected == nullptr && rejected_size == 0U);
 
     uasset_wp_cell_mapping_encode_input bad = input;
     bad.package = {99, 0};

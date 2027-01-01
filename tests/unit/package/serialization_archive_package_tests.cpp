@@ -71,10 +71,10 @@ PackageFileVersion make_versions(std::int32_t ue4, std::int32_t ue5) {
 
 ExportEntry make_export_entry(std::int64_t serial_size, std::int64_t serial_offset) {
     ExportEntry entry;
-    entry.class_index = -2;
+    entry.class_index = -1;
     entry.super_index = 0;
-    entry.template_index = 3;
-    entry.outer_index = 4;
+    entry.template_index = 1;
+    entry.outer_index = 1;
     entry.object_name = NameRef{0, 0};
     entry.object_flags = 0x1234U;
     entry.serial_size = serial_size;
@@ -268,14 +268,14 @@ void test_export_gate_boundaries_roundtrip(bool swapped) {
         ExportTable parsed;
         std::uint64_t end_offset = 0U;
         const libuasset::Status status = parsed.read(reader, 1, 8, versions, names, framed.size(),
-                                                     limits, diagnostics, end_offset);
+                                                     limits, diagnostics, end_offset, 1);
         CHECK(status.has_value());
         CHECK(end_offset == framed.size());
         if (status.has_value() && parsed.size() == 1U) {
             CHECK(parsed[0].serial_size == table[0].serial_size);
             CHECK(parsed[0].serial_offset == table[0].serial_offset);
             if (test.has_template) {
-                CHECK(parsed[0].template_index == 3);
+                CHECK(parsed[0].template_index == 1);
             }
             if (test.has_guid) {
                 CHECK(
@@ -357,8 +357,8 @@ void test_export_truncation_error(bool swapped) {
     Diagnostics diagnostics;
     ExportTable parsed;
     std::uint64_t end_offset = 0U;
-    const libuasset::Status status =
-        parsed.read(reader, 1, 8, versions, names, framed.size(), limits, diagnostics, end_offset);
+    const libuasset::Status status = parsed.read(reader, 1, 8, versions, names, framed.size(),
+                                                 limits, diagnostics, end_offset, 1);
     CHECK(!status.has_value());
     if (!status.has_value()) {
         CHECK(status.error().category == ErrorCategory::malformed_structure);
@@ -414,7 +414,7 @@ void test_import_layout_and_gates(bool swapped) {
             std::uint64_t end_offset = 0U;
             const libuasset::Status status =
                 parsed.read(reader, 1, 8, versions, names, framed.size(), limits, diagnostics,
-                            end_offset, false);
+                            end_offset, 0, false);
             CHECK(status.has_value());
             CHECK(end_offset == framed.size());
             if (status.has_value() && parsed.size() == 1U) {
@@ -454,7 +454,7 @@ void test_import_filtered_package_name_normalization() {
     ImportTable parsed;
     std::uint64_t end_offset = 0U;
     const libuasset::Status status = parsed.read(reader, 1, 8, versions, names, framed.size(),
-                                                 limits, diagnostics, end_offset, true);
+                                                 limits, diagnostics, end_offset, 0, true);
     CHECK(status.has_value());
     if (status.has_value() && parsed.size() == 1U) {
         CHECK((parsed[0].package_name == NameRef{0, 0}));
@@ -480,7 +480,7 @@ void test_table_preflight_before_reserve() {
     ExportTable table;
     std::uint64_t end_offset = 0U;
     const libuasset::Status status =
-        table.read(reader, 2, 8, versions, names, bytes.size(), limits, diagnostics, end_offset);
+        table.read(reader, 2, 8, versions, names, bytes.size(), limits, diagnostics, end_offset, 0);
     CHECK(!status.has_value());
     if (!status.has_value()) {
         CHECK(status.error().category == ErrorCategory::malformed_structure);

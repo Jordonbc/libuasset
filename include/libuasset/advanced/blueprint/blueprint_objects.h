@@ -192,8 +192,18 @@ typedef struct uasset_blueprint_object_context {
     uint8_t user_defined_struct_status_up_to_date;
     /** Nonzero for CDO/duplicate UserDefinedStruct that skips default-instance Data. */
     uint8_t user_defined_struct_cdo_or_duplicate;
+    /** Nonzero when the package has PKG_Cooked (sparse-data block condition). */
+    uint8_t sparse_class_data_cooked;
+    /**
+     * Save-side decision: nonzero when the class overrides the archetype sparse
+     * class data for this archive. Zero on save writes a null
+     * SparseClassDataStruct reference and skips the data block.
+     */
+    uint8_t sparse_class_data_overrides_archetype;
     /** Reserved padding; must be zero. */
-    uint8_t reserved[2];
+    uint8_t reserved[3];
+    /** Save-side nonzero SparseClassDataStruct package reference (override path). */
+    int32_t sparse_class_data_struct_ref;
 } uasset_blueprint_object_context;
 
 /** Metadata and identity of one reflected property tag in wire order. */
@@ -259,6 +269,18 @@ typedef struct uasset_blueprint_object uasset_blueprint_object;
 /** Opaque decoded FBPVariableDescription snapshot. */
 typedef struct uasset_blueprint_variable uasset_blueprint_variable;
 
+/** Classification of BGC CDO sparse-class-data availability. */
+typedef enum uasset_blueprint_sparse_class_data_state {
+    /** No sparse-class-data boundary was recognized. */
+    UASSET_BLUEPRINT_SPARSE_DATA_ABSENT = 0,
+    /** Byte boundary preserved but not decoded (schema required). */
+    UASSET_BLUEPRINT_SPARSE_DATA_PRESENT_OPAQUE = 1,
+    /** Load-side skip was active; reader advances to export end. */
+    UASSET_BLUEPRINT_SPARSE_DATA_SKIPPED = 2,
+    /** Resolved SparseClassDataStruct missing/mismatched or schema unavailable. */
+    UASSET_BLUEPRINT_SPARSE_DATA_STRUCT_UNAVAILABLE = 3
+} uasset_blueprint_sparse_class_data_state;
+
 /** Summary of a decoded Blueprint-family object export. */
 typedef struct uasset_blueprint_object_info {
     /** Size of this structure in bytes, set by the library. */
@@ -323,6 +345,17 @@ typedef struct uasset_blueprint_object_info {
     uint8_t compile_mode;
     /** Nonzero when BlueprintGuid was present. */
     uint8_t has_blueprint_guid;
+    /** Nonzero when the stored BlueprintGuid was all zero (invalid). */
+    uint8_t blueprint_guid_is_zero;
+    /** Nonzero when BlueprintGuid was stored with a non-zero value. */
+    uint8_t blueprint_guid_is_valid;
+    /**
+     * Nonzero when a stored invalid/zero BlueprintGuid requires the editor's
+     * deterministic load-time fill, which is not synthesised here because the
+     * SHA1 input/algorithm is not specified ([DESGAP-027]). Stored bytes are
+     * always preserved.
+     */
+    uint8_t blueprint_guid_fill_unavailable;
     /** Nonzero when ParentClass was present. */
     uint8_t has_parent_class;
     /** Nonzero when GeneratedClass was present. */
@@ -394,6 +427,8 @@ typedef struct uasset_blueprint_object_info {
     uint64_t sparse_class_data_offset;
     /** BGC CDO sparse class data block byte length. */
     uint64_t sparse_class_data_size;
+    /** uasset_blueprint_sparse_class_data_state classification. */
+    uint32_t sparse_class_data_state;
     /** Nonzero when a UUserDefinedStruct Data default-instance tag was present. */
     uint8_t has_user_struct_data;
     /** Nonzero when the UserDefinedStruct Data gate was satisfied. */
@@ -760,6 +795,118 @@ typedef struct uasset_blueprint_guid_validation {
 UASSET_API uasset_status uasset_blueprint_object_validate_property_guids(
     const uasset_blueprint_object* object, uasset_blueprint_guid_validation* out,
     uasset_error* error);
+
+/** Context for the cooked/editor-filtered UBlueprintGeneratedClass FEditorTags body. */
+typedef struct uasset_blueprint_editor_tags_context {
+    /** Size of this structure in bytes; 0 or at least sizeof(this). */
+    uint32_t struct_size;
+    /** FFortniteMainBranchObjectVersion value; body requires >= 57. */
+    int32_t fortnite_main_branch_version;
+    /** Nonzero for byte-swapped (big-endian) multi-byte fields. */
+    uint8_t swapped;
+    /** Nonzero when the archive is editor-only-filtered (cook path). */
+    uint8_t editor_only_filtered;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[2];
+} uasset_blueprint_editor_tags_context;
+
+/** One FEditorTags sorted-map entry (FName key, FString value). */
+typedef struct uasset_blueprint_editor_tags_entry {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored FName key reference. */
+    uasset_name_ref name;
+    /** Resolved owned key text. */
+    uasset_string name_text;
+    /** Owned value text. */
+    uasset_string value;
+} uasset_blueprint_editor_tags_entry;
+
+/** Opaque decoded FEditorTags map (entries re-sorted by key on load). */
+typedef struct uasset_blueprint_editor_tags uasset_blueprint_editor_tags;
+
+/**
+ * Decodes one FEditorTags body (TSortedMap<FName,FString,FNameFastLess> wire:
+ * int32 Num + Num (FName, FString) records).
+ *
+ * Requires context with FFortniteMainBranchObjectVersion >= 57 and
+ * editor_only_filtered != 0; otherwise returns UASSET_ERROR_UNSUPPORTED_OPERATION
+ * because the field is absent from ordinary uncooked packages (cooked inputs
+ * are not admitted). Entries are re-sorted by resolved key text after load.
+ * Duplicate keys and trailing bytes are malformed. Release success with
+ * uasset_blueprint_editor_tags_release; outputs are unchanged on failure.
+ *
+ * @param package Non-NULL package handle supplying byte order and names.
+ * @param data Pointer to the FEditorTags body bytes; may be NULL when size is zero.
+ * @param size Input byte count.
+ * @param context Non-NULL gate and archive context.
+ * @param out Required output receiving the owned map handle on success.
+ * @param out_consumed Required output receiving the exact bytes consumed.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_editor_tags(
+    const uasset_package* package, const uint8_t* data, size_t size,
+    const uasset_blueprint_editor_tags_context* context, uasset_blueprint_editor_tags** out,
+    size_t* out_consumed, uasset_error* error);
+
+/**
+ * Encodes sorted FEditorTags entries under the same gate/context rules.
+ *
+ * @param package Non-NULL package handle supplying byte order and names.
+ * @param entries Sorted entry array; may be NULL when entry_count is zero.
+ * @param entry_count Number of entries.
+ * @param context Non-NULL gate and archive context.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_encode_editor_tags(
+    const uasset_package* package, const uasset_blueprint_editor_tags_entry* entries,
+    size_t entry_count, const uasset_blueprint_editor_tags_context* context, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
+
+/**
+ * Returns the number of decoded FEditorTags entries.
+ *
+ * @param tags Decoded editor-tags map handle, or NULL.
+ * @return Entry count, or 0 for NULL.
+ */
+UASSET_API uint32_t uasset_blueprint_editor_tags_count(const uasset_blueprint_editor_tags* tags);
+
+/**
+ * Copies one decoded FEditorTags entry.
+ *
+ * The library sets struct_size on the filled record. Release owned strings
+ * with uasset_blueprint_editor_tags_entry_release.
+ *
+ * @param tags Non-NULL decoded editor-tags map handle.
+ * @param index Zero-based entry index.
+ * @param out Non-NULL destination overwritten on success; unchanged on failure.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_blueprint_editor_tags_get_entry(
+    const uasset_blueprint_editor_tags* tags, uint32_t index,
+    uasset_blueprint_editor_tags_entry* out, uasset_error* error);
+
+/**
+ * Releases owned strings in an editor-tags entry and zeroes it.
+ *
+ * @param value Entry to release; NULL is accepted.
+ * @note Does not report errors.
+ */
+UASSET_API void
+uasset_blueprint_editor_tags_entry_release(uasset_blueprint_editor_tags_entry* value);
+
+/**
+ * Releases a decoded FEditorTags map.
+ *
+ * @param tags Map to release; NULL is accepted.
+ * @note Does not report errors.
+ */
+UASSET_API void uasset_blueprint_editor_tags_release(uasset_blueprint_editor_tags* tags);
 
 /** Releases a Blueprint-family object snapshot. NULL is accepted. */
 UASSET_API void uasset_blueprint_object_release(uasset_blueprint_object* object);

@@ -2,14 +2,17 @@
 
 #include "property/ftext_encode_internal.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/parse_limits.h"
 #include "core/versioning.h"
 #include "format/binary_io.h"
+#include "property/ftext_decode_util.h"
 #include "property/ftext_number_codec.h"
 #include "property/ftext_value_internal.h"
 
@@ -62,13 +65,13 @@ Status write_argument_data(BinaryWriter& writer, const Package& package,
     return {};
 }
 
-/** Validate one NamedFormat argument key with the supplied U-001 hook. */
-Status validate_named_key(const Gate& gates, std::span<const std::uint8_t> key) {
+/** Decode and validate one NamedFormat argument key with the supplied U-001 hook. */
+Status decode_named_key(const Gate& gates, std::span<const std::uint8_t> key,
+                        std::string& key_text) {
     if (!gates.named_format_key_decoder.present()) {
         return fail(ErrorCategory::schema_unresolved,
                     "NamedFormat argument key encoding is unresolved (U-001); supply a hook");
     }
-    std::string key_text;
     std::size_t consumed = 0U;
     const Status status = gates.named_format_key_decoder.callback(
         gates.named_format_key_decoder.user_data, key, key_text, consumed, GSection, 0U);
@@ -80,6 +83,18 @@ Status validate_named_key(const Gate& gates, std::span<const std::uint8_t> key) 
                     "NamedFormat key hook did not consume the supplied key bytes");
     }
     return {};
+}
+
+/** Decodes one standalone FString argument key for built-in map ordering. */
+ValueResult<std::string> decode_named_key_text(const Package& package,
+                                               std::span<const std::uint8_t> key) {
+    ValueResult<std::string> text =
+        ftext_detail::decode_fstring_wire_text(key, package.byte_swapped, package.limits);
+    if (!text) {
+        return std::unexpected(encode_error(ErrorCategory::invalid_argument,
+                                            "NamedFormat FString key wire is invalid"));
+    }
+    return *text;
 }
 
 /** Encodes the common numeric history fields after an optional prefix. */
@@ -156,16 +171,31 @@ Status write_history(const Package& package, BinaryWriter& writer, const EncodeD
             return fail(ErrorCategory::invalid_argument,
                         "NamedFormat argument count is invalid or exceeds limits");
         }
-        if (count != 0U && !gates.named_format_key_decoder.present()) {
-            return fail(ErrorCategory::schema_unresolved,
-                        "NamedFormat argument keys are unresolved (U-001); supply a hook");
-        }
-        writer.write_i32(static_cast<std::int32_t>(count));
+        std::vector<std::size_t> order(count);
         for (std::size_t index = 0U; index < count; ++index) {
-            status = validate_named_key(gates, desc.named_keys[index]);
-            if (!status) {
-                return status;
+            order[index] = index;
+        }
+        std::vector<std::string> key_text(count);
+        for (std::size_t index = 0U; index < count; ++index) {
+            if (gates.named_format_key_decoder.present()) {
+                status = decode_named_key(gates, desc.named_keys[index], key_text[index]);
+                if (!status) {
+                    return status;
+                }
+            } else {
+                ValueResult<std::string> text =
+                    decode_named_key_text(package, desc.named_keys[index]);
+                if (!text) {
+                    return std::unexpected(text.error());
+                }
+                key_text[index] = std::move(*text);
             }
+        }
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t left, std::size_t right) {
+            return key_text[left] < key_text[right];
+        });
+        writer.write_i32(static_cast<std::int32_t>(count));
+        for (const std::size_t index : order) {
             writer.write_bytes(desc.named_keys[index]);
             status =
                 write_argument_value(writer, package, desc.named_values[index], gates, depth + 1U);

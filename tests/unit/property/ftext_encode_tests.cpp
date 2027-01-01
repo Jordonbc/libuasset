@@ -4,6 +4,7 @@
 #include <libuasset/advanced/property/ftext.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -280,7 +281,7 @@ void test_format_histories() {
             CHECK(uasset_ftext_encode_desc_set_named_format(named1.get(), &key_ptr, &key_size,
                                                             &value_ptr, &value_size, 1U,
                                                             nullptr) == UASSET_OK);
-            CHECK(encode(p, named1.get()).status == UASSET_ERROR_SCHEMA_UNRESOLVED);
+            CHECK(encode(p, named1.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
             KeyHookState hook_state{};
             uasset_ftext_named_format_hook hook{};
             hook.struct_size = sizeof(hook);
@@ -420,7 +421,7 @@ void test_encode_record_and_gates() {
         CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(),
                                          &reserved, &raw, &size, &consumed,
                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
-        // NamedFormat count 1 without a hook fails closed through record encode.
+        // NamedFormat count 1 with a malformed FString key fails through record encode.
         Desc nested = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NONE);
         Encoded nested_encoded = encode(p, nested.get());
         std::vector<std::uint8_t> named_wire;
@@ -437,10 +438,77 @@ void test_encode_record_and_gates() {
         consumed = 0U;
         CHECK(uasset_ftext_encode_record(p.get(), named_wire.data(), named_wire.size(), nullptr,
                                          &raw, &size, &consumed,
-                                         &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+                                         &error) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(raw == reinterpret_cast<std::uint8_t*>(0x1) && size == 77U);
     }
 }
+/* Maps one wire key byte to an owned key text with ordering distinct from wire bytes. */
+uasset_status sorting_key_hook(void* /*user_data*/, const uint8_t* data, size_t available,
+                               size_t* consumed, uasset_string* out_text, uasset_error*) {
+    if (data == nullptr || available < 1U || out_text == nullptr || consumed == nullptr)
+        return UASSET_ERROR_MALFORMED_PROPERTY;
+    const char mapped = data[0] == 1U ? 'b' : data[0] == 2U ? 'A' : 'x';
+    char* heap = static_cast<char*>(std::malloc(2U));
+    if (heap == nullptr)
+        return UASSET_ERROR_INTERNAL;
+    heap[0] = mapped;
+    heap[1] = '\0';
+    out_text->data = heap;
+    out_text->length = 1U;
+    *consumed = 1U;
+    return UASSET_OK;
+}
+
+void test_named_format_hook_sorts_keys() {
+    for (const bool swapped : {false, true}) {
+        Owner p = make_package(swapped);
+        CHECK(p != nullptr);
+        if (!p)
+            continue;
+        set_editor(p, static_cast<std::int32_t>(GEditorInvariantKeyStability));
+        Desc nested = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NONE);
+        if (!nested)
+            continue;
+        Encoded nested_encoded = encode(p, nested.get());
+        CHECK(nested_encoded.status == UASSET_OK);
+        Desc desc = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NAMED_FORMAT);
+        if (!desc)
+            continue;
+        CHECK(uasset_ftext_encode_desc_set_format_text(desc.get(), nested_encoded.bytes.data(),
+                                                       nested_encoded.bytes.size(),
+                                                       nullptr) == UASSET_OK);
+        const std::vector<std::uint8_t> key_b = {1U};
+        const std::vector<std::uint8_t> key_a = {2U};
+        const std::vector<std::uint8_t> value_b = arg_int_wire(11, swapped);
+        const std::vector<std::uint8_t> value_a = arg_int_wire(22, swapped);
+        const std::uint8_t* keys[] = {key_b.data(), key_a.data()};
+        const std::size_t key_sizes[] = {key_b.size(), key_a.size()};
+        const std::uint8_t* values[] = {value_b.data(), value_a.data()};
+        const std::size_t value_sizes[] = {value_b.size(), value_a.size()};
+        CHECK(uasset_ftext_encode_desc_set_named_format(desc.get(), keys, key_sizes, values,
+                                                        value_sizes, 2U, nullptr) == UASSET_OK);
+        uasset_ftext_named_format_hook hook{};
+        hook.struct_size = sizeof(hook);
+        hook.decode = &sorting_key_hook;
+        uasset_ftext_decode_gates gates = make_gates();
+        gates.named_format_hook = &hook;
+        const Encoded encoded = encode(p, desc.get(), &gates);
+        CHECK(encoded.status == UASSET_OK);
+        if (encoded.status != UASSET_OK)
+            continue;
+        std::vector<std::uint8_t> expected;
+        word(expected, 0U, swapped);
+        expected.push_back(1U);
+        expected.insert(expected.end(), nested_encoded.bytes.begin(), nested_encoded.bytes.end());
+        append_i32(expected, 2, swapped);
+        expected.insert(expected.end(), key_a.begin(), key_a.end());
+        expected.insert(expected.end(), value_a.begin(), value_a.end());
+        expected.insert(expected.end(), key_b.begin(), key_b.end());
+        expected.insert(expected.end(), value_b.begin(), value_b.end());
+        CHECK(equal_bytes(encoded.bytes, expected));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -448,6 +516,7 @@ int main() {
     test_none_and_base_histories();
     test_format_histories();
     test_encode_record_and_gates();
+    test_named_format_hook_sorts_keys();
     if (GFailures != 0) {
         std::fprintf(stderr, "%u failure(s)\n", GFailures);
         return 1;

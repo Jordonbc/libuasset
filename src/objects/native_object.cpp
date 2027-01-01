@@ -5,9 +5,12 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/versioning.h"
 #include "format/binary_io.h"
@@ -17,9 +20,26 @@
 #include "package/package_object_class.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
+#include "schema/schema_list_legacy.h"
+#include "schema/schema_list_wire.h"
 #include "schema/schema_registry.h"
 
 namespace libuasset {
+
+/** Shared recursion guard for legacy UProperty child export decoding. */
+struct LegacyDecodeState {
+    /** Active export indices on the current decode path. */
+    std::set<std::uint32_t> active;
+    /** Current nested decode depth. */
+    std::size_t depth = 0U;
+};
+
+/** Forward declaration for legacy schema child export recursion. */
+ValueResult<NativeObjectSnapshot>
+decode_native_object_recursive(const Package& package, std::uint32_t export_index,
+                               NativeDecodeFailure& out_failure, const SchemaRegistry* registry,
+                               bool duplicate_archive, LegacyDecodeState& state);
+
 namespace {
 
 constexpr const char* GSection = "native-object";
@@ -52,20 +72,28 @@ NativeDecodeFailure failure_from_error(const Error& error) noexcept {
     }
 }
 
+/** Result of class-based native object classification. */
+struct ExportClassification {
+    NativeObjectKind kind = NativeObjectKind::unknown;
+    bool exact_uclass = false;
+    const LegacyPropertyClassSpec* legacy_property = nullptr;
+};
+
 /** Builds the unsupported result for an unverified native class dispatch. */
-ValueResult<NativeObjectKind> unsupported_native_class() {
+ValueResult<ExportClassification> unsupported_native_class() {
     return std::unexpected(make_error(
         ErrorCategory::unsupported_operation,
         "Export class does not have a verified supported native object layout", GSection));
 }
 
 /** Determines native object kind and exact-UClass status from class identity. */
-ValueResult<NativeObjectKind> classify_export(const Package& package, const ExportEntry& entry,
-                                              bool& exact_uclass) {
-    exact_uclass = false;
+ValueResult<ExportClassification> classify_export(const Package& package,
+                                                  const ExportEntry& entry) {
+    ExportClassification classification;
     if (entry.class_index == 0) {
-        exact_uclass = true;
-        return NativeObjectKind::class_type;
+        classification.exact_uclass = true;
+        classification.kind = NativeObjectKind::class_type;
+        return classification;
     }
     const ValueResult<std::string> path = resolve_object_path(package, entry.class_index, {});
     if (!path) {
@@ -75,33 +103,51 @@ ValueResult<NativeObjectKind> classify_export(const Package& package, const Expo
         if (!is_exact_core_uobject_class(package, entry.class_index, GClassObjectName)) {
             return unsupported_native_class();
         }
-        exact_uclass = true;
-        return NativeObjectKind::class_type;
+        classification.exact_uclass = true;
+        classification.kind = NativeObjectKind::class_type;
+        return classification;
     }
     if (package_ascii_name_equal(*path, GFieldPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFieldObjectName)) {
             return unsupported_native_class();
         }
-        return NativeObjectKind::field;
+        classification.kind = NativeObjectKind::field;
+        return classification;
     }
     if (package_ascii_name_equal(*path, GStructPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GScriptStructObjectName)) {
             return unsupported_native_class();
         }
-        return NativeObjectKind::struct_type;
+        classification.kind = NativeObjectKind::struct_type;
+        return classification;
     }
     if (package_ascii_name_equal(*path, GFunctionPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFunctionObjectName)) {
             return unsupported_native_class();
         }
-        return NativeObjectKind::function;
+        classification.kind = NativeObjectKind::function;
+        return classification;
     }
     if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
         if (!is_exact_native_class(package, entry.class_index, GEnginePackagePath,
                                    GBlueprintGeneratedClassObjectName)) {
             return unsupported_native_class();
         }
-        return NativeObjectKind::class_type;
+        classification.kind = NativeObjectKind::class_type;
+        return classification;
+    }
+    if (legacy_property_schema_gate(package)) {
+        const std::string_view full(*path);
+        const std::size_t separator = full.find_last_of(".");
+        const std::string_view suffix =
+            separator == std::string_view::npos ? full : full.substr(separator + 1U);
+        const LegacyPropertyClassSpec* spec = legacy_property_class_by_name(suffix);
+        if (spec != nullptr &&
+            is_exact_core_uobject_class(package, entry.class_index, spec->class_name)) {
+            classification.kind = NativeObjectKind::property;
+            classification.legacy_property = spec;
+            return classification;
+        }
     }
     return unsupported_native_class();
 }
@@ -138,6 +184,238 @@ struct MarkerDecodeHooks {
     }
 };
 
+/** Builds synthesized schema nodes from legacy UProperty child exports. */
+struct LegacySchemaBuilder {
+    /** Package supplying exports, names and bounds. */
+    const Package& package;
+    /** Optional external field registry forwarded to child decodes. */
+    const SchemaRegistry* registry = nullptr;
+    /** Recursion state shared with child export decodes. */
+    LegacyDecodeState& state;
+    /** Depth-first schema node storage. */
+    std::vector<SchemaNodeRecord> nodes;
+    /** Last child index per parent for sibling linking. */
+    std::vector<std::uint32_t> last_child;
+
+    /** Appends one node under parent and links sibling chain. */
+    Status add_node(std::uint32_t parent, SchemaNodeRecord record, std::uint32_t& out) {
+        if (nodes.size() >= schema_wire::GMaxSchemaNodes) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Legacy schema node budget exceeded", GSection));
+        }
+        record.info.parent_index = parent;
+        record.info.first_child = GSchemaNoIndex;
+        record.info.next_sibling = GSchemaNoIndex;
+        record.info.child_count = 0U;
+        const std::uint32_t index = static_cast<std::uint32_t>(nodes.size());
+        nodes.push_back(std::move(record));
+        last_child.push_back(GSchemaNoIndex);
+        if (parent != GSchemaNoIndex) {
+            if (parent >= nodes.size()) {
+                return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                  "Legacy schema parent is out of range",
+                                                  GSection));
+            }
+            if (nodes[parent].info.child_count == 0U) {
+                nodes[parent].info.first_child = index;
+            } else {
+                nodes[last_child[parent]].info.next_sibling = index;
+            }
+            last_child[parent] = index;
+            nodes[parent].info.child_count += 1U;
+        }
+        out = index;
+        return {};
+    }
+
+    /** Decodes one referenced UProperty export snapshot with cycle/bounds checks. */
+    Status decode_export(std::int32_t reference, NativeObjectSnapshot& out) {
+        if (reference <= 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property,
+                "Legacy UProperty child reference is not a positive export index", GSection));
+        }
+        const std::uint32_t export_index = static_cast<std::uint32_t>(reference - 1);
+        if (export_index >= package.exports.size()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Legacy UProperty child export index is out of range",
+                                              GSection));
+        }
+        NativeDecodeFailure failure = NativeDecodeFailure::none;
+        ValueResult<NativeObjectSnapshot> decoded =
+            decode_native_object_recursive(package, export_index, failure, registry, false, state);
+        if (!decoded) {
+            return std::unexpected(decoded.error());
+        }
+        if (decoded->info.kind != NativeObjectKind::property || decoded->schema.nodes.size() < 2U) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "Legacy UStruct child export is not a decoded UProperty", GSection));
+        }
+        out = std::move(*decoded);
+        return {};
+    }
+
+    /** Copies one decoded property field subtree under parent with the given role. */
+    Status append_snapshot(const NativeObjectSnapshot& snapshot, std::uint32_t role,
+                           std::uint32_t parent, std::uint32_t& out) {
+        const std::vector<SchemaNodeRecord>& source = snapshot.schema.nodes;
+        if (source.size() < 2U) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Decoded legacy UProperty has no field node",
+                                              GSection));
+        }
+        std::vector<std::uint32_t> mapping(source.size(), GSchemaNoIndex);
+        out = GSchemaNoIndex;
+        for (std::size_t local = 1U; local < source.size(); ++local) {
+            const SchemaNodeRecord& item = source[local];
+            std::uint32_t target_parent = GSchemaNoIndex;
+            std::uint32_t target_role = item.info.role;
+            if (local == 1U) {
+                target_parent = parent;
+                target_role = role;
+            } else {
+                const std::uint32_t local_parent = item.info.parent_index;
+                if (local_parent >= local || mapping[local_parent] == GSchemaNoIndex) {
+                    return std::unexpected(
+                        make_error(ErrorCategory::malformed_property,
+                                   "Decoded legacy UProperty child chain is invalid", GSection));
+                }
+                target_parent = mapping[local_parent];
+            }
+            SchemaNodeRecord copy = item;
+            copy.info.role = target_role;
+            std::uint32_t added = 0U;
+            const Status status = add_node(target_parent, std::move(copy), added);
+            if (!status) {
+                return status;
+            }
+            mapping[local] = added;
+            if (local == 1U) {
+                out = added;
+            }
+        }
+        return {};
+    }
+};
+
+/** Synthesizes the legacy UStruct schema from its UProperty child exports. */
+Status synthesize_legacy_struct_schema(const Package& package, NativeObjectInfo& info,
+                                       NativeObjectSnapshot& snapshot,
+                                       const SchemaRegistry* registry, LegacyDecodeState& state) {
+    LegacySchemaBuilder builder{package, registry, state, {}, {}};
+    SchemaNodeRecord root{};
+    root.info.kind = GSchemaKindRoot;
+    root.info.role = GSchemaRoleRoot;
+    root.info.property_kind = GSchemaPropertyUnknown;
+    std::uint32_t root_index = 0U;
+    const Status root_status = builder.add_node(GSchemaNoIndex, root, root_index);
+    if (!root_status) {
+        return root_status;
+    }
+    std::uint32_t field_count = 0U;
+    if (info.has_legacy_children_head) {
+        std::vector<std::int32_t> chain;
+        std::set<std::int32_t> seen;
+        std::int32_t reference = info.legacy_children_head;
+        while (reference != 0) {
+            if (!seen.insert(reference).second) {
+                return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                  "Legacy UStruct child chain is cyclic",
+                                                  GSection));
+            }
+            NativeObjectSnapshot child;
+            const Status decoded = builder.decode_export(reference, child);
+            if (!decoded) {
+                return decoded;
+            }
+            std::uint32_t field_index = GSchemaNoIndex;
+            const Status appended =
+                builder.append_snapshot(child, GSchemaRoleProperty, root_index, field_index);
+            if (!appended) {
+                return appended;
+            }
+            (void)field_index;
+            chain.push_back(reference);
+            ++field_count;
+            reference = child.info.has_legacy_field_next ? child.info.legacy_field_next : 0;
+        }
+        snapshot.children = std::move(chain);
+        info.child_count = static_cast<std::uint32_t>(snapshot.children.size());
+    } else {
+        for (const std::int32_t reference : snapshot.children) {
+            if (reference == 0) {
+                continue;
+            }
+            NativeObjectSnapshot child;
+            const Status decoded = builder.decode_export(reference, child);
+            if (!decoded) {
+                return decoded;
+            }
+            std::uint32_t field_index = GSchemaNoIndex;
+            const Status appended =
+                builder.append_snapshot(child, GSchemaRoleProperty, root_index, field_index);
+            if (!appended) {
+                return appended;
+            }
+            (void)field_index;
+            ++field_count;
+        }
+    }
+    builder.nodes[root_index].info.property_count = field_count;
+    builder.nodes[root_index].info.child_count = field_count;
+    snapshot.schema.nodes = std::move(builder.nodes);
+    snapshot.schema.consumed = 0U;
+    info.has_schema_list = true;
+    info.property_count = field_count;
+    info.legacy_property_schema = true;
+    return {};
+}
+
+/** Builds the snapshot schema for one decoded legacy UProperty export. */
+Status build_legacy_property_schema(const Package& package, const SchemaNodeRecord& field,
+                                    const std::vector<LegacyPropertyChildRef>& children,
+                                    const SchemaRegistry* registry, LegacyDecodeState& state,
+                                    NativeObjectSnapshot& snapshot) {
+    LegacySchemaBuilder builder{package, registry, state, {}, {}};
+    SchemaNodeRecord root{};
+    root.info.kind = GSchemaKindRoot;
+    root.info.role = GSchemaRoleRoot;
+    root.info.property_kind = GSchemaPropertyUnknown;
+    std::uint32_t root_index = 0U;
+    const Status root_status = builder.add_node(GSchemaNoIndex, root, root_index);
+    if (!root_status) {
+        return root_status;
+    }
+    std::uint32_t field_index = GSchemaNoIndex;
+    const Status field_status = builder.add_node(root_index, field, field_index);
+    if (!field_status) {
+        return field_status;
+    }
+    for (const LegacyPropertyChildRef& child : children) {
+        if (child.package_index == 0) {
+            continue;
+        }
+        NativeObjectSnapshot child_snapshot;
+        const Status decoded = builder.decode_export(child.package_index, child_snapshot);
+        if (!decoded) {
+            return decoded;
+        }
+        std::uint32_t child_index = GSchemaNoIndex;
+        const Status appended =
+            builder.append_snapshot(child_snapshot, child.role, field_index, child_index);
+        if (!appended) {
+            return appended;
+        }
+        (void)child_index;
+    }
+    builder.nodes[root_index].info.property_count = 1U;
+    builder.nodes[root_index].info.child_count = 1U;
+    snapshot.schema.nodes = std::move(builder.nodes);
+    snapshot.schema.consumed = 0U;
+    return {};
+}
+
 /** Hooks used by shared load-direction native layout codecs. */
 struct DecodeWireHooks {
     /** Logical section recorded on errors. */
@@ -152,6 +430,8 @@ struct DecodeWireHooks {
     NativeObjectSnapshot& snapshot;
     /** Receives a structured gate failure when set by a hook. */
     NativeDecodeFailure* base_failure = nullptr;
+    /** Shared legacy child recursion state. */
+    LegacyDecodeState* legacy_state = nullptr;
 
     /** Builds the pre-UE5 rejection and records its structured failure. */
     Status pre_ue5_struct_base_error() {
@@ -167,12 +447,13 @@ struct DecodeWireHooks {
     /** Decodes the embedded schema list after the child references. */
     Status serialize_schema(LoadArchive& archive, NativeObjectInfo& info) {
         if (native_wire::legacy_schema_layout(archive)) {
-            if (base_failure != nullptr) {
-                *base_failure = NativeDecodeFailure::legacy_layout;
+            if (legacy_state == nullptr) {
+                return std::unexpected(make_error(ErrorCategory::internal_error,
+                                                  "Legacy schema synthesis state is unavailable",
+                                                  GSection));
             }
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
+            return synthesize_legacy_struct_schema(package, info, snapshot, registry,
+                                                   *legacy_state);
         }
         if (archive.position() > payload.size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
@@ -213,13 +494,25 @@ Status decode_lazy_marker(LoadArchive& archive, std::span<const std::uint8_t> pa
     return native_wire::serialize_lazy_marker(archive, marker, hooks);
 }
 
+/** Removes an active export from recursion state on scope exit. */
+struct ActiveExportGuard {
+    /** Shared recursion state. */
+    LegacyDecodeState& state;
+    /** Export index removed on destruction. */
+    std::uint32_t export_index;
+    /** Restores depth and active-set membership. */
+    ~ActiveExportGuard() {
+        state.active.erase(export_index);
+        --state.depth;
+    }
+};
+
 } // namespace
 
-ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package& package,
-                                                                  std::uint32_t export_index,
-                                                                  NativeDecodeFailure& out_failure,
-                                                                  const SchemaRegistry* registry,
-                                                                  bool duplicate_archive) {
+ValueResult<NativeObjectSnapshot>
+decode_native_object_recursive(const Package& package, std::uint32_t export_index,
+                               NativeDecodeFailure& out_failure, const SchemaRegistry* registry,
+                               bool duplicate_archive, LegacyDecodeState& state) {
     out_failure = NativeDecodeFailure::none;
     const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
@@ -227,6 +520,18 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
+    if (state.depth >= schema_wire::GMaxNestingDepth) {
+        out_failure = NativeDecodeFailure::malformed;
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Native object nesting exceeds limit", GSection));
+    }
+    if (!state.active.insert(export_index).second) {
+        out_failure = NativeDecodeFailure::malformed;
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Native object child reference is cyclic", GSection));
+    }
+    ++state.depth;
+    const ActiveExportGuard active_guard{state, export_index};
     const ExportEntry& entry = exports[export_index];
     if ((entry.object_flags & GClassDefaultObjectFlag) != 0U) {
         out_failure = NativeDecodeFailure::cdo;
@@ -240,12 +545,13 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Export payload is unavailable", GSection));
     }
-    bool exact_uclass = false;
-    const ValueResult<NativeObjectKind> class_kind = classify_export(package, entry, exact_uclass);
-    if (!class_kind) {
-        out_failure = failure_from_error(class_kind.error());
-        return std::unexpected(class_kind.error());
+    const ValueResult<ExportClassification> classification = classify_export(package, entry);
+    if (!classification) {
+        out_failure = failure_from_error(classification.error());
+        return std::unexpected(classification.error());
     }
+    const bool exact_uclass = classification->exact_uclass;
+    const NativeObjectKind class_kind = classification->kind;
     if (!package.summary.versions.ue5_at_least(ue5_version::kInitial)) {
         out_failure = NativeDecodeFailure::unsupported_version;
         return std::unexpected(make_error(
@@ -327,7 +633,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         result.script_stream.assign(script_stream_bytes.begin(), script_stream_bytes.end());
     }
 
-    result.info.kind = *class_kind;
+    result.info.kind = class_kind;
     result.info.native_tail_offset = native_offset;
     result.info.has_lazy_guid = lazy_marker.present;
     result.info.lazy_guid_words[0] = lazy_marker.guid.a;
@@ -341,8 +647,9 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
                                           "Native field offset is beyond payload", GSection));
     }
     NativeDecodeFailure base_failure = NativeDecodeFailure::malformed;
-    DecodeWireHooks hooks{package, registry, payload, result, &base_failure};
-    if (*class_kind != NativeObjectKind::field) {
+    DecodeWireHooks hooks{package, registry, payload, result, &base_failure, &state};
+    if (class_kind == NativeObjectKind::struct_type || class_kind == NativeObjectKind::class_type ||
+        class_kind == NativeObjectKind::function) {
         const Status base_status = native_wire::serialize_uobject_struct_base(
             archive, result.info, result.children, result.bytecode, hooks);
         if (!base_status) {
@@ -353,9 +660,38 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
         }
     }
     Status status;
-    switch (*class_kind) {
+    switch (class_kind) {
     case NativeObjectKind::field:
         break;
+    case NativeObjectKind::property: {
+        if (classification->legacy_property == nullptr) {
+            out_failure = NativeDecodeFailure::unsupported_class;
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Legacy UProperty class descriptor is missing",
+                                              GSection));
+        }
+        const LegacyPropertyClassSpec& spec = *classification->legacy_property;
+        LegacyPropertyBaseInfo base{};
+        SchemaNodeRecord field{};
+        std::vector<LegacyPropertyChildRef> child_refs;
+        const Status decoded =
+            decode_legacy_property_body(package, archive.reader(), spec, base, field, child_refs);
+        if (!decoded) {
+            out_failure = failure_from_error(decoded.error());
+            return std::unexpected(decoded.error());
+        }
+        result.info.has_legacy_field_next = base.has_next;
+        result.info.legacy_field_next = base.next;
+        result.info.has_schema_list = true;
+        result.info.property_count = 1U;
+        const Status schema_status =
+            build_legacy_property_schema(package, field, child_refs, registry, state, result);
+        if (!schema_status) {
+            out_failure = failure_from_error(schema_status.error());
+            return std::unexpected(schema_status.error());
+        }
+        break;
+    }
     case NativeObjectKind::struct_type: {
         const std::uint64_t offset = archive.position();
         std::uint32_t struct_flags = 0U;
@@ -400,6 +736,16 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
                                      payload.end());
     }
     return result;
+}
+
+ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package& package,
+                                                                  std::uint32_t export_index,
+                                                                  NativeDecodeFailure& out_failure,
+                                                                  const SchemaRegistry* registry,
+                                                                  bool duplicate_archive) {
+    LegacyDecodeState state;
+    return decode_native_object_recursive(package, export_index, out_failure, registry,
+                                          duplicate_archive, state);
 }
 
 ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,

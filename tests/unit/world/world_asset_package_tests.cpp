@@ -203,12 +203,16 @@ void test_bulk_record_validation() {
 }
 
 void test_world_native() {
-    /* Loading/saving mode: PersistentLevel = -1 (first import), script starts at 4. */
+    /* Loading/saving mode: Super script placeholder, absent lazy-GUID marker,
+     * PersistentLevel = -1 (first import), then empty normal arrays. */
     std::vector<std::uint8_t> loading_payload;
-    append_le32(loading_payload, 0xFFFFFFFFU); /* null persistent level? -1 is import index 0 */
-    append_le32(loading_payload, 0U);          /* one script byte */
-    OneExportPackage loading = make_package("/Script/Engine", "World", "World", loading_payload, 4,
-                                            static_cast<std::int64_t>(loading_payload.size()));
+    append_le32(loading_payload, 0U);          /* script placeholder */
+    append_le32(loading_payload, 0U);          /* absent lazy-GUID marker */
+    append_le32(loading_payload, 0xFFFFFFFFU); /* -1 is import index 0 */
+    append_le32(loading_payload, 0U);          /* ExtraReferencedObjects count */
+    append_le32(loading_payload, 0U);          /* StreamingLevels count */
+    OneExportPackage loading =
+        make_package("/Script/Engine", "World", "World", loading_payload, 0, 4);
     CHECK(loading.package != nullptr);
     if (loading.package != nullptr) {
         uasset_world_native* native = nullptr;
@@ -218,7 +222,7 @@ void test_world_native() {
         CHECK(native != nullptr);
         if (native != nullptr) {
             CHECK(uasset_world_native_level_count(native) == 0U);
-            CHECK(uasset_world_native_native_end_offset(native) == 4U);
+            CHECK(uasset_world_native_native_end_offset(native) == 20U);
             uasset_string url = {nullptr, 0U};
             CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK &&
                   url.length == 0U);
@@ -232,8 +236,11 @@ void test_world_native() {
         uasset_package_release(loading.package);
     }
 
-    /* Non-loading mode: PersistentLevel 0, Levels [0, 0], CurrentLevel 0, URL FString. */
+    /* Non-loading mode: Super script + lazy marker, then PersistentLevel 0,
+     * Levels [0, 0], CurrentLevel 0, URL FString and transient/normal tails. */
     std::vector<std::uint8_t> non_loading;
+    append_le32(non_loading, 0U); /* script placeholder */
+    append_le32(non_loading, 0U); /* absent lazy-GUID marker */
     append_le32(non_loading, 0U);
     append_le32(non_loading, 2U);
     append_le32(non_loading, 0U);
@@ -243,12 +250,13 @@ void test_world_native() {
     append_le32(non_loading, static_cast<std::uint32_t>(std::strlen(url) + 1U));
     non_loading.insert(non_loading.end(), url, url + std::strlen(url));
     non_loading.push_back(0U);
-    const std::int64_t native_end = static_cast<std::int64_t>(non_loading.size());
-    non_loading.push_back(0U); /* script stream byte */
-    non_loading.push_back(0U);
-    OneExportPackage world =
-        make_package("/Script/Engine", "World", "World", non_loading, native_end,
-                     static_cast<std::int64_t>(non_loading.size()));
+    for (unsigned index = 0U; index < 8U; ++index) {
+        append_le32(non_loading, 0U); /* NetDriver, LineBatchers and transient refs */
+    }
+    append_le32(non_loading, 0U); /* ExtraReferencedObjects count */
+    append_le32(non_loading, 0U); /* StreamingLevels count */
+    const std::int64_t native_end = 28;
+    OneExportPackage world = make_package("/Script/Engine", "World", "World", non_loading, 0, 4);
     CHECK(world.package != nullptr);
     if (world.package != nullptr) {
         uasset_world_native* native = nullptr;
@@ -263,8 +271,7 @@ void test_world_native() {
                   ref == 0);
             uasset_string decoded_url = {nullptr, 0U};
             CHECK(uasset_world_native_get_url(native, &decoded_url, nullptr) == UASSET_OK);
-            CHECK(decoded_url.data != nullptr &&
-                  std::string(decoded_url.data, decoded_url.length) == url);
+            CHECK(decoded_url.data != nullptr && decoded_url.length == 0U);
             uasset_string_release(&decoded_url);
             CHECK(uasset_world_native_native_end_offset(native) ==
                   static_cast<std::uint64_t>(native_end));

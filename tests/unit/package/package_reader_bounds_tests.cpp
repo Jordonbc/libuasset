@@ -229,7 +229,7 @@ void test_import_table_bounds_and_transaction() {
         std::uint64_t end = 0U;
         CHECK(table
                   .read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions, names,
-                        valid.size(), limits, diagnostics, end)
+                        valid.size(), limits, diagnostics, end, 0)
                   .has_value());
         CHECK(table.size() == 1U && end == valid.size());
     }
@@ -241,7 +241,7 @@ void test_import_table_bounds_and_transaction() {
         table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, valid.size(), limits, diagnostics, end));
+                                   names, valid.size(), limits, diagnostics, end, 0));
         CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
@@ -252,7 +252,7 @@ void test_import_table_bounds_and_transaction() {
         libuasset::ImportTable table;
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, truncated.size(), limits, diagnostics, end));
+                                   names, truncated.size(), limits, diagnostics, end, 0));
         CHECK(table.empty() && end == 777U);
     }
     {
@@ -262,7 +262,7 @@ void test_import_table_bounds_and_transaction() {
         tight.max_section_entries = 0U;
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, valid.size(), tight, diagnostics, end));
+                                   names, valid.size(), tight, diagnostics, end, 0));
         CHECK(table.empty() && end == 777U);
     }
     {
@@ -275,7 +275,7 @@ void test_import_table_bounds_and_transaction() {
         table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, invalid_ref.size(), limits, diagnostics, end));
+                                   names, invalid_ref.size(), limits, diagnostics, end, 0));
         CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
@@ -308,7 +308,7 @@ void test_export_table_bounds_and_transaction() {
         std::uint64_t end = 0U;
         CHECK(table
                   .read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions, names,
-                        valid.size(), limits, diagnostics, end)
+                        valid.size(), limits, diagnostics, end, 0)
                   .has_value());
         CHECK(table.size() == 1U && end == valid.size());
     }
@@ -320,7 +320,7 @@ void test_export_table_bounds_and_transaction() {
         table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, valid.size(), limits, diagnostics, end));
+                                   names, valid.size(), limits, diagnostics, end, 0));
         CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
@@ -333,7 +333,7 @@ void test_export_table_bounds_and_transaction() {
         std::uint64_t end = 777U;
         const libuasset::Status status =
             table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions, names,
-                       truncated.size(), limits, diagnostics, end);
+                       truncated.size(), limits, diagnostics, end, 0);
         check_malformed(status);
         CHECK(table.empty() && end == 777U);
         if (!status) {
@@ -348,7 +348,7 @@ void test_export_table_bounds_and_transaction() {
         tight.max_section_entries = 0U;
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, valid.size(), tight, diagnostics, end));
+                                   names, valid.size(), tight, diagnostics, end, 0));
         CHECK(table.empty() && end == 777U);
     }
     {
@@ -361,7 +361,7 @@ void test_export_table_bounds_and_transaction() {
         table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
-                                   names, invalid_ref.size(), limits, diagnostics, end));
+                                   names, invalid_ref.size(), limits, diagnostics, end, 0));
         CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }

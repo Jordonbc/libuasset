@@ -28,10 +28,6 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-bool contains(const std::string& text, const char* needle) {
-    return text.find(needle) != std::string::npos;
-}
-
 using test_fixtures::kF1Size;
 using test_fixtures::trailer::attach_trailer;
 using test_fixtures::trailer::build_trailer;
@@ -339,25 +335,6 @@ void test_truncated_trailer_inputs() {
     }
 }
 
-void test_version_zero_trailer_rejected_with_context() {
-    const std::vector<std::uint8_t> zero_trailer = build_trailer(0, {}, {});
-    const std::vector<std::uint8_t> bytes =
-        attach_trailer(test_fixtures::build_f1_package(), zero_trailer);
-    const libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
-    CHECK(!loaded.has_value());
-    if (!loaded) {
-        const libuasset::Error& error = loaded.error();
-        CHECK(error.category == libuasset::ErrorCategory::unsupported_operation);
-        CHECK(error.section == "trailer-header");
-        CHECK(error.path == "trailer-header.version");
-        CHECK(error.limit == "supported=1|2");
-        CHECK(error.has_offset && error.offset == kF1Size);
-        CHECK(error.no_output);
-        CHECK(contains(error.message, "version 0"));
-        CHECK(contains(error.message, "no output or partial modification was produced"));
-    }
-}
-
 } // namespace
 
 int main() {
@@ -366,7 +343,6 @@ int main() {
     test_version_capacity_still_enforced();
     test_malformed_count_and_length_overflow();
     test_truncated_trailer_inputs();
-    test_version_zero_trailer_rejected_with_context();
 
     if (GFailures == 0) {
         std::cout << "[PASS] unit.trailer_header_validation\n";

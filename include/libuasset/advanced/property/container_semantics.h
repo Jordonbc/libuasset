@@ -92,7 +92,9 @@ typedef enum uasset_typed_container_step_flag {
     /** Override record omits the UE5 >= 1017 Shadowed section. */
     UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED = 4U,
     /** Legacy Array-of-Struct or Optional embeds an inner property tag. */
-    UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG = 8U
+    UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG = 8U,
+    /** Read-only legacy OptionProperty conversion using FLegacyFOptionPropertyCustomVersion. */
+    UASSET_TYPED_CONTAINER_STEP_LEGACY_OPTION_PROPERTY = 16U
 } uasset_typed_container_step_flag;
 
 /** Edit operation selected for one decoded container value. */
@@ -208,8 +210,9 @@ typedef struct uasset_typed_container_schema_step {
  * Encodes one complete bare container value (Array, Set, Map, Optional) with
  * recursive containers and the supported direct leaves. Modern standard,
  * override-mode Array/Map, and legacy Array-of-Struct/Optional forms follow
- * the explicit schema flags and package version gates. Unsupported or
- * unspecified layouts (including legacy OptionProperty) are refused.
+ * the explicit schema flags and package version gates. Legacy OptionProperty
+ * is a read-only conversion boundary: it can be decoded when the version and
+ * schema supply the branch, but encoding and mutation always fail closed.
  * context_package supplies name validation, byte order, version gates and
  * soft path storage selection; NULL is allowed only for schemas that need no
  * package. Limits match uasset_encode_container_value plus per-element counts.

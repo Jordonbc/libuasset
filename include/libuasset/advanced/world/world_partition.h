@@ -27,7 +27,7 @@ typedef enum uasset_ofpa_packaging_scheme {
 /**
  * Derives the 25-character uppercase Base36 actor key from a canonical path.
  *
- * Performs ASCII lowercasing, serializes the path as an FString (negative
+ * Performs ASCII lowercasing, serializes the path as an FString (positive
  * int32 length prefix over UTF-16 code units including the trailing NUL),
  * computes MD5, copies the digest bytes into FGuid words A..D in little-endian
  * order, and base-36 encodes the 128-bit value Hi=(A<<32)|B, Lo=(C<<32)|D
@@ -164,6 +164,46 @@ UASSET_API uasset_status uasset_ofpa_edl_prefix(const char* external_actors_root
                                                 uasset_string* out_prefix, uasset_error* error);
 
 /**
+ * Builds a content-bundle external actor package path.
+ *
+ * Result: `<external_actors_root>/ContentBundle/<container_guid>/<relative_path>/<key split>`
+ * where the split follows the persisted packaging scheme.
+ *
+ * @param external_actors_root Root ending in `__ExternalActors__`.
+ * @param container_guid_text Content-bundle GUID text.
+ * @param relative_path Relative package sub-path (non-empty).
+ * @param actor_path Canonical actor path used to derive the key.
+ * @param scheme Packaging scheme value (uasset_ofpa_packaging_scheme).
+ * @param out_path Required owned output string.
+ * @param error Optional structured error output.
+ */
+UASSET_API uasset_status uasset_ofpa_content_bundle_actor_path(
+    const char* external_actors_root, const char* container_guid_text, const char* relative_path,
+    const char* actor_path, uint32_t scheme, uasset_string* out_path, uasset_error* error);
+
+/**
+ * Builds an external-data-layer (EDL) actor package path.
+ *
+ * Result: `<external_actors_root>/EDL/<guid>/<object_path_root>/<relative_path>/<key split>`
+ * where the split follows the persisted packaging scheme.
+ *
+ * @param external_actors_root Root ending in `__ExternalActors__`.
+ * @param edl_guid_text External data-layer GUID text.
+ * @param object_path_root Object path root component (non-empty).
+ * @param relative_path Relative package sub-path (non-empty).
+ * @param actor_path Canonical actor path used to derive the key.
+ * @param scheme Packaging scheme value (uasset_ofpa_packaging_scheme).
+ * @param out_path Required owned output string.
+ * @param error Optional structured error output.
+ */
+UASSET_API uasset_status uasset_ofpa_edl_actor_path(const char* external_actors_root,
+                                                    const char* edl_guid_text,
+                                                    const char* object_path_root,
+                                                    const char* relative_path,
+                                                    const char* actor_path, uint32_t scheme,
+                                                    uasset_string* out_path, uasset_error* error);
+
+/**
  * Formats a World Partition spatial-hash cell name.
  *
  * Result: `<world_short_name>_<grid_name>_L<z>_X<x>_Y<y>` followed by
@@ -220,6 +260,40 @@ UASSET_API uasset_status uasset_world_partition_spatial_cell_guid(
 UASSET_API uasset_status uasset_world_partition_guid_cityhash64(const uint32_t* guid_words,
                                                                 uint64_t* out_hash,
                                                                 uasset_error* error);
+
+/**
+ * Computes GetTypeHash(FGuid): low 32 bits of CityHash64 over the GUID bytes.
+ *
+ * Returns 0 when the GUID is invalid (all four words zero).
+ *
+ * @param guid_words Required four GUID words in A, B, C, D order.
+ * @param out_hash Receives the 32-bit hash value.
+ * @param error Optional structured error output.
+ */
+UASSET_API uasset_status uasset_world_partition_guid_type_hash(const uint32_t* guid_words,
+                                                               uint32_t* out_hash,
+                                                               uasset_error* error);
+
+/**
+ * Derives a runtime hash-set cell GUID (spec 20.1 section 1.5).
+ *
+ * MD5#1 covers CellNameID FString, uint32 data-layer hash and the content
+ * bundle FGuid. MD5#2 covers that digest, partition Name FString, int32
+ * HLOD index and int32 cell size. Output is unchanged on error.
+ *
+ * @param cell_name_id Runtime cell name ID text.
+ * @param data_layer_id Chained CRC32 data-layer hash.
+ * @param content_bundle_guid_words Content bundle GUID words A..D.
+ * @param partition_name Runtime hash set / partition name.
+ * @param hlod_index HLOD index.
+ * @param cell_size Grid cell size.
+ * @param out_guid_words Required four-word output in A, B, C, D order.
+ * @param error Optional structured error output.
+ */
+UASSET_API uasset_status uasset_world_partition_runtime_cell_guid(
+    const char* cell_name_id, uint32_t data_layer_id, const uint32_t content_bundle_guid_words[4],
+    const char* partition_name, int32_t hlod_index, int32_t cell_size, uint32_t* out_guid_words,
+    uasset_error* error);
 
 /**
  * Computes CityHash64 (v1.1 pinned algorithm) over an arbitrary byte span.

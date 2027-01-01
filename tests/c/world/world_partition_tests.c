@@ -53,8 +53,9 @@ static void test_ofpa_naming(void) {
     memset(key, 'x', sizeof(key));
     CHECK(uasset_ofpa_actor_key_base36("/Game/Map.Map:PersistentLevel.Actor_1", key, NULL) ==
           UASSET_OK);
-    CHECK(strcmp(key, "5K6U13DYS1L4SFVIB861F35D7") == 0);
-    CHECK(uasset_ofpa_actor_key_base36("", key, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(strcmp(key, "3QEBH505691Z3P9SLL1LLJ95R") == 0);
+    CHECK(uasset_ofpa_actor_key_base36("", key, NULL) == UASSET_OK);
+    CHECK(strcmp(key, "BKD4DNIJ2PCD8OGB94X0433DD") == 0);
     CHECK(uasset_ofpa_actor_key_base36(NULL, key, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_ofpa_actor_key_base36("x", NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
 
@@ -62,28 +63,28 @@ static void test_ofpa_naming(void) {
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
                                          "MyMap", UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
                                          NULL) == UASSET_OK);
-    CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7"));
+    CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R"));
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
                                          "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
                                          NULL) == UASSET_OK);
-    CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
+    CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"));
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
                                          "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 1U, &path,
                                          NULL) == UASSET_OK);
-    CHECK(string_equals(&path, "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
+    CHECK(string_equals(&path, "/Game/__ExternalObjects__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"));
     uasset_string_release(&path);
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
                                          "", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
                                          NULL) == UASSET_ERROR_INVALID_ARGUMENT);
 
     uint32_t scheme = 9U;
-    CHECK(uasset_ofpa_infer_packaging_scheme("13DYS1L4SFVIB861F35D7", &scheme, NULL) == UASSET_OK &&
+    CHECK(uasset_ofpa_infer_packaging_scheme("H505691Z3P9SLL1LLJ95R", &scheme, NULL) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL);
-    CHECK(uasset_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, NULL) ==
+    CHECK(uasset_ofpa_infer_packaging_scheme("BH505691Z3P9SLL1LLJ95R", &scheme, NULL) ==
               UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     CHECK(uasset_ofpa_infer_packaging_scheme("short", &scheme, NULL) ==
@@ -96,6 +97,21 @@ static void test_ofpa_naming(void) {
     CHECK(uasset_ofpa_edl_prefix("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", &path,
                                  NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map"));
+    uasset_string_release(&path);
+
+    CHECK(uasset_ofpa_content_bundle_actor_path("/Game/__ExternalActors__", "GUID-1", "Maps/Map",
+                                                "/Game/Map.Map:PersistentLevel.Actor_1",
+                                                UASSET_OFPA_PACKAGING_SCHEME_REDUCED, &path,
+                                                NULL) == UASSET_OK);
+    CHECK(string_equals(&path, "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE/"
+                               "BH505691Z3P9SLL1LLJ95R"));
+    uasset_string_release(&path);
+    CHECK(uasset_ofpa_edl_actor_path("/Game/__ExternalActors__", "GUID-2", "Maps", "Map",
+                                     "/Game/Map.Map:PersistentLevel.Actor_1",
+                                     UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, &path,
+                                     NULL) == UASSET_OK);
+    CHECK(string_equals(&path, "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map/3Q/EB/"
+                               "H505691Z3P9SLL1LLJ95R"));
     uasset_string_release(&path);
 }
 
@@ -111,17 +127,29 @@ static void test_cell_algorithms(void) {
     uasset_string_release(&name);
 
     uint32_t words[4] = {0U, 0U, 0U, 0U};
-    CHECK(uasset_world_partition_spatial_cell_guid("Grid", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
-                                                   25600, words, NULL) == UASSET_OK);
-    CHECK(words[0] == 0xB321B5E6U && words[1] == 0xADA05414U && words[2] == 0x982D4DC9U &&
-          words[3] == 0x7AF2ADEEU);
+    /* Spec 20.1 §1.5 SH1. */
+    CHECK(uasset_world_partition_spatial_cell_guid("MainGrid", 0, 0, 0, 0U, 0U, 12800, words,
+                                                   NULL) == UASSET_OK);
+    CHECK(words[0] == 0xA27D2996U && words[1] == 0x3D72508FU && words[2] == 0xD0A72A2DU &&
+          words[3] == 0x90609857U);
     CHECK(uasset_world_partition_spatial_cell_guid(NULL, 0, 0, 0, 0U, 0U, 0, words, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
+
+    const uint32_t zero_guid[4] = {0U, 0U, 0U, 0U};
+    CHECK(uasset_world_partition_runtime_cell_guid("Cell_0_0", 0U, zero_guid, "MainGrid", 0, 25600,
+                                                   words, NULL) == UASSET_OK);
+    CHECK(words[0] == 0x72C725D0U && words[1] == 0x9A80FC27U && words[2] == 0xFB952E2DU &&
+          words[3] == 0x08CAED03U);
 
     const uint32_t guid_words[4] = {0x04030201U, 0x08070605U, 0x0C0B0A09U, 0x100F0E0DU};
     uint64_t hash = 0U;
     CHECK(uasset_world_partition_guid_cityhash64(guid_words, &hash, NULL) == UASSET_OK);
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
+    uint32_t compact = 0U;
+    CHECK(uasset_world_partition_guid_type_hash(guid_words, &compact, NULL) == UASSET_OK);
+    CHECK(compact == 0x3A7AFCFCU);
+    CHECK(uasset_world_partition_guid_type_hash(zero_guid, &compact, NULL) == UASSET_OK &&
+          compact == 0U);
     CHECK(uasset_world_partition_guid_cityhash64(NULL, &hash, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
 

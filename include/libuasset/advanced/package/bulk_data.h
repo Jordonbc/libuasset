@@ -109,6 +109,26 @@ typedef struct uasset_bulk_record_info {
     uint16_t reserved2;
 } uasset_bulk_record_info;
 
+/** Extended duplicate-size marker set when duplicate_size_on_disk_64 exceeds int32. */
+#define UASSET_BULK_DUPLICATE_SIZE_64BIT_ONLY 0x00000001U
+
+/**
+ * Extended FBulkData/FBulkMetaResource record with 64-bit DuplicateSizeOnDisk.
+ *
+ * Starts with the exact uasset_bulk_record_info layout for ABI stability.
+ * When decoding a Size64Bit record whose duplicate size exceeds int32,
+ * duplicate_size_on_disk is zero, duplicate_size_on_disk_64 holds the full
+ * value, and reserved3 carries UASSET_BULK_DUPLICATE_SIZE_64BIT_ONLY.
+ */
+typedef struct uasset_bulk_record_info_ext {
+    /** Legacy prefix; its duplicate_size_on_disk mirrors int32-representable values. */
+    uasset_bulk_record_info base;
+    /** Full-width DuplicateSizeOnDisk (int64 on the wire when Size64Bit is set). */
+    int64_t duplicate_size_on_disk_64;
+    /** Nonzero marker bits; UASSET_BULK_DUPLICATE_SIZE_64BIT_ONLY when the value exceeds int32. */
+    uint32_t reserved3;
+} uasset_bulk_record_info_ext;
+
 /**
  * Decoded persistent FEditorBulkData prefix metadata.
  *
@@ -169,11 +189,15 @@ typedef struct uasset_editor_bulk_data_info {
 /**
  * Decodes one FBulkData/FBulkMetaResource record from raw bytes.
  *
- * Field widths follow the Size64Bit flag; BadDataVersion and duplicate
- * extensions are read in wire order. Multi-byte fields honor swapped. The
- * call succeeds for compressed records and exposes the flag; it never decodes
- * or fabricates payload bytes. On failure neither out nor out_consumed is
- * modified and a structured error is written when error is non-NULL.
+ * Field widths follow the Size64Bit flag, including DuplicateSizeOnDisk
+ * (int32 when clear, int64 when set); BadDataVersion and duplicate extensions
+ * are read in wire order. Duplicate sizes exceeding int32 cannot be represented
+ * in this stable ABI and are rejected with UASSET_ERROR_UNSUPPORTED_OPERATION;
+ * use uasset_bulk_record_decode_ext for full 64-bit duplicate sizes.
+ * Multi-byte fields honor swapped. The call succeeds for compressed records
+ * and exposes the flag; it never decodes or fabricates payload bytes. On
+ * failure neither out nor out_consumed is modified and a structured error is
+ * written when error is non-NULL.
  *
  * @param swapped Nonzero when multi-byte fields use byte-swapped encoding.
  * @param data Input bytes; may be NULL only when size is zero.
@@ -182,12 +206,36 @@ typedef struct uasset_editor_bulk_data_info {
  * @param out_consumed Required destination receiving exact record byte count.
  * @param error Optional structured error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for null/grossly invalid
- *         arguments, or UASSET_ERROR_MALFORMED_STRUCTURE for truncation or
- *         negative ElementCount/SizeOnDisk.
+ *         arguments, UASSET_ERROR_MALFORMED_STRUCTURE for truncation or
+ *         negative ElementCount/SizeOnDisk, or
+ *         UASSET_ERROR_UNSUPPORTED_OPERATION for a duplicate size exceeding int32.
  */
 UASSET_API uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data,
                                                    size_t size, uasset_bulk_record_info* out,
                                                    size_t* out_consumed, uasset_error* error);
+
+/**
+ * Decodes one bulk record with full 64-bit DuplicateSizeOnDisk support.
+ *
+ * Struct_size must be zero or at least sizeof(uasset_bulk_record_info_ext).
+ * When Size64Bit is set, duplicate_size_on_disk_64 holds the full signed
+ * DuplicateSizeOnDisk; base.duplicate_size_on_disk mirrors it when it fits in
+ * int32 and is zero otherwise. UASSET_BULK_DUPLICATE_SIZE_64BIT_ONLY is set in
+ * reserved3 when the value cannot fit in int32. On failure neither out nor
+ * out_consumed is modified.
+ *
+ * @param swapped Nonzero when multi-byte fields use byte-swapped encoding.
+ * @param data Input bytes; may be NULL only when size is zero.
+ * @param size Input byte count.
+ * @param out Required destination receiving extended decoded metadata on success.
+ * @param out_consumed Required destination receiving exact record byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_MALFORMED_STRUCTURE.
+ */
+UASSET_API uasset_status uasset_bulk_record_decode_ext(uint8_t swapped, const uint8_t* data,
+                                                       size_t size,
+                                                       uasset_bulk_record_info_ext* out,
+                                                       size_t* out_consumed, uasset_error* error);
 
 /**
  * Checks whether payload decoding/validation is supported for a bulk record.
@@ -216,12 +264,12 @@ typedef enum uasset_bulk_compressed_format {
 } uasset_bulk_compressed_format;
 
 /**
- * Decoded legacy compressed bulk framing metadata up to unresolved framing.
+ * Decoded legacy compressed bulk framing metadata.
  *
- * Only the first FCompressedChunkInfo header, the v2 compressor FName and the
- * v2 summary FCompressedChunkInfo are decoded. Per-chunk info entries and
- * compressed chunk bytes remain opaque because exact v2 chunk framing
- * validation is unresolved in the reference documents.
+ * The whole v1/v2 stream is structurally validated (header, chunk size, v2
+ * compressor name, summary, chunk table and end-of-stream); the stored v2
+ * compressor name index is reported in compressor_name and the ABI-preserved
+ * opaque_tail_offset is the consumed stream length with opaque_tail_size zero.
  */
 typedef struct uasset_bulk_compressed_framing_info {
     /** Size of this structure in bytes, set by the library. */
@@ -240,33 +288,204 @@ typedef struct uasset_bulk_compressed_framing_info {
     uint8_t reserved[3];
     /** Stored v2 compressor FName reference (raw, not resolved). */
     uasset_name_ref compressor_name;
-    /** Byte offset where the unresolved opaque tail begins. */
+    /** Consumed stream length (ABI-preserved; equals the whole stream). */
     uint64_t opaque_tail_offset;
-    /** Byte length of the unresolved opaque tail. */
+    /** Unresolved tail length (ABI-preserved; zero after validation). */
     uint64_t opaque_tail_size;
 } uasset_bulk_compressed_framing_info;
 
 /**
- * Decodes legacy compressed bulk header/summary framing metadata.
+ * Decodes legacy compressed bulk framing metadata with full structural validation.
  *
- * Recognizes the documented v1/v2 first FCompressedChunkInfo tag/chunk size
- * and, for v2, reads the compressor FName and summary FCompressedChunkInfo.
- * Version 1 stops after its first header pair with no compressor name (Zlib
- * assumed). Per-chunk info entries and compressed chunk data remain opaque
- * because exact v2 chunk framing validation is unresolved; no decompression,
- * codec work or unverified chunk-table assumptions are performed. Outputs are
- * unchanged on failure.
+ * Recognizes the v1/v2 tag (both byte orders), validates chunk-size bounds,
+ * the v2 compressor name index/string mapping, summary bounds, the chunk table
+ * (count ceil(total/chunk_size), non-negative sizes, sums equal to the summary)
+ * and end-of-stream with no trailing bytes. No decompression is performed. The
+ * stored v2 compressor name index is reported in compressor_name.index with
+ * compressor_name.number zero. Outputs are unchanged on failure.
  *
- * @param swapped Nonzero when multi-byte framing fields use byte-swapped encoding.
+ * @param swapped Nonzero when framing fields use byte-swapped encoding.
  * @param data Input bytes; may be NULL only when size is zero.
  * @param size Input byte count.
  * @param out Required destination receiving decoded metadata on success.
  * @param error Optional structured error output.
- * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_MALFORMED_STRUCTURE.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT,
+ *         UASSET_ERROR_UNSUPPORTED_COMPRESSION, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
 UASSET_API uasset_status uasset_bulk_compressed_framing_decode(
     uint8_t swapped, const uint8_t* data, size_t size, uasset_bulk_compressed_framing_info* out,
     uasset_error* error);
+
+/** Compression format mapped from legacy deprecated flags or v2 compressor names. */
+typedef enum uasset_bulk_compression_format {
+    UASSET_BULK_COMPRESSION_FORMAT_NONE = 0,
+    UASSET_BULK_COMPRESSION_FORMAT_ZLIB = 1,
+    UASSET_BULK_COMPRESSION_FORMAT_GZIP = 2,
+    UASSET_BULK_COMPRESSION_FORMAT_OODLE = 3,
+    UASSET_BULK_COMPRESSION_FORMAT_LZ4 = 4,
+    UASSET_BULK_COMPRESSION_FORMAT_CUSTOM = 5
+} uasset_bulk_compression_format;
+
+/**
+ * One validated compressed chunk descriptor in a legacy stream.
+ */
+typedef struct uasset_bulk_compressed_chunk_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Compressed payload byte count. */
+    int64_t compressed_size;
+    /** Uncompressed byte count expected after decompression. */
+    int64_t uncompressed_size;
+    /** Absolute byte offset of compressed payload bytes within the stream. */
+    uint64_t payload_offset;
+} uasset_bulk_compressed_chunk_info;
+
+/**
+ * Fully framed and structurally validated legacy SerializeCompressed stream.
+ *
+ * The chunk array is written into caller storage; no decompression is performed.
+ */
+typedef struct uasset_bulk_compressed_stream_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Framing version (uasset_bulk_compressed_format value). */
+    uint32_t format;
+    /** Nonzero when multi-byte fields use byte-swapped wire encoding. */
+    uint8_t field_swapped;
+    /** Reserved padding; zero. */
+    uint8_t reserved0;
+    /** Stored v2 compressor name index; 0 for v1 (implicit Zlib). */
+    uint8_t compressor_index;
+    /** Nonzero when v2 stored a custom compressor string. */
+    uint8_t has_custom_compressor_name;
+    /** Mapped compression format (uasset_bulk_compression_format value). */
+    uint32_t compression_format;
+    /** Nonzero when the mapped compressor is valid for legacy decompression. */
+    uint8_t compression_format_valid;
+    /** Reserved padding; zero. */
+    uint8_t reserved1[3];
+    /** Effective chunk size used to derive the chunk count. */
+    int64_t chunk_size;
+    /** Summary total compressed payload byte count. */
+    int64_t summary_compressed_size;
+    /** Summary total uncompressed byte count. */
+    int64_t summary_uncompressed_size;
+    /** Total stream bytes consumed. */
+    size_t consumed;
+    /** Custom compressor string when has_custom_compressor_name is nonzero. */
+    char custom_compressor_name[256];
+    /** Number of chunks written to out_chunks. */
+    size_t chunk_count;
+    /** Caller-provided array receiving chunk descriptors. */
+    uasset_bulk_compressed_chunk_info* out_chunks;
+    /** Capacity of out_chunks in entries. */
+    size_t out_chunks_capacity;
+} uasset_bulk_compressed_stream_info;
+
+/** Description of one pre-compressed chunk for legacy framing encode. */
+typedef struct uasset_bulk_compressed_chunk_input {
+    /** Size of this structure in bytes. */
+    uint32_t struct_size;
+    /** Pre-compressed chunk payload bytes (codec bitstream may be opaque). */
+    const uint8_t* compressed_data;
+    /** Compressed payload byte count. */
+    size_t compressed_size;
+    /** Uncompressed byte count of this chunk. */
+    int64_t uncompressed_size;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} uasset_bulk_compressed_chunk_input;
+
+/** Description of a legacy v1/v2 compressed stream to frame. */
+typedef struct uasset_bulk_compressed_encode_desc {
+    /** Size of this structure in bytes. */
+    uint32_t struct_size;
+    /** Framing version (uasset_bulk_compressed_format value). */
+    uint32_t format;
+    /** Effective chunk size in (0, INT32_MAX). */
+    int64_t chunk_size;
+    /** Nonzero when multi-byte fields use byte-swapped wire encoding. */
+    uint8_t swapped;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Number of descriptors in chunks. */
+    size_t chunk_count;
+    /** Chunk descriptors in stream order. */
+    const uasset_bulk_compressed_chunk_input* chunks;
+} uasset_bulk_compressed_encode_desc;
+
+/**
+ * Decodes and structurally validates a complete legacy SerializeCompressed stream.
+ *
+ * Validates the header tag in both byte orders, chunk size bounds, v2 compressor
+ * name index/string mapping, summary bounds, chunk count ceil(total/chunk_size),
+ * per-chunk non-negative sizes, exact chunk sums matching the summary, and
+ * end-of-stream with no trailing bytes. No decompression is performed.
+ *
+ * When expected_size >= 0, summary uncompressed must equal expected_size, or
+ * lie in [0, expected_size] when allow_partial is nonzero. require_zlib nonzero
+ * (recommended) rejects non-Zlib compressors as UASSET_ERROR_UNSUPPORTED_COMPRESSION.
+ * out_chunks may be NULL when out_chunks_capacity is zero; the required count is
+ * still reported in info.chunk_count. All outputs are unchanged on failure.
+ *
+ * @param swapped Nonzero when framing fields use byte-swapped encoding (v1/v2
+ *                tag auto-detection still governs the wire field order).
+ * @param data Input stream bytes; may be NULL only when size is zero.
+ * @param size Input byte count.
+ * @param expected_size Expected uncompressed size, or negative to disable.
+ * @param allow_partial Nonzero to accept a partial prefix of expected_size.
+ * @param require_zlib Nonzero to accept only Zlib-compressed streams.
+ * @param info Required destination receiving decoded stream metadata.
+ * @param out_chunks Optional caller-provided chunk descriptor array.
+ * @param out_chunks_capacity Capacity of out_chunks in entries.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_COMPRESSION,
+ *         or UASSET_ERROR_MALFORMED_STRUCTURE.
+ */
+UASSET_API uasset_status uasset_bulk_compressed_stream_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, int64_t expected_size, uint8_t allow_partial,
+    uint8_t require_zlib, uasset_bulk_compressed_stream_info* info,
+    uasset_bulk_compressed_chunk_info* out_chunks, size_t out_chunks_capacity, uasset_error* error);
+
+/**
+ * Frames pre-compressed chunks into a structurally valid legacy v1/v2 stream.
+ *
+ * Only Zlib is accepted (v2 emits compressor index 3; v1 implies Zlib). Chunk
+ * uncompressed sizes must match the chunk-size split of their sum and exactly
+ * cover the declared total. No codec compression is performed. When out is NULL,
+ * only the required byte count is returned in out_size. Outputs are unchanged on
+ * failure.
+ *
+ * @param desc Required framing description.
+ * @param out Optional destination buffer; NULL queries the required size.
+ * @param out_capacity Capacity of out in bytes.
+ * @param out_size Required destination receiving encoded byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_MALFORMED_STRUCTURE.
+ */
+UASSET_API uasset_status
+uasset_bulk_compressed_stream_encode(const uasset_bulk_compressed_encode_desc* desc, uint8_t* out,
+                                     size_t out_capacity, size_t* out_size, uasset_error* error);
+
+/**
+ * Maps legacy deprecated ECompressionFlags low nibble to a compression format.
+ *
+ * @param flags Raw ECompressionFlags bit mask.
+ * @return A uasset_bulk_compression_format value (NONE when no format bit is set).
+ */
+UASSET_API uint32_t uasset_bulk_compression_format_from_flags(uint32_t flags);
+
+/**
+ * Maps a v2 compressor name index (and optional custom string) to a format.
+ *
+ * Index 0 uses the custom string (matching built-in names case-insensitively);
+ * 1=None, 2=Oodle, 3=Zlib, 4=Gzip, 5=LZ4. Unknown indices map to None.
+ *
+ * @param index Stored v2 compressor name index.
+ * @param custom_name Optional custom compressor name (may be NULL).
+ * @return A uasset_bulk_compression_format value.
+ */
+UASSET_API uint32_t uasset_bulk_v2_compressor_format(uint8_t index, const char* custom_name);
 
 /**
  * Decodes one persistent FEditorBulkData prefix from raw bytes.
@@ -340,13 +559,13 @@ UASSET_API uasset_status uasset_package_replace_bulk_region(uasset_package* pack
  * Normalizes stored flags for ordinary uncooked record emission.
  *
  * Clears the documented writer-cleared flags (PayloadAtEndOfFile,
- * SerializeCompressedZLIB, ForceSingleElementSerialization,
- * PayloadInSeparateFile, NoOffsetFixUp, WorkspaceDomainPayload) and explicit
- * placement trigger bits, then sets ForceInlinePayload for inline placement or
- * PayloadAtEndOfFile for end-of-package placement. Unknown bits are preserved;
- * runtime-only bits are rejected as malformed. placement must be
- * UASSET_BULK_PLACEMENT_INLINE or UASSET_BULK_PLACEMENT_END_OF_PACKAGE.
- * out_flags is unchanged on failure.
+ * ForceSingleElementSerialization, PayloadInSeparateFile, NoOffsetFixUp,
+ * WorkspaceDomainPayload) and explicit placement trigger bits, then sets
+ * ForceInlinePayload for inline placement or PayloadAtEndOfFile for
+ * end-of-package placement. SerializeCompressedZLIB is preserved (cleared only
+ * when cooking). Unknown bits are preserved; runtime-only bits are rejected as
+ * malformed. placement must be UASSET_BULK_PLACEMENT_INLINE or
+ * UASSET_BULK_PLACEMENT_END_OF_PACKAGE. out_flags is unchanged on failure.
  */
 UASSET_API uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags,
                                                                      uint32_t placement,
@@ -356,15 +575,18 @@ UASSET_API uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t st
 /**
  * Encodes one ordinary uncooked FBulkData record with placement normalization.
  *
- * Inline placement appends raw payload bytes immediately after the record
+ * Inline placement appends payload bytes immediately after the record
  * (zero-size payload emits no bytes), requires payload_size == SizeOnDisk and
  * uses the caller-supplied current writer position through record->offset.
- * End-of-package placement emits only the record and requires payload NULL and
- * payload_size zero; package-level placement remains the package writer's
- * responsibility. Writer-cleared flags are normalized; inline placement sets
- * ForceInlinePayload and end-of-package sets PayloadAtEndOfFile. Cooked
- * memory-mapped, duplicate, compressed and runtime-only forms are refused.
- * Output bytes are written only on success; outputs are unchanged on failure.
+ * When SerializeCompressedZLIB is set, inline payload bytes must be a complete
+ * legacy Zlib compressed stream (15 section 5.2) and are emitted verbatim; raw
+ * payload bytes are rejected. End-of-package placement emits only the record
+ * and requires payload NULL and payload_size zero; the caller places the
+ * payload (a legacy compressed stream when flagged) at BulkDataStartOffset.
+ * Writer-cleared flags are normalized; inline placement sets ForceInlinePayload
+ * and end-of-package sets PayloadAtEndOfFile. Cooked memory-mapped, duplicate
+ * and runtime-only forms are refused. Output bytes are written only on success;
+ * outputs are unchanged on failure.
  */
 UASSET_API uasset_status uasset_bulk_record_encode_uncooked(
     const uasset_bulk_record_info* record, uint8_t swapped, uint32_t placement,
@@ -377,10 +599,10 @@ UASSET_API uasset_status uasset_bulk_record_encode_uncooked(
  * Writes 32-bit or Size64Bit base fields, optional BadDataVersion dummy and
  * duplicate extension fields in package byte order. Size64Bit is set
  * automatically when ElementCount or SizeOnDisk exceeds int32 range.
- * Compressed payloads, runtime-only persisted flags, negative count/size/offset
- * or inconsistent extension fields are rejected. Zero size/count records are
- * permitted. Output bytes are written only on success; on failure
- * out/out_consumed are unchanged.
+ * Runtime-only persisted flags, negative count/size/offset or inconsistent
+ * extension fields are rejected; SerializeCompressedZLIB is preserved as
+ * uncooked metadata. Zero size/count records are permitted. Output bytes are
+ * written only on success; on failure out/out_consumed are unchanged.
  *
  * @param record Non-NULL decoded or caller-populated metadata.
  * @param swapped Nonzero for byte-swapped multi-byte fields.
@@ -395,6 +617,29 @@ UASSET_API uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info
                                                    uint8_t swapped, uint8_t* out,
                                                    size_t out_capacity, size_t* out_consumed,
                                                    uasset_error* error);
+
+/**
+ * Encodes one bulk record with full 64-bit DuplicateSizeOnDisk support.
+ *
+ * Struct_size must be zero or at least sizeof(uasset_bulk_record_info_ext).
+ * duplicate_size_on_disk_64 takes precedence when nonzero; otherwise the
+ * legacy int32 field is used. Size64Bit is set automatically when
+ * ElementCount, SizeOnDisk or the duplicate size exceeds int32 range.
+ * Output bytes are written only on success; outputs are unchanged on failure.
+ *
+ * @param record Non-NULL extended or caller-populated record metadata.
+ * @param swapped Nonzero for byte-swapped multi-byte fields.
+ * @param out Required destination buffer.
+ * @param out_capacity Destination byte capacity (at least 46).
+ * @param out_consumed Required destination receiving encoded length.
+ * @param error Optional structured error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_COMPRESSION,
+ *         or UASSET_ERROR_MALFORMED_STRUCTURE.
+ */
+UASSET_API uasset_status uasset_bulk_record_encode_ext(const uasset_bulk_record_info_ext* record,
+                                                       uint8_t swapped, uint8_t* out,
+                                                       size_t out_capacity, size_t* out_consumed,
+                                                       uasset_error* error);
 
 #ifdef __cplusplus
 }

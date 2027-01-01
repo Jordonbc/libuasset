@@ -20,6 +20,7 @@
 #include "package/package_tables.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
+#include "schema/schema_list_legacy.h"
 
 namespace libuasset {
 namespace {
@@ -159,10 +160,9 @@ struct EncodeWireHooks {
     /** Validates, encodes and writes the embedded schema list. */
     Status serialize_schema(SaveArchive& archive, const NativeObjectInfo& info) const {
         if (native_wire::legacy_schema_layout(archive)) {
-            return std::unexpected(
-                encode_error(ErrorCategory::unsupported_operation,
-                             "Legacy pre-FProperties UStruct schema layout is unsupported",
-                             "UStruct.Schema", "FProperties"));
+            // Pre-FProperties packages carry reflected properties in child
+            // UProperty exports; the UStruct payload has no schema-list bytes.
+            return {};
         }
         if (!info.has_schema_list || snapshot.schema.nodes.empty()) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
@@ -374,7 +374,7 @@ ValueResult<std::vector<std::uint8_t>>
 encode_native_object_payload(const Package& package, const NativeObjectSnapshot& snapshot,
                              std::span<const std::uint8_t> script_stream, bool duplicate_archive) {
     const NativeObjectKind kind = snapshot.info.kind;
-    if (kind == NativeObjectKind::unknown || kind > NativeObjectKind::field) {
+    if (kind == NativeObjectKind::unknown || kind > NativeObjectKind::property) {
         return std::unexpected(encode_error(ErrorCategory::unsupported_operation,
                                             "Unknown native object kind", "NativeObject.Kind",
                                             "documented-kind"));
@@ -416,7 +416,8 @@ encode_native_object_payload(const Package& package, const NativeObjectSnapshot&
     if (!marker_status) {
         return std::unexpected(marker_status.error());
     }
-    if (kind != NativeObjectKind::field) {
+    if (kind == NativeObjectKind::struct_type || kind == NativeObjectKind::class_type ||
+        kind == NativeObjectKind::function) {
         const Status base_status = native_wire::serialize_uobject_struct_base(
             archive, snapshot.info, snapshot.children, snapshot.bytecode, hooks);
         if (!base_status) {
@@ -427,6 +428,37 @@ encode_native_object_payload(const Package& package, const NativeObjectSnapshot&
     switch (kind) {
     case NativeObjectKind::field:
         break;
+    case NativeObjectKind::property: {
+        if (!legacy_property_schema_gate(package)) {
+            return std::unexpected(encode_error(ErrorCategory::unsupported_operation,
+                                                "Legacy UProperty encoding requires "
+                                                "FCoreObjectVersion below FProperties",
+                                                "UProperty.Version", "FProperties"));
+        }
+        if (snapshot.schema.nodes.size() < 2U ||
+            snapshot.schema.nodes[0].info.kind != GSchemaKindRoot ||
+            snapshot.schema.nodes[1].info.kind != GSchemaKindField) {
+            return std::unexpected(encode_error(ErrorCategory::invalid_argument,
+                                                "Legacy UProperty snapshot lacks a field node",
+                                                "UProperty.Schema", "root+field"));
+        }
+        const SchemaNodeRecord& field = snapshot.schema.nodes[1];
+        const LegacyPropertyClassSpec* spec =
+            legacy_property_class_by_name(field.legacy_class_name);
+        if (spec == nullptr) {
+            return std::unexpected(encode_error(ErrorCategory::unsupported_operation,
+                                                "Unknown legacy UProperty class", "UProperty.Class",
+                                                "declared-legacy-class"));
+        }
+        LegacyPropertyBaseInfo base{};
+        base.has_next = snapshot.info.has_legacy_field_next;
+        base.next = snapshot.info.legacy_field_next;
+        const Status body_status = encode_legacy_property_body(package, writer, field, base, *spec);
+        if (!body_status) {
+            return std::unexpected(body_status.error());
+        }
+        break;
+    }
     case NativeObjectKind::struct_type: {
         if (!snapshot.info.has_struct_flags) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,

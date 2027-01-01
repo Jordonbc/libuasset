@@ -770,6 +770,10 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
 
     WriteResult result;
     result.byte_identical_to_source = source && output == package.original_bytes;
+    result.preservation_level =
+        result.byte_identical_to_source
+            ? PreservationLevel::byte_identical
+            : (source ? PreservationLevel::structurally_preserving : PreservationLevel::semantic);
     result.bytes = std::move(output);
 
     if (options.verify_after_write) {

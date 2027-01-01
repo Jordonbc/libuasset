@@ -26,6 +26,22 @@ constexpr char16_t GLegacyUtf16Terminator = 0xFFFFU;
 /** Largest code unit that decodes to one ASCII byte. */
 constexpr char16_t GMaxAsciiUnit = 0x7FU;
 
+/** Validates one table package-index field with object-graph style diagnostics. */
+Status validate_table_index(std::int32_t raw_index, std::int32_t export_count,
+                            std::int32_t import_count, std::string_view field, std::string path,
+                            std::uint64_t offset) {
+    const Status status =
+        validate_package_index(raw_index, export_count, import_count, field, offset);
+    if (!status) {
+        Error error = status.error();
+        error.path = std::move(path);
+        error.limit =
+            "exports=" + std::to_string(export_count) + "|imports=" + std::to_string(import_count);
+        return std::unexpected(std::move(error));
+    }
+    return {};
+}
+
 /** Builds the duplicate-detection key for the package's name comparison rules. */
 std::string name_duplicate_key(const std::string& text, bool case_preserving) {
     std::string key = text;
@@ -219,7 +235,7 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                          const PackageFileVersion& versions, const NameTable& names,
                          std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics, std::uint64_t& end_offset,
-                         bool filter_editor_only) {
+                         std::int32_t export_count, bool filter_editor_only) {
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ImportCount is negative", "import-table"));
@@ -253,6 +269,7 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
     LoadArchive archive(table_reader, context);
     for (std::int32_t index = 0; index < count; ++index) {
         ImportEntry entry;
+        const std::uint64_t entry_offset = static_cast<std::uint64_t>(offset) + archive.position();
         const Status entry_status = archive_import_entry(archive, entry, layout);
         if (!entry_status) {
             return std::unexpected(entry_status.error());
@@ -287,6 +304,12 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                 }
             }
         }
+        status =
+            validate_table_index(entry.outer_index, export_count, count, "import OuterIndex",
+                                 "import[" + std::to_string(index) + "].OuterIndex", entry_offset);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
         parsed_entries.push_back(entry);
     }
     end_offset = static_cast<std::uint64_t>(offset) + archive.position();
@@ -311,7 +334,8 @@ Status ImportTable::write(BinaryWriter& writer, const PackageFileVersion& versio
 Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
                          const PackageFileVersion& versions, const NameTable& names,
                          std::uint64_t header_limit, const ParseLimits& limits,
-                         Diagnostics& diagnostics, std::uint64_t& end_offset) {
+                         Diagnostics& diagnostics, std::uint64_t& end_offset,
+                         std::int32_t import_count) {
     (void)diagnostics;
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -345,11 +369,34 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
     LoadArchive archive(table_reader, context);
     for (std::int32_t index = 0; index < count; ++index) {
         ExportEntry entry;
+        const std::uint64_t entry_offset = static_cast<std::uint64_t>(offset) + archive.position();
         const Status entry_status = archive_export_entry(archive, entry, layout);
         if (!entry_status) {
             return std::unexpected(entry_status.error());
         }
-        const Status status = names.validate_reference(entry.object_name, limits);
+        Status status = names.validate_reference(entry.object_name, limits);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        const std::string prefix = "export[" + std::to_string(index) + "].";
+        status = validate_table_index(entry.class_index, count, import_count, "export ClassIndex",
+                                      prefix + "ClassIndex", entry_offset);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = validate_table_index(entry.super_index, count, import_count, "export SuperIndex",
+                                      prefix + "SuperIndex", entry_offset);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status =
+            validate_table_index(entry.template_index, count, import_count, "export TemplateIndex",
+                                 prefix + "TemplateIndex", entry_offset);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = validate_table_index(entry.outer_index, count, import_count, "export OuterIndex",
+                                      prefix + "OuterIndex", entry_offset);
         if (!status) {
             return std::unexpected(status.error());
         }

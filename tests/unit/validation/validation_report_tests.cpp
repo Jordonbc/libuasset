@@ -481,6 +481,7 @@ void test_data_resource_offset_validation_policy() {
     constexpr std::uint64_t kSummaryEndOffset = 308U;
     for (std::uint8_t mode :
          {static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT),
+          static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT),
           static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS)}) {
         uasset_package handle{};
         init_valid_package(handle);
@@ -488,27 +489,6 @@ void test_data_resource_offset_validation_policy() {
         handle.package.summary.summary_end_offset = kSummaryEndOffset;
         bool ok = false;
         uasset_validation_report* report = make_report_with_mode(handle, mode, ok);
-        CHECK(ok);
-        if (report != nullptr) {
-            CHECK(uasset_validation_report_count(report) == 0U);
-            uasset_validation_layer_info compatibility{};
-            CHECK(uasset_validation_report_layer_info(report,
-                                                      UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                                      &compatibility, nullptr) == UASSET_OK);
-            CHECK(compatibility.outcome ==
-                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_PASS));
-            CHECK(compatibility.finding_count == 0U);
-            uasset_validation_report_release(report);
-        }
-    }
-    {
-        uasset_package handle{};
-        init_valid_package(handle);
-        handle.package.summary.data_resource_offset = 0;
-        handle.package.summary.summary_end_offset = kSummaryEndOffset;
-        bool ok = false;
-        uasset_validation_report* report = make_report_with_mode(
-            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT), ok);
         CHECK(ok);
         if (report != nullptr) {
             uasset_validation_layer_info compatibility{};
@@ -527,10 +507,35 @@ void test_data_resource_offset_validation_policy() {
             CHECK(std::string(info.category) == "unsupported-cooked");
             CHECK(std::string(info.section) == "summary");
             CHECK(std::string(info.path) == "summary.DataResourceOffset");
-            CHECK(std::string(info.limit) == "strict-required=-1");
+            CHECK(std::string(info.limit) == "absent-sentinel=-1");
             CHECK(message.data != nullptr &&
                   std::string(message.data, message.length)
                           .find("DataResourceOffset is non-negative") != std::string::npos);
+            uasset_string_release(&message);
+            uasset_validation_report_release(report);
+        }
+    }
+    {
+        uasset_package handle{};
+        init_valid_package(handle);
+        handle.package.summary.data_resource_offset = -2;
+        handle.package.summary.summary_end_offset = kSummaryEndOffset;
+        bool ok = false;
+        uasset_validation_report* report = make_report_with_mode(
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT), ok);
+        CHECK(ok);
+        if (report != nullptr) {
+            uasset_validation_layer_info structural{};
+            CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                                      &structural, nullptr) == UASSET_OK);
+            CHECK(structural.outcome ==
+                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
+            uasset_validation_finding_info info{};
+            uasset_string message{};
+            CHECK(uasset_validation_report_get(report, 0U, &info, &message, nullptr) == UASSET_OK);
+            CHECK(info.layer == UASSET_VALIDATION_LAYER_STRUCTURAL);
+            CHECK(std::string(info.category) == "malformed-structure");
+            CHECK(std::string(info.path) == "summary.DataResourceOffset");
             uasset_string_release(&message);
             uasset_validation_report_release(report);
         }

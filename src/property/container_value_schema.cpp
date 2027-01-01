@@ -65,13 +65,8 @@ ValueResult<ContainerValueKind> kind_from_type_name(std::string_view name) {
         return ContainerValueKind::set;
     if (name == "MapProperty")
         return ContainerValueKind::map;
-    if (name == "OptionalProperty")
+    if (name == "OptionalProperty" || name == "OptionProperty")
         return ContainerValueKind::optional;
-    if (name == "OptionProperty") {
-        return std::unexpected(
-            container_error(ErrorCategory::unsupported_operation,
-                            "OptionProperty layout is not specified for writing"));
-    }
     if (name == "BoolProperty")
         return ContainerValueKind::boolean;
     if (name == "NameProperty")
@@ -163,6 +158,7 @@ ValueResult<TypeSpec> compile_public_step(std::span<const ContainerSchemaStep> s
     }
     ContainerValueKind kind = step.kind;
     std::string_view explicit_name;
+    std::uint32_t resolved_flags = step.flags;
     if (step.type_name != nullptr) {
         explicit_name = step.type_name;
         const ValueResult<ContainerValueKind> derived = kind_from_type_name(explicit_name);
@@ -177,6 +173,9 @@ ValueResult<TypeSpec> compile_public_step(std::span<const ContainerSchemaStep> s
         if (kind == ContainerValueKind::unset) {
             kind = *derived;
         }
+        if (explicit_name == "OptionProperty") {
+            resolved_flags |= GStepFlagLegacyOptionProperty;
+        }
     }
     if (!is_known_kind(kind)) {
         return std::unexpected(
@@ -184,7 +183,7 @@ ValueResult<TypeSpec> compile_public_step(std::span<const ContainerSchemaStep> s
     }
     TypeSpec type;
     type.kind = kind;
-    type.flags = step.flags;
+    type.flags = resolved_flags;
     type.struct_codec = step.struct_codec;
     type.legacy_tag_present = step.legacy_tag_present;
     type.legacy_property_name = step.legacy_property_name;
@@ -238,6 +237,12 @@ ValueResult<TypeSpec> compile_public_step(std::span<const ContainerSchemaStep> s
         kind != ContainerValueKind::optional) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Legacy inner tag flag requires Array or Optional"));
+    }
+    if ((type.flags & GStepFlagLegacyOptionProperty) != 0U &&
+        (kind != ContainerValueKind::optional || (type.flags & GStepFlagLegacyInnerTag) != 0U)) {
+        return std::unexpected(container_error(
+            ErrorCategory::invalid_argument,
+            "Legacy OptionProperty flag requires OptionalProperty without an inner tag"));
     }
     if (explicit_name.size() > 0U) {
         type.type_name = std::string(explicit_name);
@@ -657,7 +662,7 @@ bool schema_needs_package(const TypeSpec& type) noexcept {
         break;
     }
     if (type.kind == ContainerValueKind::array || type.kind == ContainerValueKind::optional) {
-        if ((type.flags & GStepFlagLegacyInnerTag) != 0U)
+        if ((type.flags & (GStepFlagLegacyInnerTag | GStepFlagLegacyOptionProperty)) != 0U)
             return true;
     }
     if (type.kind == ContainerValueKind::array || type.kind == ContainerValueKind::map) {

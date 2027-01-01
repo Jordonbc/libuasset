@@ -11,6 +11,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "assets/asset_wire_codecs.h"
+#include "assets/audio_umg_input_conformance.h"
 #include "package/package_tables.h"
 
 using namespace libuasset;
@@ -56,9 +57,13 @@ uasset_status encode_sound_wave(const uasset_package* package,
         desc.is_class_default_object, desc.has_lazy_guid, desc.lazy_guid_words, error);
     if (marker != UASSET_OK)
         return marker;
+    const VersionView versions(package->package.summary.versions,
+                               package->package.summary.custom_versions);
+    const AudioUmgInputGates gates = audio_umg_input_gates_from_versions(versions);
     asset_wire::SoundWaveNativeWriteDesc translated;
     translated.flags = desc.flags;
     translated.has_legacy_compression_name = desc.has_legacy_compression_name != 0U;
+    translated.use_editor_bulk_data = gates.sound_wave_editor_bulk_data;
     translated.legacy_compression_name = legacy;
     for (std::size_t word = 0U; word < 4U; ++word) {
         translated.compressed_data_guid_words[word] = desc.compressed_data_guid_words[word];

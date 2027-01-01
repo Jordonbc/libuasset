@@ -120,17 +120,6 @@ Status read_top_level_path(BinaryReader& reader, const Package& package, WpAsset
     return status;
 }
 
-/** Reads FName or FTopLevelAssetPath according to the gate. */
-Status read_class_path(BinaryReader& reader, const Package& package, bool top_level,
-                       WpAssetPathRef& out) {
-    if (top_level) {
-        return read_top_level_path(reader, package, out);
-    }
-    Status status = read_validated_name(reader, package, out.asset_name);
-    out.has_package_name = false;
-    return status;
-}
-
 /** Reads the current direct FSoftObjectPath form (FName+FName+FUtf8String). */
 Status read_soft_path(BinaryReader& reader, const Package& package, WpSoftPathRef& out,
                       std::string& subpath) {
@@ -328,36 +317,27 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         info.is_default_actor_desc = value;
     }
     const bool default_desc = info.has_default_actor_desc && info.is_default_actor_desc;
-    // 2-3. BaseClass / NativeClass
-    if (gate_active(has_season, season, 5)) {
-        status = read_class_path(reader, package, top_level_class, info.base_class);
+    // BaseClass/NativeClass are not part of the descriptor payload; they come
+    // from the actor's native class and the registry/init data (spec 20.1 §3.1).
+    // 2. Guid (non-default descriptors; default descriptors have a computed
+    // Guid and, before gate 100, a discarded ClassDescGuid).
+    if (default_desc) {
+        if (!gate_active(has_fmb, fmb, 100)) {
+            status = read_guid_words(reader, info.discarded_guid_words.data());
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            info.has_discarded_guid = true;
+        }
+    } else {
+        status = read_guid_words(reader, info.guid_words.data());
         if (!status) {
             return std::unexpected(status.error());
         }
-        info.has_base_class = true;
-        info.base_class_is_top_level_asset_path = top_level_class;
-        status = read_class_path(reader, package, top_level_class, info.native_class);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        info.has_native_class = true;
-        info.native_class_is_top_level_asset_path = top_level_class;
+        info.has_guid = true;
     }
-    // 4. Guid (with discarded pre-transient Guid)
-    if (!gate_active(has_fmb, fmb, 100)) {
-        status = read_guid_words(reader, info.discarded_guid_words.data());
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        info.has_discarded_guid = true;
-    }
-    status = read_guid_words(reader, info.guid_words.data());
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    info.has_guid = true;
-    // 5. ActorTransformRelative / ActorTransform
-    if (gate_active(has_season, season, 11)) {
+    // 5. ActorTransformRelative / ActorTransform (default descriptors write none)
+    if (!default_desc && gate_active(has_season, season, 11)) {
         status = read_transform_wire(reader, info.transform.rotation, info.transform.translation,
                                      info.transform.scale, lwc);
         if (!status) {
@@ -366,15 +346,17 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         info.has_transform = true;
         info.transform_is_relative = gate_active(has_fmb, fmb, 177);
     }
-    // 6. Bounds
-    if (!lwc) {
+    // 6. Bounds (default descriptors write zero bounds)
+    if (default_desc) {
+        info.bounds_form = WpBoundsForm::none;
+    } else if (!lwc) {
         info.bounds_form = WpBoundsForm::vector3f_location_extent;
         status = read_lwc_floats(reader, info.bounds_runtime_location, 3U, false);
         status = status ? read_lwc_floats(reader, info.bounds_runtime_extent, 3U, false) : status;
         if (!status) {
             return std::unexpected(status.error());
         }
-    } else if (!default_desc) {
+    } else {
         if (gate_active(has_fmb, fmb, 177) && gate_active(has_fmb, fmb, 156)) {
             info.bounds_form = WpBoundsForm::relative_runtime_editor;
             status = read_relative_bounds(reader, info.bounds_runtime_relative);
@@ -391,26 +373,19 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             if (!status) {
                 return std::unexpected(status.error());
             }
-        } else if (gate_active(has_fmb, fmb, 96)) {
+        } else {
             info.bounds_form = WpBoundsForm::validity_plus_vectors;
-            bool valid = false;
-            status = reader.read_bool32(valid);
-            if (!status) {
-                return std::unexpected(status.error());
+            if (gate_active(has_fmb, fmb, 96)) {
+                bool valid = false;
+                status = reader.read_bool32(valid);
+                if (!status) {
+                    return std::unexpected(status.error());
+                }
+                info.has_editor_bounds_valid_flag = true;
+                info.editor_bounds_valid = valid;
             }
-            info.has_editor_bounds_valid_flag = true;
-            info.editor_bounds_valid = valid;
             status = read_vector(reader, info.bounds_runtime_location, true);
             status = status ? read_vector(reader, info.bounds_runtime_extent, true) : status;
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-        } else {
-            info.bounds_form = WpBoundsForm::fbox_runtime_editor;
-            status =
-                read_box(reader, info.bounds_runtime_location, info.bounds_runtime_extent, true);
-            status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max, true)
-                            : status;
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -638,15 +613,17 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         }
     }
 
-    // 17. Component descriptor init data + opaque payload tail
+    // 17. Component descriptor init data + opaque payload tail.
+    // Each init entry is immediately followed by its ComponentDesc BaseClass payload.
     if (gate_active(has_fmb, fmb, 222)) {
         std::int32_t component_count = 0;
-        status = read_count(reader, package, component_count, 24U);
+        status = read_count(reader, package, component_count, 40U);
         if (!status) {
             return std::unexpected(status.error());
         }
         info.component_init_count = static_cast<std::uint32_t>(component_count);
         state.components.reserve(static_cast<std::size_t>(component_count));
+        state.component_base_classes.reserve(static_cast<std::size_t>(component_count));
         for (std::int32_t index = 0; index < component_count; ++index) {
             WpComponentInit entry;
             WpAssetPathRef type_path;
@@ -660,19 +637,13 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             if (!status) {
                 return std::unexpected(status.error());
             }
+            WpAssetPathRef base_class;
+            status = read_top_level_path(reader, package, base_class);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
             state.components.push_back(entry);
-        }
-        if (component_count > 0) {
-            info.has_component_payload_tail = true;
-            info.stopped_at = WpStopField::component_payloads;
-            info.consumed_offset = reader.position();
-            info.opaque_tail_offset = reader.position();
-            info.opaque_tail_size = reader.remaining();
-            state.tail_reason =
-                "Per-component descriptor payloads have no specified per-entry length framing";
-            state.opaque_tail.assign(data.begin() + static_cast<std::ptrdiff_t>(reader.position()),
-                                     data.end());
-            return state;
+            state.component_base_classes.push_back(base_class);
         }
     }
 

@@ -289,7 +289,7 @@ void test_import_filtered_normalization() {
         libuasset::Diagnostics diagnostics;
         std::uint64_t end = 0;
         const libuasset::Status status = table.read(reader, 1, 8, versions, names, bytes.size(),
-                                                    limits, diagnostics, end, filter);
+                                                    limits, diagnostics, end, 0, filter);
         CHECK(status.has_value());
         if (status) {
             CHECK(table.size() == 1U);

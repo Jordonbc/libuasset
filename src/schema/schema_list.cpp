@@ -180,7 +180,8 @@ class SchemaParser {
         info.first_child = GSchemaNoIndex;
         info.next_sibling = GSchemaNoIndex;
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
-        nodes_.push_back(SchemaNodeRecord{info, std::string(), FString{}, false, false, {}});
+        nodes_.push_back(SchemaNodeRecord{
+            info, std::string(), FString{}, false, false, {}, false, std::string(), false, 0});
         last_child_.push_back(GSchemaNoIndex);
         if (parent != GSchemaNoIndex) {
             if (nodes_[parent].info.child_count == 0U) {

@@ -79,8 +79,6 @@ inline WpDescriptorFixture make_wp_descriptor_old_fixture() {
     fixture.versions.ue5_main = 7;
     std::vector<uint8_t>& data = fixture.payload;
     put_bool32(data, false);
-    put_name(data, 1);
-    put_name(data, 3);
     put_guid(data, 0x11U, 0x22U, 0x33U, 0x44U);
     put_relative_bounds(data, 100.0, true);
     put_relative_bounds(data, 200.0, false);
@@ -129,7 +127,8 @@ inline WpDescriptorFixture make_wp_descriptor_old_fixture() {
     put_name(data, 1);
     put_name(data, 2);
     put_name(data, 3);
-    data.insert(data.end(), {'C', 'P', 'A', 'Y'});
+    put_name(data, 1);
+    put_name(data, 2);
     fixture.package = package.release();
     return fixture;
 }
@@ -161,10 +160,6 @@ inline WpDescriptorFixture make_wp_descriptor_modern_fixture() {
     fixture.versions.fortnite_release = 30;
     std::vector<uint8_t>& data = fixture.payload;
     put_bool32(data, false);
-    put_name(data, 1);
-    put_name(data, 2);
-    put_name(data, 3);
-    put_name(data, 4);
     put_guid(data, 0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U);
     put_relative_bounds(data, 100.0, true);
     put_relative_bounds(data, 200.0, false);
@@ -248,7 +243,7 @@ inline PackageOwner make_ofpa_external_package() {
     }
     package.set_package_name("/Game/Maps/MyMap");
     const uint32_t external =
-        package.name("/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7");
+        package.name("/Game/__ExternalActors__/Maps/MyMap/3/QE/UH505691Z3P9SLL1LLJ95R");
     package.add_import(1U, external, 1U, 0);
     return package.release();
 }
@@ -270,32 +265,100 @@ inline PackageOwner make_wp_mapping_package() {
     package.name("LoadedPath");
     package.name("WorldPartitionRuntimeCellObjectMapping");
     package.add_class_import("WorldPartitionRuntimeCellObjectMapping");
+    const char* const tag_names[] = {"Package",
+                                     "Path",
+                                     "BaseClass",
+                                     "NativeClass",
+                                     "ContainerID",
+                                     "ContainerTransform",
+                                     "EditorOnlyParentTransform",
+                                     "ContainerPackage",
+                                     "WorldPackage",
+                                     "ActorInstanceGuid",
+                                     "bIsEditorOnly",
+                                     "PropertyOverrides",
+                                     "OwnerContainerID",
+                                     "AssetPath",
+                                     "PackageName",
+                                     "ContainerPath",
+                                     "NameProperty",
+                                     "StructProperty",
+                                     "BoolProperty",
+                                     "ArrayProperty",
+                                     "StrProperty",
+                                     "TopLevelAssetPath",
+                                     "AssetName",
+                                     "Guid",
+                                     "Transform",
+                                     "Quat",
+                                     "Vector",
+                                     "Rotation",
+                                     "Translation",
+                                     "Scale3D",
+                                     "WorldPartitionRuntimeCellPropertyOverride",
+                                     "/Script/CoreUObject"};
+    for (const char* tag_name : tag_names) {
+        package.name(tag_name);
+    }
     return package.release();
 }
 
-/** Builds one runtime cell object mapping byte stream. */
+/** Builds one runtime cell object mapping tagged struct byte stream. */
 inline std::vector<uint8_t> make_wp_mapping_bytes() {
-    std::vector<uint8_t> mapping;
-    put_name(mapping, 5);
-    put_name(mapping, 6);
-    put_name(mapping, 7);
-    put_name(mapping, 8);
-    put_name(mapping, 9);
-    put_name(mapping, 10);
-    put_guid(mapping, 0xA1U, 0xB2U, 0xC3U, 0xD4U);
-    for (unsigned index = 0U; index < 10U; ++index) {
-        putf64(mapping, static_cast<double>(index) + 1.0);
+    PackageOwner package = make_wp_mapping_package();
+    if (package == nullptr) {
+        return {};
     }
-    for (unsigned index = 0U; index < 10U; ++index) {
-        putf64(mapping, static_cast<double>(index) + 21.0);
+    uasset_wp_cell_mapping_encode_input input{};
+    input.struct_size = sizeof(input);
+    input.package = {4, 0};
+    input.path = {5, 0};
+    input.base_class_package_name = {6, 0};
+    input.base_class_name = {7, 0};
+    input.native_class_package_name = {8, 0};
+    input.native_class_name = {9, 0};
+    input.container_id_words[0] = 0xA1U;
+    input.container_id_words[1] = 0xB2U;
+    input.container_id_words[2] = 0xC3U;
+    input.container_id_words[3] = 0xD4U;
+    for (unsigned index = 0U; index < 4U; ++index) {
+        input.container_rotation[index] = static_cast<double>(index) + 1.0;
+        input.editor_parent_rotation[index] = static_cast<double>(index) + 21.0;
     }
-    put_name(mapping, 11);
-    put_name(mapping, 12);
-    put_guid(mapping, 1U, 2U, 3U, 4U);
-    put_name(mapping, 13);
-    put_bool32(mapping, true);
-    put32(mapping, 1U);
-    mapping.insert(mapping.end(), {'P', 'R', 'O', 'P'});
+    for (unsigned index = 0U; index < 3U; ++index) {
+        input.container_translation[index] = static_cast<double>(index) + 5.0;
+        input.container_scale[index] = static_cast<double>(index) + 8.0;
+        input.editor_parent_translation[index] = static_cast<double>(index) + 25.0;
+        input.editor_parent_scale[index] = static_cast<double>(index) + 28.0;
+    }
+    input.container_package = {10, 0};
+    input.world_package = {11, 0};
+    input.actor_instance_guid_words[0] = 1U;
+    input.actor_instance_guid_words[1] = 2U;
+    input.actor_instance_guid_words[2] = 3U;
+    input.actor_instance_guid_words[3] = 4U;
+    input.loaded_path = {12, 0};
+    input.is_editor_only = 1U;
+    input.property_override_count = 1U;
+    const uint32_t path_words[4] = {0x41U, 0x42U, 0x43U, 0x44U};
+    const uasset_wp_cell_property_override override_input = {
+        sizeof(uasset_wp_cell_property_override),
+        0U,
+        {0x31U, 0x32U, 0x33U, 0x34U},
+        nullptr,
+        {4, 0},
+        path_words,
+        4U};
+    input.property_overrides = &override_input;
+    uint8_t* encoded = nullptr;
+    size_t encoded_size = 0U;
+    if (uasset_package_encode_wp_runtime_cell_object_mapping(package.get(), &input, &encoded,
+                                                             &encoded_size, nullptr) != UASSET_OK ||
+        encoded == nullptr) {
+        return {};
+    }
+    std::vector<uint8_t> mapping(encoded, encoded + encoded_size);
+    uasset_buffer_release(encoded);
     return mapping;
 }
 
@@ -354,9 +417,12 @@ inline PackageOwner make_ownership_report_package() {
     const uint32_t world_class = package.add_class_import("World");
     const uint32_t world_name = package.name("WorldExport");
     std::vector<uint8_t> payload;
-    put32(payload, static_cast<uint32_t>(-1));
-    payload.push_back(0U);
-    if (package.add_export(world_class, world_name, payload, 4, 5) == UINT32_MAX) {
+    put32(payload, 0U);                        // Super script placeholder.
+    put32(payload, 0U);                        // Absent lazy-GUID marker.
+    put32(payload, static_cast<uint32_t>(-1)); // PersistentLevel.
+    put32(payload, 0U);                        // ExtraReferencedObjects count.
+    put32(payload, 0U);                        // StreamingLevels count.
+    if (package.add_export(world_class, world_name, payload, 0, 4) == UINT32_MAX) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();

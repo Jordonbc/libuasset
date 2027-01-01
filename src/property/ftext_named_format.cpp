@@ -3,13 +3,21 @@
 #include "property/ftext_decode_util.h"
 #include "property/ftext_value_internal.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace libuasset::ftext_detail {
 
 namespace {
 
 constexpr std::uint64_t GMinNamedFormatPairBytes = 3U;
+
+struct DecodedPair {
+    std::uint32_t node = 0U;
+    std::string key;
+};
 
 } // namespace
 
@@ -24,10 +32,6 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
     if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments ||
         static_cast<std::uint64_t>(count) > state.limits.max_container_elements)
         return std::unexpected(malformed("NamedFormat argument count is invalid", count_start));
-    if (count != 0 && !gates.named_format_key_decoder.present()) {
-        return std::unexpected(unresolved(
-            "NamedFormat argument key string encoding is unresolved (U-001)", count_start));
-    }
     if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinNamedFormatPairBytes)
         return std::unexpected(
             malformed("NamedFormat argument count exceeds remaining bytes", count_start));
@@ -37,6 +41,8 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
     if (!args)
         return std::unexpected(args.error());
     state.doc.nodes[*args].element_count = static_cast<std::uint64_t>(count);
+    std::vector<DecodedPair> pairs;
+    pairs.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         const std::uint64_t pair_start = base_offset + reader.position();
         const ValueResult<std::uint32_t> pair =
@@ -48,22 +54,30 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
             return std::unexpected(pair_type.error());
 
         const std::uint64_t key_start = base_offset + reader.position();
-        const std::size_t available = static_cast<std::size_t>(reader.remaining());
         std::string key_text;
         std::size_t consumed = 0U;
-        const Status hook_status = gates.named_format_key_decoder.callback(
-            gates.named_format_key_decoder.user_data,
-            std::span<const std::uint8_t>(
-                available == 0U ? nullptr : reader.data() + reader.position(), available),
-            key_text, consumed, GTextSection, key_start);
-        if (!hook_status)
-            return std::unexpected(hook_status.error());
-        if (consumed == 0U || consumed > available)
-            return std::unexpected(
-                malformed("NamedFormat key decoder returned an invalid byte extent", key_start));
-        const ValueResult<std::span<const std::uint8_t>> key_wire = reader.read_span(consumed);
-        if (!key_wire)
-            return std::unexpected(normalized(key_wire.error()));
+        if (gates.named_format_key_decoder.present()) {
+            const std::size_t available = static_cast<std::size_t>(reader.remaining());
+            const Status hook_status = gates.named_format_key_decoder.callback(
+                gates.named_format_key_decoder.user_data,
+                std::span<const std::uint8_t>(
+                    available == 0U ? nullptr : reader.data() + reader.position(), available),
+                key_text, consumed, GTextSection, key_start);
+            if (!hook_status)
+                return std::unexpected(hook_status.error());
+            if (consumed == 0U || consumed > available)
+                return std::unexpected(malformed(
+                    "NamedFormat key decoder returned an invalid byte extent", key_start));
+            const ValueResult<std::span<const std::uint8_t>> key_wire = reader.read_span(consumed);
+            if (!key_wire)
+                return std::unexpected(normalized(key_wire.error()));
+        } else {
+            const ValueResult<FString> parsed = reader.read_fstring(state.limits);
+            if (!parsed)
+                return std::unexpected(normalized(parsed.error()));
+            consumed = static_cast<std::size_t>(reader.position() - (key_start - base_offset));
+            key_text = parsed->to_utf8();
+        }
         const ValueResult<std::uint32_t> key_node = create_named_node(
             state, *pair, GValueKindUtf8String, GValueRoleField, "Key", "NamedFormatKey");
         if (!key_node)
@@ -89,7 +103,13 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
         if (!value_name)
             return std::unexpected(value_name.error());
         state.finish_value(*pair, pair_start, base_offset + reader.position() - pair_start);
-        state.attach_child(*args, *pair);
+        pairs.push_back({*pair, std::move(key_text)});
+    }
+    std::stable_sort(
+        pairs.begin(), pairs.end(),
+        [](const DecodedPair& left, const DecodedPair& right) { return left.key < right.key; });
+    for (const DecodedPair& entry : pairs) {
+        state.attach_child(*args, entry.node);
     }
     state.finish_value(*args, count_start, base_offset + reader.position() - count_start);
     state.attach_child(root, *args);

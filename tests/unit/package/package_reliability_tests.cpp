@@ -194,7 +194,7 @@ void test_64_bit_export_ranges_and_field_round_trip() {
     std::uint64_t end_offset = 0U;
     CHECK(parsed
               .read(reader, 1, 8, package.summary.versions, names, writer.bytes().size(), limits,
-                    diagnostics, end_offset)
+                    diagnostics, end_offset, 0)
               .has_value());
     if (parsed.size() == 1U) {
         CHECK(parsed[0].serial_offset == 0x100000020LL);

@@ -72,7 +72,7 @@ constexpr std::uint8_t GShaderMapBlockB[2] = {0x44U, 0x55U};
 constexpr const char GJsonText[] = "{\"key\":\"allocation-sweep-payload\"}";
 constexpr std::uint32_t GJsonTextLength = static_cast<std::uint32_t>(sizeof(GJsonText) - 1U);
 constexpr std::uint32_t GSoundUncookedFlags = 0x00000002U;
-constexpr std::uint8_t GGlobalStripByte = 0x01U;
+constexpr std::uint8_t GGlobalStripByte = 0x02U;
 constexpr std::uint8_t GClassStripByte = 0x82U;
 constexpr std::int32_t GBodySetupRef = -3;
 constexpr std::int32_t GNavCollisionRef = -7;
@@ -201,11 +201,15 @@ inline Bytes build_shader_maps_bytes() {
     return bytes;
 }
 
-/** Builds a USoundWave native tail with flags, opaque bytes and trailing GUID. */
+/** Builds a USoundWave native tail with flags, legacy raw payload and GUID. */
 inline Bytes build_sound_wave_tail() {
     Bytes tail;
     put_word(tail, GSoundUncookedFlags);
-    tail.insert(tail.end(), GOpaqueCue, GOpaqueCue + GOpaqueCueBytes);
+    put_word(tail, 1U); /* FByteBulkData PayloadAtEndOfFile. */
+    put_word(tail, 0U); /* ElementCount. */
+    put_word(tail, 0U); /* SizeOnDisk. */
+    put_word(tail, 0U); /* Offset low. */
+    put_word(tail, 0U); /* Offset high. */
     for (std::uint32_t word : GGuidWords) {
         put_word(tail, word);
     }
@@ -275,10 +279,13 @@ inline Bytes build_compressed_buffer_bytes() {
     return test_fixtures::trailer::build_uncompressed_buffer(raw);
 }
 
-/** Builds a valid v1 legacy compressed bulk framing header with opaque tail. */
+/** Builds one complete v1 legacy compressed chunk stream. */
 inline Bytes build_bulk_framing_bytes() {
-    return Bytes{0xC1U, 0x83U, 0x2AU, 0x9EU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
-                 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xAAU, 0xBBU, 0xCCU, 0xDDU};
+    return Bytes{0xC1U, 0x83U, 0x2AU, 0x9EU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U,
+                 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x04U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+                 0x00U, 0x00U, 0x06U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x04U,
+                 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x06U, 0x00U, 0x00U, 0x00U,
+                 0x00U, 0x00U, 0x00U, 0x00U, 0xAAU, 0xBBU, 0xCCU, 0xDDU};
 }
 
 /** Builds one FBulkData metadata record with zero flags. */

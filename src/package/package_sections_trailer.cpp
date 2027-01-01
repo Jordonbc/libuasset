@@ -18,7 +18,10 @@ namespace libuasset {
 
 namespace {
 
-/** Minimum total trailer size: fixed header plus footer. */
+/** Version 0 header includes a trailing legacy access-mode byte; entries are 44 bytes. */
+constexpr std::uint64_t GTrailerHeaderSizeV0 = 29U;
+constexpr std::uint64_t GTrailerEntrySizeV0 = 44U;
+/** Minimum total trailer size: smallest fixed header plus footer. */
 constexpr std::uint64_t GTrailerMinSize = kTrailerHeaderSize + kTrailerFooterSize;
 /** Footer field offsets relative to the start of the trailer footer. */
 constexpr std::uint64_t GTrailerFooterPackageTagOffset = 16U;
@@ -26,6 +29,7 @@ constexpr std::uint64_t GTrailerFooterTrailerLengthOffset = 8U;
 /** Trailer header field offsets relative to the start of the trailer. */
 constexpr std::uint64_t GTrailerHeaderLengthOffset = 12U;
 constexpr std::uint64_t GTrailerNumPayloadsOffset = 24U;
+constexpr std::uint64_t GTrailerNumPayloadsOffsetV0 = 25U;
 /** Highest valid trailer payload access mode value. */
 constexpr std::uint8_t GTrailerAccessModeMax = kTrailerAccessModeVirtualized;
 /** Sentinel offset used for virtualized trailer entries. */
@@ -146,45 +150,54 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     if (!status) {
         return status;
     }
-    status = header_reader.read_i32(parsed.num_payloads);
-    if (!status) {
-        return status;
-    }
+    std::uint64_t header_base_size = kTrailerHeaderSize;
+    std::uint64_t entry_width = 0U;
+    std::uint64_t num_payloads_offset = GTrailerNumPayloadsOffset;
+    std::uint8_t legacy_access_mode = 0U;
     if (parsed.version == kTrailerVersionZero) {
-        Error error = make_error(
-            ErrorCategory::unsupported_operation,
-            "Package trailer version 0 layout is not fully verified in the specification; "
-            "declining to parse rather than applying version 2 layout",
-            "trailer-header", trailer_offset);
-        error.path = "trailer-header.version";
-        error.limit = "supported=1|2";
-        return std::unexpected(std::move(error));
-    }
-    if (parsed.version != kTrailerVersionOne && parsed.version != kTrailerVersionTwo) {
+        status = header_reader.read_u8(legacy_access_mode);
+        if (!status) {
+            return status;
+        }
+        if (legacy_access_mode > GTrailerAccessModeMax) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Package trailer version 0 LegacyAccessMode " +
+                               std::to_string(legacy_access_mode) + " is invalid",
+                           "trailer-header", trailer_offset + GTrailerNumPayloadsOffset));
+        }
+        header_base_size = GTrailerHeaderSizeV0;
+        entry_width = GTrailerEntrySizeV0;
+        num_payloads_offset = GTrailerNumPayloadsOffsetV0;
+    } else if (parsed.version == kTrailerVersionOne) {
+        entry_width = kTrailerEntrySizeV1;
+    } else if (parsed.version == kTrailerVersionTwo) {
+        entry_width = kTrailerEntrySizeV2;
+    } else {
         return std::unexpected(make_error(ErrorCategory::unsupported_version,
                                           "Package trailer version " +
                                               std::to_string(parsed.version) + " is unsupported",
                                           "trailer-header", trailer_offset));
     }
+    status = header_reader.read_i32(parsed.num_payloads);
+    if (!status) {
+        return status;
+    }
     if (parsed.num_payloads < 0) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure, "Package trailer NumPayloads is negative",
-            "trailer-header", trailer_offset + GTrailerNumPayloadsOffset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer NumPayloads is negative",
+                                          "trailer-header", trailer_offset + num_payloads_offset));
     }
     if (static_cast<std::uint64_t>(parsed.num_payloads) > limits.max_section_entries) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure, "Package trailer NumPayloads exceeds limit",
-            "trailer-header", trailer_offset + GTrailerNumPayloadsOffset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer NumPayloads exceeds limit",
+                                          "trailer-header", trailer_offset + num_payloads_offset));
     }
-    const std::uint64_t entry_width =
-        parsed.version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
-    // The stored version selects the serialized entry width. Version 1 is
-    // tightly packed as 28 + 45 * NumPayloads, even when that is smaller than
-    // the loose 49 * NumPayloads allowance for older formats; version 2 uses
-    // 49-byte entries, for which the loose bound is implied by this check.
-    if (parsed.header_length < kTrailerHeaderSize ||
+    // Version-specific entry width; older entries are narrower, so HeaderLength
+    // must still hold this version's full entry set.
+    if (parsed.header_length < header_base_size ||
         static_cast<std::uint64_t>(parsed.num_payloads) >
-            (parsed.header_length - kTrailerHeaderSize) / entry_width) {
+            (static_cast<std::uint64_t>(parsed.header_length) - header_base_size) / entry_width) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer HeaderLength cannot contain entries",
                                           "trailer-header",
@@ -234,9 +247,17 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 return status;
             }
         }
-        status = header_reader.read_u8(entry.access_mode);
-        if (!status) {
-            return status;
+        if (parsed.version == kTrailerVersionZero) {
+            // Legacy entries carry no AccessMode; the header byte applies unless the
+            // entry is virtualized by its INDEX_NONE offset sentinel.
+            entry.access_mode = entry.offset_in_file != GTrailerVirtualizedOffsetSentinel
+                                    ? legacy_access_mode
+                                    : kTrailerAccessModeVirtualized;
+        } else {
+            status = header_reader.read_u8(entry.access_mode);
+            if (!status) {
+                return status;
+            }
         }
         if (entry.access_mode > GTrailerAccessModeMax) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -248,6 +269,20 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             return std::unexpected(
                 make_error(ErrorCategory::malformed_structure,
                            "Package trailer non-virtualized entry has negative OffsetInFile",
+                           "trailer-entry", trailer_offset));
+        }
+        if (entry.access_mode == kTrailerAccessModeVirtualized &&
+            entry.offset_in_file != GTrailerVirtualizedOffsetSentinel) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Package trailer virtualized entry has non-sentinel OffsetInFile",
+                           "trailer-entry", trailer_offset));
+        }
+        if (entry.access_mode == kTrailerAccessModeVirtualized &&
+            entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Package trailer virtualized entry has non-sentinel CompressedSize",
                            "trailer-entry", trailer_offset));
         }
         if (entry.is_local()) {
@@ -307,6 +342,28 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                     "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
                     "trailer-payload", payload_file_offset));
             }
+            ValueResult<std::vector<std::uint8_t>> payload_bytes =
+                reader.copy_at(payload_file_offset, entry.compressed_size);
+            if (!payload_bytes) {
+                return std::unexpected(payload_bytes.error());
+            }
+            std::size_t consumed = 0U;
+            ValueResult<CompressedBufferHeader> decoded =
+                decode_compressed_buffer(*payload_bytes, consumed);
+            if (!decoded) {
+                const Error& cause = decoded.error();
+                Error mapped = make_error(cause.category, cause.message, "trailer-payload",
+                                          payload_file_offset);
+                mapped.path = cause.path;
+                mapped.limit = cause.limit;
+                return std::unexpected(std::move(mapped));
+            }
+            if (decoded->total_raw_size != entry.raw_size) {
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Trailer local payload TotalRawSize inconsistent with lookup entry",
+                               "trailer-payload", payload_file_offset));
+            }
         }
         if (entry.access_mode == kTrailerAccessModeReferenced) {
             parsed_diagnostics.add(Severity::warning, ErrorCategory::none,
@@ -319,13 +376,6 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                    "Virtualized trailer payload has no local bytes; unresolvable "
                                    "without external storage (not a structural error)",
                                    "trailer-entry", false, 0U, entry_path);
-            if (entry.offset_in_file != GTrailerVirtualizedOffsetSentinel ||
-                entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
-                parsed_diagnostics.warning(
-                    ErrorCategory::none,
-                    "Virtualized trailer entry does not use INDEX_NONE sentinels", "trailer-entry",
-                    true, entry_wire_offset);
-            }
         }
         if (entry.flags != 0U) {
             parsed_diagnostics.add(Severity::warning, ErrorCategory::none,

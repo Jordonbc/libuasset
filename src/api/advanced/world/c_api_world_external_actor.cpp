@@ -469,11 +469,13 @@ void apply_descriptor_evidence(const uasset_package* package,
         mark_descriptor_malformed(handle);
         return;
     }
-    if (descriptor_info.has_actor_label != 0U &&
-        (!resolve_public_name(internal_package, descriptor_info.actor_label, handle.actor_label)
-              .has_value())) {
-        mark_descriptor_malformed(handle);
-        return;
+    if (descriptor_info.has_actor_label != 0U) {
+        const libuasset::Status label_status =
+            resolve_public_name(internal_package, descriptor_info.actor_label, handle.actor_label);
+        if (!label_status || handle.actor_label.empty()) {
+            mark_descriptor_malformed(handle);
+            return;
+        }
     }
     handle.info.has_descriptor_base_class = descriptor_info.has_base_class;
     handle.info.has_descriptor_native_class = descriptor_info.has_native_class;

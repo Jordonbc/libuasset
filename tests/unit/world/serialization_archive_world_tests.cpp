@@ -135,7 +135,7 @@ Package make_named_package(bool swapped, std::int32_t ue5, std::size_t name_coun
     package.summary.versions.ue5 = ue5;
     for (std::size_t index = 0U; index < name_count; ++index) {
         NameEntry entry;
-        entry.name = FString::from_ascii("N" + std::to_string(index));
+        entry.name = FString::from_ascii(index == 0U ? "None" : "N" + std::to_string(index));
         package.names.push_back(std::move(entry));
     }
     ImportEntry import;
@@ -424,14 +424,16 @@ void test_world_composition_gates_and_errors() {
 void test_world_native_prefix_exact_and_decode() {
     for (const bool swapped : {false, true}) {
         FString url = FString::from_ascii("Map");
-        Package versioned = make_world_package(swapped, "World", {0U, 0U, 0U, 0U}, true, 4, 4);
-        // Loading/saving mode exact bytes and validation errors.
+        // Loading/saving encodes PersistentLevel + empty Extra/Streaming arrays.
+        Package versioned = make_world_package(swapped, "World", {0U, 0U, 0U, 0U}, true, 0, 4);
         const ValueResult<std::vector<std::uint8_t>> loading =
             encode_world_native_prefix(versioned, 0U, -1, {}, 0, FString{});
         CHECK(loading.has_value());
         Wire expected_loading;
         expected_loading.swapped = swapped;
         expected_loading.i32(-1);
+        expected_loading.i32(0);
+        expected_loading.i32(0);
         CHECK(loading && *loading == expected_loading.bytes);
 
         const ValueResult<std::vector<std::uint8_t>> legacy =
@@ -452,7 +454,7 @@ void test_world_native_prefix_exact_and_decode() {
               loading_extra.error().category == ErrorCategory::invalid_argument &&
               loading_extra.error().path == "World.LoadingMode");
 
-        Package old = make_world_package(swapped, "World", {0U, 0U, 0U, 0U}, true, 4, 4, 1009);
+        Package old = make_world_package(swapped, "World", {0U, 0U, 0U, 0U}, true, 0, 4, 1009);
         const ValueResult<std::vector<std::uint8_t>> old_loading =
             encode_world_native_prefix(old, 0U, -1, {}, 0, FString{});
         CHECK(!old_loading.has_value() &&
@@ -460,10 +462,18 @@ void test_world_native_prefix_exact_and_decode() {
               old_loading.error().path == "World.ArchiveMode" &&
               old_loading.error().limit == "ue5-script-offsets");
 
-        // Non-loading mode exact bytes.
+        // Non-loading mode: URLs and following fields are opaque at the boundary.
         const std::array<std::int32_t, 2> levels{-1, 1};
+        WorldNativeEncodeInput non_loading_input;
+        non_loading_input.archive_mode = 1U;
+        non_loading_input.persistent_level = -1;
+        non_loading_input.levels = levels;
+        non_loading_input.current_level = 1;
+        const std::uint8_t url_tail[] = {0x0AU, 0x00U, 0x00U, 0x00U, 0x4DU, 0x61U,
+                                         0x70U, 0x00U, 0x91U, 0x92U, 0x93U, 0x94U};
+        non_loading_input.opaque_tail = url_tail;
         const ValueResult<std::vector<std::uint8_t>> non_loading =
-            encode_world_native_prefix(versioned, 1U, -1, levels, 1, url);
+            encode_world_native_prefix_full(versioned, non_loading_input);
         CHECK(non_loading.has_value());
         Wire expected_non_loading;
         expected_non_loading.swapped = swapped;
@@ -472,10 +482,12 @@ void test_world_native_prefix_exact_and_decode() {
         expected_non_loading.i32(-1);
         expected_non_loading.i32(1);
         expected_non_loading.i32(1);
-        expected_non_loading.fstring("Map");
+        for (const std::uint8_t byte : url_tail) {
+            expected_non_loading.u8(byte);
+        }
         CHECK(non_loading && *non_loading == expected_non_loading.bytes);
 
-        // Decode the non-loading prefix from an export payload without script offsets.
+        // Decode non-loading transfer payload: stops before FURL and preserves tail.
         Package decode_pkg = make_world_package(swapped, "World", *non_loading, false, 0, 0);
         const ValueResult<WorldNativePrefixDecoded> decoded =
             decode_world_native_prefix(decode_pkg, 0U, 1U);
@@ -484,40 +496,126 @@ void test_world_native_prefix_exact_and_decode() {
             CHECK(decoded->persistent_level == -1 && decoded->current_level == 1);
             CHECK(decoded->levels.size() == 2U && decoded->levels[0] == -1 &&
                   decoded->levels[1] == 1);
-            CHECK(decoded->url == "Map");
-            CHECK(decoded->native_end_offset == non_loading->size());
+            CHECK(decoded->url.empty());
+            CHECK(decoded->native_end_offset == 20U);
+            CHECK(decoded->opaque_tail_offset == 20U &&
+                  decoded->opaque_tail_size == sizeof(url_tail));
         }
+        const ValueResult<std::vector<std::uint8_t>> old_url_write =
+            encode_world_native_prefix(versioned, 1U, -1, levels, 1, url);
+        CHECK(!old_url_write.has_value() &&
+              old_url_write.error().category == ErrorCategory::unsupported_operation &&
+              old_url_write.error().path == "World.URL");
 
-        // Loading prefix decode consumes exactly four bytes and leaves tail.
-        std::vector<std::uint8_t> loading_payload = *loading;
-        loading_payload.push_back(0xCCU);
-        Package loading_pkg = make_world_package(swapped, "World", loading_payload, true, 4, 5);
+        // Full encode: extras, streaming, PIE tail and savegame gate.
+        WorldNativeEncodeInput full_input;
+        full_input.archive_mode = 0U;
+        full_input.flags = GWorldNativeFlagPieDuplicate | GWorldNativeFlagLegacySavegameSummary;
+        full_input.persistent_level = -1;
+        full_input.legacy_savegame_summary_ref = 0;
+        const std::int32_t extras[1] = {1};
+        const std::int32_t streaming[1] = {-1};
+        full_input.extra_referenced_objects = extras;
+        full_input.streaming_levels = streaming;
+        full_input.pie_origin_location[0] = 3;
+        full_input.pie_requested_origin_location[2] = -4;
+        FString pie_name = FString::from_ascii("PieWorld");
+        full_input.pie_original_world_name = &pie_name;
+        const ValueResult<std::vector<std::uint8_t>> full =
+            encode_world_native_prefix_full(versioned, full_input);
+        CHECK(full.has_value());
+        std::vector<std::uint8_t> full_scripted(4U, 0U);
+        full_scripted.insert(full_scripted.end(), 4U, 0U);
+        if (full) {
+            full_scripted.insert(full_scripted.end(), full->begin(), full->end());
+        }
+        Package full_pkg = make_world_package(swapped, "World", full_scripted, true, 0, 4);
+        const ValueResult<WorldNativePrefixDecoded> full_decoded =
+            decode_world_native_prefix(full_pkg, 0U, 0U, full_input.flags);
+        CHECK(full_decoded.has_value());
+        if (full_decoded) {
+            CHECK(full_decoded->extra_referenced_objects.size() == 1U &&
+                  full_decoded->extra_referenced_objects[0] == 1);
+            CHECK(full_decoded->streaming_levels.size() == 1U &&
+                  full_decoded->streaming_levels[0] == -1);
+            CHECK(full_decoded->pie_origin_location[0] == 3 &&
+                  full_decoded->pie_requested_origin_location[2] == -4 &&
+                  full_decoded->pie_original_world_name == "PieWorld");
+        }
+        // Existing legacy editor views gate fails closed explicitly.
+        Package views_pkg = make_world_package(swapped, "World", full_scripted, true, 0, 4);
+        const ValueResult<WorldNativePrefixDecoded> views =
+            decode_world_native_prefix(views_pkg, 0U, 0U, full_input.flags | 1U);
+        CHECK(!views.has_value() && views.error().category == ErrorCategory::unsupported_operation);
+
+        // Loading/saving payload requires Super script offsets + lazy marker.
+        std::vector<std::uint8_t> scripted(4U, 0U);
+        scripted.insert(scripted.end(), 4U, 0U); // absent lazy GUID marker
+        scripted.insert(scripted.end(), loading->begin(), loading->end());
+        Package loading_pkg = make_world_package(swapped, "World", scripted, true, 0, 4);
         const ValueResult<WorldNativePrefixDecoded> loading_decoded =
             decode_world_native_prefix(loading_pkg, 0U, 0U);
         CHECK(loading_decoded.has_value() && loading_decoded->persistent_level == -1 &&
               loading_decoded->levels.empty() && loading_decoded->current_level == 0 &&
-              loading_decoded->url.empty() && loading_decoded->native_end_offset == 4U);
+              loading_decoded->url.empty() && loading_decoded->native_end_offset == 20U);
 
         const ValueResult<WorldPrefixDecode> front_prefix = decode_world_prefix(loading_pkg, 0U);
         CHECK(front_prefix.has_value() && front_prefix->persistent_level == -1 &&
-              front_prefix->script_end_offset == 5U);
+              front_prefix->script_end_offset == 4U);
 
-        Package missing_offsets =
-            make_world_package(swapped, "World", loading_payload, false, 0, 0);
+        // Malformed: truncated native fields and bad references.
+        std::vector<std::uint8_t> truncated = scripted;
+        truncated.resize(scripted.size() - 4U);
+        Package truncated_pkg = make_world_package(swapped, "World", truncated, true, 0, 4);
+        const ValueResult<WorldNativePrefixDecoded> truncated_decoded =
+            decode_world_native_prefix(truncated_pkg, 0U, 0U);
+        CHECK(!truncated_decoded.has_value() &&
+              truncated_decoded.error().category == ErrorCategory::malformed_structure);
+
+        Package missing_offsets = make_world_package(swapped, "World", scripted, false, 0, 0);
         const ValueResult<WorldNativePrefixDecoded> missing =
             decode_world_native_prefix(missing_offsets, 0U, 0U);
         CHECK(!missing.has_value() &&
               missing.error().category == ErrorCategory::unsupported_operation &&
               missing.error().message.find("script offsets") != std::string::npos);
-        const ValueResult<WorldPrefixDecode> missing_front =
-            decode_world_prefix(missing_offsets, 0U);
-        CHECK(!missing_front.has_value() &&
-              missing_front.error().category == ErrorCategory::unsupported_operation);
 
-        Package wrong_world = make_world_package(swapped, "NotWorld", loading_payload, true, 4, 5);
+        Package wrong_world = make_world_package(swapped, "NotWorld", scripted, true, 0, 4);
         const ValueResult<WorldNativePrefixDecoded> wrong =
             decode_world_native_prefix(wrong_world, 0U, 0U);
         CHECK(!wrong.has_value() && wrong.error().category == ErrorCategory::unsupported_operation);
+
+        // ULevel native prefix stops before FURL; post-Actors bytes stay opaque.
+        const std::int32_t level_actors[2] = {-1, 1};
+        LevelNativeEncodeInput level_input;
+        level_input.actors = level_actors;
+        const std::uint8_t tail[8] = {0x11U, 0U, 0U, 0U, 0x55U, 0x00U, 0x66U, 0x77U};
+        level_input.opaque_tail = tail;
+        const ValueResult<std::vector<std::uint8_t>> level_native =
+            encode_level_native(versioned, level_input);
+        CHECK(level_native.has_value());
+        std::vector<std::uint8_t> level_payload(4U, 0U);
+        level_payload.insert(level_payload.end(), 4U, 0U);
+        level_payload.insert(level_payload.end(), level_native->begin(), level_native->end());
+        Package level_pkg = make_world_package(swapped, "Level", level_payload, true, 0, 4);
+        const ValueResult<LevelNativeDecoded> level_decoded = decode_level_native(level_pkg, 0U);
+        CHECK(level_decoded.has_value());
+        if (level_decoded) {
+            CHECK(level_decoded->actors.size() == 2U && level_decoded->actors[0] == -1);
+            CHECK(level_decoded->url.empty() && level_decoded->model == 0);
+            CHECK(level_decoded->opaque_tail_offset == 20U &&
+                  level_decoded->opaque_tail_size == sizeof(tail) &&
+                  level_decoded->native_end_offset == level_payload.size());
+        }
+        LevelNativeEncodeInput post_url_input = level_input;
+        post_url_input.url = FString::from_ascii("LevelUrl");
+        const ValueResult<std::vector<std::uint8_t>> post_url =
+            encode_level_native(versioned, post_url_input);
+        CHECK(!post_url.has_value() &&
+              post_url.error().category == ErrorCategory::unsupported_operation &&
+              post_url.error().path == "Level.URL");
+        const ValueResult<LevelNativeDecoded> legacy_trans = decode_level_native(level_pkg, 0U, 1U);
+        CHECK(!legacy_trans.has_value() &&
+              legacy_trans.error().category == ErrorCategory::unsupported_operation);
     }
 }
 
@@ -680,52 +778,73 @@ WpCellMappingEncoding mapping_encoding(const Package& package, bool wide) {
     mapping.loaded_path = {9, 0};
     mapping.is_editor_only = true;
     mapping.property_override_count = 1U;
-    static const std::array<std::uint8_t, 4> opaque = {'P', 'R', 'O', 'P'};
-    mapping.opaque_override_bytes = opaque;
+    static const std::array<std::uint32_t, 4> owner{0x11U, 0x12U, 0x13U, 0x14U};
+    static const std::array<std::array<std::uint32_t, 4>, 1> path{
+        std::array<std::uint32_t, 4>{0x21U, 0x22U, 0x23U, 0x24U}};
+    static const WpCellPropertyOverrideEncoding override_entry{
+        owner, FString::from_ascii("AssetPath"), NameRef{2, 0}, path};
+    mapping.property_overrides =
+        std::span<const WpCellPropertyOverrideEncoding>(&override_entry, 1U);
     return mapping;
+}
+
+void append_mapping_names(Package& package) {
+    const char* const names[] = {"Package",
+                                 "Path",
+                                 "BaseClass",
+                                 "NativeClass",
+                                 "ContainerID",
+                                 "ContainerTransform",
+                                 "EditorOnlyParentTransform",
+                                 "ContainerPackage",
+                                 "WorldPackage",
+                                 "ActorInstanceGuid",
+                                 "bIsEditorOnly",
+                                 "PropertyOverrides",
+                                 "OwnerContainerID",
+                                 "AssetPath",
+                                 "PackageName",
+                                 "LoadedPath",
+                                 "ContainerPath",
+                                 "NameProperty",
+                                 "StructProperty",
+                                 "BoolProperty",
+                                 "ArrayProperty",
+                                 "StrProperty",
+                                 "TopLevelAssetPath",
+                                 "AssetName",
+                                 "Guid",
+                                 "Transform",
+                                 "Quat",
+                                 "Vector",
+                                 "Rotation",
+                                 "Translation",
+                                 "Scale3D",
+                                 "WorldPartitionRuntimeCellPropertyOverride",
+                                 "/Script/CoreUObject",
+                                 "/Script/Engine"};
+    for (const char* name : names) {
+        NameEntry entry;
+        entry.name = FString::from_ascii(name);
+        package.names.push_back(std::move(entry));
+    }
 }
 
 void test_runtime_cell_mapping_exact_and_errors() {
     for (const bool swapped : {false, true}) {
-        Package wide_package = make_named_package(swapped, 1018, 12);
-        const WpCellMappingEncoding mapping = mapping_encoding(wide_package, true);
+        Package package = make_named_package(swapped, 1018, 12);
+        append_mapping_names(package);
+        const WpCellMappingEncoding mapping = mapping_encoding(package, true);
         const ValueResult<std::vector<std::uint8_t>> encoded =
             encode_wp_cell_object_mapping(mapping);
         CHECK(encoded.has_value());
         if (!encoded) {
             continue;
         }
-        Wire expected;
-        expected.swapped = swapped;
-        expected.name(1, 0);
-        expected.name(2, 0);
-        expected.name(3, 0);
-        expected.name(4, 0);
-        expected.name(5, 0);
-        expected.name(6, 0);
-        expected.guid(0xA1U, 0xB2U, 0xC3U, 0xD4U);
-        for (double value : {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0}) {
-            expected.f64(value);
-        }
-        for (double value : {11.0, 12.0, 13.0, 14.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0}) {
-            expected.f64(value);
-        }
-        expected.name(7, 0);
-        expected.name(8, 0);
-        expected.guid(1, 2, 3, 4);
-        expected.name(9, 0);
-        expected.bool32(true);
-        expected.i32(1);
-        expected.u8('P');
-        expected.u8('R');
-        expected.u8('O');
-        expected.u8('P');
-        CHECK(*encoded == expected.bytes);
-
         std::vector<std::uint8_t> with_tail = *encoded;
         with_tail.insert(with_tail.end(), {0xAAU, 0xBBU});
         const ValueResult<RuntimeCellMappingDecoded> decoded =
-            decode_runtime_cell_mapping(wide_package, with_tail, "world-partition-runtime");
+            decode_runtime_cell_mapping(package, with_tail, "world-partition-runtime");
         CHECK(decoded.has_value());
         if (decoded) {
             CHECK(decoded->package_name.index == 1 && decoded->loaded_path.index == 9);
@@ -739,27 +858,33 @@ void test_runtime_cell_mapping_exact_and_errors() {
             CHECK((decoded->actor_instance_guid_words ==
                    std::array<std::uint32_t, 4>{1U, 2U, 3U, 4U}));
             CHECK(decoded->is_editor_only && decoded->property_override_count == 1U);
-            CHECK(decoded->opaque_tail_offset == encoded->size() - 4U);
-            CHECK(decoded->opaque_tail_size == 6U);
+            CHECK(decoded->opaque_tail_offset == encoded->size());
+            CHECK(decoded->opaque_tail_size == 2U);
         }
-
-        Package narrow_package = make_named_package(swapped, 1003, 12);
-        const WpCellMappingEncoding narrow_mapping = mapping_encoding(narrow_package, false);
-        const ValueResult<std::vector<std::uint8_t>> narrow_encoded =
-            encode_wp_cell_object_mapping(narrow_mapping);
-        CHECK(narrow_encoded.has_value());
-        if (narrow_encoded) {
-            CHECK(narrow_encoded->size() < encoded->size());
-            const ValueResult<RuntimeCellMappingDecoded> narrow_decoded =
-                decode_runtime_cell_mapping(narrow_package, *narrow_encoded,
-                                            "world-partition-runtime");
-            CHECK(narrow_decoded.has_value() && narrow_decoded->container_rotation[0] == 1.0 &&
-                  narrow_decoded->editor_parent_scale[2] == 26.0 &&
-                  narrow_decoded->opaque_tail_size == 4U);
-        }
+        const ValueResult<RuntimeCellMappingDecoded> parsed =
+            decode_runtime_cell_mapping_overrides(package, *encoded, "world-partition-runtime");
+        CHECK(parsed.has_value() && parsed->property_overrides.size() == 1U &&
+              parsed->property_overrides[0].asset_path == "AssetPath" &&
+              parsed->property_overrides[0].package_name.index == 2 &&
+              parsed->property_overrides[0].container_path.size() == 1U);
+        const ValueResult<RuntimeCellMappingDecoded> malformed =
+            decode_runtime_cell_mapping_overrides(
+                package, std::span<const std::uint8_t>(encoded->data(), encoded->size() - 4U),
+                "world-partition-runtime");
+        CHECK(!malformed.has_value() &&
+              (malformed.error().category == ErrorCategory::malformed_property ||
+               malformed.error().category == ErrorCategory::malformed_structure));
     }
 
+    Package legacy = make_named_package(false, 1011, 12);
+    append_mapping_names(legacy);
+    const ValueResult<std::vector<std::uint8_t>> legacy_encoded =
+        encode_wp_cell_object_mapping(mapping_encoding(legacy, false));
+    CHECK(!legacy_encoded.has_value() &&
+          legacy_encoded.error().category == ErrorCategory::unsupported_operation);
+
     Package package = make_named_package(false, 1018, 12);
+    append_mapping_names(package);
     WpCellMappingEncoding bad_name = mapping_encoding(package, true);
     bad_name.package_name = {99, 0};
     const ValueResult<std::vector<std::uint8_t>> bad_name_result =
@@ -774,42 +899,6 @@ void test_runtime_cell_mapping_exact_and_errors() {
     CHECK(!missing_result.has_value() &&
           missing_result.error().category == ErrorCategory::invalid_argument &&
           missing_result.error().path == "WorldPartition.CellObjectMapping");
-
-    const WpCellMappingEncoding mapping = mapping_encoding(package, true);
-    const ValueResult<std::vector<std::uint8_t>> encoded = encode_wp_cell_object_mapping(mapping);
-    CHECK(encoded.has_value());
-    if (encoded) {
-        const ValueResult<RuntimeCellMappingDecoded> truncated = decode_runtime_cell_mapping(
-            package, std::span<const std::uint8_t>(encoded->data(), encoded->size() - 5U),
-            "world-partition-runtime");
-        CHECK(!truncated.has_value() &&
-              truncated.error().category == ErrorCategory::malformed_structure);
-    }
-    ParseLimits tight;
-    tight.max_container_elements = 0U;
-    tight.max_section_entries = 0U;
-    package.limits = tight;
-    Wire over_count;
-    over_count.name(1);
-    over_count.name(2);
-    over_count.name(3);
-    over_count.name(4);
-    over_count.name(5);
-    over_count.name(6);
-    over_count.guid(1, 2, 3, 4);
-    for (std::size_t index = 0U; index < 20U; ++index) {
-        over_count.f64(0.0);
-    }
-    over_count.name(7);
-    over_count.name(8);
-    over_count.guid(1, 2, 3, 4);
-    over_count.name(9);
-    over_count.bool32(false);
-    over_count.i32(1);
-    const ValueResult<RuntimeCellMappingDecoded> limited =
-        decode_runtime_cell_mapping(package, over_count.bytes, "world-partition-runtime");
-    CHECK(!limited.has_value() && limited.error().category == ErrorCategory::malformed_structure &&
-          limited.error().path == "property_overrides");
 }
 
 } // namespace

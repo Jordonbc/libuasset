@@ -133,7 +133,7 @@ libuasset::ImportEntry roundtrip_import_entry(const libuasset::PackageFileVersio
                                               bool swapped, bool& ok) {
     libuasset::ImportTable table;
     libuasset::ImportEntry input = make_import();
-    input.outer_index = -3;
+    input.outer_index = -1;
     table.push_back(input);
     libuasset::BinaryWriter writer(swapped);
     // Add an 8-byte prefix so table offset is nonzero.
@@ -147,9 +147,10 @@ libuasset::ImportEntry roundtrip_import_entry(const libuasset::PackageFileVersio
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     std::uint64_t end = 0U;
-    ok = ok &&
-         parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
-             .has_value();
+    ok = ok && parsed
+                   .read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics,
+                         end, 0)
+                   .has_value();
     return parsed.size() == 1U ? parsed[0] : libuasset::ImportEntry{};
 }
 
@@ -162,7 +163,7 @@ void test_import_table_version_gates() {
     libuasset::ImportEntry entry = roundtrip_import_entry(versions, false, ok);
     CHECK(ok);
     CHECK(!entry.has_package_name && !entry.import_optional);
-    CHECK(entry.outer_index == -3);
+    CHECK(entry.outer_index == -1);
 
     versions.ue4 = 520;
     entry = roundtrip_import_entry(versions, false, ok);
@@ -177,15 +178,15 @@ void test_import_table_version_gates() {
     // Swapped import table at the same gate combination.
     entry = roundtrip_import_entry(versions, true, ok);
     CHECK(ok);
-    CHECK(entry.has_package_name && entry.import_optional && entry.outer_index == -3);
+    CHECK(entry.has_package_name && entry.import_optional && entry.outer_index == -1);
 }
 
 libuasset::ExportEntry make_export(bool wide_fields) {
     libuasset::ExportEntry entry;
-    entry.class_index = -2;
+    entry.class_index = -1;
     entry.super_index = 0;
-    entry.template_index = 3;
-    entry.outer_index = 4;
+    entry.template_index = 1;
+    entry.outer_index = 1;
     entry.object_name = libuasset::NameRef{0, 0};
     entry.object_flags = 0x1234U;
     entry.serial_size = wide_fields ? 0x100000000LL : 0x1234;
@@ -226,14 +227,15 @@ libuasset::ExportEntry roundtrip_export_entry(const libuasset::PackageFileVersio
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     std::uint64_t end = 0U;
-    ok = ok &&
-         parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
-             .has_value();
+    ok = ok && parsed
+                   .read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics,
+                         end, 1)
+                   .has_value();
     return parsed.size() == 1U ? parsed[0] : libuasset::ExportEntry{};
 }
 
 void expect_export_common(const libuasset::ExportEntry& entry) {
-    CHECK(entry.class_index == -2 && entry.outer_index == 4);
+    CHECK(entry.class_index == -1 && entry.outer_index == 1);
     CHECK(entry.object_flags == 0x1234U);
     CHECK(entry.forced_export && entry.not_for_client && !entry.not_for_server);
     CHECK(entry.package_flags == 0x40U);
@@ -271,7 +273,7 @@ void test_export_table_version_matrix() {
     entry = roundtrip_export_entry(versions, false, make_export(true), ok);
     CHECK(ok);
     expect_export_common(entry);
-    CHECK(entry.template_index == 3); // UE4 >= 508.
+    CHECK(entry.template_index == 1); // UE4 >= 508.
     CHECK(entry.serial_size == 0x100000000LL && entry.serial_offset == 0x100000010LL);
     CHECK(entry.has_package_guid);
     CHECK(!entry.generate_public_hash && !entry.is_inherited_instance);
@@ -306,7 +308,7 @@ void test_export_table_version_matrix() {
     // Byte-swapped export table at the full current layout.
     entry = roundtrip_export_entry(versions, true, make_export(true), ok);
     CHECK(ok);
-    CHECK(entry.template_index == 3 && entry.is_inherited_instance && entry.has_script_offsets);
+    CHECK(entry.template_index == 1 && entry.is_inherited_instance && entry.has_script_offsets);
     CHECK(entry.serial_size == 0x100000000LL && entry.serial_offset == 0x100000010LL);
 }
 

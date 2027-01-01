@@ -28,7 +28,9 @@ enum class NativeObjectKind : std::uint32_t {
     /** UFunction export. */
     function = 3U,
     /** UField export. */
-    field = 4U
+    field = 4U,
+    /** Legacy pre-FProperties UProperty export. */
+    property = 5U
 };
 
 /** Private UClass FuncMap entry. */
@@ -133,6 +135,16 @@ struct NativeObjectInfo {
     bool has_class_default_object = false;
     /** True when CDO body bytes follow the CDO reference. */
     bool has_cdo_body = false;
+    /** True when legacy pre-FProperties schema was synthesized from child exports. */
+    bool legacy_property_schema = false;
+    /** True when legacy UField::Next was serialized on this UStruct-family object. */
+    bool has_legacy_field_next = false;
+    /** Legacy UField::Next package index. */
+    std::int32_t legacy_field_next = 0;
+    /** True when legacy UStruct Children was a single UField head reference. */
+    bool has_legacy_children_head = false;
+    /** Legacy UStruct Children head package index (may be zero). */
+    std::int32_t legacy_children_head = 0;
 };
 
 /** Owned decoded native object snapshot backing the public C ABI. */

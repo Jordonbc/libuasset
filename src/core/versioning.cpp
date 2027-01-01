@@ -21,6 +21,7 @@ struct DynamicCustomVersionEntry {
     std::string name;
     std::int32_t latest_supported = 0;
     bool has_latest_supported = false;
+    CustomVersionValidator validator = nullptr;
 };
 
 /** Protects the process-global dynamic custom version registration table. */
@@ -38,7 +39,7 @@ std::vector<std::unique_ptr<DynamicCustomVersionEntry>>& dynamic_custom_versions
 bool same_descriptor(const RegisteredCustomVersion& left, const RegisteredCustomVersion& right) {
     return left.key == right.key && left.latest_supported == right.latest_supported &&
            left.has_latest_supported == right.has_latest_supported &&
-           std::string(left.name) == std::string(right.name);
+           left.validator == right.validator && std::string(left.name) == std::string(right.name);
 }
 
 /** Historical raw legacy version value repaired to the signed form. */
@@ -342,15 +343,74 @@ ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_vers
 
 const std::vector<RegisteredCustomVersion>& registered_custom_versions() {
     static const std::vector<RegisteredCustomVersion> registered = {
-        {kCoreObjectVersionKey, "FCoreObjectVersion", custom_version::kCoreFProperties, true},
-        {kEditorObjectVersionKey, "FEditorObjectVersion", 0, false},
-        {kWorldSettingVersionKey, "WorldSettingVer", custom_version::kWorldSettingLatest, true},
+        {kBlueprintsObjectVersionKey, "FBlueprintsObjectVersion", custom_version::kBlueprintsLatest,
+         true},
+        {kBuildObjectVersionKey, "FBuildObjectVersion", custom_version::kBuildLatest, true},
+        {kCoreObjectVersionKey, "FCoreObjectVersion", custom_version::kCoreLatest, true},
+        {kEditorObjectVersionKey, "FEditorObjectVersion", custom_version::kEditorLatest, true},
+        {kFrameworkObjectVersionKey, "FFrameworkObjectVersion", custom_version::kFrameworkLatest,
+         true},
+        {kEnterpriseObjectVersionKey, "FEnterpriseObjectVersion", custom_version::kEnterpriseLatest,
+         true},
+        {kReleaseObjectVersionKey, "FReleaseObjectVersion", custom_version::kReleaseLatest, true},
         {kFortniteMainBranchObjectVersionKey, "FFortniteMainBranchObjectVersion",
          custom_version::kFortniteMainLatest, true},
-        {kReleaseObjectVersionKey, "FReleaseObjectVersion", 0, false},
-        {kBlueprintsObjectVersionKey, "FBlueprintsObjectVersion", 0, false},
+        {kFortniteValkyrieBranchObjectVersionKey, "FFortniteValkyrieBranchObjectVersion",
+         custom_version::kFortniteValkyrieLatest, true},
+        {kFortniteSeasonBranchObjectVersionKey, "FFortniteSeasonBranchObjectVersion",
+         custom_version::kFortniteSeasonLatest, true},
         {kFortniteReleaseBranchCustomObjectVersionKey, "FFortniteReleaseBranchCustomObjectVersion",
-         0, false},
+         custom_version::kFortniteReleaseLatest, true},
+        {kUe5MainStreamObjectVersionKey, "FUE5MainStreamObjectVersion",
+         custom_version::kUe5MainLatest, true},
+        {kUe5ReleaseStreamObjectVersionKey, "FUE5ReleaseStreamObjectVersion",
+         custom_version::kUe5ReleaseLatest, true},
+        {kUe5SpecialProjectStreamObjectVersionKey, "FUE5SpecialProjectStreamObjectVersion",
+         custom_version::kUe5SpecialProjectLatest, true},
+        {kAssetRegistryVersionKey, "FAssetRegistryVersion", custom_version::kAssetRegistryLatest,
+         true},
+        {kSoundSubmixCustomVersionKey, "FSoundSubmixCustomVersion",
+         custom_version::kSoundSubmixLatest, true},
+        {kRenderingObjectVersionKey, "FRenderingObjectVersion", custom_version::kRenderingLatest,
+         true},
+        {kAnimObjectVersionKey, "FAnimObjectVersion", custom_version::kAnimLatest, true},
+        {kAnimPhysObjectVersionKey, "FAnimPhysObjectVersion", custom_version::kAnimPhysLatest,
+         true},
+        {kPhysicsObjectVersionKey, "FPhysicsObjectVersion", custom_version::kPhysicsLatest, true},
+        {kExternalPhysicsCustomObjectVersionKey, "FExternalPhysicsCustomObjectVersion",
+         custom_version::kExternalPhysicsLatest, true},
+        {kExternalPhysicsMaterialCustomObjectVersionKey,
+         "FExternalPhysicsMaterialCustomObjectVersion",
+         custom_version::kExternalPhysicsMaterialLatest, true},
+        {kDestructionObjectVersionKey, "FDestructionObjectVersion",
+         custom_version::kDestructionLatest, true},
+        {kCineCameraObjectVersionKey, "FCineCameraObjectVersion", custom_version::kCineCameraLatest,
+         true},
+        {kNiagaraObjectVersionKey, "FNiagaraObjectVersion", custom_version::kNiagaraLatest, true},
+        {kMediaFrameworkObjectVersionKey, "FMediaFrameworkObjectVersion",
+         custom_version::kMediaFrameworkLatest, true},
+        {kVirtualProductionObjectVersionKey, "FVirtualProductionObjectVersion",
+         custom_version::kVirtualProductionLatest, true},
+        {kPlatformObjectVersionKey, "FPlatformObjectVersion", custom_version::kPlatformLatest,
+         true},
+        {kSequencerObjectVersionKey, "FSequencerObjectVersion", custom_version::kSequencerLatest,
+         true},
+        {kMobileObjectVersionKey, "FMobileObjectVersion", custom_version::kMobileLatest, true},
+        {kNetworkingObjectVersionKey, "FNetworkingObjectVersion", custom_version::kNetworkingLatest,
+         true},
+        {kOnlineObjectVersionKey, "FOnlineObjectVersion", custom_version::kOnlineLatest, true},
+        {kVRObjectVersionKey, "FVRObjectVersion", custom_version::kVRLatest, true},
+        {kLoadTimesObjectVersionKey, "FLoadTimesObjectVersion", custom_version::kLoadTimesLatest,
+         true},
+        {kGeometryObjectVersionKey, "FGeometryObjectVersion", custom_version::kGeometryLatest,
+         true},
+        {kReflectionCaptureObjectVersionKey, "FReflectionCaptureObjectVersion",
+         custom_version::kReflectionCaptureLatest, true},
+        {kAutomationObjectVersionKey, "FAutomationObjectVersion", custom_version::kAutomationLatest,
+         true},
+        {kWorldSettingVersionKey, "WorldSettingVer", custom_version::kWorldSettingLatest, true},
+        {kLegacyFOptionPropertyCustomVersionKey, "FLegacyFOptionPropertyCustomVersion",
+         custom_version::kLegacyFOptionPropertyLatest, true},
     };
     return registered;
 }
@@ -365,7 +425,7 @@ std::optional<RegisteredCustomVersion> find_registered_custom_version(const Guid
     for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
         if (entry->key == key) {
             return RegisteredCustomVersion{entry->key, entry->name.c_str(), entry->latest_supported,
-                                           entry->has_latest_supported};
+                                           entry->has_latest_supported, entry->validator};
         }
     }
     return std::nullopt;
@@ -376,21 +436,24 @@ std::vector<RegisteredCustomVersion> all_registered_custom_versions() {
     const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
     result.reserve(result.size() + dynamic_custom_versions().size());
     for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
-        result.push_back(RegisteredCustomVersion{
-            entry->key, entry->name.c_str(), entry->latest_supported, entry->has_latest_supported});
+        result.push_back(RegisteredCustomVersion{entry->key, entry->name.c_str(),
+                                                 entry->latest_supported,
+                                                 entry->has_latest_supported, entry->validator});
     }
     return result;
 }
 
-Status register_custom_version(const Guid& key, std::string name, std::int32_t latest_supported,
-                               bool has_latest_supported) {
+Status register_custom_version_with_validator(const Guid& key, std::string name,
+                                              std::int32_t latest_supported,
+                                              bool has_latest_supported,
+                                              CustomVersionValidator validator) {
     if (name.empty()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Registered custom version name must be non-empty",
                                           "custom-versions"));
     }
     const RegisteredCustomVersion requested{key, name.c_str(), latest_supported,
-                                            has_latest_supported};
+                                            has_latest_supported, validator};
     if (const std::optional<RegisteredCustomVersion> existing =
             find_registered_custom_version(key)) {
         if (same_descriptor(*existing, requested)) {
@@ -413,36 +476,57 @@ Status register_custom_version(const Guid& key, std::string name, std::int32_t l
     entry->name = std::move(name);
     entry->latest_supported = latest_supported;
     entry->has_latest_supported = has_latest_supported;
+    entry->validator = validator;
     dynamic_custom_versions().push_back(std::move(entry));
     return {};
 }
 
+Status register_custom_version(const Guid& key, std::string name, std::int32_t latest_supported,
+                               bool has_latest_supported) {
+    return register_custom_version_with_validator(key, std::move(name), latest_supported,
+                                                  has_latest_supported, nullptr);
+}
+
+namespace {
+
+Status validate_custom_version_entry(const RegisteredCustomVersion& registered, const Guid& key,
+                                     std::int32_t version,
+                                     const CustomVersionContainer& container) {
+    if (registered.has_latest_supported && version > registered.latest_supported) {
+        Error error = make_error(ErrorCategory::unsupported_version,
+                                 std::string("Custom version ") + registered.name + " is " +
+                                     std::to_string(version) + ", newer than supported " +
+                                     std::to_string(registered.latest_supported),
+                                 "custom-versions");
+        error.path = std::string("custom-versions/") + registered.name;
+        error.limit = "latest_supported=" + std::to_string(registered.latest_supported);
+        error.custom_version =
+            make_custom_version_context(key, version, registered.latest_supported, true);
+        return std::unexpected(error);
+    }
+    if (registered.validator != nullptr && !registered.validator(version, container)) {
+        Error error =
+            make_error(ErrorCategory::malformed_structure,
+                       std::string("Custom version ") + registered.name + " value " +
+                           std::to_string(version) + " was rejected by its registered validator",
+                       "custom-versions");
+        error.path = std::string("custom-versions/") + registered.name;
+        error.limit = "validator=false";
+        error.custom_version = make_custom_version_context(
+            key, version, registered.latest_supported, registered.has_latest_supported);
+        return std::unexpected(error);
+    }
+    return {};
+}
+
+} // namespace
+
 Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics) {
     if (const std::optional<RegisteredCustomVersion> registered =
             find_registered_custom_version(key)) {
-        if (registered->has_latest_supported && version < 0) {
-            Error error = make_error(ErrorCategory::malformed_structure,
-                                     std::string("Custom version ") + registered->name +
-                                         " has negative value " + std::to_string(version),
-                                     "custom-versions");
-            error.path = std::string("custom-versions/") + registered->name;
-            error.limit = "minimum=0";
-            error.custom_version = make_custom_version_context(key, version, 0, true);
-            return std::unexpected(error);
-        }
-        if (registered->has_latest_supported && version > registered->latest_supported) {
-            Error error = make_error(ErrorCategory::unsupported_version,
-                                     std::string("Custom version ") + registered->name + " is " +
-                                         std::to_string(version) + ", newer than supported " +
-                                         std::to_string(registered->latest_supported),
-                                     "custom-versions");
-            error.path = std::string("custom-versions/") + registered->name;
-            error.limit = "latest_supported=" + std::to_string(registered->latest_supported);
-            error.custom_version =
-                make_custom_version_context(key, version, registered->latest_supported, true);
-            return std::unexpected(error);
-        }
-        return {};
+        CustomVersionContainer container;
+        container.set(key, version);
+        return validate_custom_version_entry(*registered, key, version, container);
     }
     if (diagnostics != nullptr) {
         diagnostics->warning(ErrorCategory::none,
@@ -457,10 +541,20 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
 Status validate_custom_version_container(const CustomVersionContainer& container,
                                          Diagnostics& diagnostics) {
     for (const CustomVersionEntry& entry : container.entries()) {
-        const Status status = validate_custom_version(entry.key, entry.version, &diagnostics);
-        if (!status) {
-            return status;
+        if (const std::optional<RegisteredCustomVersion> registered =
+                find_registered_custom_version(entry.key)) {
+            const Status status =
+                validate_custom_version_entry(*registered, entry.key, entry.version, container);
+            if (!status) {
+                return status;
+            }
+            continue;
         }
+        diagnostics.warning(ErrorCategory::none,
+                            "Unknown custom version GUID " + entry.key.to_string() + " version " +
+                                std::to_string(entry.version),
+                            "custom-versions", false, 0U, {}, {}, false,
+                            make_custom_version_context(entry.key, entry.version, 0, false));
     }
     return {};
 }

@@ -12,6 +12,19 @@
 namespace libuasset {
 
 /**
+ * Preservation level guaranteed by a completed write
+ * (Specifications/24-Round-Trip-Preservation.md section 1).
+ */
+enum class PreservationLevel : std::uint8_t {
+    /** Verified byte-for-byte equality with the source package. */
+    byte_identical = 0,
+    /** Unmodified semantic content and unknown/opaque bytes preserved. */
+    structurally_preserving = 1,
+    /** Logical content preserved; representation may normalize. */
+    semantic = 2,
+};
+
+/**
  * Options controlling package serialization.
  */
 struct WriteOptions {
@@ -35,6 +48,8 @@ struct WriteResult {
     std::vector<std::uint8_t> bytes;
     /** True when the package was loaded from source and output equals it byte-for-byte. */
     bool byte_identical_to_source = false;
+    /** Explicit preservation level guaranteed for this output. */
+    PreservationLevel preservation_level = PreservationLevel::semantic;
 };
 
 /**

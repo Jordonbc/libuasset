@@ -379,6 +379,17 @@ Status apply_loaded_semantic_policy(Package& package, const OpenOptions& options
         return status;
     }
     if (options.validation_mode == ValidationMode::strict) {
+        if (package.depends_map.present) {
+            for (const std::vector<std::int32_t>& row : package.depends_map.export_dependencies) {
+                for (std::int32_t dependency : row) {
+                    if (dependency == 0) {
+                        return std::unexpected(
+                            make_error(ErrorCategory::malformed_structure,
+                                       "DependsMap contains a null package index", "depends-map"));
+                    }
+                }
+            }
+        }
         for (const Diagnostic& diagnostic : package.diagnostics.items()) {
             if (is_semantic_warning(diagnostic)) {
                 return std::unexpected(error_from_semantic_diagnostic(diagnostic));
@@ -666,10 +677,11 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
 
     std::uint64_t import_end = 0;
-    status = package.imports.read(
-        reader, package.summary.import_count, package.summary.import_offset,
-        package.summary.versions, package.names, header_limit, effective.limits,
-        package.diagnostics, import_end, package.summary.is_filter_editor_only());
+    status =
+        package.imports.read(reader, package.summary.import_count, package.summary.import_offset,
+                             package.summary.versions, package.names, header_limit,
+                             effective.limits, package.diagnostics, import_end,
+                             package.summary.export_count, package.summary.is_filter_editor_only());
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
@@ -679,10 +691,10 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     package.original_export_offsets.clear();
     package.original_export_sizes.clear();
     std::uint64_t export_end = 0;
-    status =
-        package.exports.read(reader, package.summary.export_count, package.summary.export_offset,
-                             package.summary.versions, package.names, header_limit,
-                             effective.limits, package.diagnostics, export_end);
+    status = package.exports.read(reader, package.summary.export_count,
+                                  package.summary.export_offset, package.summary.versions,
+                                  package.names, header_limit, effective.limits,
+                                  package.diagnostics, export_end, package.summary.import_count);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }

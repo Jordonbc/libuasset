@@ -10,6 +10,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
+#include "property/native_struct_serializers.h"
 #include "property/properties.h"
 #include "property/tagged_stock_struct.h"
 
@@ -175,6 +176,15 @@ StockCategory stock_category(std::string_view name) noexcept {
         if (entry.name == name) {
             return entry.category;
         }
+    }
+    const libuasset::NativeStructSelectionInfo selected = libuasset::native_struct_selection(name);
+    if (selected.selection == libuasset::NativeStructSelection::structured_serializer ||
+        selected.selection == libuasset::NativeStructSelection::archive_serializer) {
+        return StockCategory::native;
+    }
+    if (selected.selection == libuasset::NativeStructSelection::archive_fallthrough ||
+        selected.selection == libuasset::NativeStructSelection::tagged_only) {
+        return StockCategory::tagged_only;
     }
     return StockCategory::none;
 }

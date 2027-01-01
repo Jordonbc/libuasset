@@ -30,8 +30,8 @@ constexpr std::size_t kPrefixBytes = 8U;
 constexpr std::uint32_t kNameCount = 1U;
 constexpr std::int32_t kSerialSize = 0x1234;
 constexpr std::int32_t kSerialOffset = 0x80;
-constexpr std::int32_t kTemplateIndex = 3;
-constexpr std::int32_t kOuterIndex = 4;
+constexpr std::int32_t kTemplateIndex = 1;
+constexpr std::int32_t kOuterIndex = 0;
 constexpr std::uint32_t kObjectFlags = 0x1234U;
 constexpr std::uint32_t kPackageFlags = 0x40U;
 constexpr std::int32_t kDependencyValue = 5;
@@ -64,7 +64,7 @@ libuasset::PackageFileVersion make_versions(std::uint32_t ue4) {
 /** Creates a representative export entry carrying every gate field as nonzero. */
 libuasset::ExportEntry make_entry() {
     libuasset::ExportEntry entry;
-    entry.class_index = -2;
+    entry.class_index = -1;
     entry.super_index = 0;
     entry.template_index = kTemplateIndex;
     entry.outer_index = kOuterIndex;
@@ -119,7 +119,7 @@ read_table(const std::vector<std::uint8_t>& bytes, const libuasset::PackageFileV
     std::uint64_t end_offset = 0U;
     const libuasset::Status status = table.read(
         reader, static_cast<std::int32_t>(kNameCount), static_cast<std::int32_t>(kTableOffset),
-        versions, names, bytes.size(), limits, diagnostics, end_offset);
+        versions, names, bytes.size(), limits, diagnostics, end_offset, 1);
     if (!status) {
         return std::unexpected(status.error());
     }

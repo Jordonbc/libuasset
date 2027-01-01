@@ -226,14 +226,22 @@ static void test_texture_and_sound(void) {
     CHECK(uasset_sound_wave_prefix_decode(0U, sound, 3U, 0U, &wave, &consumed, NULL) ==
           UASSET_ERROR_MALFORMED_STRUCTURE);
 
-    uint8_t cue[8] = {0x01U, 0x02U, 0U, 0U, 0U, 0U, 0U, 0U};
+    uint8_t cue[8] = {0x02U, 0x02U, 0U, 0U, 0U, 0U, 0U, 0U};
     uasset_sound_cue_prefix_info cue_info;
     memset(&cue_info, 0, sizeof(cue_info));
     CHECK(uasset_sound_cue_prefix_decode(0U, cue, sizeof(cue), 1U, &cue_info, &consumed, NULL) ==
           UASSET_OK);
     CHECK(consumed == 6U && cue_info.has_strip_and_graph == 1U &&
-          cue_info.global_strip_flags == 0x01U && cue_info.class_strip_flags == 0x02U &&
+          cue_info.global_strip_flags == 0x02U && cue_info.class_strip_flags == 0x02U &&
           cue_info.sound_cue_graph_ref == 0 && cue_info.opaque_tail_offset == 6U);
+    cue[0] = 0x01U;
+    memset(&cue_info, 0, sizeof(cue_info));
+    CHECK(uasset_sound_cue_prefix_decode(0U, cue, sizeof(cue), 1U, &cue_info, &consumed, NULL) ==
+          UASSET_OK);
+    CHECK(consumed == 2U && cue_info.has_strip_and_graph == 0U &&
+          cue_info.global_strip_flags == 0x01U && cue_info.sound_cue_graph_ref == 0 &&
+          cue_info.opaque_tail_offset == 2U);
+    cue[0] = 0x02U;
     memset(&cue_info, 0, sizeof(cue_info));
     CHECK(uasset_sound_cue_prefix_decode(0U, cue, sizeof(cue), 0U, &cue_info, &consumed, NULL) ==
           UASSET_OK);

@@ -6,6 +6,7 @@
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/world/world_partition_validation.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -248,7 +249,9 @@ struct DescriptorWriter {
     }
 
     void zeros(std::size_t count) {
-        bytes.insert(bytes.end(), count, 0U);
+        static constexpr std::array<std::uint8_t, kDescriptorRelativeBoundsPairBytes> kZeros{};
+        bytes.insert(bytes.end(), kZeros.begin(),
+                     kZeros.begin() + static_cast<std::ptrdiff_t>(count));
     }
 };
 
@@ -261,8 +264,6 @@ std::vector<std::uint8_t> build_actor_descriptor(bool swapped, std::uint32_t act
     DescriptorWriter writer;
     writer.swapped = swapped;
     writer.u32(0U);
-    writer.name(0U);
-    writer.name(0U);
     writer.zeros(kDescriptorGuidBytes);
     writer.zeros(kDescriptorRelativeBoundsPairBytes);
     writer.u8(0U);
@@ -326,7 +327,6 @@ void test_external_reference_sources(bool swapped) {
     const std::string external_objects =
         "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
     const std::string plain = "/Game/Maps/Other";
-    const std::string malformed = "/Game/__ExternalActors__/Bad";
     PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
     CHECK(package != nullptr);
     if (package == nullptr)
@@ -337,7 +337,6 @@ void test_external_reference_sources(bool swapped) {
     const std::uint32_t n_edl = add_name(package.get(), edl);
     const std::uint32_t n_external_objects = add_name(package.get(), external_objects);
     const std::uint32_t n_plain = add_name(package.get(), plain);
-    const std::uint32_t n_malformed = add_name(package.get(), malformed);
     const std::uint32_t n_asset = add_name(package.get(), "Asset");
 
     add_import(package.get(), n_missing, 1U);
@@ -349,7 +348,6 @@ void test_external_reference_sources(bool swapped) {
     add_soft_package_ref(package.get(), n_content_bundle);
     add_soft_package_ref(package.get(), n_external_objects);
     add_soft_package_ref(package.get(), n_plain);
-    add_soft_package_ref(package.get(), n_malformed);
     add_modern_soft_path(package.get(), n_existing, n_asset);
     add_modern_soft_path(package.get(), n_edl, n_asset);
     add_modern_soft_path(package.get(), n_missing, n_asset);
@@ -454,6 +452,54 @@ void test_external_reference_sources(bool swapped) {
                                                           &sentinel_path, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     uasset_ofpa_external_package_report_release(nullptr);
+}
+
+void test_malformed_ofpa_reference_errors(bool swapped) {
+    const char* malformed_paths[] = {
+        "/Game/__ExternalActors__/Bad", "/Game/__ExternalObjects__/Maps/MyMap/Short",
+        "/Game/__ExternalActors__/ContentBundle//Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7",
+        "/Game/__ExternalActors__/EDL//Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"};
+    for (const char* malformed : malformed_paths) {
+        PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+        CHECK(package != nullptr);
+        if (package == nullptr)
+            continue;
+        add_soft_package_ref(package.get(), add_name(package.get(), malformed));
+        ProbeState probe;
+        uasset_ofpa_external_package_report* report =
+            reinterpret_cast<uasset_ofpa_external_package_report*>(
+                static_cast<std::uintptr_t>(kProbeFailureSentinelHandle));
+        uasset_error error;
+        std::memset(&error, 0, sizeof(error));
+        CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                             &probe, &report, &error) ==
+              UASSET_ERROR_MALFORMED_STRUCTURE);
+        CHECK(report == reinterpret_cast<uasset_ofpa_external_package_report*>(
+                            static_cast<std::uintptr_t>(kProbeFailureSentinelHandle)) &&
+              error.code == UASSET_ERROR_MALFORMED_STRUCTURE && probe.calls.empty());
+    }
+    // Ordinary foreign and valid external-object paths remain outside collection scope.
+    PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
+    CHECK(package != nullptr);
+    if (package != nullptr) {
+        add_soft_package_ref(package.get(), add_name(package.get(), "/Game/Maps/Other"));
+        add_soft_package_ref(package.get(),
+                             add_name(package.get(), "/Game/__ExternalObjects__/Maps/MyMap/5/K6/"
+                                                     "U13DYS1L4SFVIB861F35D7"));
+        ProbeState probe;
+        uasset_ofpa_external_package_report* report = nullptr;
+        CHECK(uasset_package_validate_ofpa_external_packages(
+                  package.get(), nullptr, exists_probe, &probe, &report, nullptr) == UASSET_OK);
+        CHECK(report != nullptr && probe.calls.empty());
+        if (report != nullptr) {
+            uasset_ofpa_external_package_validation_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) ==
+                      UASSET_OK &&
+                  info.total_reference_count == 0U && info.unique_package_count == 0U);
+            uasset_ofpa_external_package_report_release(report);
+        }
+    }
 }
 
 void test_actor_descriptor_external_references(bool swapped) {
@@ -757,6 +803,7 @@ int main() {
         test_marker_consistency(is_swapped);
         test_ofpa_package_and_registry(is_swapped);
         test_external_reference_sources(is_swapped);
+        test_malformed_ofpa_reference_errors(is_swapped);
         test_actor_descriptor_external_references(is_swapped);
     }
     return GFailures == 0 ? 0 : 1;

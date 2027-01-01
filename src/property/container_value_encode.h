@@ -42,9 +42,10 @@ inline constexpr std::uint32_t GStepFlagByteEnum = 1U << 0;
 inline constexpr std::uint32_t GStepFlagOverrideRecord = 1U << 1;
 inline constexpr std::uint32_t GStepFlagOverrideOmitShadowed = 1U << 2;
 inline constexpr std::uint32_t GStepFlagLegacyInnerTag = 1U << 3;
-inline constexpr std::uint32_t GStepAllFlags = GStepFlagByteEnum | GStepFlagOverrideRecord |
-                                               GStepFlagOverrideOmitShadowed |
-                                               GStepFlagLegacyInnerTag;
+inline constexpr std::uint32_t GStepFlagLegacyOptionProperty = 1U << 4;
+inline constexpr std::uint32_t GStepAllFlags =
+    GStepFlagByteEnum | GStepFlagOverrideRecord | GStepFlagOverrideOmitShadowed |
+    GStepFlagLegacyInnerTag | GStepFlagLegacyOptionProperty;
 
 /** Private node flags for record membership and replacement forms. */
 inline constexpr std::uint32_t GValueFlagSetRemoval = 1U << 0;

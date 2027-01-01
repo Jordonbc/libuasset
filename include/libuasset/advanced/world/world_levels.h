@@ -12,11 +12,17 @@
 extern "C" {
 #endif
 
+/** Gate flags for UWorld native decode/encode (spec gate names without listed ordinals). */
+#define UASSET_WORLD_NATIVE_FLAG_LEGACY_EDITOR_VIEWS 0x1U
+#define UASSET_WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY 0x2U
+#define UASSET_WORLD_NATIVE_FLAG_PIE_DUPLICATE 0x4U
+#define UASSET_WORLD_NATIVE_FLAG_PERSISTENT_SAVE_EDITOR 0x8U
+
 /** Explicit archive mode used to decode UWorld native/legacy fields. */
 typedef enum uasset_world_archive_mode {
-    /** Loading/saving archive: only PersistentLevel precedes the script stream. */
+    /** Loading/saving archive: PersistentLevel, ExtraReferencedObjects, StreamingLevels. */
     UASSET_WORLD_ARCHIVE_LOADING_SAVING = 0,
-    /** Non-loading archive: PersistentLevel, Levels array, CurrentLevel, URL. */
+    /** Non-persistent (!loading && !saving) archive with the full transient block. */
     UASSET_WORLD_ARCHIVE_NON_LOADING = 1,
     /** Very old legacy EditorViews prefix; layout not documented, rejected. */
     UASSET_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS = 2
@@ -43,6 +49,67 @@ UASSET_API uasset_status uasset_package_decode_world_native(const uasset_package
                                                             uasset_world_native** out,
                                                             uasset_error* error);
 
+/**
+ * Decodes UWorld native/legacy fields with explicit gate flags.
+ *
+ * Same rules as uasset_package_decode_world_native; flags are validated
+ * UASSET_WORLD_NATIVE_FLAG_* bits. Outputs remain unchanged on error. Release
+ * success with uasset_world_native_release.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Zero-based export index expected to be a World.
+ * @param archive_mode Explicit uasset_world_archive_mode value.
+ * @param flags UASSET_WORLD_NATIVE_FLAG_* gate bits.
+ * @param out Required output receiving the owned handle on success.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_world_native_ex(
+    const uasset_package* package, uint32_t export_index, uint32_t archive_mode, uint32_t flags,
+    uasset_world_native** out, uasset_error* error);
+
+/**
+ * Returns the number of ExtraReferencedObjects references.
+ *
+ * @param native Decoded world native handle, or NULL.
+ * @return Reference count, or 0 for NULL.
+ */
+UASSET_API uint32_t
+uasset_world_native_extra_referenced_object_count(const uasset_world_native* native);
+
+/**
+ * Copies one ExtraReferencedObjects package index.
+ *
+ * @param native Non-NULL decoded world native handle.
+ * @param index Zero-based reference index.
+ * @param out_ref Receives the raw package index; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_world_native_get_extra_referenced_object(
+    const uasset_world_native* native, uint32_t index, int32_t* out_ref, uasset_error* error);
+
+/**
+ * Returns the number of StreamingLevels references.
+ *
+ * @param native Decoded world native handle, or NULL.
+ * @return Reference count, or 0 for NULL.
+ */
+UASSET_API uint32_t uasset_world_native_streaming_level_count(const uasset_world_native* native);
+
+/**
+ * Copies one StreamingLevels package index.
+ *
+ * @param native Non-NULL decoded world native handle.
+ * @param index Zero-based reference index.
+ * @param out_ref Receives the raw package index; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_world_native_get_streaming_level(const uasset_world_native* native,
+                                                                 uint32_t index, int32_t* out_ref,
+                                                                 uasset_error* error);
+
 /** Returns the PersistentLevel package index or 0 for NULL. */
 UASSET_API int32_t uasset_world_native_persistent_level(const uasset_world_native* native);
 
@@ -67,22 +134,338 @@ UASSET_API uint64_t uasset_world_native_native_end_offset(const uasset_world_nat
 /** Releases a world native handle. NULL is accepted. */
 UASSET_API void uasset_world_native_release(uasset_world_native* native);
 
+/** Structured input for the full UWorld native layout encoder. */
+typedef struct uasset_world_native_encode_info {
+    /** Size of this structure in bytes, set to sizeof(uasset_world_native_encode_info). */
+    uint32_t struct_size;
+    /** Archive mode (uasset_world_archive_mode). */
+    uint32_t archive_mode;
+    /** Gate flags (UASSET_WORLD_NATIVE_FLAG_*). */
+    uint32_t flags;
+    /** PersistentLevel package index. */
+    int32_t persistent_level;
+    /** Legacy savegame-summary dummy reference when the gate flag is set. */
+    int32_t legacy_savegame_summary_ref;
+    /** Non-persistent pre-super fields used only by mode 1. */
+    uint32_t level_count;
+    /** Levels array for mode 1. */
+    const int32_t* level_refs;
+    /** CurrentLevel reference for mode 1. */
+    int32_t current_level;
+    /** URL FString for mode 1 (NULL means canonical empty). */
+    const uasset_fstring_value* url;
+    /** NetDriver reference for mode 1. */
+    int32_t net_driver;
+    /** LineBatchers reference array for mode 1. */
+    uint32_t line_batcher_count;
+    /** LineBatchers references for mode 1. */
+    const int32_t* line_batcher_refs;
+    /** PhysicsField reference for mode 1. */
+    int32_t physics_field;
+    /** GameState reference for mode 1. */
+    int32_t game_state;
+    /** AuthorityGameMode reference for mode 1. */
+    int32_t authority_game_mode;
+    /** NetworkManager reference for mode 1. */
+    int32_t network_manager;
+    /** NavigationSystem reference for mode 1. */
+    int32_t navigation_system;
+    /** AvoidanceManager reference for mode 1. */
+    int32_t avoidance_manager;
+    /** ExtraReferencedObjects reference array (always emitted). */
+    uint32_t extra_referenced_object_count;
+    /** ExtraReferencedObjects references. */
+    const int32_t* extra_referenced_object_refs;
+    /** StreamingLevels reference array (always emitted). */
+    uint32_t streaming_level_count;
+    /** StreamingLevels references. */
+    const int32_t* streaming_level_refs;
+    /** PIE OriginLocation X,Y,Z. */
+    int32_t pie_origin_location[3];
+    /** PIE RequestedOriginLocation X,Y,Z. */
+    int32_t pie_requested_origin_location[3];
+    /** PIE OriginalWorldName FString. */
+    const uasset_fstring_value* pie_original_world_name;
+    /** Opaque bytes after CurrentLevel for non-loading mode (FURL and following fields). */
+    const uint8_t* opaque_tail;
+    /** Byte length of opaque_tail. */
+    size_t opaque_tail_size;
+} uasset_world_native_encode_info;
+
+/**
+ * Encodes the full UWorld native layout from a structured input.
+ *
+ * @param package Non-NULL package handle.
+ * @param info Non-NULL structured encoder input.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_encode_world_native_full(
+    const uasset_package* package, const uasset_world_native_encode_info* info, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
+
 /**
  * Encodes a UWorld native/legacy prefix for the selected archive mode.
  *
- * Loading/saving mode (0) emits exactly PersistentLevel (4 bytes) and requires
- * zero/empty Levels/URL inputs and a UE5 package with script offsets.
+ * Loading/saving mode (0) emits PersistentLevel plus empty
+ * ExtraReferencedObjects and StreamingLevels arrays (current layout).
  * Non-loading mode (1) emits PersistentLevel, Levels array count/references,
- * CurrentLevel and URL FString preserving ANSI/UTF-16 form. Legacy EditorViews
+ * CurrentLevel, URL FString and the documented non-persistent references,
+ * followed by ExtraReferencedObjects and StreamingLevels. Legacy EditorViews
  * (2) is refused as unspecified. References use package byte order and are
  * validated against the package tables; counts are bounded by package limits.
- * Only the prefix is emitted; script offsets and package layout remain the
+ * Only the native layout is emitted; Super and package layout remain the
  * package writer's responsibility. Outputs unchanged on failure.
  */
 UASSET_API uasset_status uasset_package_encode_world_native(
     const uasset_package* package, uint32_t archive_mode, int32_t persistent_level,
     const int32_t* level_refs, size_t level_count, int32_t current_level,
     const uasset_fstring_value* url, uint8_t** out_data, size_t* out_size, uasset_error* error);
+
+/** AActor native archive flags (UASSET_ACTOR_NATIVE_FLAG_*). */
+#define UASSET_ACTOR_NATIVE_FLAG_PIE_DUPLICATE 0x1U
+#define UASSET_ACTOR_NATIVE_FLAG_COOKED_SAVE 0x2U
+#define UASSET_ACTOR_NATIVE_FLAG_COOKED_LOAD 0x4U
+#define UASSET_ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS 0x8U
+#define UASSET_ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE 0x10U
+
+/** Decoded AActor native sequence after UObject Super. */
+typedef struct uasset_actor_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** UASSET_ACTOR_NATIVE_FLAG_* bits used for the decode. */
+    uint32_t flags;
+    /** Number of pre-Super owned component references. */
+    uint32_t pre_super_owned_component_count;
+    /** Nonzero when pre-Super owned components were present. */
+    uint8_t has_pre_super_owned_components;
+    /** Nonzero when a cooked actor label was decoded. */
+    uint8_t has_cooked_label;
+    /** Nonzero when the export is cooked. */
+    uint8_t is_cooked;
+    /** Nonzero when an actor instance GUID was present. */
+    uint8_t has_actor_instance_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+    /** FActorInstanceGuid words: 0..3 ActorGuid A..D, 4..7 ActorInstanceGuid A..D. */
+    uint32_t actor_instance_guid_words[8];
+    /** Opaque trailing byte count left after the actor native prefix. */
+    uint32_t opaque_tail_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved2;
+} uasset_actor_native_info;
+
+/**
+ * Decodes an AActor export's native layout; label is returned as UTF-8.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Zero-based export index expected to be an Actor.
+ * @param flags UASSET_ACTOR_NATIVE_FLAG_* gate bits.
+ * @param out_info Non-NULL destination receiving the decoded summary.
+ * @param out_actor_label Required output receiving the decoded UTF-8 actor label.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_actor_native(const uasset_package* package,
+                                                            uint32_t export_index, uint32_t flags,
+                                                            uasset_actor_native_info* out_info,
+                                                            uasset_string* out_actor_label,
+                                                            uasset_error* error);
+
+/**
+ * Copies one pre-Super owned component reference.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Zero-based export index expected to be an Actor.
+ * @param flags UASSET_ACTOR_NATIVE_FLAG_* gate bits.
+ * @param index Zero-based component reference index.
+ * @param out_ref Receives the raw package index; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_actor_native_get_pre_super_owned_component(
+    const uasset_package* package, uint32_t export_index, uint32_t flags, uint32_t index,
+    int32_t* out_ref, uasset_error* error);
+
+/** Structured AActor native encode input. */
+typedef struct uasset_actor_native_encode_info {
+    /** Size of this structure in bytes, set to sizeof(uasset_actor_native_encode_info). */
+    uint32_t struct_size;
+    /** UASSET_ACTOR_NATIVE_FLAG_* gate bits. */
+    uint32_t flags;
+    /** Caller-supplied UObject Super bytes; may be NULL when super_size is zero. */
+    const uint8_t* super_bytes;
+    /** Byte length of super_bytes. */
+    size_t super_size;
+    /** Pre-Super owned component references; may be NULL when count is zero. */
+    const int32_t* pre_super_owned_component_refs;
+    /** Number of pre-Super owned component references. */
+    uint32_t pre_super_owned_component_count;
+    /** Nonzero to emit a cooked actor label. */
+    uint8_t has_cooked_label;
+    /** Nonzero when the encoded actor is cooked. */
+    uint8_t is_cooked;
+    /** Nonzero to emit an actor instance GUID. */
+    uint8_t has_actor_instance_guid;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved;
+    /** Cooked actor label FString; NULL means canonical empty. */
+    const uasset_fstring_value* actor_label;
+    /** FActorInstanceGuid words: 0..3 ActorGuid A..D, 4..7 ActorInstanceGuid A..D. */
+    uint32_t actor_instance_guid_words[8];
+    /** Opaque trailing bytes appended after the encoded prefix. */
+    const uint8_t* opaque_tail;
+    /** Byte length of opaque_tail. */
+    size_t opaque_tail_size;
+} uasset_actor_native_encode_info;
+
+/**
+ * Encodes an AActor native layout including caller-supplied Super bytes.
+ *
+ * @param package Non-NULL package handle.
+ * @param info Non-NULL structured encoder input.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_encode_actor_native(
+    const uasset_package* package, const uasset_actor_native_encode_info* info, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
+
+/** UActorComponent native archive flags. */
+#define UASSET_ACTOR_COMPONENT_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS 0x1U
+
+/** Decoded UActorComponent native summary. */
+typedef struct uasset_actor_component_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** UASSET_ACTOR_COMPONENT_NATIVE_FLAG_* bits used for the decode. */
+    uint32_t flags;
+    /** Number of UCS ModifiedProperties entries. */
+    uint32_t ucs_modified_property_count;
+    /** Nonzero when UCS ModifiedProperties were present. */
+    uint8_t has_ucs_modified_properties;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Opaque trailing byte count left after the component native prefix. */
+    uint32_t opaque_tail_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved2;
+} uasset_actor_component_native_info;
+
+/** Opaque decoded UCSModifiedProperties entries. */
+typedef struct uasset_actor_component_native uasset_actor_component_native;
+
+/**
+ * Decodes a UActorComponent export's native layout.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Zero-based export index expected to be an ActorComponent.
+ * @param flags UASSET_ACTOR_COMPONENT_NATIVE_FLAG_* gate bits.
+ * @param out Required output receiving the owned handle on success.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_actor_component_native(
+    const uasset_package* package, uint32_t export_index, uint32_t flags,
+    uasset_actor_component_native** out, uasset_error* error);
+
+/**
+ * Copies the component native summary.
+ *
+ * The library sets struct_size on the filled record.
+ *
+ * @param native Non-NULL component native handle.
+ * @param out Non-NULL destination overwritten on success; unchanged on failure.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_actor_component_native_get_info(
+    const uasset_actor_component_native* native, uasset_actor_component_native_info* out,
+    uasset_error* error);
+
+/**
+ * Copies one UCS ModifiedProperties FSimpleMemberReference entry.
+ *
+ * @param native Non-NULL component native handle.
+ * @param index Zero-based UCS modified property index.
+ * @param out_member_parent Receives the member parent package index.
+ * @param out_member_name Receives the member FName reference.
+ * @param out_member_guid_words Receives four FGuid words A..D.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_actor_component_native_get_ucs_modified_property(
+    const uasset_actor_component_native* native, uint32_t index, int32_t* out_member_parent,
+    uasset_name_ref* out_member_name, uint32_t out_member_guid_words[4], uasset_error* error);
+
+/**
+ * Releases a component native handle.
+ *
+ * @param native Handle to release; NULL is accepted.
+ * @note Does not report errors.
+ */
+UASSET_API void uasset_actor_component_native_release(uasset_actor_component_native* native);
+
+/** Decoded AWorldSettings fixup-only native boundary and stored gate versions. */
+typedef struct uasset_world_settings_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Native field byte count after the Super/lazy marker; always zero. */
+    uint32_t native_size;
+    /** Nonzero when release_version was stored in the package. */
+    uint8_t has_release_version;
+    /** Nonzero when enterprise_version was stored in the package. */
+    uint8_t has_enterprise_version;
+    /** Nonzero when world_setting_version was stored in the package. */
+    uint8_t has_world_setting_version;
+    /** Nonzero when the HLOD screen size fixup applies. */
+    uint8_t fixup_convert_hlod_screen_size;
+    /** Nonzero when the bookmark extensibility fixup applies. */
+    uint8_t fixup_bookmark_extensibility;
+    /** Nonzero when the deprecated hierarchical LOD fixup applies. */
+    uint8_t fixup_deprecated_hierarchical_lod;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Stored FReleaseObjectVersion value when has_release_version is nonzero. */
+    int32_t release_version;
+    /** Stored FEnterpriseObjectVersion value when has_enterprise_version is nonzero. */
+    int32_t enterprise_version;
+    /** Stored FWorldSettingVersion value when has_world_setting_version is nonzero. */
+    int32_t world_setting_version;
+} uasset_world_settings_native_info;
+
+/**
+ * Decodes AWorldSettings native bytes (must be empty after Super/lazy marker).
+ *
+ * The library sets struct_size on the filled record.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Zero-based export index expected to be a WorldSettings object.
+ * @param out Non-NULL destination receiving the decoded summary.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_decode_world_settings_native(
+    const uasset_package* package, uint32_t export_index, uasset_world_settings_native_info* out,
+    uasset_error* error);
+
+/**
+ * Encodes AWorldSettings native bytes (always zero native field bytes).
+ *
+ * @param package Non-NULL package handle.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_package_encode_world_settings_native(const uasset_package* package,
+                                                                     uint8_t** out_data,
+                                                                     size_t* out_size,
+                                                                     uasset_error* error);
 
 /** Fixed summary of decoded UWorld member reference arrays. */
 typedef struct uasset_world_members_info {

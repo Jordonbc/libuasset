@@ -311,6 +311,15 @@ inline constexpr auto GSweptExports = std::array{
                          "decodes immutable struct value from schema under allocation failure"},
     ExportClassification{"uasset_package_decode_multicast_delegate",
                          "decodes multicast delegate property under allocation failure"},
+    ExportClassification{"uasset_package_decode_delegate_payload",
+                         "decodes built-in delegate payload into a property snapshot under "
+                         "allocation failure"},
+    ExportClassification{"uasset_package_encode_delegate_payload",
+                         "encodes built-in delegate payload fields into output bytes under "
+                         "allocation failure"},
+    ExportClassification{"uasset_package_get_delegate_property_payload",
+                         "decodes a delegate property payload into a property snapshot under "
+                         "allocation failure"},
     ExportClassification{"uasset_package_decode_native_object",
                          "decodes native object export under allocation failure"},
     ExportClassification{"uasset_package_decode_native_object_with_options",

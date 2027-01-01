@@ -205,9 +205,10 @@ typedef struct uasset_ofpa_external_package_report uasset_ofpa_external_package_
  * outer chains fail closed with structured errors. Each candidate is classified
  * with uasset_ofpa_classify_package_path. Only UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS,
  * UASSET_OFPA_PACKAGE_CONTENT_BUNDLE and UASSET_OFPA_PACKAGE_EDL references are
- * validated; ordinary non-OFPA, malformed OFPA and
- * UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS paths are ignored. No external package file,
- * directory or asset registry is opened or scanned.
+ * validated; ordinary non-OFPA and UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS paths are
+ * ignored, while malformed OFPA-like paths fail closed with a
+ * malformed_structure error. No external package file, directory or asset
+ * registry is opened or scanned.
  *
  * References are deduplicated using ASCII case-insensitive object-path equality
  * for callback invocation and missing dependency reporting while original

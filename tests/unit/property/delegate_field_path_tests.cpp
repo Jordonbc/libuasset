@@ -222,7 +222,7 @@ void test_delegate_single_versions() {
     uasset_script_delegate_value_release(&out);
     std::vector<uint8_t> payload = base;
     word(payload, 1);
-    CHECK(decode(payload, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(decode(payload, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     std::vector<uint8_t> bad_bool = base;
     word(bad_bool, 2);
     CHECK(decode(bad_bool, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
@@ -237,7 +237,7 @@ void test_delegate_single_versions() {
           out.function_name.index == N_FUNC && out.compact_payload_suffix == 0);
     uasset_script_delegate_value_release(&out);
     const std::vector<uint8_t> suffix = delegate_record(1, N_FUNC_SUFFIX);
-    CHECK(decode(suffix, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(decode(suffix, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     const std::vector<uint8_t> invalid_index = delegate_record(9, N_FUNC);
     CHECK(decode(invalid_index, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     const std::vector<uint8_t> invalid_name = delegate_record(0, N_DEFERRED + 100U);
@@ -300,7 +300,7 @@ void test_delegate_multicast_validation() {
     list = nullptr;
     std::vector<uint8_t> payload = v262;
     payload[payload.size() - 4] = 1;
-    CHECK(decode_list(payload) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(decode_list(payload) == UASSET_ERROR_MALFORMED_PROPERTY);
 }
 
 void test_delegate_tagged_properties() {

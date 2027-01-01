@@ -66,54 +66,124 @@ void test_runtime_decoders() {
     CHECK(uasset_wp_data_layer_names_decode(0U, layers.data(), 3U, &names, &consumed, nullptr) ==
           UASSET_ERROR_MALFORMED_STRUCTURE);
 
-    // Runtime cell object mapping.
-    std::vector<std::string> extra = {"PkgName",      "PathName",  "BasePkg",
-                                      "BaseAsset",    "NativePkg", "NativeAsset",
-                                      "ContainerPkg", "WorldPkg",  "LoadedPath"};
+    // Runtime cell object mapping (nested tagged struct value).
+    std::vector<std::string> extra = {"PkgName",
+                                      "PathName",
+                                      "BasePkg",
+                                      "BaseAsset",
+                                      "NativePkg",
+                                      "NativeAsset",
+                                      "ContainerPkg",
+                                      "WorldPkg",
+                                      "LoadedPath",
+                                      "Package",
+                                      "Path",
+                                      "BaseClass",
+                                      "NativeClass",
+                                      "ContainerID",
+                                      "ContainerTransform",
+                                      "EditorOnlyParentTransform",
+                                      "ContainerPackage",
+                                      "WorldPackage",
+                                      "ActorInstanceGuid",
+                                      "LoadedPathField",
+                                      "bIsEditorOnly",
+                                      "PropertyOverrides",
+                                      "OwnerContainerID",
+                                      "AssetPath",
+                                      "PackageName",
+                                      "ContainerPath",
+                                      "NameProperty",
+                                      "StructProperty",
+                                      "BoolProperty",
+                                      "ArrayProperty",
+                                      "StrProperty",
+                                      "TopLevelAssetPath",
+                                      "AssetName",
+                                      "Guid",
+                                      "Transform",
+                                      "Quat",
+                                      "Vector",
+                                      "Rotation",
+                                      "Translation",
+                                      "Scale3D",
+                                      "WorldPartitionRuntimeCellPropertyOverride",
+                                      "/Script/CoreUObject"};
     std::vector<uint8_t> empty_payload;
     PackageOwner package =
         make_class_package("/Script/Engine", "RuntimeCellObjectMapping", empty_payload, 0, extra);
     CHECK(package != nullptr);
     if (!package)
         return;
-    std::vector<uint8_t> mapping;
-    put_name(mapping, 5);
-    put_name(mapping, 6);
-    put_name(mapping, 7);
-    put_name(mapping, 8);
-    put_name(mapping, 9);
-    put_name(mapping, 10);
-    put_guid(mapping, 0xA1U, 0xB2U, 0xC3U, 0xD4U);
-    for (unsigned i = 0U; i < 10U; ++i)
-        putf64(mapping, i + 1.0);
-    for (unsigned i = 0U; i < 10U; ++i)
-        putf64(mapping, i + 21.0);
-    put_name(mapping, 11);
-    put_name(mapping, 12);
-    put_guid(mapping, 1U, 2U, 3U, 4U);
-    put_name(mapping, 13);
-    put_bool32(mapping, true);
-    put32(mapping, 1U);
-    mapping.insert(mapping.end(), {'P', 'R', 'O', 'P'});
+    uasset_wp_cell_mapping_encode_input encode_input{};
+    encode_input.struct_size = sizeof(encode_input);
+    encode_input.package = {5, 0};
+    encode_input.path = {6, 0};
+    encode_input.base_class_package_name = {7, 0};
+    encode_input.base_class_name = {8, 0};
+    encode_input.native_class_package_name = {9, 0};
+    encode_input.native_class_name = {10, 0};
+    encode_input.container_id_words[0] = 0xA1U;
+    encode_input.container_id_words[1] = 0xB2U;
+    encode_input.container_id_words[2] = 0xC3U;
+    encode_input.container_id_words[3] = 0xD4U;
+    for (unsigned i = 0U; i < 4U; ++i) {
+        encode_input.container_rotation[i] = i + 1.0;
+        encode_input.editor_parent_rotation[i] = i + 21.0;
+    }
+    for (unsigned i = 0U; i < 3U; ++i) {
+        encode_input.container_translation[i] = i + 5.0;
+        encode_input.container_scale[i] = i + 8.0;
+        encode_input.editor_parent_translation[i] = i + 24.0;
+        encode_input.editor_parent_scale[i] = i + 27.0;
+    }
+    encode_input.container_package = {11, 0};
+    encode_input.world_package = {12, 0};
+    encode_input.actor_instance_guid_words[0] = 1U;
+    encode_input.actor_instance_guid_words[1] = 2U;
+    encode_input.actor_instance_guid_words[2] = 3U;
+    encode_input.actor_instance_guid_words[3] = 4U;
+    encode_input.loaded_path = {13, 0};
+    encode_input.is_editor_only = 1U;
+    encode_input.property_override_count = 1U;
+    const uint32_t path_words[4] = {0x41U, 0x42U, 0x43U, 0x44U};
+    const uasset_wp_cell_property_override override_input = {
+        sizeof(uasset_wp_cell_property_override),
+        0U,
+        {0x31U, 0x32U, 0x33U, 0x34U},
+        nullptr,
+        {5, 0},
+        path_words,
+        4U};
+    encode_input.property_overrides = &override_input;
     uasset_wp_cell_mapping_info info;
     std::memset(&info, 0, sizeof(info));
     const uint8_t* opaque = nullptr;
     size_t opaque_size = 0U;
-    CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(
-              package.get(), mapping.data(), mapping.size(), &info, &consumed, &opaque,
-              &opaque_size, nullptr) == UASSET_OK);
-    CHECK(consumed == mapping.size() && info.struct_size == sizeof(info));
+    uint8_t* mapping = nullptr;
+    size_t mapping_size = 0U;
+    CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(
+              package.get(), &encode_input, &mapping, &mapping_size, nullptr) == UASSET_OK);
+    CHECK(mapping != nullptr && mapping_size != 0U);
+    if (mapping == nullptr) {
+        return;
+    }
+    CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(package.get(), mapping, mapping_size,
+                                                               &info, &consumed, &opaque,
+                                                               &opaque_size, nullptr) == UASSET_OK);
+    CHECK(consumed == mapping_size && info.struct_size == sizeof(info));
     CHECK(info.package.index == 5 && info.path.index == 6 &&
           info.base_class_package_name.index == 7 && info.base_class_name.index == 8 &&
           info.native_class_name.index == 10);
     CHECK(info.container_id_words[0] == 0xA1U && info.has_container_transform == 1U &&
           info.container_rotation[0] == 1.0 && info.container_scale[2] == 10.0);
     CHECK(info.has_editor_only_parent_transform == 1U && info.editor_parent_rotation[0] == 21.0 &&
-          info.editor_parent_translation[0] == 25.0);
+          info.editor_parent_translation[0] == 24.0);
     CHECK(info.container_package.index == 11 && info.world_package.index == 12 &&
           info.loaded_path.index == 13 && info.is_editor_only == 1U);
     CHECK(info.has_property_overrides == 1U && info.property_override_count == 1U);
-    CHECK(opaque_size == 4U && opaque != nullptr && std::memcmp(opaque, "PROP", 4U) == 0);
+    CHECK(opaque_size == 0U);
+    uasset_buffer_release(mapping);
 }
 
 void test_data_table_rows_and_inspection() {

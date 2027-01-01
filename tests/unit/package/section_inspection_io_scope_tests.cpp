@@ -172,8 +172,7 @@ void test_recording_source_selection_scope() {
     }
     const std::uint64_t header_limit = static_cast<std::uint64_t>(full->summary.total_header_size);
     const std::uint64_t summary_end = full->summary.summary_end_offset;
-    const std::vector<std::pair<std::uint64_t, std::uint64_t>> summary_only = {
-        {0U, summary_end}};
+    const std::vector<std::pair<std::uint64_t, std::uint64_t>> summary_only = {{0U, summary_end}};
     CHECK(!within_any(summary_end + 1U, 1U, summary_only));
     CHECK(!within_any(std::numeric_limits<std::uint64_t>::max() - 3U, 4U, summary_only));
     CHECK(!within_any(summary_end - 1U, 2U, summary_only));

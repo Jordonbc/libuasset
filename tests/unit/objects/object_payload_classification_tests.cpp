@@ -319,8 +319,8 @@ void test_native_support(void) {
             CHECK(support == UASSET_EXPORT_NATIVE_SUPPORTED);
         }
     }
-    /* Verified legacy pre-FProperties ScriptStruct layout is a wrong frame,
-     * not an unsupported class. */
+    /* A legacy pre-FProperties ScriptStruct fixture that omits its script
+     * section is malformed, not an unsupported class. */
     {
         Bytes legacy_payload;
         appendScript(legacy_payload);
@@ -336,7 +336,7 @@ void test_native_support(void) {
             uasset_export_native_support support = UASSET_EXPORT_NATIVE_SUPPORTED;
             CHECK(uasset_package_classify_export_native_support(package.get(), 0U, &support,
                                                                 nullptr) == UASSET_OK);
-            CHECK(support == UASSET_EXPORT_NATIVE_WRONG_FRAME);
+            CHECK(support == UASSET_EXPORT_NATIVE_MALFORMED);
         }
     }
     /* A malformed native payload for a supported class family. */

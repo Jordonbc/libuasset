@@ -344,8 +344,8 @@ static void test_container_versions(void) {
     put_fstring(&map, "SubCategory");
     put_i32(&map, 0);
     put_bool(&map, 1); /* bIsMap */
-    put_name(&map, N_TERMCAT, 0);
-    put_name(&map, N_TERMSUB, 1);
+    put_fstring(&map, "TerminalCategory");
+    put_fstring(&map, "TerminalSubCategory_1");
     put_i32(&map, 0);
     put_bool(&map, 1); /* terminal const */
     put_bool(&map, 1); /* terminal weak */

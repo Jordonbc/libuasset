@@ -9,7 +9,9 @@
 #include <string>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_hook_error.h"
+#include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "format/binary_io.h"
 #include "package/package_tables.h"
@@ -245,8 +247,11 @@ uasset_status decode_single_value(const Package& source, std::span<const std::ui
                                   uasset_script_delegate_value* out, size_t* consumed,
                                   uasset_error* error) {
     const VersionView versions(source.summary.versions, source.summary.custom_versions);
-    std::unique_ptr<PayloadHookDecoder> decoder =
-        payload_hook != nullptr ? std::make_unique<PayloadHookDecoder>(payload_hook) : nullptr;
+    std::unique_ptr<delegate_detail::DelegatePayloadDecoder> decoder;
+    if (payload_hook != nullptr)
+        decoder = std::make_unique<PayloadHookDecoder>(payload_hook);
+    else
+        decoder = delegate_detail::make_builtin_payload_decoder(source);
     delegate_detail::DelegateDecodeOptions options;
     options.require_end = true;
     options.error = error_context();
@@ -267,8 +272,11 @@ uasset_status decode_multicast_value(const Package& source, std::span<const std:
                                      const uasset_delegate_payload_hook* payload_hook,
                                      uasset_delegate_list_value** out_list, uasset_error* error) {
     const VersionView versions(source.summary.versions, source.summary.custom_versions);
-    std::unique_ptr<PayloadHookDecoder> decoder =
-        payload_hook != nullptr ? std::make_unique<PayloadHookDecoder>(payload_hook) : nullptr;
+    std::unique_ptr<delegate_detail::DelegatePayloadDecoder> decoder;
+    if (payload_hook != nullptr)
+        decoder = std::make_unique<PayloadHookDecoder>(payload_hook);
+    else
+        decoder = delegate_detail::make_builtin_payload_decoder(source);
     delegate_detail::MulticastDecodeOptions options;
     options.require_end = true;
     options.compact_entries = true;
@@ -468,4 +476,202 @@ uasset_status uasset_package_encode_multicast_delegate(const uasset_package* pac
             return publish_encoded_bytes(writer, out_data, out_size, error, GSection);
         },
         GSection, "Unexpected multicast delegate encode error");
+}
+
+namespace {
+
+uasset_status publish_property_document(DecodedPropertyValue&& document,
+                                        uasset_property_value** out_value, uasset_error* error) {
+    std::unique_ptr<uasset_property_value> snapshot = std::make_unique<uasset_property_value>();
+    snapshot->document = std::move(document);
+    *out_value = snapshot.release();
+    if (error != nullptr)
+        uasset_error_clear(error);
+    return UASSET_OK;
+}
+
+constexpr std::size_t GPayloadDescriptorDepthLimit = 16U;
+
+ValueResult<delegate_detail::DelegatePayloadEncodeField>
+convert_payload_field_desc(const uasset_delegate_payload_field_desc& desc, const uint8_t* wire,
+                           size_t wire_size, std::size_t depth, const Package& package,
+                           const char* section) {
+    if (desc.struct_size != 0U && desc.struct_size < sizeof(uasset_delegate_payload_field_desc)) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "uasset_delegate_payload_field_desc.struct_size is too "
+                                          "small",
+                                          section));
+    }
+    for (const uint8_t byte : desc.reserved) {
+        if (byte != 0U) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "uasset_delegate_payload_field_desc.reserved must "
+                                              "be zero",
+                                              section));
+        }
+    }
+    if (depth > GPayloadDescriptorDepthLimit) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Delegate payload descriptor nesting exceeds limit",
+                                          section));
+    }
+    if (static_cast<std::uint64_t>(desc.inner_count) > package.limits.max_container_elements ||
+        (desc.inner_count != 0U && desc.inner_fields == nullptr)) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Delegate payload inner descriptor list is invalid",
+                                          section));
+    }
+    if (wire_size != 0U && wire == nullptr) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Delegate payload field value pointer is NULL", section));
+    }
+    delegate_detail::DelegatePayloadEncodeField field;
+    field.field_name = {desc.field_name.index, desc.field_name.number};
+    field.property_type_name = {desc.property_type_name.index, desc.property_type_name.number};
+    field.extended_type_name = {desc.extended_type_name.index, desc.extended_type_name.number};
+    field.value_wire = std::span<const std::uint8_t>(wire, wire_size);
+    field.inner_fields.resize(desc.inner_count);
+    for (std::uint32_t index = 0U; index < desc.inner_count; ++index) {
+        const ValueResult<delegate_detail::DelegatePayloadEncodeField> inner =
+            convert_payload_field_desc(desc.inner_fields[index], nullptr, 0U, depth + 1U, package,
+                                       section);
+        if (!inner)
+            return std::unexpected(inner.error());
+        field.inner_fields[index] = *inner;
+    }
+    return field;
+}
+
+} // namespace
+
+uasset_status
+uasset_package_encode_delegate_payload(const uasset_package* package,
+                                       const uasset_delegate_payload_encode_desc* desc,
+                                       uint8_t** out_data, size_t* out_size, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || desc == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package, payload description and outputs are required",
+                                    GSection);
+            }
+            if (desc->struct_size != 0U &&
+                desc->struct_size < sizeof(uasset_delegate_payload_encode_desc)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "uasset_delegate_payload_encode_desc.struct_size is too small",
+                                    GSection);
+            }
+            for (const uint8_t byte : desc->reserved) {
+                if (byte != 0U) {
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                        "uasset_delegate_payload_encode_desc.reserved must be zero",
+                                        GSection);
+                }
+            }
+            if (static_cast<std::uint64_t>(desc->field_count) >
+                    package->package.limits.max_container_elements ||
+                (desc->field_count != 0U && desc->fields == nullptr) ||
+                (desc->field_count != 0U && desc->value_wires == nullptr) ||
+                (desc->field_count != 0U && desc->value_sizes == nullptr)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Delegate payload field list is invalid", GSection);
+            }
+            std::vector<delegate_detail::DelegatePayloadEncodeField> fields;
+            fields.reserve(desc->field_count);
+            for (std::uint32_t index = 0U; index < desc->field_count; ++index) {
+                const ValueResult<delegate_detail::DelegatePayloadEncodeField> field =
+                    convert_payload_field_desc(desc->fields[index], desc->value_wires[index],
+                                               desc->value_sizes[index], 0U, package->package,
+                                               GSection);
+                if (!field)
+                    return set_error(error, field.error());
+                fields.push_back(*field);
+            }
+            const ValueResult<std::vector<std::uint8_t>> encoded =
+                delegate_detail::encode_builtin_payload(package->package, fields);
+            if (!encoded)
+                return set_error(error, encoded.error());
+            return publish_uasset_bytes(*encoded, out_data, out_size,
+                                        "Delegate payload output allocation failed", GSection,
+                                        error);
+        },
+        GSection, "Unexpected delegate payload encode error");
+}
+
+uasset_status uasset_package_decode_delegate_payload(const uasset_package* package,
+                                                     const uint8_t* data, size_t size,
+                                                     uasset_property_value** out_value,
+                                                     size_t* consumed, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || data == nullptr || out_value == nullptr ||
+                consumed == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package, input, snapshot and consumed outputs are required",
+                                    GSection);
+            }
+            std::uint64_t used = 0U;
+            ValueResult<DecodedPropertyValue> decoded =
+                delegate_detail::decode_builtin_payload_document(
+                    package->package, std::span<const std::uint8_t>(data, size), used);
+            if (!decoded)
+                return set_error(error, decoded.error());
+            if (used != size) {
+                return malformed(error, "Trailing bytes after delegate payload");
+            }
+            *consumed = static_cast<size_t>(used);
+            return publish_property_document(std::move(*decoded), out_value, error);
+        },
+        GSection, "Unexpected delegate payload decode error");
+}
+
+uasset_status uasset_package_get_delegate_property_payload(uasset_package* package,
+                                                           const uasset_tagged_stream_range* range,
+                                                           uint32_t ordinal,
+                                                           uasset_property_value** out_value,
+                                                           uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || range == nullptr || out_value == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package, range and snapshot output are required", GSection);
+            }
+            std::span<const std::uint8_t> value;
+            const uasset_status located =
+                locate_delegate(package->package, *range, ordinal, false, value, error);
+            if (located != UASSET_OK)
+                return located;
+            uasset_script_delegate_value record{};
+            const uasset_status decoded =
+                decode_single_value(package->package, value, nullptr, &record, nullptr, error);
+            if (decoded != UASSET_OK)
+                return decoded;
+            if (record.has_payload == 0U) {
+                uasset_script_delegate_value_release(&record);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Delegate record has no payload", GSection);
+            }
+            const std::uint64_t offset = record.payload_offset;
+            const std::uint64_t size = record.payload_size;
+            uasset_script_delegate_value_release(&record);
+            if (offset > value.size() || size > value.size() - offset) {
+                return malformed(error, "Delegate payload extent exceeds record bytes");
+            }
+            std::uint64_t used = 0U;
+            const std::span<const std::uint8_t> payload =
+                value.subspan(static_cast<std::size_t>(offset), static_cast<std::size_t>(size));
+            ValueResult<DecodedPropertyValue> document =
+                delegate_detail::decode_builtin_payload_document(package->package, payload, used);
+            if (!document)
+                return set_error(error, document.error());
+            if (used != payload.size()) {
+                return malformed(error, "Trailing bytes after delegate payload");
+            }
+            return publish_property_document(std::move(*document), out_value, error);
+        },
+        GSection, "Unexpected delegate property payload error");
 }

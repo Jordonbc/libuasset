@@ -52,6 +52,18 @@ struct OfpaPackagePathClassification {
     std::string_view prefix;
     /** Base filename slice after the final slash, borrowing from the input path. */
     std::string_view base_filename;
+    /** True when the path is an external-data-layer (EDL) actor path. */
+    bool has_edl_guid = false;
+    /** EDL GUID text slice after `EDL/`, borrowing from the input path. */
+    std::string_view edl_guid;
+    /** True when the path is a content-bundle actor path. */
+    bool has_content_bundle_guid = false;
+    /** Content-bundle GUID text slice after `ContentBundle/`, borrowing from the input path. */
+    std::string_view content_bundle_guid;
+    /** True when the path is an external object package path. */
+    bool is_external_objects = false;
+    /** True when the content-bundle/EDL prefix carried an empty or malformed GUID segment. */
+    bool malformed_prefix_guid = false;
 };
 
 /**
@@ -69,11 +81,45 @@ ValueResult<OfpaPackagePathClassification>
 classify_ofpa_package_path(std::string_view package_path);
 
 /**
+ * Validates an external package path against a canonical actor path (spec 20.1 §1.2/§1.3).
+ *
+ * Original/Reduced split suffixes are compared against the derived key, with
+ * external object packages required to use Reduced. ContentBundle/EDL paths
+ * must carry a non-empty prefix GUID and match the actor key. When
+ * expected_actor_path is empty the canonical actor path is reconstructed from
+ * the package path (ContentBundle: `/<prefix>/<relative>/<share>.<actor>`;
+ * EDL and plain actor paths: `/<mount>/<relative>/<share>.<actor>`), so a
+ * mismatched package path is rejected.
+ *
+ * @param package_path Candidate external package path.
+ * @param expected_actor_path Canonical actor path, or empty to derive one.
+ * @return Classification (with kind) on success, or a structured error.
+ */
+/**
+ * Validates an external package path against a canonical actor path (spec 20.1 §1.2/§1.3).
+ *
+ * The scheme split suffix is compared against the key derived from
+ * expected_actor_path (or, when empty, from the actor path reconstructed
+ * from the package path modulo ContentBundle/EDL/plugin prefixes). External
+ * object packages must use the Reduced scheme; ContentBundle/EDL paths must
+ * carry a non-empty prefix GUID.
+ *
+ * @param package_path Candidate external package path.
+ * @param expected_actor_path Canonical actor path, or empty to derive one.
+ * @return Classification on success (matches = true), or malformed_structure error.
+ */
+ValueResult<OfpaPackagePathClassification>
+validate_ofpa_external_package_path(std::string_view package_path,
+                                    std::string_view expected_actor_path);
+
+/**
  * Collects deduplicated OFPA external actor package references from package-local sources.
  *
  * Deduplication uses ASCII case-insensitive object-path equality; the first
  * occurrence supplies path and source metadata, and duplicate occurrences
- * increment reference_count.
+ * increment reference_count. Malformed OFPA external package paths fail with
+ * malformed_structure; ordinary non-OFPA paths and external object packages
+ * are outside collection scope and ignored.
  */
 class OfpaExternalReferenceCollector {
   public:

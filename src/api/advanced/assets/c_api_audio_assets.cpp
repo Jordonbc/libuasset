@@ -11,6 +11,8 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "assets/asset_wire_codecs.h"
+#include "assets/audio_umg_input_conformance.h"
+#include "core/versioning.h"
 #include "package/package.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/property/object_properties.h>
@@ -25,6 +27,32 @@ using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated audio asset inspection. */
 constexpr const char* GAudioSection = "audio-assets";
+
+/** Copies decoded native-tail fields into the public scalar structure. */
+void fill_wave_native_info(const libuasset::asset_wire::SoundWaveNativeTail& decoded,
+                           uasset_sound_wave_native_info& result) {
+    std::memset(&result, 0, sizeof(result));
+    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+    result.flags = decoded.flags.flags;
+    result.unknown_flags = decoded.flags.unknown_flags;
+    result.has_unknown_flags = decoded.flags.has_unknown_flags ? 1U : 0U;
+    result.is_cooked = decoded.flags.is_cooked ? 1U : 0U;
+    result.has_owner_loading_behavior = decoded.flags.has_owner_loading_behavior ? 1U : 0U;
+    result.loading_behavior = decoded.flags.loading_behavior;
+    if (decoded.has_legacy_compression_name) {
+        result.has_legacy_compression_name = 1U;
+        result.legacy_compression_index = decoded.legacy_compression_name.index;
+        result.legacy_compression_number = decoded.legacy_compression_name.number;
+    }
+    result.cue_points_offset = decoded.cue_points_offset;
+    result.opaque_payload_size = decoded.opaque_payload_size;
+    result.has_opaque_payload = decoded.has_opaque_payload ? 1U : 0U;
+    result.compressed_data_guid_offset = decoded.compressed_data_guid_offset;
+    result.compressed_data_guid_words[0] = decoded.compressed_data_guid.a;
+    result.compressed_data_guid_words[1] = decoded.compressed_data_guid.b;
+    result.compressed_data_guid_words[2] = decoded.compressed_data_guid.c;
+    result.compressed_data_guid_words[3] = decoded.compressed_data_guid.d;
+}
 
 } // namespace
 
@@ -47,32 +75,74 @@ uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* da
                 return set_error(error, decoded.error());
             }
             uasset_sound_wave_native_info result;
-            std::memset(&result, 0, sizeof(result));
-            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.flags = decoded->flags.flags;
-            result.unknown_flags = decoded->flags.unknown_flags;
-            result.has_unknown_flags = decoded->flags.has_unknown_flags ? 1U : 0U;
-            result.is_cooked = decoded->flags.is_cooked ? 1U : 0U;
-            result.has_owner_loading_behavior = decoded->flags.has_owner_loading_behavior ? 1U : 0U;
-            result.loading_behavior = decoded->flags.loading_behavior;
-            if (decoded->has_legacy_compression_name) {
-                result.has_legacy_compression_name = 1U;
-                result.legacy_compression_index = decoded->legacy_compression_name.index;
-                result.legacy_compression_number = decoded->legacy_compression_name.number;
-            }
-            result.cue_points_offset = decoded->cue_points_offset;
-            result.opaque_payload_size = decoded->opaque_payload_size;
-            result.has_opaque_payload = decoded->has_opaque_payload ? 1U : 0U;
-            result.compressed_data_guid_offset = decoded->compressed_data_guid_offset;
-            result.compressed_data_guid_words[0] = decoded->compressed_data_guid.a;
-            result.compressed_data_guid_words[1] = decoded->compressed_data_guid.b;
-            result.compressed_data_guid_words[2] = decoded->compressed_data_guid.c;
-            result.compressed_data_guid_words[3] = decoded->compressed_data_guid.d;
+            fill_wave_native_info(*decoded, result);
             *out = result;
-            *out_consumed = size;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GAudioSection, "Unexpected USoundWave native decode failure");
+}
+
+uasset_status uasset_sound_wave_sequence_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                const uasset_sound_wave_sequence_options* options,
+                                                uasset_sound_wave_sequence_info* out,
+                                                uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if ((data == nullptr && size != 0U) || options == nullptr || out == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Input bytes, options and output are required", GAudioSection);
+            }
+            const bool reserved_zero = options->reserved[0] == 0U && options->reserved[1] == 0U &&
+                                       options->reserved[2] == 0U;
+            if (options->struct_size != sizeof(*options) || !reserved_zero ||
+                options->has_legacy_compression_name > 1U || options->serialize_cue_points > 1U ||
+                options->use_editor_bulk_data > 1U || options->streaming_disabled > 1U ||
+                options->supports_streaming > 1U || options->object_reference_collector > 1U ||
+                options->is_streaming_sound > 1U || options->should_stream_sound > 1U ||
+                options->cooking_save > 1U) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Invalid SoundWave sequence options", GAudioSection);
+            }
+            libuasset::asset_wire::SoundWaveNativeDecodeOptions translated;
+            translated.has_legacy_compression_name = options->has_legacy_compression_name != 0U;
+            translated.serialize_cue_points = options->serialize_cue_points != 0U;
+            translated.use_editor_bulk_data = options->use_editor_bulk_data != 0U;
+            translated.streaming_disabled = options->streaming_disabled != 0U;
+            translated.supports_streaming = options->supports_streaming != 0U;
+            translated.object_reference_collector = options->object_reference_collector != 0U;
+            translated.is_streaming_sound = options->is_streaming_sound != 0U;
+            translated.should_stream_sound = options->should_stream_sound != 0U;
+            translated.cooking_save = options->cooking_save != 0U;
+            const ValueResult<libuasset::asset_wire::SoundWaveNativeTail> decoded =
+                libuasset::asset_wire::decode_sound_wave_native_tail(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size), translated,
+                    GAudioSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            uasset_sound_wave_sequence_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            fill_wave_native_info(*decoded, result.native);
+            result.has_cue_points = decoded->has_cue_points ? 1U : 0U;
+            result.has_cooked_format_container = decoded->has_cooked_format_container ? 1U : 0U;
+            result.has_raw_payload = decoded->has_raw_payload ? 1U : 0U;
+            result.has_streamed_platform_data = decoded->has_streamed_platform_data ? 1U : 0U;
+            result.cue_point_count = decoded->cue_point_count;
+            result.cue_points_size = decoded->cue_points_size;
+            result.format_count = decoded->format_count;
+            result.cooked_format_container_size = decoded->cooked_format_container_size;
+            result.raw_payload_size = decoded->raw_payload_size;
+            result.streamed_chunk_count = decoded->streamed_chunk_count;
+            result.streamed_platform_data_offset = decoded->streamed_platform_data_offset;
+            result.streamed_platform_data_size = decoded->streamed_platform_data_size;
+            result.consumed = decoded->consumed;
+            *out = result;
+            return UASSET_OK;
+        },
+        GAudioSection, "Unexpected USoundWave sequence decode failure");
 }
 
 uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info,
@@ -238,13 +308,30 @@ uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
             result.native_tail_size = static_cast<std::uint64_t>(tail.size());
             result.has_native_tail = tail.empty() ? 0U : 1U;
             if (composition.family == UASSET_ASSET_FAMILY_SOUND_WAVE) {
-                size_t consumed = 0U;
-                const uasset_status decode_status = uasset_sound_wave_native_decode(
-                    source.byte_swapped ? 1U : 0U, tail.data(), tail.size(),
-                    has_legacy_compression_name, &result.sound_wave, &consumed, error);
-                if (decode_status != UASSET_OK) {
-                    return decode_status;
+                const libuasset::VersionView versions(source.summary.versions,
+                                                      source.summary.custom_versions);
+                const libuasset::AudioUmgInputGates gates =
+                    libuasset::audio_umg_input_gates_from_versions(versions);
+                const ValueResult<libuasset::asset_wire::SoundWavePrefix> prefix =
+                    libuasset::asset_wire::decode_sound_wave_prefix(
+                        source.byte_swapped, tail, has_legacy_compression_name != 0U,
+                        GAudioSection);
+                if (!prefix) {
+                    return set_error(error, prefix.error());
                 }
+                libuasset::asset_wire::SoundWaveNativeDecodeOptions options;
+                options.has_legacy_compression_name = has_legacy_compression_name != 0U;
+                options.serialize_cue_points = prefix->flags.is_cooked;
+                options.use_editor_bulk_data = gates.sound_wave_editor_bulk_data;
+                options.streaming_disabled = true;
+                options.supports_streaming = false;
+                const ValueResult<libuasset::asset_wire::SoundWaveNativeTail> decoded =
+                    libuasset::asset_wire::decode_sound_wave_native_tail(source.byte_swapped, tail,
+                                                                         options, GAudioSection);
+                if (!decoded) {
+                    return set_error(error, decoded.error());
+                }
+                fill_wave_native_info(*decoded, result.sound_wave);
                 result.has_sound_wave_native = 1U;
             } else if (composition.family == UASSET_ASSET_FAMILY_SOUND_CUE) {
                 size_t consumed = 0U;

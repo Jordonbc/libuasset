@@ -151,7 +151,7 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream,
     }
     if (uasset_package_declare_custom_version(fixture.owner.get(), kFortniteKey, 273, nullptr) !=
             UASSET_OK ||
-        uasset_package_declare_custom_version(fixture.owner.get(), kEditorKey, 64, nullptr) !=
+        uasset_package_declare_custom_version(fixture.owner.get(), kEditorKey, 40, nullptr) !=
             UASSET_OK) {
         return fixture;
     }

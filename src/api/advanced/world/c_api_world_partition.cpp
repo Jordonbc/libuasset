@@ -76,9 +76,9 @@ uasset_status uasset_ofpa_actor_key_base36(const char* actor_path, char* out_bas
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Output buffer is required", GSection);
             }
-            const uasset_status checked = require_text(actor_path, "Actor path", error);
-            if (checked != UASSET_OK) {
-                return checked;
+            if (actor_path == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Actor path is required",
+                                    GSection);
             }
             ValueResult<std::string> key = libuasset::ofpa_actor_key_base36(actor_path);
             if (!key) {
@@ -101,9 +101,9 @@ uasset_status uasset_ofpa_actor_path_guid(const char* actor_path, uint32_t out_g
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Output GUID words are required", GSection);
             }
-            const uasset_status checked = require_text(actor_path, "Actor path", error);
-            if (checked != UASSET_OK) {
-                return checked;
+            if (actor_path == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Actor path is required",
+                                    GSection);
             }
             ValueResult<std::array<std::uint32_t, 4>> words =
                 libuasset::ofpa_actor_path_guid(actor_path);
@@ -332,6 +332,112 @@ uasset_status uasset_world_partition_guid_cityhash64(const uint32_t* guid_words,
             return UASSET_OK;
         },
         GSection, "Unexpected GUID CityHash64 failure");
+}
+
+uasset_status uasset_world_partition_guid_type_hash(const uint32_t* guid_words, uint32_t* out_hash,
+                                                    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (guid_words == nullptr || out_hash == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "GUID words and output are required", GSection);
+            }
+            *out_hash = libuasset::guid_type_hash(guid_words);
+            return UASSET_OK;
+        },
+        GSection, "Unexpected GUID GetTypeHash failure");
+}
+
+uasset_status uasset_world_partition_runtime_cell_guid(
+    const char* cell_name_id, uint32_t data_layer_id, const uint32_t content_bundle_guid_words[4],
+    const char* partition_name, int32_t hlod_index, int32_t cell_size, uint32_t* out_guid_words,
+    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (cell_name_id == nullptr || content_bundle_guid_words == nullptr ||
+                partition_name == nullptr || out_guid_words == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Cell name, content bundle, partition and output are required",
+                                    GSection);
+            }
+            ValueResult<std::array<std::uint32_t, 4>> words = libuasset::runtime_hash_set_cell_guid(
+                cell_name_id, data_layer_id, content_bundle_guid_words, partition_name, hlod_index,
+                cell_size);
+            if (!words) {
+                return set_error(error, words.error());
+            }
+            for (std::size_t index = 0U; index < words->size(); ++index) {
+                out_guid_words[index] = (*words)[index];
+            }
+            return UASSET_OK;
+        },
+        GSection, "Unexpected runtime cell GUID derivation failure");
+}
+
+uasset_status uasset_ofpa_content_bundle_actor_path(const char* external_actors_root,
+                                                    const char* container_guid_text,
+                                                    const char* relative_path,
+                                                    const char* actor_path, uint32_t scheme,
+                                                    uasset_string* out_path, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (external_actors_root == nullptr || container_guid_text == nullptr ||
+                relative_path == nullptr || out_path == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Content bundle path inputs and output are required", GSection);
+            }
+            const uasset_status actor_check = require_text(actor_path, "Actor path", error);
+            if (actor_check != UASSET_OK) {
+                return actor_check;
+            }
+            if (scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Packaging scheme is invalid", GSection);
+            }
+            ValueResult<std::string> path = libuasset::ofpa_content_bundle_actor_path(
+                external_actors_root, container_guid_text, relative_path, actor_path,
+                static_cast<libuasset::OfpaPackagingScheme>(scheme));
+            if (!path) {
+                return set_error(error, path.error());
+            }
+            return make_uasset_string(*path, out_path, error);
+        },
+        GSection, "Unexpected content bundle actor path failure");
+}
+
+uasset_status uasset_ofpa_edl_actor_path(const char* external_actors_root,
+                                         const char* edl_guid_text, const char* object_path_root,
+                                         const char* relative_path, const char* actor_path,
+                                         uint32_t scheme, uasset_string* out_path,
+                                         uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (external_actors_root == nullptr || edl_guid_text == nullptr ||
+                object_path_root == nullptr || relative_path == nullptr || out_path == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "EDL path inputs and output are required", GSection);
+            }
+            const uasset_status actor_check = require_text(actor_path, "Actor path", error);
+            if (actor_check != UASSET_OK) {
+                return actor_check;
+            }
+            if (scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Packaging scheme is invalid", GSection);
+            }
+            ValueResult<std::string> path = libuasset::ofpa_edl_actor_path(
+                external_actors_root, edl_guid_text, object_path_root, relative_path, actor_path,
+                static_cast<libuasset::OfpaPackagingScheme>(scheme));
+            if (!path) {
+                return set_error(error, path.error());
+            }
+            return make_uasset_string(*path, out_path, error);
+        },
+        GSection, "Unexpected EDL actor path failure");
 }
 
 uasset_status uasset_world_partition_cityhash64(const uint8_t* data, size_t size,

@@ -177,9 +177,11 @@ static void test_bgc_cdo_property_guids(void) {
     CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS);
     CHECK(info.is_class_default_object == 1U && info.has_lazy_guid_marker == 0U);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 0);
-    CHECK(info.has_sparse_class_data == 1U && info.sparse_class_data_size == 2U);
-    CHECK(info.legacy_tail_consumed == 6U && info.trailing_size == 0U &&
-          info.has_trailing_bytes == 0U && info.has_sparse_class_data_trailing == 1U);
+    /* Null SparseClassDataStruct reference skips the sparse data block (19.1 §4.1). */
+    CHECK(info.has_sparse_class_data == 0U && info.sparse_class_data_skipped == 1U &&
+          info.sparse_class_data_state == UASSET_BLUEPRINT_SPARSE_DATA_SKIPPED);
+    CHECK(info.legacy_tail_consumed == 4U && info.trailing_size == 2U &&
+          info.has_trailing_bytes == 1U && info.has_sparse_class_data_trailing == 1U);
     CHECK(info.property_guid_count == 2U && info.cooked_property_guid_count == 1U);
     CHECK(info.has_property_guids_map == 1U && info.has_cooked_property_guids_map == 1U);
     CHECK(info.has_num_replicated_properties == 1U && info.num_replicated_properties == 5);
@@ -189,13 +191,12 @@ static void test_bgc_cdo_property_guids(void) {
     size_t trailing_size = 0U;
     CHECK(uasset_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
               UASSET_OK &&
-          trailing_size == 0U);
+          trailing_size == 2U && trailing != NULL && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
     const uint8_t* sparse_data = NULL;
     size_t sparse_data_size = 0U;
     CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(
               object, &sparse_data, &sparse_data_size, &error) == UASSET_OK);
-    CHECK(sparse_data_size == 2U && sparse_data != NULL && sparse_data[0] == 0xAAU &&
-          sparse_data[1] == 0xBBU);
+    CHECK(sparse_data_size == 0U && sparse_data == NULL);
 
     uasset_string text = {0};
     CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,

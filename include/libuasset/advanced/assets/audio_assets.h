@@ -15,11 +15,11 @@ extern "C" {
 /**
  * Decoded USoundWave native serialization tail.
  *
- * The input is the derived USoundWave native tail after Super and consists of
- * Flags, optional legacy compression FName, opaque cue points and payload or
- * streamed-platform data, and the trailing CompressedDataGuid. Cue points,
- * editor bulk payloads and streamed platform data remain opaque; only their
- * boundaries are reported.
+ * The input is the derived USoundWave native tail after Super and follows the
+ * documented order: Flags, optional legacy compression FName, optional cue
+ * points, raw/cooked payload branch, CompressedDataGuid and optional cooked
+ * streamed-platform block. Cue points, payload branches and streamed data are
+ * validated; their boundaries are reported by scalar offsets and sizes.
  */
 typedef struct uasset_sound_wave_native_info {
     /** Size of this structure in bytes, set by the library. */
@@ -38,7 +38,7 @@ typedef struct uasset_sound_wave_native_info {
     uint8_t has_unknown_flags;
     /** Nonzero when the optional legacy compression FName was decoded. */
     uint8_t has_legacy_compression_name;
-    /** Nonzero when opaque bytes remain between the prefix and GUID. */
+    /** Nonzero when cue-points/payload bytes remain between the prefix and GUID. */
     uint8_t has_opaque_payload;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
@@ -50,22 +50,23 @@ typedef struct uasset_sound_wave_native_info {
     uint32_t compressed_data_guid_words[4];
     /** Start of cue points/native payload relative to the input start. */
     uint64_t cue_points_offset;
-    /** Byte length of the opaque cue-points/payload region. */
+    /** Byte length of the cue-points/payload region before CompressedDataGuid. */
     uint64_t opaque_payload_size;
-    /** Start of the trailing CompressedDataGuid relative to input start. */
+    /** Start of the decoded CompressedDataGuid relative to input start. */
     uint64_t compressed_data_guid_offset;
 } uasset_sound_wave_native_info;
 
 /**
- * Decodes the documented USoundWave native fields and opaque boundaries.
+ * Decodes the legacy uncooked USoundWave native tail without allocation.
  *
  * Flags are decoded with bits 0 (cooked), 1 (owner loading behavior flag), and
  * 2..4 (raw loading behavior); higher bits are preserved in unknown_flags.
  * The optional legacy compression FName is read when
- * has_legacy_compression_name is nonzero. The trailing 16-byte
- * CompressedDataGuid is decoded from the end of the input; all bytes between
- * the prefix and GUID are reported opaque and never parsed as cue points or
- * streamed/editor payloads.
+ * has_legacy_compression_name is nonzero. Cue points are parsed when cooked.
+ * The uncooked raw branch uses the legacy FByteBulkData record and the cooked
+ * non-streaming branch validates FFormatContainer; CompressedDataGuid is read
+ * after the payload branch, not from the end of input. Use
+ * uasset_sound_wave_sequence_decode for explicit version/streaming gates.
  *
  * @param swapped Nonzero for byte-swapped fields.
  * @param data Native tail bytes.
@@ -81,6 +82,88 @@ UASSET_API uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const 
                                                          uint8_t has_legacy_compression_name,
                                                          uasset_sound_wave_native_info* out,
                                                          size_t* out_consumed, uasset_error* error);
+
+/** Explicit gates for decoding one full USoundWave native sequence. */
+typedef struct uasset_sound_wave_sequence_options {
+    /** Size of this structure in bytes; set to sizeof(uasset_sound_wave_sequence_options). */
+    uint32_t struct_size;
+    /** Nonzero when the old legacy compression FName gate applies. */
+    uint8_t has_legacy_compression_name;
+    /** Nonzero when cooking or loading a cooked archive serializes cue points. */
+    uint8_t serialize_cue_points;
+    /** Nonzero for the FEditorBulkData raw branch; clear for legacy FByteBulkData. */
+    uint8_t use_editor_bulk_data;
+    /** Nonzero when cooked payload uses FFormatContainer instead of streaming. */
+    uint8_t streaming_disabled;
+    /** Nonzero when the target platform supports streaming. */
+    uint8_t supports_streaming;
+    /** Nonzero when an object-reference collector skips the raw payload branch. */
+    uint8_t object_reference_collector;
+    /** Nonzero when the stored SoundWave is flagged for streaming. */
+    uint8_t is_streaming_sound;
+    /** Nonzero when the sound should stream on save. */
+    uint8_t should_stream_sound;
+    /** Nonzero when decoding a cooking save. */
+    uint8_t cooking_save;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+} uasset_sound_wave_sequence_options;
+
+/** Decoded USoundWave sequence boundaries and validated counts. */
+typedef struct uasset_sound_wave_sequence_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Decoded native-tail fields and boundaries. */
+    uasset_sound_wave_native_info native;
+    /** Nonzero when cue points were serialized in this sequence. */
+    uint8_t has_cue_points;
+    /** Nonzero when the cooked format container branch was decoded. */
+    uint8_t has_cooked_format_container;
+    /** Nonzero when the uncooked raw payload branch was decoded. */
+    uint8_t has_raw_payload;
+    /** Nonzero when the cooked streamed-platform block was decoded. */
+    uint8_t has_streamed_platform_data;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+    /** Number of decoded cue points. */
+    uint64_t cue_point_count;
+    /** Byte length of the serialized cue-point array. */
+    uint64_t cue_points_size;
+    /** Number of decoded format-container entries. */
+    uint64_t format_count;
+    /** Byte length of the serialized format container. */
+    uint64_t cooked_format_container_size;
+    /** Byte length of the serialized raw editor payload branch. */
+    uint64_t raw_payload_size;
+    /** Number of decoded streamed-platform chunks. */
+    uint64_t streamed_chunk_count;
+    /** Offset of the streamed-platform block relative to input start. */
+    uint64_t streamed_platform_data_offset;
+    /** Byte length of the serialized streamed-platform block. */
+    uint64_t streamed_platform_data_size;
+    /** Total bytes consumed (equal to input size). */
+    uint64_t consumed;
+} uasset_sound_wave_sequence_info;
+
+/**
+ * Decodes and validates the full USoundWave native sequence with explicit gates.
+ *
+ * Accepts non-streaming raw/cooked layouts and the cooked streaming layout where
+ * CompressedDataGuid precedes FStreamedAudioPlatformData. Trailing bytes after
+ * the documented sequence are rejected.
+ *
+ * @param swapped Nonzero for byte-swapped fields.
+ * @param data Native sequence bytes.
+ * @param size Native sequence byte count.
+ * @param options Explicit version and streaming gates.
+ * @param out Output sequence information.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or an argument/malformed error.
+ */
+UASSET_API uasset_status
+uasset_sound_wave_sequence_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                  const uasset_sound_wave_sequence_options* options,
+                                  uasset_sound_wave_sequence_info* out, uasset_error* error);
 
 /**
  * Rejects a cooked USoundWave native record for uncooked-scope processing.
@@ -103,7 +186,7 @@ uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info, u
 typedef struct uasset_sound_cue_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Nonzero when strip flags and SoundCueGraph reference were present. */
+    /** Nonzero when strip flags and the non-stripped SoundCueGraph reference were present. */
     uint8_t has_strip_and_graph;
     /** Stored GlobalStripFlags byte when present. */
     uint8_t global_strip_flags;
@@ -125,8 +208,9 @@ typedef struct uasset_sound_cue_native_info {
  * Decodes the USoundCue structured prefix and reports the opaque tail.
  *
  * When has_strip_and_graph_gate is zero, consumes no bytes and reports no
- * structured prefix. When nonzero, reads two strip-flag bytes and one object
- * reference. Tagged properties and any remaining bytes stay opaque.
+ * structured prefix. When nonzero, reads two strip-flag bytes and reads the
+ * editor-only SoundCueGraph object reference only when GlobalStripFlags bit 0
+ * (EditorOnly) is clear. Tagged properties and remaining bytes stay opaque.
  *
  * @param swapped Nonzero for byte-swapped fields.
  * @param data Input bytes.
@@ -248,9 +332,10 @@ UASSET_API uasset_status uasset_package_inspect_audio_export(const uasset_packag
  *
  * Flags preserve the stored bits and may not set the CookedFlag bit. The
  * optional legacy compression FName is emitted only when the caller gate is
- * set. The cue-point/editor-payload region is specification-blocked and is
- * copied verbatim as opaque payload bytes; the trailing CompressedDataGuid is
- * always emitted after it. Streamed/cooked platform data is refused.
+ * set. The editor-payload region is validated against the package version's
+ * legacy FByteBulkData or FEditorBulkData branch and re-encoded in canonical
+ * order; CompressedDataGuid is emitted after it. Streamed/cooked platform data
+ * is refused.
  */
 typedef struct uasset_sound_wave_export_write_desc {
     /** Size of this structure in bytes; set to sizeof(uasset_sound_wave_export_write_desc). */
@@ -273,7 +358,7 @@ typedef struct uasset_sound_wave_export_write_desc {
     uint32_t compressed_data_guid_words[4];
     /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
     uint32_t lazy_guid_words[4];
-    /** Opaque cue-point/payload bytes; may be NULL when size is zero. */
+    /** Raw editor-payload branch bytes; may be NULL when size is zero. */
     const uint8_t* opaque_payload;
     /** Byte count of opaque_payload. */
     size_t opaque_payload_size;
@@ -283,9 +368,9 @@ typedef struct uasset_sound_wave_export_write_desc {
  * Encodes one documented uncooked USoundWave export payload.
  *
  * Emits reflected tagged properties, the lazy marker and the documented
- * USoundWave native order: Flags, optional legacy compression FName, opaque
- * cue/payload bytes and CompressedDataGuid. Nonzero CookedFlag or cooked
- * streamed-data scope is refused; unknown high flag bits are preserved
+ * USoundWave native order: Flags, optional legacy compression FName, validated
+ * raw editor payload branch and CompressedDataGuid. Nonzero CookedFlag or
+ * cooked streamed-data scope is refused; unknown high flag bits are preserved
  * verbatim. Outputs remain unchanged on failure. Release out_data with
  * uasset_buffer_release. error may be NULL.
  */

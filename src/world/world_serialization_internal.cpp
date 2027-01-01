@@ -63,33 +63,76 @@ Status validate_fstring(const FString& value, std::size_t max_characters, const 
 } // namespace
 
 ValueResult<std::vector<std::uint8_t>>
-encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
-                           std::int32_t persistent_level, std::span<const std::int32_t> level_refs,
-                           std::int32_t current_level, const FString& url) {
-    if (world_prefix_layout::world_mode_is_legacy_editors(archive_mode)) {
+encode_world_native_prefix_full(const Package& package, const WorldNativeEncodeInput& input) {
+    if (world_prefix_layout::world_mode_is_legacy_editors(input.archive_mode)) {
         return std::unexpected(world_error(ErrorCategory::unsupported_operation,
                                            "Legacy UWorld EditorViews layout is not specified",
                                            "World.ArchiveMode", "loading|non-loading"));
     }
-    if (!world_prefix_layout::world_mode_is_loading(archive_mode) &&
-        !world_prefix_layout::world_mode_is_non_loading(archive_mode)) {
+    if (!world_prefix_layout::world_mode_is_loading(input.archive_mode) &&
+        !world_prefix_layout::world_mode_is_non_loading(input.archive_mode)) {
         return std::unexpected(world_error(ErrorCategory::invalid_argument,
                                            "UWorld archive mode value is invalid",
                                            "World.ArchiveMode", "0|1"));
     }
+    if ((input.flags & ~world_prefix_layout::GWorldNativeFlagKnownFlags) != 0U) {
+        return std::unexpected(world_error(ErrorCategory::invalid_argument,
+                                           "UWorld native flag bits are invalid", "World.Flags",
+                                           "known"));
+    }
+    const bool loading = world_prefix_layout::world_mode_is_loading(input.archive_mode);
+    const bool pie = (input.flags & world_prefix_layout::GWorldNativeFlagPieDuplicate) != 0U;
+    const auto validate_ref = [&](std::int32_t ref, const char* label, const char* path) -> Status {
+        return validate_world_package_reference(package, ref, label, GSection, path,
+                                                "valid-package-index");
+    };
     Status ref =
-        validate_world_package_reference(package, persistent_level, "UWorld PersistentLevel",
-                                         GSection, "UWorld PersistentLevel", "valid-package-index");
+        validate_ref(input.persistent_level, "UWorld PersistentLevel", "World.PersistentLevel");
     if (!ref) {
         return std::unexpected(ref.error());
     }
-    const bool loading = world_prefix_layout::world_mode_is_loading(archive_mode);
+    if ((input.flags & world_prefix_layout::GWorldNativeFlagLegacyEditorViews) != 0U) {
+        return std::unexpected(world_error(ErrorCategory::unsupported_operation,
+                                           "Legacy FLevelViewportInfo layout is not specified",
+                                           "World.LegacyEditorViews", "unspecified"));
+    }
+    if ((input.flags & world_prefix_layout::GWorldNativeFlagLegacySavegameSummary) != 0U) {
+        ref = validate_ref(input.legacy_savegame_summary_ref, "UWorld legacy savegame summary",
+                           "World.LegacySavegameSummary");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+    }
+    const auto check_array = [&](std::span<const std::int32_t> refs, const char* label,
+                                 const char* path) -> Status {
+        const std::size_t max_refs =
+            bounded_limit(effective_max_entries(package.limits), GMaxLevelRefs);
+        if (refs.size() > max_refs ||
+            refs.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(world_error(ErrorCategory::malformed_structure,
+                                               std::string(label) + " array exceeds limits", path,
+                                               "count-limit"));
+        }
+        for (const std::int32_t value : refs) {
+            const Status valid = validate_ref(value, label, path);
+            if (!valid) {
+                return valid;
+            }
+        }
+        return {};
+    };
+    const bool has_non_persistent_payload =
+        !input.levels.empty() || input.current_level != 0 ||
+        (input.url != nullptr && !input.url->is_semantically_empty()) || input.net_driver != 0 ||
+        !input.line_batchers.empty() || input.physics_field != 0 || input.game_state != 0 ||
+        input.authority_game_mode != 0 || input.network_manager != 0 ||
+        input.navigation_system != 0 || input.avoidance_manager != 0 || !input.opaque_tail.empty();
     if (loading) {
-        if (!level_refs.empty() || !url.is_semantically_empty()) {
+        if (has_non_persistent_payload) {
             return std::unexpected(
                 world_error(ErrorCategory::invalid_argument,
-                            "UWorld loading/saving mode carries no Levels array or URL",
-                            "World.LoadingMode", "persistent-level-only"));
+                            "UWorld loading/saving mode carries no non-persistent fields",
+                            "World.LoadingMode", "non-persistent-absent"));
         }
         if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
             return std::unexpected(
@@ -98,52 +141,182 @@ encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
                             "World.ArchiveMode", "ue5-script-offsets"));
         }
     } else {
-        const std::size_t max_refs =
-            bounded_limit(effective_max_entries(package.limits), GMaxLevelRefs);
-        if (level_refs.size() > max_refs ||
-            level_refs.size() >
-                static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-            return std::unexpected(world_error(ErrorCategory::malformed_structure,
-                                               "UWorld Levels array exceeds limits", "World.Levels",
-                                               "count-limit"));
-        }
-        for (const std::int32_t level_ref : level_refs) {
-            ref = validate_world_package_reference(package, level_ref, "UWorld Levels reference",
-                                                   GSection, "UWorld Levels reference",
-                                                   "valid-package-index");
-            if (!ref) {
-                return std::unexpected(ref.error());
-            }
-        }
-        ref = validate_world_package_reference(package, current_level, "UWorld CurrentLevel",
-                                               GSection, "UWorld CurrentLevel",
-                                               "valid-package-index");
+        ref = check_array(input.levels, "UWorld Levels reference", "World.Levels");
         if (!ref) {
             return std::unexpected(ref.error());
         }
-        const Status url_status =
-            validate_fstring(url, package.limits.max_string_characters, "World.URL");
-        if (!url_status) {
-            return std::unexpected(url_status.error());
+        ref = validate_ref(input.current_level, "UWorld CurrentLevel", "World.CurrentLevel");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+        if ((input.url != nullptr && !input.url->is_semantically_empty()) ||
+            input.net_driver != 0 || !input.line_batchers.empty() || input.physics_field != 0 ||
+            input.game_state != 0 || input.authority_game_mode != 0 || input.network_manager != 0 ||
+            input.navigation_system != 0 || input.avoidance_manager != 0 ||
+            !input.extra_referenced_objects.empty() || !input.streaming_levels.empty()) {
+            return std::unexpected(world_error(
+                ErrorCategory::unsupported_operation,
+                "UWorld FURL and following non-persistent fields have no verified wire codec; "
+                "supply them as opaque_tail bytes",
+                "World.URL", "opaque-tail-required"));
         }
     }
-    world_prefix_layout::WorldNativePrefixRecord<std::span<const std::int32_t>,
-                                                 std::span<const char>>
-        wire;
-    wire.persistent_level = persistent_level;
-    wire.levels = level_refs;
-    wire.current_level = current_level;
-    wire.url = url;
-    SerializationContext context = world_prefix_layout::make_context(package.limits);
+    if (loading) {
+        ref = check_array(input.extra_referenced_objects, "UWorld ExtraReferencedObjects reference",
+                          "World.ExtraReferencedObjects");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+        ref = check_array(input.streaming_levels, "UWorld StreamingLevels reference",
+                          "World.StreamingLevels");
+        if (!ref) {
+            return std::unexpected(ref.error());
+        }
+    }
+    if (pie) {
+        if (input.pie_original_world_name == nullptr) {
+            return std::unexpected(world_error(ErrorCategory::invalid_argument,
+                                               "UWorld PIE OriginalWorldName is required",
+                                               "World.OriginalWorldName", "required"));
+        }
+        const Status name_status =
+            validate_fstring(*input.pie_original_world_name, package.limits.max_string_characters,
+                             "World.OriginalWorldName");
+        if (!name_status) {
+            return std::unexpected(name_status.error());
+        }
+    } else if (input.pie_origin_location[0] != 0 || input.pie_origin_location[1] != 0 ||
+               input.pie_origin_location[2] != 0 || input.pie_requested_origin_location[0] != 0 ||
+               input.pie_requested_origin_location[1] != 0 ||
+               input.pie_requested_origin_location[2] != 0 ||
+               (input.pie_original_world_name != nullptr &&
+                !input.pie_original_world_name->is_semantically_empty())) {
+        return std::unexpected(world_error(ErrorCategory::invalid_argument,
+                                           "UWorld PIE fields require the PIE-duplicate gate",
+                                           "World.PIE", "gate-required"));
+    }
     BinaryWriter writer(package.byte_swapped);
-    SaveArchive archive(writer, context);
-    const auto no_validation = [](std::int32_t) -> Status { return {}; };
-    const Status status = world_prefix_layout::transfer_world_native_prefix(
-        archive, wire, archive_mode, no_validation);
+    const auto write_ref = [&](std::int32_t value) { writer.write_i32(value); };
+    const auto write_array = [&](std::span<const std::int32_t> refs) {
+        writer.write_i32(static_cast<std::int32_t>(refs.size()));
+        for (const std::int32_t value : refs) {
+            writer.write_i32(value);
+        }
+    };
+    write_ref(input.persistent_level);
+    if ((input.flags & world_prefix_layout::GWorldNativeFlagLegacySavegameSummary) != 0U) {
+        write_ref(input.legacy_savegame_summary_ref);
+    }
+    if (!loading) {
+        write_array(input.levels);
+        write_ref(input.current_level);
+        for (const std::uint8_t byte : input.opaque_tail) {
+            writer.write_u8(byte);
+        }
+        return writer.take_bytes();
+    }
+    write_array(input.extra_referenced_objects);
+    write_array(input.streaming_levels);
+    if (pie) {
+        for (std::size_t index = 0U; index < 3U; ++index) {
+            writer.write_i32(input.pie_origin_location[index]);
+        }
+        for (std::size_t index = 0U; index < 3U; ++index) {
+            writer.write_i32(input.pie_requested_origin_location[index]);
+        }
+        (void)writer.write_fstring(*input.pie_original_world_name);
+    }
+    return writer.take_bytes();
+}
+
+ValueResult<std::vector<std::uint8_t>>
+encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
+                           std::int32_t persistent_level, std::span<const std::int32_t> level_refs,
+                           std::int32_t current_level, const FString& url) {
+    WorldNativeEncodeInput input;
+    if (archive_mode == world_prefix_layout::GWorldArchiveModeLoadingSaving &&
+        (!level_refs.empty() || current_level != 0 || !url.is_semantically_empty())) {
+        return std::unexpected(
+            world_error(ErrorCategory::invalid_argument,
+                        "UWorld loading/saving mode carries no non-persistent fields",
+                        "World.LoadingMode", "non-persistent-absent"));
+    }
+    input.archive_mode = archive_mode;
+    input.persistent_level = persistent_level;
+    input.levels = archive_mode == world_prefix_layout::GWorldArchiveModeNonLoading
+                       ? level_refs
+                       : std::span<const std::int32_t>();
+    input.current_level = current_level;
+    if (archive_mode == world_prefix_layout::GWorldArchiveModeNonLoading) {
+        input.url = &url;
+    } else if (!url.is_semantically_empty() ||
+               archive_mode == world_prefix_layout::GWorldArchiveModeLoadingSaving) {
+        input.url = &url;
+    }
+    return encode_world_native_prefix_full(package, input);
+}
+
+ValueResult<std::vector<std::uint8_t>> encode_level_native(const Package& package,
+                                                           const LevelNativeEncodeInput& input) {
+    if ((input.flags & ~world_prefix_layout::GLevelNativeFlagKnownFlags) != 0U) {
+        return std::unexpected(world_error(ErrorCategory::invalid_argument,
+                                           "ULevel native flag bits are invalid", "Level.Flags",
+                                           "known"));
+    }
+    if ((input.flags & world_prefix_layout::GLevelNativeFlagLegacyTransArray) != 0U) {
+        return std::unexpected(
+            world_error(ErrorCategory::unsupported_operation,
+                        "Legacy ULevel TTransArray actor layout is not specified", "Level.Actors",
+                        "unspecified"));
+    }
+    if ((input.flags & world_prefix_layout::GLevelNativeFlagLegacyLoadBlocks) != 0U) {
+        return std::unexpected(
+            world_error(ErrorCategory::unsupported_operation,
+                        "Legacy ULevel texture-streaming/light/tile load blocks are not specified",
+                        "Level.LegacyBlocks", "unspecified"));
+    }
+    const auto validate_array = [&](std::span<const std::int32_t> refs, const char* label,
+                                    const char* path) -> Status {
+        const std::size_t max_refs =
+            bounded_limit(effective_max_entries(package.limits), GMaxLevelRefs);
+        if (refs.size() > max_refs ||
+            refs.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            return std::unexpected(world_error(ErrorCategory::malformed_structure,
+                                               std::string(label) + " array exceeds limits", path,
+                                               "count-limit"));
+        }
+        for (const std::int32_t value : refs) {
+            const Status valid = validate_world_package_reference(package, value, label, GSection,
+                                                                  path, "valid-package-index");
+            if (!valid) {
+                return valid;
+            }
+        }
+        return {};
+    };
+    Status status = validate_array(input.actors, "ULevel Actors reference", "Level.Actors");
     if (!status) {
-        return std::unexpected(world_error(ErrorCategory::malformed_property,
-                                           "UWorld URL FString could not be serialized",
-                                           "World.URL", "string-limit"));
+        return std::unexpected(status.error());
+    }
+    if (!input.url.is_semantically_empty() || input.model != 0 || !input.model_components.empty() ||
+        input.level_script_blueprint != 0 || input.level_script_actor != 0 ||
+        input.nav_list_start != 0 || input.nav_list_end != 0) {
+        return std::unexpected(world_error(
+            ErrorCategory::unsupported_operation,
+            "ULevel FURL and following fields have no verified wire codec; supply them as "
+            "opaque_tail bytes",
+            "Level.URL", "opaque-tail-required"));
+    }
+    BinaryWriter writer(package.byte_swapped);
+    const auto write_array = [&](std::span<const std::int32_t> values) {
+        writer.write_i32(static_cast<std::int32_t>(values.size()));
+        for (const std::int32_t value : values) {
+            writer.write_i32(value);
+        }
+    };
+    write_array(input.actors);
+    for (const std::uint8_t byte : input.opaque_tail) {
+        writer.write_u8(byte);
     }
     return writer.take_bytes();
 }
@@ -368,6 +541,14 @@ encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping) {
     wire.loaded_path = mapping.loaded_path;
     wire.is_editor_only = mapping.is_editor_only;
     wire.property_override_count = mapping.property_override_count;
+    for (const WpCellPropertyOverrideEncoding& entry : mapping.property_overrides) {
+        world_prefix_layout::RuntimeCellPropertyOverrideWire converted;
+        converted.owner_container_id_words = entry.owner_container_id_words;
+        converted.asset_path = entry.asset_path;
+        converted.package_name = entry.package_name;
+        converted.container_path.assign(entry.container_path.begin(), entry.container_path.end());
+        wire.property_overrides.push_back(std::move(converted));
+    }
     wire.opaque_override_bytes = mapping.opaque_override_bytes;
     SerializationContext context = world_prefix_layout::make_context(mapping.package->limits);
     BinaryWriter writer(mapping.package->byte_swapped);

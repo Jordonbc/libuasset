@@ -3,6 +3,7 @@
 #include "package/bulk_data.h"
 
 #include <bit>
+#include <cctype>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -194,6 +195,11 @@ std::string describe_runtime_only_flags(std::uint32_t runtime_only) {
 
 } // namespace
 
+ValueResult<BulkCompressedStreamInfo>
+decode_bulk_compressed_stream(std::span<const std::uint8_t> data, bool archive_swapped,
+                              std::int64_t expected_size, bool allow_partial, bool require_zlib,
+                              const char* section);
+
 ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, bool swapped,
                                             BulkRecordInfo& out) {
     ByteCursor cursor(data, swapped);
@@ -245,13 +251,21 @@ ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, 
     }
     if ((flags & bulk_flags::kDuplicateNonOptionalPayload) != 0U) {
         std::uint32_t duplicate_flags = 0U;
-        std::int32_t duplicate_size = 0;
+        std::int64_t duplicate_size = 0;
         std::int64_t duplicate_offset = 0;
         if (!cursor.read_u32(duplicate_flags)) {
             return std::unexpected(truncated_error("DuplicateFlags", cursor.position()));
         }
-        if (!cursor.read_i32(duplicate_size)) {
-            return std::unexpected(truncated_error("DuplicateSizeOnDisk", cursor.position()));
+        if (size64) {
+            if (!cursor.read_i64(duplicate_size)) {
+                return std::unexpected(truncated_error("DuplicateSizeOnDisk", cursor.position()));
+            }
+        } else {
+            std::int32_t duplicate_size32 = 0;
+            if (!cursor.read_i32(duplicate_size32)) {
+                return std::unexpected(truncated_error("DuplicateSizeOnDisk", cursor.position()));
+            }
+            duplicate_size = duplicate_size32;
         }
         if (!cursor.read_i64(duplicate_offset)) {
             return std::unexpected(truncated_error("DuplicateOffset", cursor.position()));
@@ -271,6 +285,16 @@ ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, 
         return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
                                           "Bulk record SizeOnDisk is negative",
                                           "BulkRecord.SizeOnDisk", "minimum=0"));
+    }
+    if (decoded.has_duplicate && decoded.duplicate_size_on_disk < 0) {
+        return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                          "Bulk record DuplicateSizeOnDisk is negative",
+                                          "BulkRecord.DuplicateSizeOnDisk", "minimum=0"));
+    }
+    if (decoded.has_duplicate && decoded.duplicate_offset < 0) {
+        return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                          "Bulk record DuplicateOffset is negative",
+                                          "BulkRecord.DuplicateOffset", "minimum=0"));
     }
 
     decoded.placement = derive_placement(flags);
@@ -518,86 +542,23 @@ ValueResult<BulkPayloadRange> validate_bulk_payload_range(const BulkRecordInfo& 
 
 ValueResult<BulkCompressedFraming>
 decode_bulk_compressed_framing(std::span<const std::uint8_t> data, bool swapped) {
-    // Field offsets documented in 15 section 5.2. Values themselves are not
-    // package-gated, so no custom-version gates apply here.
-    constexpr std::uint64_t GPackageFileTagValue = 0x9E2A83C1ULL;
-    constexpr std::uint64_t GPackageFileTagSwapped = 0xC1832A9EULL;
-    constexpr std::uint64_t GArchiveV2HeaderTag = 0x222222229E2A83C1ULL;
-    constexpr std::uint64_t GArchiveV2HeaderTagSwapped = 0xC1832A9E22222222ULL;
-    constexpr std::uint64_t GLegacyDefaultChunkSize = 131072ULL;
-    constexpr std::size_t GHeaderPairOffset = 0U;
-    constexpr std::size_t GHeaderChunkSizeOffset = 8U;
-
-    ByteCursor cursor(data, swapped);
-    std::int64_t first_compressed = 0;
-    std::int64_t first_uncompressed = 0;
-    if (!cursor.read_i64(first_compressed) || !cursor.read_i64(first_uncompressed)) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure, "Truncated legacy compressed bulk header",
-            "BulkCompressed.Header", "minimum=16", true, cursor.position()));
+    // Framing metadata is a view over the fully validated legacy chunk stream;
+    // no codec decompression is performed.
+    ValueResult<BulkCompressedStreamInfo> stream =
+        decode_bulk_compressed_stream(data, swapped, -1, false, false);
+    if (!stream) {
+        return std::unexpected(stream.error());
     }
-    const std::uint64_t tag = static_cast<std::uint64_t>(first_compressed);
     BulkCompressedFraming result;
-    const bool is_v2 = tag == GArchiveV2HeaderTag || tag == GArchiveV2HeaderTagSwapped;
-    const bool is_v1 = tag == GPackageFileTagValue || tag == GPackageFileTagSwapped;
-    if (!is_v2 && !is_v1) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure,
-            "Legacy compressed bulk header tag is not recognized", "BulkCompressed.Header.Tag",
-            "PACKAGE_FILE_TAG|ARCHIVE_V2_HEADER_TAG", true, GHeaderPairOffset));
-    }
-    if (is_v2) {
-        result.format = BulkCompressedFormat::v2;
-        if (first_uncompressed <= 0) {
-            return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure, "Legacy compressed bulk chunk size is invalid",
-                "BulkCompressed.ChunkSize", "positive-required", true, GHeaderChunkSizeOffset));
-        }
-        result.chunk_size = first_uncompressed;
-        NameRef compressor;
-        if (!cursor.read_i32(compressor.index) || !cursor.read_i32(compressor.number)) {
-            return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
-                                              "Truncated legacy compressed bulk compressor name",
-                                              "BulkCompressed.CompressorName", "8-bytes", true,
-                                              cursor.position()));
-        }
-        result.has_compressor_name = true;
-        result.compressor_name = compressor;
-        std::int64_t summary_compressed = 0;
-        std::int64_t summary_uncompressed = 0;
-        if (!cursor.read_i64(summary_compressed) || !cursor.read_i64(summary_uncompressed)) {
-            return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure, "Truncated legacy compressed bulk summary",
-                "BulkCompressed.Summary", "16-bytes", true, cursor.position()));
-        }
-        if (summary_compressed < 0 || summary_uncompressed < 0) {
-            return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
-                                              "Legacy compressed bulk summary size is negative",
-                                              "BulkCompressed.Summary", "minimum=0", true,
-                                              cursor.position()));
-        }
-        result.summary_compressed_size = summary_compressed;
-        result.summary_uncompressed_size = summary_uncompressed;
-    } else {
-        result.format = BulkCompressedFormat::legacy_v1;
-        const std::uint64_t raw_chunk_size = static_cast<std::uint64_t>(first_uncompressed);
-        const std::uint64_t chunk_size =
-            (raw_chunk_size == GPackageFileTagValue || raw_chunk_size == GPackageFileTagSwapped)
-                ? GLegacyDefaultChunkSize
-                : raw_chunk_size;
-        if (chunk_size == 0U ||
-            chunk_size > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-            return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure, "Legacy compressed bulk chunk size is invalid",
-                "BulkCompressed.ChunkSize", "positive-required", true, GHeaderChunkSizeOffset));
-        }
-        result.chunk_size = static_cast<std::int64_t>(chunk_size);
-    }
-    // Version 1 stops after its first header pair; version 2 stops after the
-    // compressor FName and summary. Per-chunk info entries and chunk bytes
-    // remain opaque because exact v2 chunk validation is unresolved (31 U-003).
-    result.opaque_tail_offset = static_cast<std::uint64_t>(cursor.position());
-    result.opaque_tail_size = static_cast<std::uint64_t>(data.size() - cursor.position());
+    result.format = stream->format;
+    result.chunk_size = stream->chunk_size;
+    result.has_compressor_name = stream->format == BulkCompressedFormat::v2;
+    result.compressor_name = NameRef{static_cast<std::int32_t>(stream->compressor_index), 0};
+    result.summary_compressed_size = stream->summary_compressed_size;
+    result.summary_uncompressed_size = stream->summary_uncompressed_size;
+    // ABI-preserved fields: consumed length in opaque_tail_offset, no tail.
+    result.opaque_tail_offset = static_cast<std::uint64_t>(data.size());
+    result.opaque_tail_size = 0U;
     return result;
 }
 
@@ -615,11 +576,12 @@ Status normalize_uncooked_bulk_flags(std::uint32_t stored_flags, BulkPlacement p
                        "Bulk record Flags contain runtime-only bits that must not be persisted",
                        "BulkRecord.Flags", "runtime-only=0"));
     }
+    /* Uncooked saves preserve per-bulk SerializeCompressedZLIB; cooking clears it. */
     constexpr std::uint32_t GWriterCleared =
-        bulk_flags::kPayloadAtEndOfFile | bulk_flags::kSerializeCompressedZLIB |
-        bulk_flags::kForceSingleElementSerialization | bulk_flags::kPayloadInSeparateFile |
-        bulk_flags::kNoOffsetFixUp | bulk_flags::kWorkspaceDomainPayload |
-        bulk_flags::kForceInlinePayload | bulk_flags::kForceNotInlinePayload;
+        bulk_flags::kPayloadAtEndOfFile | bulk_flags::kForceSingleElementSerialization |
+        bulk_flags::kPayloadInSeparateFile | bulk_flags::kNoOffsetFixUp |
+        bulk_flags::kWorkspaceDomainPayload | bulk_flags::kForceInlinePayload |
+        bulk_flags::kForceNotInlinePayload;
     std::uint32_t flags = stored_flags & ~GWriterCleared;
     if (placement == BulkPlacement::inline_payload) {
         flags |= bulk_flags::kForceInlinePayload;
@@ -650,9 +612,17 @@ encode_uncooked_bulk_record(const BulkRecordInfo& record, BulkPlacement placemen
                                           "Inline payload length disagrees with SizeOnDisk",
                                           "BulkRecord.SizeOnDisk", "SizeOnDisk==payload-size"));
     }
+    if (placement == BulkPlacement::inline_payload &&
+        (normalized & bulk_flags::kSerializeCompressedZLIB) != 0U) {
+        ValueResult<BulkCompressedStreamInfo> stream =
+            decode_bulk_compressed_stream(payload, swapped, -1, false, true);
+        if (!stream) {
+            return std::unexpected(stream.error());
+        }
+    }
     BulkRecordInfo copy = record;
     copy.flags = normalized;
-    copy.is_compressed = false;
+    copy.is_compressed = (normalized & bulk_flags::kSerializeCompressedZLIB) != 0U;
     copy.placement = placement;
     if ((normalized &
          (bulk_flags::kMemoryMappedPayload | bulk_flags::kDuplicateNonOptionalPayload)) != 0U) {
@@ -680,22 +650,11 @@ ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& 
                        "Bulk record Flags contain runtime-only bits that must not be persisted",
                        "BulkRecord.Flags", "runtime-only=0"));
     }
-    if ((flags & bulk_flags::kSerializeCompressedZLIB) != 0U || record.is_compressed) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::unsupported_compression,
-            "Compressed bulk payload encoding is unresolved; only raw metadata may be emitted",
-            "BulkRecord.Flags", "SerializeCompressedZLIB=0"));
-    }
     if (record.element_count < 0 || record.size_on_disk < 0 || record.offset < 0) {
         return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
                                           "Bulk record count, size and offset must be nonnegative",
                                           "BulkRecord.Fields", "minimum=0"));
     }
-    if (record.element_count > std::numeric_limits<std::int32_t>::max() ||
-        record.size_on_disk > std::numeric_limits<std::int32_t>::max()) {
-        flags |= bulk_flags::kSize64Bit;
-    }
-    const bool size64 = (flags & bulk_flags::kSize64Bit) != 0U;
     const bool has_bad_version = (flags & bulk_flags::kBadDataVersion) != 0U;
     if (has_bad_version != record.has_bad_data_version) {
         return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
@@ -718,6 +677,13 @@ ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& 
                                           "BadDataVersion dummy is nonzero without its flag",
                                           "BulkRecord.BadDataVersion", "consistent"));
     }
+    if (record.element_count > std::numeric_limits<std::int32_t>::max() ||
+        record.size_on_disk > std::numeric_limits<std::int32_t>::max() ||
+        (has_duplicate &&
+         record.duplicate_size_on_disk > std::numeric_limits<std::int32_t>::max())) {
+        flags |= bulk_flags::kSize64Bit;
+    }
+    const bool size64 = (flags & bulk_flags::kSize64Bit) != 0U;
     BinaryWriter writer(swapped);
     writer.write_u32(flags);
     if (size64) {
@@ -733,8 +699,427 @@ ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& 
     }
     if (has_duplicate) {
         writer.write_u32(record.duplicate_flags);
-        writer.write_i32(record.duplicate_size_on_disk);
+        if (size64) {
+            writer.write_i64(record.duplicate_size_on_disk);
+        } else {
+            writer.write_i32(static_cast<std::int32_t>(record.duplicate_size_on_disk));
+        }
         writer.write_i64(record.duplicate_offset);
+    }
+    return writer.take_bytes();
+}
+
+bool compression_flags_valid(std::uint32_t flags) noexcept {
+    return (flags & ~compression_flags::kValidMask) == 0U;
+}
+
+CompressionFormat compression_format_from_deprecated_flags(std::uint32_t flags) noexcept {
+    if ((flags & compression_flags::kZlibDeprecated) != 0U) {
+        return CompressionFormat::zlib;
+    }
+    if ((flags & compression_flags::kGzipDeprecated) != 0U) {
+        return CompressionFormat::gzip;
+    }
+    if ((flags & compression_flags::kCustomDeprecated) != 0U) {
+        return CompressionFormat::oodle;
+    }
+    return CompressionFormat::none;
+}
+
+CompressionLevelBias compression_level_bias(std::uint32_t flags) noexcept {
+    if ((flags & compression_flags::kBiasSpeed) != 0U) {
+        return CompressionLevelBias::fastest;
+    }
+    if ((flags & compression_flags::kBiasMemory) != 0U) {
+        return CompressionLevelBias::best;
+    }
+    return CompressionLevelBias::default_level;
+}
+
+void oodle_compression_selection(std::uint32_t flags, OodleCompressor& compressor,
+                                 OodleUsage& usage) noexcept {
+    compressor = OodleCompressor::kraken;
+    if ((flags & compression_flags::kForPackaging) != 0U) {
+        usage = OodleUsage::optimal2;
+    } else if ((flags & compression_flags::kBiasSpeed) != 0U) {
+        compressor = OodleCompressor::mermaid;
+        usage = OodleUsage::hyper_fast2;
+    } else if ((flags & compression_flags::kBiasMemory) != 0U) {
+        usage = OodleUsage::normal;
+    } else {
+        usage = OodleUsage::fast;
+    }
+}
+
+namespace {
+
+/** Lowercases ASCII bytes for compressor-name comparison. */
+std::string ascii_lower(std::string_view text) {
+    std::string result(text);
+    for (char& character : result) {
+        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    }
+    return result;
+}
+
+/** Builds one compressed-stream error with section, path and limit. */
+Error compressed_error(ErrorCategory category, std::string message, std::string path,
+                       std::string limit, bool has_offset, std::size_t offset,
+                       const char* section) {
+    Error error = make_error(category, std::move(message), section);
+    error.path = std::move(path);
+    error.limit = std::move(limit);
+    error.offset = static_cast<std::uint64_t>(offset);
+    error.has_offset = has_offset;
+    return error;
+}
+
+} // namespace
+
+CompressionFormat compression_format_from_v2_name(std::uint8_t index,
+                                                  std::string_view custom_name) noexcept {
+    switch (index) {
+    case 0U: {
+        const std::string lowered = ascii_lower(custom_name);
+        if (lowered == "zlib") {
+            return CompressionFormat::zlib;
+        }
+        if (lowered == "gzip") {
+            return CompressionFormat::gzip;
+        }
+        if (lowered == "oodle") {
+            return CompressionFormat::oodle;
+        }
+        if (lowered == "lz4" || lowered == "lz4hc") {
+            return CompressionFormat::lz4;
+        }
+        if (lowered == "none" || lowered.empty()) {
+            return CompressionFormat::none;
+        }
+        return CompressionFormat::custom;
+    }
+    case 1U:
+        return CompressionFormat::none;
+    case 2U:
+        return CompressionFormat::oodle;
+    case 3U:
+        return CompressionFormat::zlib;
+    case 4U:
+        return CompressionFormat::gzip;
+    case 5U:
+        return CompressionFormat::lz4;
+    default:
+        return CompressionFormat::none;
+    }
+}
+
+std::uint8_t compression_v2_name_index(CompressionFormat format) noexcept {
+    switch (format) {
+    case CompressionFormat::none:
+        return 1U;
+    case CompressionFormat::oodle:
+        return 2U;
+    case CompressionFormat::zlib:
+        return 3U;
+    case CompressionFormat::gzip:
+        return 4U;
+    case CompressionFormat::lz4:
+        return 5U;
+    case CompressionFormat::custom:
+        return 0U;
+    }
+    return 1U;
+}
+
+ValueResult<BulkCompressedStreamInfo>
+decode_bulk_compressed_stream(std::span<const std::uint8_t> data, bool archive_swapped,
+                              std::int64_t expected_size, bool allow_partial, bool require_zlib,
+                              const char* section) {
+    (void)archive_swapped;
+    constexpr std::uint64_t GPackageFileTag = 0x9E2A83C1ULL;
+    constexpr std::uint64_t GArchiveV2Tag = 0x222222229E2A83C1ULL;
+    constexpr std::int64_t GDefaultChunkSize = 131072;
+    constexpr std::int64_t GMaxSummarySize = std::numeric_limits<std::int64_t>::max() / 2;
+    constexpr std::int64_t GMaxChunkSize = std::numeric_limits<std::int32_t>::max();
+
+    if (data.size() < 16U) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Truncated legacy compressed bulk header",
+            "BulkCompressed.Header", "minimum=16", true, data.size(), section));
+    }
+    std::uint64_t raw_little_tag = 0U;
+    for (std::size_t index = 0U; index < 8U; ++index) {
+        raw_little_tag |= static_cast<std::uint64_t>(data[index])
+                          << static_cast<unsigned>(index * 8U);
+    }
+    const std::uint64_t v1_swapped = std::byteswap(GPackageFileTag);
+    const std::uint64_t v2_swapped = std::byteswap(GArchiveV2Tag);
+    bool field_swapped = false;
+    bool is_v2 = false;
+    if (raw_little_tag == GArchiveV2Tag) {
+        is_v2 = true;
+    } else if (raw_little_tag == v2_swapped) {
+        is_v2 = true;
+        field_swapped = true;
+    } else if (raw_little_tag == GPackageFileTag) {
+        is_v2 = false;
+    } else if (raw_little_tag == v1_swapped) {
+        is_v2 = false;
+        field_swapped = true;
+    } else {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure,
+            "Legacy compressed bulk header tag is not recognized", "BulkCompressed.Header.Tag",
+            "PACKAGE_FILE_TAG|ARCHIVE_V2_HEADER_TAG", true, 0U, section));
+    }
+
+    BinaryReader reader(data, field_swapped);
+    std::uint64_t tag = 0U;
+    if (!reader.read_u64(tag)) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Truncated legacy compressed bulk header",
+            "BulkCompressed.Header", "minimum=16", true, reader.position(), section));
+    }
+    std::int64_t raw_chunk_size = 0;
+    if (!reader.read_i64(raw_chunk_size)) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Truncated legacy compressed bulk header",
+            "BulkCompressed.Header", "minimum=16", true, reader.position(), section));
+    }
+    BulkCompressedStreamInfo result;
+    result.format = is_v2 ? BulkCompressedFormat::v2 : BulkCompressedFormat::legacy_v1;
+    result.field_swapped = field_swapped;
+    std::int64_t chunk_size = raw_chunk_size;
+    if (!is_v2 && raw_chunk_size == static_cast<std::int64_t>(GPackageFileTag)) {
+        chunk_size = GDefaultChunkSize;
+    }
+    if (chunk_size <= 0 || chunk_size >= GMaxChunkSize) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Legacy compressed bulk chunk size is invalid",
+            "BulkCompressed.ChunkSize", "0<chunk_size<INT32_MAX", true, 8U, section));
+    }
+    result.chunk_size = chunk_size;
+
+    if (is_v2) {
+        std::uint8_t index = 0U;
+        if (!reader.read_u8(index)) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::malformed_structure,
+                "Truncated legacy compressed bulk compressor name", "BulkCompressed.CompressorName",
+                "index", true, reader.position(), section));
+        }
+        result.compressor_index = index;
+        if (index == 0U) {
+            const ValueResult<FString> custom = reader.read_fstring(ParseLimits{}, 1024U);
+            if (!custom) {
+                return std::unexpected(compressed_error(
+                    ErrorCategory::malformed_structure,
+                    "Truncated legacy compressed bulk compressor custom name",
+                    "BulkCompressed.CompressorName", "FString", true, reader.position(), section));
+            }
+            result.has_custom_compressor_name = true;
+            result.custom_compressor_name = custom->to_utf8();
+        }
+        result.compression_format =
+            compression_format_from_v2_name(index, result.custom_compressor_name);
+    } else {
+        result.compressor_index = 0U;
+        result.compression_format = CompressionFormat::zlib;
+    }
+    result.compression_format_valid = result.compression_format == CompressionFormat::zlib ||
+                                      result.compression_format == CompressionFormat::gzip ||
+                                      result.compression_format == CompressionFormat::oodle ||
+                                      result.compression_format == CompressionFormat::lz4;
+    if (require_zlib && result.compression_format != CompressionFormat::zlib) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::unsupported_compression,
+            "Legacy compressed bulk stream is not Zlib-compressed", "BulkCompressed.CompressorName",
+            "Zlib", true, reader.position(), section));
+    }
+    if (!result.compression_format_valid) {
+        return std::unexpected(
+            compressed_error(ErrorCategory::unsupported_compression,
+                             "Legacy compressed bulk compressor format is not valid",
+                             "BulkCompressed.CompressorName", "built-in-or-registered", true,
+                             reader.position(), section));
+    }
+
+    std::int64_t summary_compressed = 0;
+    std::int64_t summary_uncompressed = 0;
+    if (!reader.read_i64(summary_compressed) || !reader.read_i64(summary_uncompressed)) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Truncated legacy compressed bulk summary",
+            "BulkCompressed.Summary", "16-bytes", true, reader.position(), section));
+    }
+    if (summary_compressed < 0 || summary_compressed > GMaxSummarySize ||
+        summary_uncompressed < 0 || summary_uncompressed > GMaxSummarySize) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure, "Legacy compressed bulk summary size is invalid",
+            "BulkCompressed.Summary", "0<=size<=INT64_MAX/2", true, reader.position(), section));
+    }
+    if (expected_size >= 0) {
+        if (allow_partial) {
+            if (summary_uncompressed > expected_size) {
+                return std::unexpected(
+                    compressed_error(ErrorCategory::malformed_structure,
+                                     "Legacy compressed summary exceeds requested partial output",
+                                     "BulkCompressed.Summary", "uncompressed<=requested", true,
+                                     reader.position(), section));
+            }
+        } else if (summary_uncompressed != expected_size) {
+            return std::unexpected(
+                compressed_error(ErrorCategory::malformed_structure,
+                                 "Legacy compressed summary disagrees with requested read length",
+                                 "BulkCompressed.Summary", "uncompressed==requested", true,
+                                 reader.position(), section));
+        }
+    }
+    result.summary_compressed_size = summary_compressed;
+    result.summary_uncompressed_size = summary_uncompressed;
+
+    const std::uint64_t count = static_cast<std::uint64_t>(summary_uncompressed / chunk_size) +
+                                (summary_uncompressed % chunk_size != 0 ? 1U : 0U);
+    if (count > (data.size() - reader.position()) / 16U) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure,
+            "Legacy compressed chunk table exceeds available bytes", "BulkCompressed.ChunkTable",
+            "count*16<=remaining", true, reader.position(), section));
+    }
+    result.chunks.reserve(static_cast<std::size_t>(count));
+    std::int64_t sum_compressed = 0;
+    std::int64_t sum_uncompressed = 0;
+    for (std::uint64_t ordinal = 0U; ordinal < count; ++ordinal) {
+        BulkCompressedChunkInfo chunk;
+        if (!reader.read_i64(chunk.compressed_size) || !reader.read_i64(chunk.uncompressed_size)) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::malformed_structure, "Truncated legacy compressed chunk table",
+                "BulkCompressed.ChunkTable", "16-bytes-entry", true, reader.position(), section));
+        }
+        if (chunk.compressed_size < 0 || chunk.compressed_size > GMaxSummarySize ||
+            chunk.uncompressed_size < 0 || chunk.uncompressed_size > GMaxSummarySize) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::malformed_structure, "Legacy compressed chunk size is invalid",
+                "BulkCompressed.ChunkEntry", "0<=size<=INT64_MAX/2", true, reader.position() - 16U,
+                section));
+        }
+        if (sum_compressed > GMaxSummarySize - chunk.compressed_size ||
+            sum_uncompressed > GMaxSummarySize - chunk.uncompressed_size) {
+            return std::unexpected(compressed_error(ErrorCategory::malformed_structure,
+                                                    "Legacy compressed chunk size sum overflows",
+                                                    "BulkCompressed.ChunkTable", "sum<=INT64_MAX/2",
+                                                    true, reader.position() - 16U, section));
+        }
+        sum_compressed += chunk.compressed_size;
+        sum_uncompressed += chunk.uncompressed_size;
+        result.chunks.push_back(chunk);
+    }
+    if (sum_compressed != summary_compressed || sum_uncompressed != summary_uncompressed) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure,
+            "Legacy compressed chunk table sums disagree with summary", "BulkCompressed.ChunkTable",
+            "sum==summary", true, reader.position(), section));
+    }
+    const std::uint64_t payload_start = reader.position();
+    if (static_cast<std::uint64_t>(summary_compressed) != reader.remaining()) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure,
+            "Legacy compressed chunk payloads disagree with summary or have trailing bytes",
+            "BulkCompressed.ChunkPayloads", "payload-bytes==summary.compressed", true,
+            payload_start, section));
+    }
+    std::uint64_t cursor = payload_start;
+    for (BulkCompressedChunkInfo& chunk : result.chunks) {
+        chunk.payload_offset = cursor;
+        cursor += static_cast<std::uint64_t>(chunk.compressed_size);
+    }
+    result.consumed = data.size();
+    return result;
+}
+
+ValueResult<std::vector<std::uint8_t>>
+encode_bulk_compressed_stream(const BulkCompressedEncodeDesc& desc, const char* section) {
+    constexpr std::uint64_t GPackageFileTag = 0x9E2A83C1ULL;
+    constexpr std::uint64_t GArchiveV2Tag = 0x222222229E2A83C1ULL;
+    constexpr std::int64_t GMaxSummarySize = std::numeric_limits<std::int64_t>::max() / 2;
+    constexpr std::int64_t GMaxChunkSize = std::numeric_limits<std::int32_t>::max();
+    if (desc.format != BulkCompressedFormat::v2 && desc.format != BulkCompressedFormat::legacy_v1) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::invalid_argument, "Unsupported legacy compressed framing version",
+            "BulkCompressed.Format", "v1|v2", false, 0U, section));
+    }
+    if (desc.chunk_size <= 0 || desc.chunk_size >= GMaxChunkSize) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::invalid_argument, "Legacy compressed chunk size is out of range",
+            "BulkCompressed.ChunkSize", "0<chunk_size<INT32_MAX", false, 0U, section));
+    }
+    if (desc.chunks.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::invalid_argument, "Legacy compressed chunk count is too large",
+            "BulkCompressed.Chunks", "count<=INT32_MAX", false, 0U, section));
+    }
+    if (desc.chunks.empty()) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::invalid_argument, "Legacy compressed stream requires at least one chunk",
+            "BulkCompressed.Chunks", "count>0", false, 0U, section));
+    }
+    std::int64_t total_uncompressed = 0;
+    std::int64_t total_compressed = 0;
+    for (std::size_t index = 0U; index < desc.chunks.size(); ++index) {
+        const BulkCompressedChunkInput& chunk = desc.chunks[index];
+        if (chunk.uncompressed_size <= 0 || chunk.uncompressed_size > desc.chunk_size) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::invalid_argument,
+                "Legacy compressed chunk uncompressed size exceeds chunk size",
+                "BulkCompressed.ChunkInput", "0<uncompressed<=chunk_size", false, index, section));
+        }
+        if (index + 1U < desc.chunks.size() && chunk.uncompressed_size != desc.chunk_size) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::invalid_argument,
+                "Legacy compressed non-final chunk must equal chunk size",
+                "BulkCompressed.ChunkInput", "uncompressed==chunk_size", false, index, section));
+        }
+        if (chunk.compressed.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::invalid_argument, "Legacy compressed chunk payload is too large",
+                "BulkCompressed.ChunkInput", "compressed<=INT64_MAX", false, index, section));
+        }
+        const std::int64_t compressed_size = static_cast<std::int64_t>(chunk.compressed.size());
+        if (total_uncompressed > GMaxSummarySize - chunk.uncompressed_size ||
+            total_compressed > GMaxSummarySize - compressed_size) {
+            return std::unexpected(compressed_error(
+                ErrorCategory::invalid_argument, "Legacy compressed stream sizes overflow",
+                "BulkCompressed.ChunkInput", "sum<=INT64_MAX/2", false, index, section));
+        }
+        total_uncompressed += chunk.uncompressed_size;
+        total_compressed += compressed_size;
+    }
+    const std::uint64_t expected_count =
+        static_cast<std::uint64_t>(total_uncompressed / desc.chunk_size) +
+        (total_uncompressed % desc.chunk_size != 0 ? 1U : 0U);
+    if (expected_count != desc.chunks.size()) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::invalid_argument,
+            "Legacy compressed chunk list does not match ceil(total/chunk_size)",
+            "BulkCompressed.Chunks", "count==ceil(total/chunk_size)", false, 0U, section));
+    }
+    BinaryWriter writer(desc.swapped);
+    if (desc.format == BulkCompressedFormat::v2) {
+        writer.write_u64(GArchiveV2Tag);
+        writer.write_i64(desc.chunk_size);
+        writer.write_u8(compression_v2_name_index(CompressionFormat::zlib));
+    } else {
+        writer.write_u64(GPackageFileTag);
+        writer.write_i64(desc.chunk_size);
+    }
+    writer.write_i64(total_compressed);
+    writer.write_i64(total_uncompressed);
+    for (const BulkCompressedChunkInput& chunk : desc.chunks) {
+        writer.write_i64(static_cast<std::int64_t>(chunk.compressed.size()));
+        writer.write_i64(chunk.uncompressed_size);
+    }
+    for (const BulkCompressedChunkInput& chunk : desc.chunks) {
+        writer.write_bytes(chunk.compressed);
     }
     return writer.take_bytes();
 }

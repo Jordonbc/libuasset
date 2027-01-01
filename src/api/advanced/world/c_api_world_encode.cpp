@@ -18,6 +18,7 @@
 #include "package/package_tables.h"
 #include "world/world_encode_codec.h"
 #include "world/world_partition_descriptor.h"
+#include "world/world_prefix_layout.h"
 #include "world/world_serialization_internal.h"
 
 namespace {
@@ -57,6 +58,102 @@ uasset_status commit_bytes(const std::vector<std::uint8_t>& bytes, uint8_t** out
 }
 
 } // namespace
+
+uasset_status uasset_package_encode_world_native_full(const uasset_package* package,
+                                                      const uasset_world_native_encode_info* info,
+                                                      uint8_t** out_data, size_t* out_size,
+                                                      uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || info == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package, info and outputs are required", GSection);
+            }
+            if (info->struct_size != sizeof(uasset_world_native_encode_info)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Invalid uasset_world_native_encode_info struct_size",
+                                    GSection);
+            }
+            if ((info->level_count != 0U && info->level_refs == nullptr) ||
+                (info->line_batcher_count != 0U && info->line_batcher_refs == nullptr) ||
+                (info->extra_referenced_object_count != 0U &&
+                 info->extra_referenced_object_refs == nullptr) ||
+                (info->streaming_level_count != 0U && info->streaming_level_refs == nullptr) ||
+                (info->opaque_tail == nullptr && info->opaque_tail_size != 0U)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Missing reference arrays", GSection);
+            }
+            const std::size_t array_limit =
+                libuasset::bounded_limit(libuasset::effective_max_entries(package->package.limits),
+                                         libuasset::world_prefix_layout::GMaxLevelRefs);
+            if (info->level_count > array_limit || info->line_batcher_count > array_limit ||
+                info->extra_referenced_object_count > array_limit ||
+                info->streaming_level_count > array_limit) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "UWorld reference array count exceeds limit", GSection);
+            }
+            FString url;
+            libuasset::Status converted = from_public_fstring(info->url, url);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            FString pie_name;
+            converted = from_public_fstring(info->pie_original_world_name, pie_name);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            libuasset::WorldNativeEncodeInput input;
+            input.archive_mode = info->archive_mode;
+            input.flags = info->flags;
+            input.persistent_level = info->persistent_level;
+            input.legacy_savegame_summary_ref = info->legacy_savegame_summary_ref;
+            input.levels = info->level_count == 0U
+                               ? std::span<const std::int32_t>()
+                               : std::span<const std::int32_t>(info->level_refs, info->level_count);
+            input.current_level = info->current_level;
+            input.url = &url;
+            input.net_driver = info->net_driver;
+            input.line_batchers = info->line_batcher_count == 0U
+                                      ? std::span<const std::int32_t>()
+                                      : std::span<const std::int32_t>(info->line_batcher_refs,
+                                                                      info->line_batcher_count);
+            input.physics_field = info->physics_field;
+            input.game_state = info->game_state;
+            input.authority_game_mode = info->authority_game_mode;
+            input.network_manager = info->network_manager;
+            input.navigation_system = info->navigation_system;
+            input.avoidance_manager = info->avoidance_manager;
+            input.extra_referenced_objects =
+                info->extra_referenced_object_count == 0U
+                    ? std::span<const std::int32_t>()
+                    : std::span<const std::int32_t>(info->extra_referenced_object_refs,
+                                                    info->extra_referenced_object_count);
+            input.streaming_levels =
+                info->streaming_level_count == 0U
+                    ? std::span<const std::int32_t>()
+                    : std::span<const std::int32_t>(info->streaming_level_refs,
+                                                    info->streaming_level_count);
+            for (std::size_t index = 0U; index < 3U; ++index) {
+                input.pie_origin_location[index] = info->pie_origin_location[index];
+                input.pie_requested_origin_location[index] =
+                    info->pie_requested_origin_location[index];
+            }
+            input.pie_original_world_name = &pie_name;
+            input.opaque_tail =
+                info->opaque_tail_size == 0U
+                    ? std::span<const std::uint8_t>()
+                    : std::span<const std::uint8_t>(info->opaque_tail, info->opaque_tail_size);
+            const ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_world_native_prefix_full(package->package, input);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected UWorld native full encode failure");
+}
 
 uasset_status uasset_package_encode_world_native(
     const uasset_package* package, uint32_t archive_mode, int32_t persistent_level,
@@ -262,7 +359,8 @@ uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
         [&]() -> uasset_status {
             if (package == nullptr || input == nullptr || out_data == nullptr ||
                 out_size == nullptr ||
-                (input->opaque_override_bytes == nullptr && input->opaque_override_size != 0U)) {
+                (input->opaque_override_bytes == nullptr && input->opaque_override_size != 0U) ||
+                (input->property_overrides == nullptr && input->property_override_count != 0U)) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, input and outputs are required", GSection);
             }
@@ -274,6 +372,11 @@ uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
             if (input->is_editor_only > 1U) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "bIsEditorOnly must be 0 or 1", GSection);
+            }
+            if (input->opaque_override_size != 0U) {
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                                    "Opaque PropertyOverrides bytes are not a tagged struct stream",
+                                    GSection);
             }
             libuasset::WpCellMappingEncoding mapping{};
             mapping.package = &package->package;
@@ -302,11 +405,61 @@ uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
             mapping.loaded_path = {input->loaded_path.index, input->loaded_path.number};
             mapping.is_editor_only = input->is_editor_only != 0U;
             mapping.property_override_count = input->property_override_count;
-            mapping.opaque_override_bytes =
-                input->opaque_override_size == 0U
-                    ? std::span<const std::uint8_t>()
-                    : std::span<const std::uint8_t>(input->opaque_override_bytes,
-                                                    input->opaque_override_size);
+            std::vector<FString> override_paths;
+            std::vector<std::vector<std::array<std::uint32_t, 4>>> override_container_paths;
+            std::vector<libuasset::WpCellPropertyOverrideEncoding> override_entries;
+            if (input->property_overrides != nullptr) {
+                if (input->property_override_count == 0U) {
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                        "PropertyOverrides pointer requires a count", GSection);
+                }
+                override_paths.resize(input->property_override_count);
+                override_container_paths.resize(input->property_override_count);
+                override_entries.resize(input->property_override_count);
+                for (uint32_t index = 0U; index < input->property_override_count; ++index) {
+                    const uasset_wp_cell_property_override& entry =
+                        input->property_overrides[index];
+                    if (entry.struct_size != 0U && entry.struct_size < sizeof(entry)) {
+                        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                            "Invalid uasset_wp_cell_property_override struct_size",
+                                            GSection);
+                    }
+                    if (entry.container_path_word_count % 4U != 0U ||
+                        (entry.container_path_words == nullptr &&
+                         entry.container_path_word_count != 0U)) {
+                        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                            "Invalid ContainerPath word array", GSection);
+                    }
+                    if (libuasset::c_api_detail::copy_public_fstring(
+                            entry.asset_path, override_paths[index], GSection, nullptr) !=
+                        UASSET_OK) {
+                        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                            "Invalid property override AssetPath FString",
+                                            GSection);
+                    }
+                    const std::size_t path_count = entry.container_path_word_count / 4U;
+                    override_container_paths[index].resize(path_count);
+                    for (std::size_t path_index = 0U; path_index < path_count; ++path_index) {
+                        for (std::size_t word = 0U; word < 4U; ++word) {
+                            override_container_paths[index][path_index][word] =
+                                entry.container_path_words[path_index * 4U + word];
+                        }
+                    }
+                }
+                for (uint32_t index = 0U; index < input->property_override_count; ++index) {
+                    const uasset_wp_cell_property_override& entry =
+                        input->property_overrides[index];
+                    libuasset::WpCellPropertyOverrideEncoding& converted = override_entries[index];
+                    for (std::size_t word = 0U; word < 4U; ++word) {
+                        converted.owner_container_id_words[word] =
+                            entry.owner_container_id_words[word];
+                    }
+                    converted.asset_path = override_paths[index];
+                    converted.package_name = {entry.package_name.index, entry.package_name.number};
+                    converted.container_path = override_container_paths[index];
+                }
+                mapping.property_overrides = override_entries;
+            }
             ValueResult<std::vector<std::uint8_t>> encoded =
                 libuasset::encode_wp_cell_object_mapping(mapping);
             if (!encoded) {

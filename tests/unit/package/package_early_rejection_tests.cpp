@@ -207,32 +207,23 @@ void test_early_rejection_order() {
         }
     }
     {
-        // Specifications/27 §2 step 7 rejects non-negative DataResourceOffset
-        // in strict mode, while lenient/suppress keep the documented 0 absent
-        // compatibility exception.
+        // Specifications/27 §2 step 7 rejects every non-negative DataResourceOffset
+        // including legacy 0 as cooked-only in every validation mode.
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kDataResourceOffset, 0U);
-        const libuasset::ValueResult<libuasset::Package> lenient =
-            load_with_source(bytes, "early-rejection.pkg", libuasset::ValidationMode::lenient);
-        CHECK(lenient.has_value());
-        if (lenient) {
-            CHECK(lenient->summary.data_resource_offset == 0);
-        }
-        const libuasset::ValueResult<libuasset::Package> suppressed = load_with_source(
-            bytes, "early-rejection.pkg", libuasset::ValidationMode::suppress_warnings);
-        CHECK(suppressed.has_value());
-        if (suppressed) {
-            CHECK(suppressed->summary.data_resource_offset == 0);
-        }
-        const libuasset::ValueResult<libuasset::Package> strict =
-            load_with_source(bytes, "early-rejection.pkg", libuasset::ValidationMode::strict);
-        CHECK(!strict.has_value());
-        if (!strict) {
-            check_early_error(strict.error(), libuasset::ErrorCategory::unsupported_cooked,
-                              "summary.DataResourceOffset", "strict-required=-1",
-                              "DataResourceOffset is non-negative (0)");
-            CHECK(strict.error().section == "summary");
-            CHECK(strict.error().has_offset && strict.error().offset == kDataResourceOffset);
+        for (const libuasset::ValidationMode mode :
+             {libuasset::ValidationMode::lenient, libuasset::ValidationMode::strict,
+              libuasset::ValidationMode::suppress_warnings}) {
+            const libuasset::ValueResult<libuasset::Package> loaded =
+                load_with_source(bytes, "early-rejection.pkg", mode);
+            CHECK(!loaded.has_value());
+            if (!loaded) {
+                check_early_error(loaded.error(), libuasset::ErrorCategory::unsupported_cooked,
+                                  "summary.DataResourceOffset", "absent-sentinel=-1",
+                                  "DataResourceOffset is non-negative (0)");
+                CHECK(loaded.error().section == "summary");
+                CHECK(loaded.error().has_offset && loaded.error().offset == kDataResourceOffset);
+            }
         }
     }
     {

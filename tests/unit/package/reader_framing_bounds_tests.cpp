@@ -113,7 +113,8 @@ void test_world_composition_lod_name_bounds() {
 void test_world_levels_count_bounds() {
     for (const bool swapped : {false, true}) {
         std::vector<std::uint8_t> payload;
-        append_i32(payload, 0, swapped);                    // PersistentLevel null
+        append_i32(payload, 0, swapped);                    // No object lazy GUID
+        append_i32(payload, -1, swapped);                   // PersistentLevel import ref
         append_i32(payload, GMalformedLevelCount, swapped); // Levels count with no entries
         world_asset_fixture::PackageOwner package =
             world_asset_fixture::make_class_package("/Script/Engine", "World", payload, 0);
@@ -130,7 +131,9 @@ void test_world_levels_count_bounds() {
         CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(native == nullptr);
         CHECK(std::string(error.section) == "world-levels");
-        CHECK(std::string(error.message).find("entries are truncated") != std::string::npos);
+        CHECK(std::string(error.message).find("UWorld Levels array is truncated") !=
+              std::string::npos);
+        CHECK(std::string(error.path) == "World.Levels");
     }
 }
 

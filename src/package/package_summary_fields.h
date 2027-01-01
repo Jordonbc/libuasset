@@ -257,8 +257,8 @@ Status header_prefix(Archive& archive, Summary& summary,
         return name_offset_status;
     }
     if constexpr (Archive::is_loading) {
-        const Status bound_status = tighten_summary_reader_bound(
-            archive, summary.name_count > 0, summary.name_offset);
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, summary.name_count > 0, summary.name_offset);
         if (!bound_status) {
             return bound_status;
         }
@@ -274,8 +274,7 @@ Status header_prefix(Archive& archive, Summary& summary,
         }
         if constexpr (Archive::is_loading) {
             const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.soft_object_paths_count > 0,
-                summary.soft_object_paths_offset);
+                archive, summary.soft_object_paths_count > 0, summary.soft_object_paths_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -312,9 +311,9 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
             return offset_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.gatherable_text_data_count > 0,
-                summary.gatherable_text_data_offset);
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.gatherable_text_data_count > 0,
+                                             summary.gatherable_text_data_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -396,8 +395,8 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
         return depends_status;
     }
     if constexpr (Archive::is_loading) {
-        const Status bound_status = tighten_summary_reader_bound(
-            archive, summary.export_count > 0, summary.depends_offset);
+        const Status bound_status =
+            tighten_summary_reader_bound(archive, summary.export_count > 0, summary.depends_offset);
         if (!bound_status) {
             return bound_status;
         }
@@ -412,9 +411,9 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
             return offset_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.soft_package_references_count > 0,
-                summary.soft_package_references_offset);
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.soft_package_references_count > 0,
+                                             summary.soft_package_references_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -454,9 +453,9 @@ Status fields_after_filter_probe(Archive& archive, Summary& summary, bool omit_f
             return offset_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.import_type_hierarchies_offset > 0,
-                summary.import_type_hierarchies_offset);
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.import_type_hierarchies_offset > 0,
+                                             summary.import_type_hierarchies_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -828,8 +827,7 @@ Status trailing_fields(Archive& archive, Summary& summary,
         }
         if constexpr (Archive::is_loading) {
             const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.preload_dependency_count > 0,
-                summary.preload_dependency_offset);
+                archive, summary.preload_dependency_count > 0, summary.preload_dependency_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -851,9 +849,8 @@ Status trailing_fields(Archive& archive, Summary& summary,
             return toc_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status =
-                tighten_summary_reader_bound(archive, summary.payload_toc_offset > 0,
-                                             summary.payload_toc_offset);
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.payload_toc_offset > 0, summary.payload_toc_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -872,9 +869,8 @@ Status trailing_fields(Archive& archive, Summary& summary,
             return resource_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status =
-                tighten_summary_reader_bound(archive, summary.data_resource_offset > 0,
-                                             summary.data_resource_offset);
+            const Status bound_status = tighten_summary_reader_bound(
+                archive, summary.data_resource_offset > 0, summary.data_resource_offset);
             if (!bound_status) {
                 return bound_status;
             }
@@ -922,9 +918,8 @@ Status tail_fields_block(Archive& archive, Summary& summary,
         return bulk_status;
     }
     if constexpr (Archive::is_loading) {
-        const Status bound_status =
-            tighten_summary_reader_bound(archive, summary.bulk_data_start_offset > 0,
-                                         summary.bulk_data_start_offset);
+        const Status bound_status = tighten_summary_reader_bound(
+            archive, summary.bulk_data_start_offset > 0, summary.bulk_data_start_offset);
         if (!bound_status) {
             return bound_status;
         }
@@ -935,9 +930,9 @@ Status tail_fields_block(Archive& archive, Summary& summary,
             return world_tile_status;
         }
         if constexpr (Archive::is_loading) {
-            const Status bound_status = tighten_summary_reader_bound(
-                archive, summary.world_tile_info_data_offset > 0,
-                summary.world_tile_info_data_offset);
+            const Status bound_status =
+                tighten_summary_reader_bound(archive, summary.world_tile_info_data_offset > 0,
+                                             summary.world_tile_info_data_offset);
             if (!bound_status) {
                 return bound_status;
             }

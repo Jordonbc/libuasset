@@ -188,28 +188,9 @@ Status validate_used_custom_versions(const PackageSummary& finalized,
             error.no_output = true;
             return std::unexpected(std::move(error));
         }
-        const std::optional<RegisteredCustomVersion> registered =
-            find_registered_custom_version(item.key);
-        if (!registered.has_value() || !registered->has_latest_supported) {
-            continue;
-        }
-        if (*final_version < 0 || *final_version > registered->latest_supported) {
-            Error error = make_error(
-                ErrorCategory::unsupported_version,
-                "Custom version " + std::string(registered->name) +
-                    " used during serialization is outside writer support bounds",
-                "custom-versions", custom_version_field_offset(finalized, item.key, summary_offset),
-                custom_version_path(item.key),
-                "range=0.." + std::to_string(registered->latest_supported));
-            error.custom_version.present = true;
-            error.custom_version.key_words[0] = item.key.a;
-            error.custom_version.key_words[1] = item.key.b;
-            error.custom_version.key_words[2] = item.key.c;
-            error.custom_version.key_words[3] = item.key.d;
-            error.custom_version.stored_version = *final_version;
-            error.custom_version.allowed_bound = registered->latest_supported;
-            error.custom_version.has_allowed_bound = true;
-            return std::unexpected(std::move(error));
+        const Status version_status = validate_custom_version(item.key, *final_version, nullptr);
+        if (!version_status) {
+            return version_status;
         }
     }
     return {};
@@ -262,9 +243,9 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
             }
         }
     }
-    if (summary.data_resource_offset < GAbsentResourceOffset || summary.data_resource_offset > 0) {
+    if (summary.data_resource_offset != GAbsentResourceOffset) {
         return std::unexpected(write_validation_error(
-            "DataResourceOffset must be absent (-1 or legacy 0) for uncooked writes",
+            "DataResourceOffset must be the -1 absent sentinel for uncooked writes",
             "summary.data_resource_offset",
             package.summary_range.end >= sizeof(std::uint32_t)
                 ? package.summary_range.end - sizeof(std::uint32_t)
@@ -286,6 +267,33 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
             package.summary_range.end >= 4U * sizeof(std::uint32_t)
                 ? package.summary_range.end - 4U * sizeof(std::uint32_t)
                 : 0U));
+    }
+    if (package.depends_map.present) {
+        if (package.depends_map.export_dependencies.size() != final_exports.size()) {
+            return std::unexpected(
+                write_validation_error("Final DependsMap array count does not match ExportCount",
+                                       "depends-map", offsets.depends_offset));
+        }
+        for (std::size_t export_index = 0U; export_index < final_exports.size(); ++export_index) {
+            for (std::int32_t dependency : package.depends_map.export_dependencies[export_index]) {
+                if (dependency == 0) {
+                    return std::unexpected(
+                        write_validation_error("Final DependsMap entry is a null package index",
+                                               "depends-map", offsets.depends_offset));
+                }
+                const Status dependency_status =
+                    validate_package_index(dependency, summary.export_count, summary.import_count,
+                                           "dependency", offsets.depends_offset);
+                if (!dependency_status) {
+                    Error error = dependency_status.error();
+                    error.section = "depends-map";
+                    error.offset = offsets.depends_offset;
+                    error.has_offset = true;
+                    error.no_output = true;
+                    return std::unexpected(std::move(error));
+                }
+            }
+        }
     }
     const std::uint64_t header_size = offsets.total_header_size;
     Status status = check_span("name", offsets.name_offset, blobs.names.size(), header_size);

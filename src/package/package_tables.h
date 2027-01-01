@@ -408,6 +408,7 @@ class ImportTable {
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal observations.
      * @param end_offset Receives the table end offset.
+     * @param export_count Number of exports for OuterIndex range validation.
      * @param filter_editor_only True when editor-only data filtering is active,
      *        enabling defensive filtered-save PackageName normalization.
      * @return Empty Status on success or a structural error.
@@ -415,7 +416,8 @@ class ImportTable {
     Status read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
                 const PackageFileVersion& versions, const NameTable& names,
                 std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics,
-                std::uint64_t& end_offset, bool filter_editor_only = false);
+                std::uint64_t& end_offset, std::int32_t export_count,
+                bool filter_editor_only = false);
     /** Serializes the import table using version-dependent fields. */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 
@@ -718,12 +720,14 @@ class ExportTable {
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal observations.
      * @param end_offset Receives the table end offset.
+     * @param import_count Number of imports for ClassIndex/SuperIndex/TemplateIndex/OuterIndex
+     *        range validation.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
                 const PackageFileVersion& versions, const NameTable& names,
                 std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics,
-                std::uint64_t& end_offset);
+                std::uint64_t& end_offset, std::int32_t import_count);
     /** Serializes the export table using version-dependent fields. */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 

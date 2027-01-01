@@ -265,9 +265,14 @@ void test_static_mesh_export_writer() {
 }
 
 void test_audio_export_writer() {
-    const uint8_t payload[] = {1U, 2U, 3U};
     const uint32_t data_guid[4]{0x01020304U, 0x05060708U, 0x090A0B0CU, 0x0D0E0F10U};
     for (const bool swapped : {false, true}) {
+        std::vector<uint8_t> payload;
+        word(payload, 1U, swapped);
+        word(payload, 0U, swapped);
+        word(payload, 0U, swapped);
+        for (size_t index = 0U; index < 8U; ++index)
+            payload.push_back(0U);
         Owner p = make_package(swapped, 1018U);
         CHECK(p != nullptr);
         if (!p)
@@ -279,8 +284,8 @@ void test_audio_export_writer() {
         wave.flags = flags;
         for (size_t i = 0; i < 4U; ++i)
             wave.compressed_data_guid_words[i] = data_guid[i];
-        wave.opaque_payload = payload;
-        wave.opaque_payload_size = sizeof(payload);
+        wave.opaque_payload = payload.data();
+        wave.opaque_payload_size = payload.size();
         uint8_t* raw = nullptr;
         size_t size = 0U;
         CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size,
@@ -290,7 +295,7 @@ void test_audio_export_writer() {
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
         word(expected, flags, swapped);
-        expected.insert(expected.end(), payload, payload + sizeof(payload));
+        expected.insert(expected.end(), payload.begin(), payload.end());
         append_guid(expected, data_guid, swapped);
         CHECK(equal_bytes(take_bytes(raw, size), expected));
 
@@ -306,25 +311,25 @@ void test_audio_export_writer() {
         word(expected, flags, swapped);
         word(expected, N_LEGACY_COMPRESSION, swapped);
         word(expected, 1U, swapped);
-        expected.insert(expected.end(), payload, payload + sizeof(payload));
+        expected.insert(expected.end(), payload.begin(), payload.end());
         append_guid(expected, data_guid, swapped);
         CHECK(equal_bytes(take_bytes(raw, size), expected));
 
         // USoundCue without and with strip/graph prefix.
         uasset_sound_cue_export_write_desc cue{};
         cue.struct_size = sizeof(cue);
-        cue.opaque_tail = payload;
-        cue.opaque_tail_size = sizeof(payload);
+        cue.opaque_tail = payload.data();
+        cue.opaque_tail_size = payload.size();
         CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
               UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
-        expected.insert(expected.end(), payload, payload + sizeof(payload));
+        expected.insert(expected.end(), payload.begin(), payload.end());
         CHECK(equal_bytes(take_bytes(raw, size), expected));
         cue.has_strip_and_graph_gate = 1U;
-        cue.global_strip_flags = 0x05U;
+        cue.global_strip_flags = 0x04U;
         cue.class_strip_flags = 0xA5U;
         cue.sound_cue_graph_ref = -2;
         CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
@@ -333,11 +338,26 @@ void test_audio_export_writer() {
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
-        expected.push_back(0x05U);
+        expected.push_back(0x04U);
         expected.push_back(0xA5U);
         i32(expected, -2, swapped);
-        expected.insert(expected.end(), payload, payload + sizeof(payload));
+        expected.insert(expected.end(), payload.begin(), payload.end());
         CHECK(equal_bytes(take_bytes(raw, size), expected));
+        cue.global_strip_flags = 0x05U;
+        cue.sound_cue_graph_ref = 0;
+        CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
+              UASSET_OK);
+        expected.clear();
+        append_root(expected, swapped, 1018U);
+        append_none(expected, swapped);
+        append_marker(expected, false, nullptr, swapped);
+        expected.push_back(0x05U);
+        expected.push_back(0xA5U);
+        expected.insert(expected.end(), payload.begin(), payload.end());
+        CHECK(equal_bytes(take_bytes(raw, size), expected));
+        cue.sound_cue_graph_ref = -2;
+        CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
     Owner p = make_package(false, 1018U);
     if (!p)

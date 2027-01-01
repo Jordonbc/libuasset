@@ -40,7 +40,7 @@ constexpr std::int32_t kBeforePreloadGateUe4 = 506;
 constexpr std::int32_t kPreloadGateUe4 = 507;
 constexpr std::int32_t kLegacyFileVersion = -9;
 constexpr std::int32_t kLegacyVersionWithoutUe5Field = -7;
-constexpr std::int32_t kExportClassIndex = -2;
+constexpr std::int32_t kExportClassIndex = -1;
 constexpr std::int32_t kExportSuperIndex = 0;
 constexpr std::int32_t kExportOuterIndex = 1;
 constexpr std::int32_t kExportSerialSize = 64;
@@ -182,7 +182,7 @@ void test_export_dependency_fields_wire_gate() {
             const libuasset::Status status =
                 table.read(reader, 1, static_cast<std::int32_t>(kExportTableOffset), versions,
                            make_export_names(), bytes.size(), libuasset::ParseLimits{}, diagnostics,
-                           end_offset);
+                           end_offset, 1);
             CHECK(status.has_value());
             if (!status) {
                 continue;

@@ -432,13 +432,22 @@ void test_descriptor_exact_probes() {
                              uasset_string_release(&subpath);
                              return status;
                          });
+        check_zero_alloc("uasset_wp_actor_descriptor_get_component_base_class",
+                         [old_descriptor](uasset_error* error) {
+                             uasset_wp_asset_path_ref base_class{};
+                             const uasset_status status =
+                                 uasset_wp_actor_descriptor_get_component_base_class(
+                                     old_descriptor, 0U, &base_class, error);
+                             CHECK(status == UASSET_OK && base_class.has_package_name == 1U);
+                             return status;
+                         });
         check_zero_alloc(
             "uasset_wp_actor_descriptor_get_opaque_tail", [old_descriptor](uasset_error* error) {
                 const uint8_t* data = nullptr;
                 size_t size = 0U;
                 const uasset_status status =
                     uasset_wp_actor_descriptor_get_opaque_tail(old_descriptor, &data, &size, error);
-                CHECK(status == UASSET_OK && data != nullptr && size > 0U);
+                CHECK(status == UASSET_OK && data == nullptr && size == 0U);
                 return status;
             });
         check_zero_alloc(
@@ -446,7 +455,7 @@ void test_descriptor_exact_probes() {
                 uasset_string reason{};
                 const uasset_status status =
                     uasset_wp_actor_descriptor_get_tail_reason(old_descriptor, &reason, error);
-                CHECK(status == UASSET_OK && reason.length > 0U);
+                CHECK(status == UASSET_OK && reason.data != nullptr && reason.length == 0U);
                 uasset_string_release(&reason);
                 return status;
             });

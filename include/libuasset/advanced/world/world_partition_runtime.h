@@ -140,27 +140,58 @@ typedef struct uasset_wp_cell_mapping_info {
 } uasset_wp_cell_mapping_info;
 
 /**
- * Decodes one FWorldPartitionRuntimeCellObjectMapping record.
+ * Decodes one FWorldPartitionRuntimeCellObjectMapping tagged struct stream.
  *
- * Decodes the documented field order through bIsEditorOnly and the
- * PropertyOverrides array count. PropertyOverrides element layout is not
- * specified, so its remaining bytes are preserved opaque with exact offsets.
- * Package provides byte order, name validation and the FileVersionUE5 LWC
- * gate for transforms.
+ * The input is one nested UScriptStruct tagged property stream (no root
+ * class-control byte, modern UE5 >= 1012 complete type-name tags, terminated
+ * by None), not a flat native record. PropertyOverrides is decoded only for
+ * its array count; its tagged elements and any bytes after the mapping's None
+ * terminator are reported through the opaque tail. Package provides byte
+ * order, name validation and the FileVersionUE5 LWC gate for transforms.
+ * Legacy tags and cooked/filtered packages fail closed.
+ *
+ * @param package Non-NULL package handle.
+ * @param data Pointer to tagged struct stream bytes; may be NULL when size is zero.
+ * @param size Input byte count.
+ * @param out_info Non-NULL destination receiving the decoded mapping fields.
+ * @param out_consumed Required output receiving the exact bytes consumed.
+ * @param out_opaque_data Receives the borrowed opaque tail pointer.
+ * @param out_opaque_size Receives the opaque tail byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
  */
 UASSET_API uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
     const uasset_package* package, const uint8_t* data, size_t size,
     uasset_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
     size_t* out_opaque_size, uasset_error* error);
 
+/** One structured FWorldPartitionRuntimeCellPropertyOverride input. */
+typedef struct uasset_wp_cell_property_override {
+    /** Size of this structure in bytes, set to sizeof(uasset_wp_cell_property_override). */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** OwnerContainerID FGuid words A..D. */
+    uint32_t owner_container_id_words[4];
+    /** AssetPath FString; NULL means canonical empty. */
+    const uasset_fstring_value* asset_path;
+    /** PackageName FName reference. */
+    uasset_name_ref package_name;
+    /** ContainerPath FGuid array words (four uint32 words per entry). */
+    const uint32_t* container_path_words;
+    /** Number of FGuid words in container_path_words (count * 4). */
+    size_t container_path_word_count;
+} uasset_wp_cell_property_override;
+
 /**
  * Caller-owned field values for FWorldPartitionRuntimeCellObjectMapping.
  *
  * All FName references index the package name table. Transform arrays contain
  * rotation[4], translation[3], scale[3] in FQuat/XYZ order; values are doubles
- * and converted to float when the package is pre-LWC. Opaque_override_bytes
- * are appended verbatim after PropertyOverrides count, which must be set by
- * the caller to the number of entries represented by those bytes.
+ * and converted to float when the package is pre-LWC. PropertyOverrides is a
+ * tagged array: set property_overrides to structured entries and
+ * property_override_count to the entry count. Opaque raw override bytes are
+ * rejected because they cannot form a tagged struct stream.
  */
 typedef struct uasset_wp_cell_mapping_encode_input {
     /** Size of this structure in bytes, or zero. */
@@ -198,20 +229,31 @@ typedef struct uasset_wp_cell_mapping_encode_input {
     uint8_t is_editor_only;
     /** Reserved padding; zero. */
     uint8_t reserved2[3];
-    /** PropertyOverrides entry count; element framing is opaque. */
+    /** PropertyOverrides entry count matching property_overrides. */
     uint32_t property_override_count;
-    /** Exact stored PropertyOverrides/trailing bytes. */
+    /** Legacy opaque override bytes; must be NULL/0 for tagged encoding. */
     const uint8_t* opaque_override_bytes;
     size_t opaque_override_size;
+    /** Structured PropertyOverrides entries (borrowed for the call). */
+    const uasset_wp_cell_property_override* property_overrides;
 } uasset_wp_cell_mapping_encode_input;
 
 /**
- * Encodes FWorldPartitionRuntimeCellObjectMapping through PropertyOverrides.
+ * Encodes FWorldPartitionRuntimeCellObjectMapping as a tagged struct stream.
  *
- * Uses package byte order, name validation and the LWC transform width gate.
- * PropertyOverrides element layout is unspecified and therefore never
- * synthesized; opaque_override_bytes are copied verbatim after the declared
- * count. Outputs remain unchanged on failure.
+ * Emits the documented nested tagged property stream (no root class-control
+ * byte, UE5 >= 1012 complete type-name tags, None terminator), including
+ * structured PropertyOverrides elements. Uses package byte order, name
+ * validation, required tag/type names in the package name table, and the LWC
+ * transform width gate. Legacy tags, cooked/filtered packages and opaque
+ * override bytes fail closed. Outputs remain unchanged on failure.
+ *
+ * @param package Non-NULL package handle.
+ * @param input Non-NULL caller-owned mapping field values.
+ * @param out_data Receives malloc-owned output released with uasset_buffer_release.
+ * @param out_size Receives output byte count.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
  */
 UASSET_API uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
     const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input,

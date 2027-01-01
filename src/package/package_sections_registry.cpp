@@ -311,10 +311,19 @@ Status validate_programmatic_package(const Package& package) {
         for (const std::vector<std::int32_t>& dependencies :
              package.depends_map.export_dependencies) {
             for (std::int32_t dependency : dependencies) {
+                if (dependency == 0) {
+                    return std::unexpected(make_error(
+                        ErrorCategory::malformed_structure,
+                        "DependsMap entry is a null package index; no output was produced",
+                        "depends-map"));
+                }
                 status = validate_package_index(dependency, export_count, import_count,
                                                 "DependsMap entry", 0);
                 if (!status) {
-                    return status;
+                    Error error = status.error();
+                    error.section = "depends-map";
+                    error.no_output = true;
+                    return std::unexpected(std::move(error));
                 }
             }
         }
@@ -408,10 +417,10 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         return offset_status;
     }
     if (payload_lower_limit != 0U && parsed.offset < payload_lower_limit) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Thumbnail table offset points inside the package summary", "thumbnails",
-            parsed.offset));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Thumbnail table offset points inside the package summary", "thumbnails",
+                       parsed.offset));
     }
     BinaryReader table_reader;
     const Status reader_status =
@@ -457,10 +466,10 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
             return payload_offset_status;
         }
         if (section_starts.empty() && payload_offset < payload_lower) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Thumbnail payload offset points inside the package summary", "thumbnails",
-                payload_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Thumbnail payload offset points inside the package summary",
+                           "thumbnails", payload_offset));
         }
         const std::uint64_t section_limit =
             section_starts.empty()
@@ -468,16 +477,16 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                 : section_upper_bound(payload_offset, header_limit, section_starts);
         if (!section_starts.empty()) {
             if (payload_offset >= parsed.offset) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Thumbnail payload offset is not before the thumbnail table", "thumbnails",
-                    payload_offset));
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Thumbnail payload offset is not before the thumbnail table",
+                               "thumbnails", payload_offset));
             }
             if (section_limit > parsed.offset) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Thumbnail payload window crosses the thumbnail table", "thumbnails",
-                    payload_offset));
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Thumbnail payload window crosses the thumbnail table", "thumbnails",
+                               payload_offset));
             }
         }
         payload_starts.push_back(payload_offset);

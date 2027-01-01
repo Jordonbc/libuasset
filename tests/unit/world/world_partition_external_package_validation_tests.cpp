@@ -266,8 +266,6 @@ std::vector<std::uint8_t> build_soft_path_descriptor(bool swapped, std::uint32_t
     DescriptorWriter writer;
     writer.swapped = swapped;
     writer.u32(0U);
-    writer.name(0U);
-    writer.name(0U);
     writer.zeros(kGuidBytes);
     writer.zeros(168U);
     writer.u8(0U);
@@ -309,9 +307,6 @@ std::vector<std::uint8_t> build_hard_fname_descriptor(bool swapped,
     DescriptorWriter writer;
     writer.swapped = swapped;
     writer.u32(0U);
-    writer.name(0U);
-    writer.name(0U);
-    writer.zeros(kGuidBytes);
     writer.zeros(kGuidBytes);
     writer.zeros(kBoundsValidityVectorBytes);
     writer.u8(0U);

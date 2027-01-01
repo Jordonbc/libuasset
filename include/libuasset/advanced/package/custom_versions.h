@@ -62,10 +62,12 @@ UASSET_API uasset_status uasset_package_declare_custom_version(uasset_package* p
  * A repeated identical registration is idempotent. A conflicting descriptor for
  * an already-registered key (including built-in keys) is rejected with
  * UASSET_ERROR_INVALID_ARGUMENT without changing the existing entry. When
- * has_latest_supported is nonzero, negative stored values are malformed and
- * values above latest_supported are unsupported; otherwise the revision is
- * unbounded (preserved signed int32). The name must be non-empty and is copied.
- * This does not alter any already-open package.
+ * has_latest_supported is nonzero, stored values above latest_supported are
+ * rejected as unsupported newer versions; older values (including negative
+ * signed int32 values) remain valid because Invalid is validator-driven rather
+ * than a sign check. This entry point installs no validator predicate, so any
+ * stored int32 at or below latest_supported is accepted. The name must be
+ * non-empty and is copied. This does not alter any already-open package.
  */
 UASSET_API uasset_status uasset_custom_version_register(uasset_custom_version_key key,
                                                         const char* name, int32_t latest_supported,

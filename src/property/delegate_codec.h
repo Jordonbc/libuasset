@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -12,6 +13,7 @@
 #include "core/error.h"
 #include "core/versioning.h"
 #include "package/package_tables.h"
+#include "property/property_values.h"
 
 namespace libuasset {
 
@@ -81,6 +83,47 @@ class DelegatePayloadDecoder {
                           std::uint32_t& schema_kind, std::uint64_t& scalar,
                           std::optional<std::string>& text, std::uint64_t& consumed) = 0;
 };
+
+/** One descriptor in a dynamic delegate payload schema descriptor array. */
+struct DelegatePayloadFieldDescriptor {
+    /** Parameter FName reference. */
+    NameRef field_name{};
+    /** Property class/type name FName reference. */
+    NameRef property_type_name{};
+    /** Supplementary type path FName, or None for simple types. */
+    NameRef extended_type_name{};
+    /** Recursive container inner field descriptors. */
+    std::vector<DelegatePayloadFieldDescriptor> inner_fields;
+};
+
+/** C-neutral caller description of one dynamic delegate payload field. */
+struct DelegatePayloadEncodeField {
+    /** Parameter name reference; None permitted for container inner fields. */
+    NameRef field_name{};
+    /** Property type/class name reference. */
+    NameRef property_type_name{};
+    /** Supplementary type path reference, or None. */
+    NameRef extended_type_name{};
+    /** Direct binary value wire bytes for this field. */
+    std::span<const std::uint8_t> value_wire;
+    /** Recursive inner descriptors for container fields. */
+    std::vector<DelegatePayloadEncodeField> inner_fields;
+};
+
+/** Decodes one built-in schema descriptor array plus binary payload data. */
+ValueResult<DecodedPropertyValue>
+decode_builtin_payload_document(const Package& package, std::span<const std::uint8_t> bytes,
+                                std::uint64_t& consumed);
+
+/** Creates the built-in schema-derived direct-binary payload decoder. */
+std::unique_ptr<DelegatePayloadDecoder> make_builtin_payload_decoder(const Package& package);
+
+/**
+ * Encodes one dynamic delegate payload: schema descriptor array followed by
+ * binary field data in schema field order, with no length prefix.
+ */
+ValueResult<std::vector<std::uint8_t>>
+encode_builtin_payload(const Package& package, std::span<const DelegatePayloadEncodeField> fields);
 
 /** One decoded multicast entry with its exact wire extent. */
 struct DecodedMulticastEntry {

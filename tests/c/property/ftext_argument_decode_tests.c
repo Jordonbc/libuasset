@@ -271,7 +271,7 @@ static void test_argument_provenance_gates(void) {
 
     /* A stored nonzero FEditorObjectVersion leaves the variant ordinal unresolved. */
     const uasset_custom_version_key editor = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
-    CHECK(uasset_package_declare_custom_version(package, editor, 64, NULL) == UASSET_OK);
+    CHECK(uasset_package_declare_custom_version(package, editor, 40, NULL) == UASSET_OK);
     uasset_ftext_decode_gates auto_variant;
     memset(&auto_variant, 0, sizeof(auto_variant));
     auto_variant.struct_size = sizeof(auto_variant);

@@ -16,6 +16,7 @@
 #include "format/binary_types.h"
 #include "format/serialization_archive.h"
 #include "package/package.h"
+#include "world/world_partition_runtime_mapping.h"
 
 namespace libuasset::world_prefix_layout {
 
@@ -28,6 +29,24 @@ inline constexpr const char* GWorldSerializationSection = "world-serialization";
 inline constexpr std::uint32_t GWorldArchiveModeLoadingSaving = 0U;
 inline constexpr std::uint32_t GWorldArchiveModeNonLoading = 1U;
 inline constexpr std::uint32_t GWorldArchiveModeLegacyEditors = 2U;
+
+/** Explicit UWorld native gate flags for gates without listed numeric ordinals.
+ * shortcut: caller supplies legacy gate selection because the specifications name these
+ * UE4 ordinals without numeric values; upgrade when gate ordinals are verified.
+ */
+inline constexpr std::uint32_t GWorldNativeFlagLegacyEditorViews = 0x1U;
+inline constexpr std::uint32_t GWorldNativeFlagLegacySavegameSummary = 0x2U;
+inline constexpr std::uint32_t GWorldNativeFlagPieDuplicate = 0x4U;
+inline constexpr std::uint32_t GWorldNativeFlagPersistentSaveEditor = 0x8U;
+inline constexpr std::uint32_t GWorldNativeFlagKnownFlags = 0xFU;
+
+/** Explicit ULevel native gate flags for gate-directed branches. */
+inline constexpr std::uint32_t GLevelNativeFlagLegacyTransArray = 0x1U;
+inline constexpr std::uint32_t GLevelNativeFlagTransacting = 0x2U;
+inline constexpr std::uint32_t GLevelNativeFlagPieDuplicate = 0x4U;
+inline constexpr std::uint32_t GLevelNativeFlagLegacyLoadBlocks = 0x8U;
+inline constexpr std::uint32_t GLevelNativeFlagFilterEditorOnly = 0x10U;
+inline constexpr std::uint32_t GLevelNativeFlagKnownFlags = 0x1FU;
 
 /** UWorldPartition archive layout modes (wire-layout choice, not I/O direction). */
 inline constexpr std::uint32_t GWorldPartitionArchiveModeNormal = 0U;
@@ -103,6 +122,15 @@ struct RuntimeCellDataPrefixWire {
     std::size_t consumed = 0U;
 };
 
+/** One FWorldPartitionRuntimeCellPropertyOverride record. */
+struct RuntimeCellPropertyOverrideWire {
+    std::array<std::uint32_t, 4> owner_container_id_words{};
+    FString asset_path;
+    std::string asset_path_text;
+    NameRef package_name{};
+    std::vector<std::array<std::uint32_t, 4>> container_path;
+};
+
 /** Shared runtime cell object mapping field state. */
 struct RuntimeCellMappingWire {
     NameRef package_name{};
@@ -124,6 +152,7 @@ struct RuntimeCellMappingWire {
     NameRef loaded_path{};
     bool is_editor_only = false;
     std::uint32_t property_override_count = 0U;
+    std::vector<RuntimeCellPropertyOverrideWire> property_overrides;
     std::uint64_t opaque_tail_offset = 0U;
     std::uint64_t opaque_tail_size = 0U;
     std::span<const std::uint8_t> opaque_override_bytes;
@@ -452,76 +481,125 @@ Status transfer_runtime_cell_data_prefix(Archive& archive, RuntimeCellDataPrefix
     return {};
 }
 
+template <SerializationArchive Archive, bool ParseOverrides>
+Status transfer_runtime_cell_mapping_impl(Archive& archive, const Package& package,
+                                          RuntimeCellMappingWire& wire, const char* load_section) {
+    if constexpr (Archive::is_loading) {
+        const std::uint64_t start = archive.position();
+        const std::span<const std::uint8_t> remaining(
+            archive.reader().data() + start, static_cast<std::size_t>(archive.remaining()));
+        const ValueResult<RuntimeCellMappingTaggedDecodeResult> decoded =
+            decode_wp_runtime_cell_mapping_tagged(package, remaining, load_section, ParseOverrides);
+        if (!decoded) {
+            return std::unexpected(decoded.error());
+        }
+        wire.package_name = decoded->mapping.package_name;
+        wire.path = decoded->mapping.path;
+        wire.base_class_package_name = decoded->mapping.base_class_package_name;
+        wire.base_class_name = decoded->mapping.base_class_name;
+        wire.native_class_package_name = decoded->mapping.native_class_package_name;
+        wire.native_class_name = decoded->mapping.native_class_name;
+        wire.container_id_words = decoded->mapping.container_id_words;
+        for (std::size_t i = 0U; i < 4U; ++i) {
+            wire.container_rotation[i] = decoded->mapping.container_rotation[i];
+            wire.editor_parent_rotation[i] = decoded->mapping.editor_parent_rotation[i];
+        }
+        for (std::size_t i = 0U; i < 3U; ++i) {
+            wire.container_translation[i] = decoded->mapping.container_translation[i];
+            wire.container_scale[i] = decoded->mapping.container_scale[i];
+            wire.editor_parent_translation[i] = decoded->mapping.editor_parent_translation[i];
+            wire.editor_parent_scale[i] = decoded->mapping.editor_parent_scale[i];
+        }
+        wire.container_package = decoded->mapping.container_package;
+        wire.world_package = decoded->mapping.world_package;
+        wire.actor_instance_guid_words = decoded->mapping.actor_instance_guid_words;
+        wire.loaded_path = decoded->mapping.loaded_path;
+        wire.is_editor_only = decoded->mapping.is_editor_only;
+        wire.property_override_count = decoded->property_override_count;
+        wire.property_overrides.clear();
+        if constexpr (ParseOverrides) {
+            wire.property_overrides.reserve(decoded->mapping.property_overrides.size());
+            for (const RuntimeCellTaggedOverride& entry : decoded->mapping.property_overrides) {
+                RuntimeCellPropertyOverrideWire converted;
+                converted.owner_container_id_words = entry.owner_container_id_words;
+                converted.asset_path = entry.asset_path;
+                converted.asset_path_text = entry.asset_path_text;
+                converted.package_name = entry.package_name;
+                converted.container_path = entry.container_path;
+                wire.property_overrides.push_back(std::move(converted));
+            }
+        }
+        wire.opaque_tail_offset = decoded->consumed;
+        wire.opaque_tail_size = decoded->opaque_tail_size;
+        return archive.skip(decoded->consumed);
+    } else {
+        if (wire.opaque_tail_size != 0U || wire.opaque_override_bytes.size() != 0U) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_operation,
+                "Runtime cell mapping opaque override bytes are not valid tagged struct data",
+                load_section, 0U, "WorldPartition.CellObjectMapping.PropertyOverrides", "tagged"));
+        }
+        RuntimeCellTaggedMapping mapping;
+        mapping.package_name = wire.package_name;
+        mapping.path = wire.path;
+        mapping.base_class_package_name = wire.base_class_package_name;
+        mapping.base_class_name = wire.base_class_name;
+        mapping.native_class_package_name = wire.native_class_package_name;
+        mapping.native_class_name = wire.native_class_name;
+        mapping.container_id_words = wire.container_id_words;
+        for (std::size_t i = 0U; i < 4U; ++i) {
+            mapping.container_rotation[i] = wire.container_rotation[i];
+            mapping.editor_parent_rotation[i] = wire.editor_parent_rotation[i];
+        }
+        for (std::size_t i = 0U; i < 3U; ++i) {
+            mapping.container_translation[i] = wire.container_translation[i];
+            mapping.container_scale[i] = wire.container_scale[i];
+            mapping.editor_parent_translation[i] = wire.editor_parent_translation[i];
+            mapping.editor_parent_scale[i] = wire.editor_parent_scale[i];
+        }
+        mapping.container_package = wire.container_package;
+        mapping.world_package = wire.world_package;
+        mapping.actor_instance_guid_words = wire.actor_instance_guid_words;
+        mapping.loaded_path = wire.loaded_path;
+        mapping.is_editor_only = wire.is_editor_only;
+        mapping.property_overrides.reserve(wire.property_overrides.size());
+        for (const RuntimeCellPropertyOverrideWire& entry : wire.property_overrides) {
+            RuntimeCellTaggedOverride converted;
+            converted.owner_container_id_words = entry.owner_container_id_words;
+            converted.asset_path = entry.asset_path;
+            converted.asset_path_text = entry.asset_path_text;
+            converted.package_name = entry.package_name;
+            converted.container_path = entry.container_path;
+            mapping.property_overrides.push_back(std::move(converted));
+        }
+        if (mapping.property_overrides.empty() && wire.property_override_count != 0U) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_operation,
+                "Runtime cell mapping PropertyOverrides count has no structured entries",
+                load_section, 0U, "WorldPartition.CellObjectMapping.PropertyOverrides", "tagged"));
+        }
+        const ValueResult<std::vector<std::uint8_t>> encoded =
+            encode_wp_runtime_cell_mapping_tagged(package, mapping, load_section);
+        if (!encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return archive.bytes(std::span<const std::uint8_t>(encoded->data(), encoded->size()));
+    }
+}
+
+/** Allocation-free opaque PropertyOverrides framing (current public API). */
 template <SerializationArchive Archive>
 Status transfer_runtime_cell_mapping(Archive& archive, const Package& package,
                                      RuntimeCellMappingWire& wire, const char* load_section) {
-    Status status = transfer_name_ref_field(archive, wire.package_name);
-    status = status ? transfer_name_ref_field(archive, wire.path) : status;
-    status = status ? transfer_name_ref_field(archive, wire.base_class_package_name) : status;
-    status = status ? transfer_name_ref_field(archive, wire.base_class_name) : status;
-    status = status ? transfer_name_ref_field(archive, wire.native_class_package_name) : status;
-    status = status ? transfer_name_ref_field(archive, wire.native_class_name) : status;
-    if (!status) {
-        return status;
-    }
-    status = transfer_guid_words_field(archive, wire.container_id_words);
-    if (!status) {
-        return status;
-    }
-    const bool wide = package.summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
-    status = transfer_transform_field(archive, wire.container_rotation, wire.container_translation,
-                                      wire.container_scale, wide);
-    if (!status) {
-        return status;
-    }
-    status =
-        transfer_transform_field(archive, wire.editor_parent_rotation,
-                                 wire.editor_parent_translation, wire.editor_parent_scale, wide);
-    if (!status) {
-        return status;
-    }
-    status = transfer_name_ref_field(archive, wire.container_package);
-    status = status ? transfer_name_ref_field(archive, wire.world_package) : status;
-    if (!status) {
-        return status;
-    }
-    status = transfer_guid_words_field(archive, wire.actor_instance_guid_words);
-    if (!status) {
-        return status;
-    }
-    status = transfer_name_ref_field(archive, wire.loaded_path);
-    if (!status) {
-        return status;
-    }
-    status = archive.bool32(wire.is_editor_only);
-    if (!status) {
-        return status;
-    }
-    if constexpr (Archive::is_loading) {
-        std::int32_t override_count = 0;
-        status = archive.i32(override_count);
-        const std::size_t max_entries =
-            bounded_limit(effective_max_entries(package.limits), GMaxEntries);
-        if (!status || override_count < 0 ||
-            static_cast<std::uint32_t>(override_count) > max_entries) {
-            return std::unexpected(bounded_limit_error(
-                ErrorCategory::malformed_structure, "PropertyOverrides array count is invalid",
-                load_section, "property_overrides", max_entries));
-        }
-        wire.property_override_count = static_cast<std::uint32_t>(override_count);
-        wire.opaque_tail_offset = archive.position();
-        wire.opaque_tail_size = archive.remaining();
-    } else {
-        status = archive.i32(static_cast<std::int32_t>(wire.property_override_count));
-        if (!status) {
-            return status;
-        }
-        status = archive.bytes(wire.opaque_override_bytes);
-        if (!status) {
-            return status;
-        }
-    }
-    return {};
+    return transfer_runtime_cell_mapping_impl<Archive, false>(archive, package, wire, load_section);
+}
+
+/** Structured PropertyOverrides decode for conformance callers. */
+template <SerializationArchive Archive>
+Status transfer_runtime_cell_mapping_overrides(Archive& archive, const Package& package,
+                                               RuntimeCellMappingWire& wire,
+                                               const char* load_section) {
+    return transfer_runtime_cell_mapping_impl<Archive, true>(archive, package, wire, load_section);
 }
 
 } // namespace libuasset::world_prefix_layout

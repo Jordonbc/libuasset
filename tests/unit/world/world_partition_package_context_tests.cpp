@@ -60,7 +60,7 @@ void test_package_resolves_documented_versions() {
     PackageOwner package = make_package_with_declared_versions(
         {kFortniteMainKey, kReleaseKey, kEditorKey, kBlueprintsKey, kCoreKey, kWorldSettingKey,
          kFortniteReleaseKey},
-        {273, 32, 32, 6, 4, 1, 30});
+        {273, 32, 32, 6, 4, 1, 21});
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -79,14 +79,14 @@ void test_package_resolves_documented_versions() {
     CHECK(versions.has_blueprints == 1U && versions.blueprints == 6);
     CHECK(versions.has_core == 1U && versions.core == 4);
     CHECK(versions.has_world_setting == 1U && versions.world_setting == 1);
-    CHECK(versions.has_fortnite_release == 1U && versions.fortnite_release == 30);
+    CHECK(versions.has_fortnite_release == 1U && versions.fortnite_release == 21);
     CHECK(versions.has_fortnite_season == 0U);
     CHECK(versions.has_ue5_release == 0U);
     CHECK(versions.has_ue5_main == 0U);
     CHECK(versions.has_ue5_special == 0U);
     CHECK(complete == 0U);
 
-    uint8_t is_complete = 1U;
+    uint8_t is_complete = 0U;
     CHECK(uasset_world_partition_versions_is_complete(&versions, &is_complete, nullptr) ==
           UASSET_OK);
     CHECK(is_complete == 0U);

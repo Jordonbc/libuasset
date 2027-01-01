@@ -40,8 +40,10 @@ std::string guid_base36(const std::uint32_t words[4]) {
 
 void test_actor_path_md5_guid_and_base36() {
     {
-        const std::uint32_t expected_words[4] = {0x5DEDD828U, 0xD1CB7C43U, 0x1403E2D0U,
-                                                 0xA58CB0EBU};
+        // Spec 20.1 §1.5: MD5 92360F3FEA91C456BAF5B9911FAEE6AC ->
+        // GUID words 3F0F3692-56C491EA-91B9F5BA-ACE6AE1F -> 3QEBH505691Z3P9SLL1LLJ95R.
+        const std::uint32_t expected_words[4] = {0x3F0F3692U, 0x56C491EAU, 0x91B9F5BAU,
+                                                 0xACE6AE1FU};
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(uasset_ofpa_actor_path_guid("/Game/Map.Map:PersistentLevel.Actor_1", words,
                                           nullptr) == UASSET_OK);
@@ -52,29 +54,65 @@ void test_actor_path_md5_guid_and_base36() {
         std::memset(key, 0x5A, sizeof(key));
         CHECK(uasset_ofpa_actor_key_base36("/Game/Map.Map:PersistentLevel.Actor_1", key, nullptr) ==
               UASSET_OK);
-        CHECK(base36_text(key) == "5K6U13DYS1L4SFVIB861F35D7");
+        CHECK(base36_text(key) == "3QEBH505691Z3P9SLL1LLJ95R");
         CHECK(std::strlen(key) == kBase36Characters);
         CHECK(uasset_ofpa_actor_key_base36("/GAME/MAP.MAP:PERSISTENTLEVEL.ACTOR_1", key, nullptr) ==
               UASSET_OK);
-        CHECK(base36_text(key) == "5K6U13DYS1L4SFVIB861F35D7");
+        CHECK(base36_text(key) == "3QEBH505691Z3P9SLL1LLJ95R");
     }
     {
-        const std::uint32_t expected_words[4] = {0xE71443E3U, 0x69510CC3U, 0xBC879821U,
-                                                 0x219C6A24U};
+        // Spec 20.1 §1.5 table rows (GUID words and Base36).
+        struct ActorVector {
+            const char* path;
+            std::uint32_t words[4];
+            const char* base36;
+        };
+        const ActorVector vectors[] = {
+            {"/Game/Maps/World.World:PersistentLevel.MyActor",
+             {0x8B0C3F3FU, 0x8C2C3831U, 0x57F38668U, 0x50BD4070U},
+             "88CMQ9UJI5YJQAOO20PYQKG34"},
+            {"/Temp/UEDPIE_0_World.World:PersistentLevel.Actor_2",
+             {0x655D0AC7U, 0xC37D3BE1U, 0x4EA07DB3U, 0x80E2D70EU},
+             "6018UMRIH9O33Q5HYOPEAZ572"},
+            {"/Game/Map.Map:PersistentLevel.Actor",
+             {0x7C010948U, 0x2B29F7B5U, 0x0E61EDE5U, 0x5E940EFAU},
+             "7CADJPJ5YI8SQYJTNH97MNRWA"},
+        };
+        for (const ActorVector& vector : vectors) {
+            std::uint32_t words[4] = {0U, 0U, 0U, 0U};
+            CHECK(uasset_ofpa_actor_path_guid(vector.path, words, nullptr) == UASSET_OK);
+            CHECK(words[0] == vector.words[0] && words[1] == vector.words[1] &&
+                  words[2] == vector.words[2] && words[3] == vector.words[3]);
+            CHECK(guid_base36(words) == vector.base36);
+        }
+        // Empty-string vector: MD5 over the bare FString (length 1, NUL).
+        const std::uint32_t empty_words[4] = {0xC35BB53EU, 0x833E77B2U, 0xCE1650A3U, 0xC257C7D1U};
+        std::uint32_t words[4] = {0U, 0U, 0U, 0U};
+        CHECK(uasset_ofpa_actor_path_guid("", words, nullptr) == UASSET_OK);
+        CHECK(words[0] == empty_words[0] && words[1] == empty_words[1] &&
+              words[2] == empty_words[2] && words[3] == empty_words[3]);
+        CHECK(guid_base36(words) == "BKD4DNIJ2PCD8OGB94X0433DD");
+        char empty_key[kBase36BufferBytes];
+        CHECK(uasset_ofpa_actor_key_base36("", empty_key, nullptr) == UASSET_OK);
+        CHECK(base36_text(empty_key) == "BKD4DNIJ2PCD8OGB94X0433DD");
+    }
+    {
+        const std::uint32_t expected_words[4] = {0xE20C6464U, 0x2ECF3FD7U, 0x1B4A0F26U,
+                                                 0xACD4D968U};
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(uasset_ofpa_actor_path_guid("/Game/UPPER.Case:Actor", words, nullptr) == UASSET_OK);
         CHECK(words[0] == expected_words[0] && words[1] == expected_words[1] &&
               words[2] == expected_words[2] && words[3] == expected_words[3]);
-        CHECK(guid_base36(words) == "DOHUVAPG6SE4Z2F5PPYL3KNC4");
+        CHECK(guid_base36(words) == "DDRV6JAUDSXGN0ZCADJQMFC6G");
     }
     {
-        const std::uint32_t expected_words[4] = {0x3F6796A6U, 0xBA578950U, 0xEB4983C5U,
-                                                 0xEBF4A54FU};
+        const std::uint32_t expected_words[4] = {0x4CE48CBFU, 0x9D53AC37U, 0x040C0886U,
+                                                 0x39CAD38EU};
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(uasset_ofpa_actor_path_guid("/Game/\xC3\xA9", words, nullptr) == UASSET_OK);
         CHECK(words[0] == expected_words[0] && words[1] == expected_words[1] &&
               words[2] == expected_words[2] && words[3] == expected_words[3]);
-        CHECK(guid_base36(words) == "3R4T0I3U1DHYQTB4Y879M52DR");
+        CHECK(guid_base36(words) == "4JVP86JEMGJTTS5L4QGA9K13I");
     }
     {
         const std::uint32_t zero_words[4] = {0U, 0U, 0U, 0U};
@@ -91,7 +129,7 @@ void test_actor_package_path_splits() {
     CHECK(uasset_ofpa_actor_path_guid("/Game/Map.Map:PersistentLevel.Actor_1", words, nullptr) ==
           UASSET_OK);
     const std::string key = guid_base36(words);
-    CHECK(key == "5K6U13DYS1L4SFVIB861F35D7");
+    CHECK(key == "3QEBH505691Z3P9SLL1LLJ95R");
 
     uasset_string path = {nullptr, 0U};
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
@@ -99,7 +137,7 @@ void test_actor_package_path_splits() {
                                          nullptr) == UASSET_OK);
     CHECK(path.data != nullptr &&
           std::string(path.data, path.length) ==
-              "/Game/__ExternalActors__/Maps/Map/5K/6U/13DYS1L4SFVIB861F35D7");
+              "/Game/__ExternalActors__/Maps/Map/3Q/EB/H505691Z3P9SLL1LLJ95R");
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
@@ -107,8 +145,39 @@ void test_actor_package_path_splits() {
                                          nullptr) == UASSET_OK);
     CHECK(path.data != nullptr &&
           std::string(path.data, path.length) ==
-              "/Game/__ExternalActors__/Maps/Map/5/K6/U13DYS1L4SFVIB861F35D7");
+              "/Game/__ExternalActors__/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R");
     uasset_string_release(&path);
+
+    // Spec 20.1 §1.5 remaining rows (Original and Reduced splits).
+    struct PathVector {
+        const char* actor_path;
+        const char* original_suffix;
+        const char* reduced_suffix;
+    };
+    const PathVector vectors[] = {
+        {"/Game/Maps/World.World:PersistentLevel.MyActor", "/88/CM/Q9UJI5YJQAOO20PYQKG34",
+         "/8/8C/MQ9UJI5YJQAOO20PYQKG34"},
+        {"/Temp/UEDPIE_0_World.World:PersistentLevel.Actor_2", "/60/18/UMRIH9O33Q5HYOPEAZ572",
+         "/6/01/8UMRIH9O33Q5HYOPEAZ572"},
+        {"/Game/Map.Map:PersistentLevel.Actor", "/7C/AD/JPJ5YI8SQYJTNH97MNRWA",
+         "/7/CA/DJPJ5YI8SQYJTNH97MNRWA"},
+    };
+    for (const PathVector& vector : vectors) {
+        CHECK(uasset_ofpa_actor_package_path(vector.actor_path, "/Game/", "Maps/", "Map",
+                                             UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
+                                             nullptr) == UASSET_OK);
+        CHECK(path.data != nullptr &&
+              std::string(path.data, path.length) ==
+                  std::string("/Game/__ExternalActors__/Maps/Map") + vector.original_suffix);
+        uasset_string_release(&path);
+        CHECK(uasset_ofpa_actor_package_path(vector.actor_path, "/Game/", "Maps/", "Map",
+                                             UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+                                             nullptr) == UASSET_OK);
+        CHECK(path.data != nullptr &&
+              std::string(path.data, path.length) ==
+                  std::string("/Game/__ExternalActors__/Maps/Map") + vector.reduced_suffix);
+        uasset_string_release(&path);
+    }
 }
 
 void test_packaging_scheme_policy() {
@@ -164,21 +233,159 @@ void test_spatial_cell_name_and_guid() {
         uasset_string_release(&name);
     }
     {
-        const std::uint32_t expected_words[4] = {0xB321B5E6U, 0xADA05414U, 0x982D4DC9U,
-                                                 0x7AF2ADEEU};
+        // Spec 20.1 §1.5 SH1..SH4 vectors.
+        struct CellGuidVector {
+            const char* grid;
+            std::int64_t x, y, z;
+            std::uint32_t data_layer, content_bundle;
+            std::int32_t cell_size;
+            std::uint32_t words[4];
+        };
+        const CellGuidVector vectors[] = {
+            {"MainGrid",
+             0,
+             0,
+             0,
+             0U,
+             0U,
+             12800,
+             {0xA27D2996U, 0x3D72508FU, 0xD0A72A2DU, 0x90609857U}},
+            {"GridA",
+             -3,
+             7,
+             1,
+             0x0000ABCDU,
+             0x12345678U,
+             25600,
+             {0xD69AAD78U, 0x21A5FCF8U, 0xBE5FEA73U, 0xFAA0C7DFU}},
+            {"MainGrid",
+             2147483648LL,
+             -1,
+             -2,
+             0U,
+             0U,
+             3200,
+             {0x876C8112U, 0xFB6A4226U, 0x46B87616U, 0x6CEE9601U}},
+            {"GridA",
+             1000,
+             -2000,
+             3,
+             0x000000FFU,
+             0U,
+             512,
+             {0x0E5FE54EU, 0xBE6D99A6U, 0x396E177EU, 0x2790524FU}},
+        };
+        for (const CellGuidVector& vector : vectors) {
+            std::uint32_t words[4] = {0U, 0U, 0U, 0U};
+            CHECK(uasset_world_partition_spatial_cell_guid(
+                      vector.grid, vector.x, vector.y, vector.z, vector.data_layer,
+                      vector.content_bundle, vector.cell_size, words, nullptr) == UASSET_OK);
+            CHECK(words[0] == vector.words[0] && words[1] == vector.words[1] &&
+                  words[2] == vector.words[2] && words[3] == vector.words[3]);
+        }
+        // Grid name is lowercased before hashing; Base36 of the SH1/SH4 results.
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-        CHECK(uasset_world_partition_spatial_cell_guid("Grid", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
-                                                       25600, words, nullptr) == UASSET_OK);
-        CHECK(words[0] == expected_words[0] && words[1] == expected_words[1] &&
-              words[2] == expected_words[2] && words[3] == expected_words[3]);
-        CHECK(uasset_world_partition_spatial_cell_guid("GRID", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
-                                                       25600, words, nullptr) == UASSET_OK);
-        CHECK(words[0] == expected_words[0] && words[3] == expected_words[3]);
-        CHECK(uasset_world_partition_spatial_cell_guid("MainGrid", 0, 0, 0, 0U, 0U, 0, words,
+        CHECK(uasset_world_partition_spatial_cell_guid("maingrid", 0, 0, 0, 0U, 0U, 12800, words,
                                                        nullptr) == UASSET_OK);
-        CHECK(words[0] == 0x00FD0F2AU && words[1] == 0xE821EF74U && words[2] == 0x768D2D68U &&
-              words[3] == 0xA0C3DF5AU);
+        CHECK(words[0] == 0xA27D2996U && words[3] == 0x90609857U);
+        CHECK(guid_base36(words) == "9MB6GB3X47LVFNKYCM3H9EJPZ");
+        CHECK(uasset_world_partition_spatial_cell_guid("GRIDA", 1000, -2000, 3, 0x000000FFU, 0U,
+                                                       512, words, nullptr) == UASSET_OK);
+        CHECK(words[0] == 0x0E5FE54EU && words[3] == 0x2790524FU);
+        CHECK(guid_base36(words) == "0UMWR5FIG5FDZ92U9KOX4QX5B");
     }
+    {
+        // Spec 20.1 §1.5 coordinate and cell-name fixtures.
+        uasset_string name = {nullptr, 0U};
+        CHECK(uasset_world_partition_format_cell_name("TestWorld", "MainGrid", 0, 0, 0, 0U, 0U, 0U,
+                                                      0U, &name, nullptr) == UASSET_OK);
+        CHECK(name.data != nullptr &&
+              std::string(name.data, name.length) == "TestWorld_MainGrid_L0_X0_Y0");
+        uasset_string_release(&name);
+        CHECK(uasset_world_partition_format_cell_name("TestWorld", "GridA", -3, 7, 1, 1U,
+                                                      0x0000ABCDU, 1U, 0xA1B2C3D4U, &name,
+                                                      nullptr) == UASSET_OK);
+        CHECK(name.data != nullptr &&
+              std::string(name.data, name.length) == "TestWorld_GridA_L1_X-3_Y7_DLABCD_CBA1B2C3D4");
+        uasset_string_release(&name);
+        CHECK(uasset_world_partition_format_cell_name("World", "MainGrid", 2147483648LL, -1, -2, 0U,
+                                                      0U, 0U, 0U, &name, nullptr) == UASSET_OK);
+        CHECK(name.data != nullptr &&
+              std::string(name.data, name.length) == "World_MainGrid_L-2_X2147483648_Y-1");
+        uasset_string_release(&name);
+    }
+}
+
+void test_runtime_hash_set_cell_guid() {
+    // Spec 20.1 §1.5 RH1/RH2 vectors.
+    const std::uint32_t zero_guid[4] = {0U, 0U, 0U, 0U};
+    const std::uint32_t bundle_guid[4] = {0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
+    std::uint32_t words[4] = {0U, 0U, 0U, 0U};
+    CHECK(uasset_world_partition_runtime_cell_guid("Cell_0_0", 0U, zero_guid, "MainGrid", 0, 25600,
+                                                   words, nullptr) == UASSET_OK);
+    CHECK(words[0] == 0x72C725D0U && words[1] == 0x9A80FC27U && words[2] == 0xFB952E2DU &&
+          words[3] == 0x08CAED03U);
+    CHECK(uasset_world_partition_runtime_cell_guid("Cell_1_2", 0xDEADBEEFU, bundle_guid, "MainGrid",
+                                                   1, 51200, words, nullptr) == UASSET_OK);
+    CHECK(words[0] == 0x59F9E8A2U && words[1] == 0xFF27F702U && words[2] == 0x66B884B7U &&
+          words[3] == 0x38AF02C2U);
+    // Argument validation and case folding of FString fields.
+    CHECK(uasset_world_partition_runtime_cell_guid(nullptr, 0U, zero_guid, "MainGrid", 0, 25600,
+                                                   words,
+                                                   nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_partition_runtime_cell_guid("Cell_0_0", 0U, nullptr, "MainGrid", 0, 25600,
+                                                   words,
+                                                   nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    // CellNameID and partition Name are hashed with stored casing (no folding).
+    CHECK(uasset_world_partition_runtime_cell_guid("cell_0_0", 0U, zero_guid, "MainGrid", 0, 25600,
+                                                   words, nullptr) == UASSET_OK);
+    CHECK(words[0] != 0x72C725D0U);
+}
+
+void test_content_bundle_and_edl_paths() {
+    const char* actor = "/Game/Map.Map:PersistentLevel.Actor_1";
+    uasset_string path = {nullptr, 0U};
+    CHECK(uasset_ofpa_content_bundle_actor_path("/Game/__ExternalActors__", "GUID-1", "Maps/Map",
+                                                actor, UASSET_OFPA_PACKAGING_SCHEME_REDUCED, &path,
+                                                nullptr) == UASSET_OK);
+    CHECK(path.data != nullptr &&
+          std::string(path.data, path.length) ==
+              "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R");
+    uasset_string_release(&path);
+    CHECK(uasset_ofpa_content_bundle_actor_path("/Game/__ExternalActors__", "GUID-1", "Maps/Map",
+                                                actor, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, &path,
+                                                nullptr) == UASSET_OK);
+    CHECK(path.data != nullptr &&
+          std::string(path.data, path.length) ==
+              "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3Q/EB/H505691Z3P9SLL1LLJ95R");
+    uasset_string_release(&path);
+    CHECK(uasset_ofpa_edl_actor_path("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", actor,
+                                     UASSET_OFPA_PACKAGING_SCHEME_REDUCED, &path,
+                                     nullptr) == UASSET_OK);
+    CHECK(path.data != nullptr &&
+          std::string(path.data, path.length) ==
+              "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R");
+    uasset_string_release(&path);
+    // Empty segments and invalid scheme fail closed.
+    CHECK(uasset_ofpa_content_bundle_actor_path("/Game/__ExternalActors__", "", "Maps/Map", actor,
+                                                UASSET_OFPA_PACKAGING_SCHEME_REDUCED, &path,
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_ofpa_edl_actor_path("/Game/__ExternalActors__", "GUID-2", "", "Map", actor,
+                                     UASSET_OFPA_PACKAGING_SCHEME_REDUCED, &path,
+                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_ofpa_edl_actor_path("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", actor, 7U,
+                                     &path, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    // Content-bundle compact hash: GetTypeHash(FGuid) low 32 bits, zero for invalid GUID.
+    const std::uint32_t guid_words[4] = {0x04030201U, 0x08070605U, 0x0C0B0A09U, 0x100F0E0DU};
+    std::uint32_t hash = 1U;
+    CHECK(uasset_world_partition_guid_type_hash(guid_words, &hash, nullptr) == UASSET_OK);
+    CHECK(hash == 0x3A7AFCFCU);
+    const std::uint32_t zero_guid[4] = {0U, 0U, 0U, 0U};
+    hash = 1U;
+    CHECK(uasset_world_partition_guid_type_hash(zero_guid, &hash, nullptr) == UASSET_OK);
+    CHECK(hash == 0U);
+    CHECK(uasset_world_partition_guid_type_hash(nullptr, &hash, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_cityhash64_vectors() {
@@ -213,10 +420,12 @@ void test_argument_fail_closed_outputs() {
         CHECK(uasset_ofpa_actor_path_guid(nullptr, words, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(words, sentinel, sizeof(words)) == 0);
-        CHECK(uasset_ofpa_actor_path_guid("", words, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(std::memcmp(words, sentinel, sizeof(words)) == 0);
+        CHECK(uasset_ofpa_actor_path_guid("", words, nullptr) == UASSET_OK);
         CHECK(uasset_ofpa_actor_path_guid("/Game/Actor", nullptr, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
+        for (std::size_t i = 0U; i < 4U; ++i) {
+            words[i] = sentinel[i];
+        }
         CHECK(uasset_ofpa_actor_path_guid("\xFF", words, nullptr) != UASSET_OK);
         CHECK(std::memcmp(words, sentinel, sizeof(words)) == 0);
     }
@@ -252,6 +461,8 @@ int main() {
     test_packaging_scheme_policy();
     test_actor_package_path_splits();
     test_spatial_cell_name_and_guid();
+    test_runtime_hash_set_cell_guid();
+    test_content_bundle_and_edl_paths();
     test_cityhash64_vectors();
     test_argument_fail_closed_outputs();
     if (GFailures == 0) {

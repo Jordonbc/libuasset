@@ -34,14 +34,6 @@ void put_rel_bounds(std::vector<uint8_t>& out, double base, bool valid) {
     put_bool32(out, valid);
 }
 
-void put_box(std::vector<uint8_t>& out, double base) {
-    for (unsigned i = 0U; i < 3U; ++i)
-        putf64(out, base + i);
-    for (unsigned i = 0U; i < 3U; ++i)
-        putf64(out, base + 10.0 + i);
-    out.push_back(1U);
-}
-
 PackageOwner make_names_package(uint32_t& count);
 
 struct OrderedWriter {
@@ -118,12 +110,10 @@ struct OrderedWriter {
     }
 };
 
-std::vector<uint8_t> build_gate_probe_payload(bool swapped) {
+std::vector<uint8_t> build_gate_probe_payload(bool swapped, bool multi_component = false) {
     OrderedWriter w;
     w.swapped = swapped;
     w.bool32(false); // bIsDefaultActorDesc (FMB 88)
-    w.name(1);       // BaseClass FName (UE5Main 88 inactive)
-    w.name(3);       // NativeClass FName
     w.guid(0x11U, 0x22U, 0x33U, 0x44U);
     w.relative_bounds(100.0, true);
     w.relative_bounds(200.0, false);
@@ -172,11 +162,26 @@ std::vector<uint8_t> build_gate_probe_payload(bool swapped) {
     w.name(13);
     w.name(14);
     w.utf8_string("edlsub"); // EDL delta
-    w.i32(1);                // one component descriptor init entry
-    w.name(1);
+    if (!multi_component) {
+        w.i32(1); // one component descriptor init entry + its ComponentDesc payload
+        w.name(1);
+        w.name(2);
+        w.name(3);
+        w.name(1); // ComponentDesc BaseClass FTopLevelAssetPath
+        w.name(2);
+        return w.data;
+    }
+    w.i32(2);
+    w.name(1); // component 0 init: Type package/asset + Name
     w.name(2);
     w.name(3);
-    w.data.insert(w.data.end(), {'C', 'P', 'A', 'Y'});
+    w.name(1); // component 0 ComponentDesc BaseClass
+    w.name(2);
+    w.name(4); // component 1 init
+    w.name(5);
+    w.name(6);
+    w.name(4); // component 1 ComponentDesc BaseClass
+    w.name(5);
     return w.data;
 }
 
@@ -217,9 +222,7 @@ void test_gate_probe_both_endian() {
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
         CHECK(info.has_default_actor_desc == 1U && info.is_default_actor_desc == 0U);
-        CHECK(info.has_base_class == 1U && info.base_class_is_top_level_asset_path == 0U &&
-              info.base_class.asset_name.index == 1);
-        CHECK(info.has_native_class == 1U && info.native_class.asset_name.index == 3);
+        CHECK(info.has_base_class == 0U && info.has_native_class == 0U);
         CHECK(info.has_discarded_guid == 0U && info.has_guid == 1U && info.guid_words[0] == 0x11U &&
               info.guid_words[3] == 0x44U);
         CHECK(info.has_transform == 0U &&
@@ -267,13 +270,18 @@ void test_gate_probe_both_endian() {
               info.listed_in_scene_outliner == 0U && info.has_external_data_layer_asset == 1U &&
               info.external_data_layer_asset.package_name.index == 13 &&
               info.external_data_layer_asset.asset_name.index == 14);
-        CHECK(info.component_init_count == 1U && info.has_component_payload_tail == 1U &&
-              info.stopped_at == UASSET_WP_STOP_COMPONENT_PAYLOADS && info.opaque_tail_size == 4U);
+        CHECK(info.component_init_count == 1U && info.has_component_payload_tail == 0U &&
+              info.stopped_at == UASSET_WP_STOP_NONE && info.opaque_tail_size == 0U);
         uasset_name_ref type_package;
         uasset_name_ref type_asset;
         CHECK(uasset_wp_actor_descriptor_get_component_init(
                   descriptor, 0U, &type_package, &type_asset, &name, nullptr) == UASSET_OK &&
               type_package.index == 1 && type_asset.index == 2 && name.index == 3);
+        uasset_wp_asset_path_ref component_base;
+        CHECK(uasset_wp_actor_descriptor_get_component_base_class(descriptor, 0U, &component_base,
+                                                                  nullptr) == UASSET_OK &&
+              component_base.has_package_name == 1U && component_base.package_name.index == 1 &&
+              component_base.asset_name.index == 2);
         uasset_string subpath = {nullptr, 0U};
         CHECK(uasset_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &subpath, nullptr) ==
                   UASSET_OK &&
@@ -287,13 +295,79 @@ void test_gate_probe_both_endian() {
         size_t tail_size = 0U;
         CHECK(uasset_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
                   UASSET_OK &&
-              tail_size == 4U && tail != nullptr && std::memcmp(tail, "CPAY", 4U) == 0);
+              tail_size == 0U && tail == nullptr);
         uasset_string reason = {nullptr, 0U};
         CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) ==
                   UASSET_OK &&
-              reason.data != nullptr && std::strstr(reason.data, "component") != nullptr);
+              reason.data != nullptr && reason.length == 0U);
         uasset_string_release(&reason);
         uasset_wp_actor_descriptor_release(descriptor);
+    }
+    package->package.byte_swapped = false;
+}
+
+void test_component_entries_interleaved_both_endian() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package)
+        return;
+    uasset_world_partition_versions versions;
+    std::memset(&versions, 0, sizeof(versions));
+    versions.struct_size = sizeof(versions);
+    versions.has_fortnite_main = 1U;
+    versions.fortnite_main = 273;
+    versions.has_fortnite_season = 1U;
+    versions.fortnite_season = 5;
+    versions.has_ue5_release = 1U;
+    versions.ue5_release = 55;
+    versions.has_ue5_main = 1U;
+    versions.ue5_main = 7;
+    for (unsigned endian = 0U; endian < 2U; ++endian) {
+        const bool swapped = endian != 0U;
+        package->package.byte_swapped = swapped;
+        const std::vector<uint8_t> payload = build_gate_probe_payload(swapped, true);
+        uasset_wp_actor_descriptor* descriptor = nullptr;
+        size_t consumed = 0U;
+        uasset_error err = {};
+        const uasset_status status = uasset_package_decode_world_partition_actor_descriptor(
+            package.get(), payload.data(), payload.size(), &versions, &descriptor, &consumed, &err);
+        if (status != UASSET_OK)
+            std::fprintf(stderr, "interleaved components err: %s\n", err.message);
+        CHECK(status == UASSET_OK);
+        CHECK(descriptor != nullptr && consumed == payload.size());
+        if (descriptor != nullptr) {
+            uasset_wp_actor_descriptor_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
+            CHECK(info.component_init_count == 2U && info.stopped_at == UASSET_WP_STOP_NONE &&
+                  info.opaque_tail_size == 0U);
+            uasset_name_ref type_package;
+            uasset_name_ref type_asset;
+            uasset_name_ref name;
+            uasset_wp_asset_path_ref base;
+            CHECK(uasset_wp_actor_descriptor_get_component_init(
+                      descriptor, 0U, &type_package, &type_asset, &name, nullptr) == UASSET_OK &&
+                  type_package.index == 1 && type_asset.index == 2 && name.index == 3);
+            CHECK(uasset_wp_actor_descriptor_get_component_init(
+                      descriptor, 1U, &type_package, &type_asset, &name, nullptr) == UASSET_OK &&
+                  type_package.index == 4 && type_asset.index == 5 && name.index == 6);
+            CHECK(uasset_wp_actor_descriptor_get_component_base_class(descriptor, 0U, &base,
+                                                                      nullptr) == UASSET_OK &&
+                  base.package_name.index == 1 && base.asset_name.index == 2);
+            CHECK(uasset_wp_actor_descriptor_get_component_base_class(descriptor, 1U, &base,
+                                                                      nullptr) == UASSET_OK &&
+                  base.package_name.index == 4 && base.asset_name.index == 5);
+            uasset_wp_actor_descriptor_release(descriptor);
+        }
+        // Count 2 with only one complete init+ComponentDesc entry is truncated.
+        const std::vector<uint8_t> truncated(payload.begin(),
+                                             payload.end() - static_cast<std::ptrdiff_t>(40));
+        descriptor = nullptr;
+        CHECK(uasset_package_decode_world_partition_actor_descriptor(
+                  package.get(), truncated.data(), truncated.size(), &versions, &descriptor,
+                  &consumed, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+        CHECK(descriptor == nullptr);
     }
     package->package.byte_swapped = false;
 }
@@ -331,10 +405,6 @@ PackageOwner make_names_package(uint32_t& count) {
 std::vector<uint8_t> build_modern_payload(bool include_transform, bool include_late_fields) {
     std::vector<uint8_t> data;
     put_bool32(data, false); // bIsDefaultActorDesc
-    put_name(data, 1);
-    put_name(data, 2); // BaseClass
-    put_name(data, 3);
-    put_name(data, 4); // NativeClass
     put_guid(data, 0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U);
     if (include_transform) {
         for (unsigned i = 0U; i < 10U; ++i)
@@ -421,9 +491,7 @@ void test_modern_descriptor() {
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
         CHECK(info.has_default_actor_desc == 1U && info.is_default_actor_desc == 0U);
-        CHECK(info.has_base_class == 1U && info.base_class_is_top_level_asset_path == 1U &&
-              info.base_class.package_name.index == 1 && info.base_class.asset_name.index == 2);
-        CHECK(info.native_class.asset_name.index == 4);
+        CHECK(info.has_base_class == 0U && info.has_native_class == 0U);
         CHECK(info.has_guid == 1U && info.guid_words[0] == 0x11111111U &&
               info.guid_words[3] == 0x44444444U && info.has_discarded_guid == 0U);
         CHECK(info.has_transform == 1U && info.transform_is_relative == 1U &&
@@ -468,6 +536,7 @@ void test_modern_descriptor() {
               info.absolute_rotation == 0U && info.absolute_scale == 1U);
         CHECK(info.has_folder_guid == 1U && info.folder_guid_words[0] == 0x10U);
         CHECK(info.stopped_at == UASSET_WP_STOP_PROPERTY_PAIRS_MAP && info.opaque_tail_size == 4U);
+        CHECK(info.has_base_class == 0U && info.has_native_class == 0U);
         const uint8_t* tail = nullptr;
         size_t tail_size = 0U;
         CHECK(uasset_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
@@ -557,14 +626,13 @@ void test_property_map_stop_and_historical() {
         uasset_wp_actor_descriptor_release(descriptor);
     }
 
-    // Historical branch: FName classes, pre-transient discarded Guid, FBox pair, pre-99 FName HLOD.
+    // Historical branch: FBox pair, spatial enum byte, pre-99 FName HLOD.
     std::vector<uint8_t> old;
-    put_name(old, 1);                        // BaseClass FName
-    put_name(old, 3);                        // NativeClass FName
-    put_guid(old, 0xDEADU, 0xBEEFU, 1U, 2U); // discarded
     put_guid(old, 0xCAFEU, 0xBABEU, 3U, 4U);
-    put_box(old, 0.0);
-    put_box(old, 20.0);
+    for (unsigned index = 0U; index < 3U; ++index)
+        putf64(old, static_cast<double>(index));
+    for (unsigned index = 0U; index < 3U; ++index)
+        putf64(old, 20.0 + static_cast<double>(index));
     put_bool32(old, true);                     // spatial direct bool
     put_name(old, 5);                          // RuntimeGrid direct
     put_bool32(old, false);                    // editor only direct
@@ -607,14 +675,13 @@ void test_property_map_stop_and_historical() {
         uasset_wp_actor_descriptor_info info;
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
-        CHECK(info.has_default_actor_desc == 0U && info.has_base_class == 1U &&
-              info.base_class_is_top_level_asset_path == 0U &&
-              info.base_class.asset_name.index == 1);
-        CHECK(info.has_discarded_guid == 1U && info.discarded_guid_words[0] == 0xDEADU &&
-              info.guid_words[0] == 0xCAFEU);
+        CHECK(info.has_default_actor_desc == 0U && info.has_base_class == 0U &&
+              info.has_native_class == 0U);
+        CHECK(info.has_discarded_guid == 0U && info.guid_words[0] == 0xCAFEU);
         CHECK(info.has_transform == 0U &&
-              info.bounds_form == UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR &&
-              info.bounds_runtime_location[0] == 0.0 && info.bounds_editor_max[0] == 30.0);
+              info.bounds_form == UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS &&
+              info.has_editor_bounds_valid_flag == 0U && info.bounds_runtime_location[0] == 0.0 &&
+              info.bounds_runtime_extent[0] == 20.0);
         CHECK(info.has_spatially_loaded == 1U && info.spatially_loaded_is_enum == 0U &&
               info.spatially_loaded == 1U);
         CHECK(info.has_discarded_level_bounds_relevant == 1U &&
@@ -700,7 +767,7 @@ void test_gate_stream_fail_closed() {
     }
     {
         uasset_world_partition_versions versions = modern_versions();
-        versions.ue5_main = 89;
+        versions.ue5_main = 128;
         uasset_wp_actor_descriptor* descriptor = nullptr;
         size_t consumed = 0U;
         err = uasset_error{};
@@ -763,9 +830,14 @@ void test_actor_registry_validation() {
     const std::vector<std::uint8_t> payload = build_modern_payload(false, false);
     const std::vector<VersionInput> current_entries = {
         {libuasset::kFortniteMainBranchObjectVersionKey, 273},
-        {libuasset::kReleaseObjectVersionKey, 32},
-        {libuasset::kBlueprintsObjectVersionKey, 6},
-        {libuasset::kEditorObjectVersionKey, 32},
+        {libuasset::kFortniteSeasonBranchObjectVersionKey, 15},
+        {libuasset::kUe5MainStreamObjectVersionKey, 127},
+        {libuasset::kUe5ReleaseStreamObjectVersionKey, 68},
+        {libuasset::kUe5SpecialProjectStreamObjectVersionKey, 9},
+        {libuasset::kFortniteReleaseBranchCustomObjectVersionKey, 21},
+        {libuasset::kReleaseObjectVersionKey, 44},
+        {libuasset::kBlueprintsObjectVersionKey, 10},
+        {libuasset::kEditorObjectVersionKey, 40},
         {libuasset::kCoreObjectVersionKey, 4},
         {libuasset::kWorldSettingVersionKey, 1}};
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(current_entries, payload)));
@@ -774,12 +846,12 @@ void test_actor_registry_validation() {
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
                                                           nullptr) == UASSET_OK);
-    CHECK(info.struct_size == sizeof(info) && info.version_count == 6U &&
-          info.known_version_count == 6U && info.unknown_version_count == 0U &&
+    CHECK(info.struct_size == sizeof(info) && info.version_count == 11U &&
+          info.known_version_count == 11U && info.unknown_version_count == 0U &&
           info.historical_gate_count == 0U && info.descriptor_size == payload.size());
     CHECK(info.has_class_path == 1U && info.has_descriptor_payload == 1U &&
           info.opaque_required == 1U && info.consistency_checked == 1U &&
-          info.has_descriptor_class_fields == 1U && info.class_path_matches_base_class == 1U &&
+          info.has_descriptor_class_fields == 0U && info.class_path_matches_base_class == 0U &&
           info.class_path_matches_native_class == 0U);
 
     std::vector<VersionInput> missing_entries = current_entries;
@@ -789,7 +861,7 @@ void test_actor_registry_validation() {
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
                                                           nullptr) == UASSET_OK);
     CHECK(info.opaque_required == 1U && info.consistency_checked == 0U &&
-          info.known_version_count == 5U);
+          info.known_version_count == 10U);
 
     CHECK(set_tags(package, "Other.Class", encode_metadata(current_entries, payload)));
     std::memset(&info, 0, sizeof(info));
@@ -829,7 +901,7 @@ void test_actor_registry_validation() {
               package.get(), 0U, &versions, &info, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<VersionInput> newer_entries = current_entries;
-    newer_entries[0].version = 274;
+    newer_entries[1].version = 16;
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(newer_entries, payload)));
     CHECK(uasset_package_validate_actor_registry_metadata(
               package.get(), 0U, &versions, &info, nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
@@ -842,13 +914,334 @@ void test_actor_registry_validation() {
               package.get(), 9U, &versions, &info, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
+void test_default_descriptor_and_component_boundaries() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    uasset_world_partition_versions versions = modern_versions();
+    versions.fortnite_main = 99; // Discarded ClassDescGuid present for default desc.
+    OrderedWriter w;
+    w.bool32(true);                   // bIsDefaultActorDesc
+    w.guid(0xDEADU, 0xBEEFU, 1U, 2U); // discarded ClassDescGuid
+    // Default descriptor writes zero bounds and no transform, no Guid.
+    w.u8(1U);
+    w.bool32(true); // spatially loaded delta
+    w.u8(1U);
+    w.name(5); // runtime grid
+    w.u8(1U);
+    w.bool32(false); // editor only
+    w.u8(0U);        // runtime only absent
+    w.i32(0U);       // references
+    w.i32(0U);       // editor-only references
+    w.u8(0U);        // tags absent
+    w.u8(0U);        // data layers absent
+    w.u8(0U);        // uses data layer asset absent
+    w.u8(0U);        // actor label absent
+    w.u8(0U);        // HLOD relevant absent
+    w.u8(0U);        // HLOD layer absent
+    w.u8(0U);        // ContentBundleGuid delta absent (FM 77 < 101: no MainWorldOnly)
+    w.u8(0U);        // ListedInSceneOutliner delta absent
+    w.u8(0U);        // ExternalDataLayerAsset delta absent (FM 99 < 222: no ComponentDesc)
+    uasset_wp_actor_descriptor* descriptor = nullptr;
+    size_t consumed = 0U;
+    uasset_error err = {};
+    const uasset_status status = uasset_package_decode_world_partition_actor_descriptor(
+        package.get(), w.data.data(), w.data.size(), &versions, &descriptor, &consumed, &err);
+    if (status != UASSET_OK)
+        std::fprintf(stderr, "default desc err: %s\n", err.message);
+    CHECK(status == UASSET_OK && descriptor != nullptr && consumed == w.data.size());
+    if (descriptor != nullptr) {
+        uasset_wp_actor_descriptor_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
+        CHECK(info.has_default_actor_desc == 1U && info.is_default_actor_desc == 1U);
+        CHECK(info.has_discarded_guid == 1U && info.discarded_guid_words[0] == 0xDEADU);
+        CHECK(info.has_guid == 0U && info.has_transform == 0U &&
+              info.bounds_form == UASSET_WP_BOUNDS_NONE);
+        CHECK(info.has_component_payload_tail == 0U && info.stopped_at == UASSET_WP_STOP_NONE &&
+              info.opaque_tail_size == 0U);
+        uasset_wp_actor_descriptor_release(descriptor);
+    }
+
+    // Truncated ComponentDesc BaseClass fails closed.
+    OrderedWriter bad;
+    std::vector<uint8_t> payload = build_modern_payload(false, true);
+    // Replace the final component count (just before "XYZ") with one init + truncated BaseClass.
+    while (!payload.empty() && payload.back() == 'Z') {
+        payload.pop_back();
+    }
+    while (!payload.empty() && payload.back() == 'Y') {
+        payload.pop_back();
+    }
+    while (!payload.empty() && payload.back() == 'X') {
+        payload.pop_back();
+    }
+    payload.back() = 1U; // component count = 1
+    bad.data = payload;
+    bad.u32(1U); // init type package
+    bad.u32(2U);
+    bad.u32(3U); // init type asset
+    bad.u32(4U);
+    bad.u32(5U); // init name
+    bad.u32(6U);
+    bad.u32(7U); // BaseClass package only; asset name missing
+    bad.u32(8U);
+    versions = modern_versions();
+    descriptor = nullptr;
+    CHECK(uasset_package_decode_world_partition_actor_descriptor(
+              package.get(), bad.data.data(), bad.data.size(), &versions, &descriptor, &consumed,
+              nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(descriptor == nullptr);
+}
+
+void append_bounds_probe_suffix(OrderedWriter& w, int32_t fmb, int32_t release) {
+    w.u8(0U);  // bIsSpatiallyLoaded delta (absent)
+    w.u8(0U);  // RuntimeGrid delta (absent)
+    w.u8(0U);  // editor-only delta (absent)
+    w.u8(0U);  // runtime-only delta (absent)
+    w.u32(0U); // References count
+    if (fmb >= 98) {
+        w.u32(0U); // EditorOnlyReferences count
+    }
+    w.u8(0U); // DataLayers delta (absent)
+    w.u8(0U); // ActorLabel delta (absent)
+    w.u8(0U); // HLOD relevant delta (absent)
+    w.u8(0U); // HLOD layer delta (absent)
+    if (release >= 6) {
+        w.name(0); // FolderPath
+    }
+    if (release >= 17) {
+        w.guid(0U, 0U, 0U, 0U); // ParentActor
+    }
+    if (release >= 21) {
+        w.guid(0U, 0U, 0U, 0U); // FolderGuid
+    }
+    w.u8(0U); // ContentBundleGuid delta (absent)
+    if (fmb >= 101) {
+        w.u8(0U); // MainWorldOnly delta (absent)
+    }
+    if (release >= 46) {
+        w.u8(0U); // SceneOutliner delta (absent)
+    }
+    if (release >= 48) {
+        w.u8(0U); // ExternalDataLayerAsset delta (absent)
+    }
+    if (fmb >= 222) {
+        w.i32(0); // component descriptor count
+    }
+}
+
+void test_bounds_gate_boundaries() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package)
+        return;
+    struct Case {
+        int32_t release;
+        int32_t fmb;
+        uint32_t expected_form;
+        bool has_valid_flag;
+        bool valid_value;
+    };
+    const Case cases[] = {{27, 95, UASSET_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT, false, false},
+                          {28, 94, UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS, false, false},
+                          {28, 95, UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS, false, false},
+                          {28, 155, UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS, true, true},
+                          {28, 156, UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR, false, false},
+                          {28, 176, UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR, false, false}};
+    for (const bool swapped : {false, true}) {
+        package->package.byte_swapped = swapped;
+        for (const Case& item : cases) {
+            OrderedWriter w;
+            w.swapped = swapped;
+            w.bool32(false); // bIsDefaultActorDesc
+            w.guid(0x11U, 0x22U, 0x33U, 0x44U);
+            const bool lwc = item.release >= 28;
+            if (item.fmb >= 96 && item.fmb < 156) {
+                w.bool32(item.valid_value);
+                for (unsigned i = 0U; i < 3U; ++i)
+                    w.f64(1.0 + i);
+                for (unsigned i = 0U; i < 3U; ++i)
+                    w.f64(11.0 + i);
+            } else if (item.fmb >= 156) {
+                for (unsigned base = 0U; base < 2U; ++base) {
+                    const double origin = base == 0U ? 1.0 : 21.0;
+                    for (unsigned i = 0U; i < 3U; ++i)
+                        w.f64(origin + i);
+                    for (unsigned i = 0U; i < 3U; ++i)
+                        w.f64(origin + 10.0 + i);
+                    w.u8(1U);
+                }
+            } else if (lwc) {
+                for (unsigned i = 0U; i < 3U; ++i)
+                    w.f64(1.0 + i);
+                for (unsigned i = 0U; i < 3U; ++i)
+                    w.f64(11.0 + i);
+            } else {
+                for (unsigned i = 0U; i < 3U; ++i) {
+                    const float value = static_cast<float>(1.0 + i);
+                    uint32_t bits = 0U;
+                    std::memcpy(&bits, &value, sizeof(bits));
+                    w.u32(bits);
+                }
+                for (unsigned i = 0U; i < 3U; ++i) {
+                    const float value = static_cast<float>(11.0 + i);
+                    uint32_t bits = 0U;
+                    std::memcpy(&bits, &value, sizeof(bits));
+                    w.u32(bits);
+                }
+            }
+            append_bounds_probe_suffix(w, item.fmb, item.release);
+            uasset_world_partition_versions versions;
+            std::memset(&versions, 0, sizeof(versions));
+            versions.struct_size = sizeof(versions);
+            versions.has_fortnite_main = 1U;
+            versions.fortnite_main = item.fmb;
+            versions.has_fortnite_season = 1U;
+            versions.fortnite_season = 0;
+            versions.has_ue5_release = 1U;
+            versions.ue5_release = item.release;
+            versions.has_ue5_main = 1U;
+            versions.ue5_main = 88;
+            uasset_wp_actor_descriptor* descriptor = nullptr;
+            size_t consumed = 0U;
+            uasset_error err;
+            std::memset(&err, 0, sizeof(err));
+            const uasset_status status = uasset_package_decode_world_partition_actor_descriptor(
+                package.get(), w.data.data(), w.data.size(), &versions, &descriptor, &consumed,
+                &err);
+            if (status != UASSET_OK)
+                std::fprintf(stderr, "bounds gate err (%d/%d): %s\n", item.release, item.fmb,
+                             err.message);
+            CHECK(status == UASSET_OK && descriptor != nullptr && consumed == w.data.size());
+            if (descriptor == nullptr)
+                continue;
+            uasset_wp_actor_descriptor_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
+            CHECK(info.bounds_form == item.expected_form);
+            CHECK(info.has_editor_bounds_valid_flag == (item.has_valid_flag ? 1U : 0U));
+            if (item.has_valid_flag) {
+                CHECK(info.editor_bounds_valid == (item.valid_value ? 1U : 0U));
+            }
+            if (item.expected_form == UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR) {
+                CHECK(info.bounds_runtime_location[0] == 1.0 &&
+                      info.bounds_runtime_extent[0] == 11.0 && info.bounds_editor_min[0] == 21.0 &&
+                      info.bounds_editor_max[0] == 31.0);
+            } else {
+                CHECK(info.bounds_runtime_location[0] == 1.0 &&
+                      info.bounds_runtime_extent[0] == 11.0);
+            }
+            CHECK(info.opaque_tail_size == 0U);
+            uasset_wp_actor_descriptor_release(descriptor);
+        }
+    }
+}
+
+void test_actor_metadata_encode_and_consistency() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const std::vector<uint8_t> payload = build_modern_payload(false, false);
+    uasset_world_partition_versions versions = modern_versions();
+    versions.fortnite_season = 7;
+    std::vector<uasset_actor_metadata_version> entries;
+    const uasset_custom_version_key keys[] = {
+        {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U},
+        {0x5B4C06B7U, 0x24634AF8U, 0x805BBF70U, 0xCDF5D0DDU},
+        {0x697DD581U, 0xE64F41ABU, 0xAA4A51ECU, 0xBEB7B628U},
+        {0xD89B5E42U, 0x24BD4D46U, 0x8412ACA8U, 0xDF641779U},
+        {0x59DA5D52U, 0x12324948U, 0xB8785978U, 0x70B8E98BU},
+        {0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U},
+        {0x9C54D522U, 0xA8264FBEU, 0x94210746U, 0x61B482D0U},
+        {0xB0D832E4U, 0x1F894F0DU, 0xACCF7EB7U, 0x36FD4AA2U},
+        {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U},
+        {0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU},
+        {0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU},
+    };
+    const int32_t values[] = {273, 15, 127, 68, 9, 21, 44, 10, 40, 4, 1};
+    for (size_t i = 0U; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        uasset_actor_metadata_version entry{};
+        entry.struct_size = sizeof(entry);
+        entry.key_words[0] = keys[i].a;
+        entry.key_words[1] = keys[i].b;
+        entry.key_words[2] = keys[i].c;
+        entry.key_words[3] = keys[i].d;
+        entry.version = values[i];
+        entries.push_back(entry);
+    }
+    uasset_string base64{};
+    CHECK(uasset_actor_metadata_encode(payload.data(), payload.size(), entries.data(),
+                                       static_cast<uint32_t>(entries.size()), &base64,
+                                       nullptr) == UASSET_OK);
+    CHECK(base64.data != nullptr && base64.length > 0U);
+    uasset_actor_metadata* metadata = nullptr;
+    CHECK(uasset_actor_metadata_parse(base64.data, &metadata, nullptr) == UASSET_OK);
+    uasset_string_release(&base64);
+    CHECK(metadata != nullptr);
+    if (metadata != nullptr) {
+        CHECK(uasset_actor_metadata_version_count(metadata) == 11U);
+        const uint8_t* decoded = nullptr;
+        size_t decoded_size = 0U;
+        CHECK(uasset_actor_metadata_get_descriptor(metadata, &decoded, &decoded_size, nullptr) ==
+              UASSET_OK);
+        CHECK(decoded_size == payload.size() &&
+              std::memcmp(decoded, payload.data(), payload.size()) == 0);
+
+        uasset_actor_metadata_consistency consistency{};
+        CHECK(uasset_actor_metadata_check_consistency(package.get(), "BasePkg.BaseAsset", metadata,
+                                                      &versions, &consistency,
+                                                      nullptr) == UASSET_OK);
+        CHECK(consistency.struct_size == sizeof(consistency) && consistency.has_class_path == 1U &&
+              consistency.descriptor_decoded == 1U && consistency.has_descriptor_base_class == 0U &&
+              consistency.has_descriptor_native_class == 0U &&
+              consistency.class_matches_base_class == 0U &&
+              consistency.class_matches_native_class == 0U);
+
+        uasset_world_partition_versions incomplete = versions;
+        incomplete.has_ue5_main = 0U;
+        uasset_actor_metadata_consistency blocked{};
+        CHECK(uasset_actor_metadata_check_consistency(package.get(), "BasePkg.BaseAsset", metadata,
+                                                      &incomplete, &blocked,
+                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+        CHECK(blocked.struct_size == 0U);
+        uasset_actor_metadata_release(metadata);
+    }
+
+    // Mutation: duplicate version and negative version fail closed, outputs unchanged.
+    std::vector<uasset_actor_metadata_version> mutated = entries;
+    mutated.push_back(entries[0]);
+    uasset_string untouched = {nullptr, 0U};
+    CHECK(uasset_actor_metadata_encode(payload.data(), payload.size(), mutated.data(),
+                                       static_cast<uint32_t>(mutated.size()), &untouched,
+                                       nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(untouched.data == nullptr);
+    mutated.pop_back();
+    mutated[0].version = -1;
+    CHECK(uasset_actor_metadata_encode(payload.data(), payload.size(), mutated.data(),
+                                       static_cast<uint32_t>(mutated.size()), &untouched,
+                                       nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    CHECK(untouched.data == nullptr);
+}
+
 } // namespace
 
 int main() {
     test_gate_probe_both_endian();
+    test_component_entries_interleaved_both_endian();
     test_modern_descriptor();
     test_property_map_stop_and_historical();
     test_gate_stream_fail_closed();
     test_actor_registry_validation();
+    test_default_descriptor_and_component_boundaries();
+    test_bounds_gate_boundaries();
+    test_actor_metadata_encode_and_consistency();
     return GFailures == 0 ? 0 : 1;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <libuasset/advanced/world/world_partition.h>
+#include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "support/world/world_allocation_fixtures.h"
 
@@ -21,7 +23,7 @@ namespace {
 
 constexpr const char* kMetadataBase64 = "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw==";
 constexpr const char* kExternalActorsPath =
-    "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
 constexpr const char* kActorPath = "PersistentLevel.Actor";
 
 struct OneString {
@@ -96,6 +98,22 @@ void test_ofpa_string_sweeps() {
                                           "PersistentLevel", &outputs.value, error);
         },
         [](OneString& outputs) { uasset_string_release(&outputs.value); });
+    sweep_checked_case<OneString>(
+        "uasset_ofpa_content_bundle_actor_path",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_ofpa_content_bundle_actor_path(
+                "/Game/__ExternalActors__", "GUID-1", "Maps/MyMap",
+                "/Game/Map.Map:PersistentLevel.Actor_1", 1U, &outputs.value, error);
+        },
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
+    sweep_checked_case<OneString>(
+        "uasset_ofpa_edl_actor_path",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_ofpa_edl_actor_path("/Game/__ExternalActors__", "GUID-2", "Maps", "MyMap",
+                                              "/Game/Map.Map:PersistentLevel.Actor_1", 1U,
+                                              &outputs.value, error);
+        },
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<ClassifyPathOutputs>(
         "uasset_ofpa_classify_package_path",
         [](ClassifyPathOutputs& outputs, uasset_error* error) {
@@ -139,6 +157,21 @@ void test_world_partition_string_sweeps() {
                                                             outputs.words, error);
         },
         NoopCleanup{});
+    sweep_checked_case<GuidWords>(
+        "uasset_world_partition_runtime_cell_guid",
+        [](GuidWords& outputs, uasset_error* error) {
+            const uint32_t bundle[4] = {1U, 2U, 3U, 4U};
+            return uasset_world_partition_runtime_cell_guid("Cell_0_0", 0U, bundle, "MainGrid", 0,
+                                                            25600, outputs.words, error);
+        },
+        NoopCleanup{});
+    check_zero_alloc("uasset_world_partition_guid_type_hash", [](uasset_error* error) {
+        const uint32_t words[4] = {1U, 2U, 3U, 4U};
+        uint32_t hash = 0U;
+        const uasset_status status = uasset_world_partition_guid_type_hash(words, &hash, error);
+        CHECK(status == UASSET_OK && hash != 0U);
+        return status;
+    });
 }
 
 void test_descriptor_classification_sweeps() {
@@ -172,6 +205,70 @@ void test_descriptor_classification_sweeps() {
             },
             release_classify_descriptor);
         uasset_actor_metadata_release(metadata);
+        metadata = nullptr;
+
+        // Complete current gates and a minimal valid descriptor payload exercise
+        // the consistency check without allocating.
+        PackageOwner package = make_actor_fields_package();
+        CHECK(package != nullptr);
+        if (package != nullptr) {
+            struct VersionKey {
+                uint32_t words[4];
+                int32_t version;
+            };
+            const VersionKey keys[] = {
+                {{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U}, 273},
+                {{0x5B4C06B7U, 0x24634AF8U, 0x805BBF70U, 0xCDF5D0DDU}, 15},
+                {{0x697DD581U, 0xE64F41ABU, 0xAA4A51ECU, 0xBEB7B628U}, 127},
+                {{0xD89B5E42U, 0x24BD4D46U, 0x8412ACA8U, 0xDF641779U}, 68},
+                {{0x59DA5D52U, 0x12324948U, 0xB8785978U, 0x70B8E98BU}, 9},
+                {{0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U}, 21},
+                {{0x9C54D522U, 0xA8264FBEU, 0x94210746U, 0x61B482D0U}, 44},
+                {{0xB0D832E4U, 0x1F894F0DU, 0xACCF7EB7U, 0x36FD4AA2U}, 10},
+                {{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U}, 40},
+                {{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU}, 4},
+                {{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU}, 1},
+            };
+            uasset_actor_metadata_version entries[sizeof(keys) / sizeof(keys[0])]{};
+            for (size_t i = 0U; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+                entries[i].struct_size = sizeof(entries[i]);
+                entries[i].key_words[0] = keys[i].words[0];
+                entries[i].key_words[1] = keys[i].words[1];
+                entries[i].key_words[2] = keys[i].words[2];
+                entries[i].key_words[3] = keys[i].words[3];
+                entries[i].version = keys[i].version;
+            }
+            std::vector<uint8_t> descriptor(4U + 16U + 168U + 52U + 26U, 0U);
+            descriptor[4U + 16U + 168U + 0U] = 0U; // spatially loaded delta
+            uasset_string encoded{};
+            CHECK(uasset_actor_metadata_encode(
+                      descriptor.data(), descriptor.size(), entries,
+                      static_cast<uint32_t>(sizeof(entries) / sizeof(entries[0])), &encoded,
+                      nullptr) == UASSET_OK);
+            CHECK(uasset_actor_metadata_parse(encoded.data, &metadata, nullptr) == UASSET_OK);
+            uasset_string_release(&encoded);
+            uasset_world_partition_versions versions{};
+            versions.struct_size = sizeof(versions);
+            versions.has_fortnite_main = versions.has_fortnite_season = versions.has_ue5_release =
+                versions.has_ue5_main = 1U;
+            versions.fortnite_main = 273;
+            versions.fortnite_season = 6;
+            versions.ue5_release = 55;
+            versions.ue5_main = 88;
+            if (metadata != nullptr) {
+                sweep_checked_case<uasset_actor_metadata_consistency>(
+                    "uasset_actor_metadata_check_consistency",
+                    [&package, &versions, metadata](uasset_actor_metadata_consistency& outputs,
+                                                    uasset_error* error) {
+                        return uasset_actor_metadata_check_consistency(
+                            package.get(), "/Script/Engine.Actor", metadata, &versions, &outputs,
+                            error);
+                    },
+                    NoopCleanup{});
+                uasset_actor_metadata_release(metadata);
+                metadata = nullptr;
+            }
+        }
     }
 }
 
@@ -197,7 +294,7 @@ void test_scalar_exact_probes() {
     check_zero_alloc("uasset_ofpa_infer_packaging_scheme", [](uasset_error* error) {
         uint32_t scheme = UINT32_MAX;
         const uasset_status status =
-            uasset_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, error);
+            uasset_ofpa_infer_packaging_scheme("BH505691Z3P9SLL1LLJ95R", &scheme, error);
         CHECK(status == UASSET_OK);
         CHECK(scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
         return status;

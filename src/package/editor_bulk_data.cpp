@@ -20,6 +20,7 @@ constexpr std::size_t GBaseRecordBytes = 20U;
 constexpr std::size_t GSize64ExtraBytes = 8U;
 constexpr std::size_t GBadVersionBytes = 2U;
 constexpr std::size_t GDuplicateExtraBytes = 16U;
+constexpr std::size_t GDuplicateSize64ExtraBytes = 4U;
 constexpr std::uint8_t GAccessModeLocal = 0U;
 constexpr std::uint8_t GAccessModeReferenced = 1U;
 constexpr std::uint8_t GAccessModeVirtualized = 2U;
@@ -479,6 +480,9 @@ std::size_t bulk_record_wire_size(const BulkRecordInfo& record) noexcept {
     }
     if (has_flag(record.flags, bulk_flags::kDuplicateNonOptionalPayload)) {
         size += GDuplicateExtraBytes;
+        if (has_flag(record.flags, bulk_flags::kSize64Bit)) {
+            size += GDuplicateSize64ExtraBytes;
+        }
     }
     return size;
 }

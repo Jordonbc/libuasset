@@ -636,8 +636,7 @@ struct AssetRegistrySection {
                 const PackageFileVersion& versions, std::int32_t import_count,
                 std::int32_t soft_package_count, const NameTable& names, std::uint64_t header_limit,
                 const ParseLimits& limits, Diagnostics& diagnostics,
-                bool filter_editor_only = false,
-                std::span<const std::uint64_t> section_starts = {},
+                bool filter_editor_only = false, std::span<const std::uint64_t> section_starts = {},
                 std::uint64_t section_lower_limit = 0U);
     /**
      * Serializes the registry section using section_file_offset as base.
@@ -711,8 +710,7 @@ struct OffsetTable {
      */
     Status read(BinaryReader& reader, std::uint64_t table_offset, std::uint64_t header_limit,
                 const ParseLimits& limits, Diagnostics& diagnostics,
-                std::uint64_t overflow_limit = 0U,
-                std::uint64_t overflow_lower_limit = 0U);
+                std::uint64_t overflow_limit = 0U, std::uint64_t overflow_lower_limit = 0U);
 };
 
 /**

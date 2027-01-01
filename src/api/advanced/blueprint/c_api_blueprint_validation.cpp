@@ -152,15 +152,23 @@ uasset_status parse_context(const uasset_blueprint_object_context* context,
     }
     if (context->legacy_regenerating_on_load > 1U || context->sparse_class_data_serializable > 1U ||
         context->sparse_class_data_skipped > 1U ||
+        context->sparse_class_data_struct_unavailable > 1U ||
         context->user_defined_struct_status_up_to_date > 1U ||
-        context->user_defined_struct_cdo_or_duplicate > 1U) {
+        context->user_defined_struct_cdo_or_duplicate > 1U ||
+        context->sparse_class_data_cooked > 1U ||
+        context->sparse_class_data_overrides_archetype > 1U || context->reserved[0] != 0U ||
+        context->reserved[1] != 0U || context->reserved[2] != 0U) {
         return libuasset::c_api_blueprint_detail::fail(
             error, UASSET_ERROR_INVALID_ARGUMENT,
-            "uasset_blueprint_object_context flags must be 0 or 1");
+            "uasset_blueprint_object_context flags must be 0 or 1 with zero reserved");
     }
     out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
     out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
+    out.sparse_class_data_cooked = context->sparse_class_data_cooked != 0U;
     out.sparse_class_data_skipped = context->sparse_class_data_skipped != 0U;
+    out.sparse_class_data_struct_unavailable = context->sparse_class_data_struct_unavailable != 0U;
+    out.sparse_class_data_overrides_archetype =
+        context->sparse_class_data_overrides_archetype != 0U;
     out.user_defined_struct_status_up_to_date =
         context->user_defined_struct_status_up_to_date != 0U;
     out.user_defined_struct_cdo_or_duplicate = context->user_defined_struct_cdo_or_duplicate != 0U;

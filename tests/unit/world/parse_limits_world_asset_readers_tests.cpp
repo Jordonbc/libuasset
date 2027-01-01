@@ -169,6 +169,8 @@ void test_world_actor_member_limits() {
 
 void test_world_native_limits() {
     std::vector<std::uint8_t> payload;
+    put32(payload, 0U); // Super script placeholder.
+    put32(payload, 0U); // Absent lazy-GUID marker.
     put32(payload, static_cast<std::uint32_t>(kValidImportRef));
     put32(payload, static_cast<std::uint32_t>(kWorldLevelCount));
     for (std::size_t index = 0U; index < kWorldLevelCount; ++index) {
@@ -176,8 +178,13 @@ void test_world_native_limits() {
     }
     put32(payload, static_cast<std::uint32_t>(kValidImportRef));
     put_fstring(payload, "hello");
+    for (unsigned index = 0U; index < 8U; ++index) {
+        put32(payload, 0U); // NetDriver, LineBatchers and transient refs.
+    }
+    put32(payload, 0U); // ExtraReferencedObjects count.
+    put32(payload, 0U); // StreamingLevels count.
     world_asset_fixture::PackageOwner package =
-        make_class_package("/Script/Engine", "World", payload, 0);
+        make_class_package("/Script/Engine", "World", payload, 4);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -192,11 +199,7 @@ void test_world_native_limits() {
                                              &world, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(world == sentinel);
     package->package.limits.max_section_entries = static_cast<std::size_t>(kWorldLevelCount);
-    package->package.limits.max_string_characters = 4U;
-    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
-                                             &world, &error) != UASSET_OK);
-    CHECK(world == sentinel);
-    package->package.limits.max_string_characters = 5U;
+    package->package.limits.max_string_characters = 1U;
     CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
                                              &world, &error) == UASSET_OK);
     CHECK(world != nullptr && world != sentinel);

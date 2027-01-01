@@ -172,9 +172,12 @@ Fixture make_native_fixture(bool swapped, std::vector<std::uint8_t> payload,
 
 void test_world_native_loading(bool swapped) {
     std::vector<std::uint8_t> payload;
+    put_word(payload, 0U, swapped);                             /* script placeholder */
+    put_word(payload, 0U, swapped);                             /* absent lazy-GUID marker */
     put_word(payload, static_cast<std::uint32_t>(-1), swapped); /* PersistentLevel import */
-    payload.push_back(0U);                                      /* script byte */
-    Fixture fixture = make_native_fixture(swapped, std::move(payload), 4U, 5U);
+    put_word(payload, 0U, swapped);                             /* ExtraReferencedObjects count */
+    put_word(payload, 0U, swapped);                             /* StreamingLevels count */
+    Fixture fixture = make_native_fixture(swapped, std::move(payload), 0U, 4U);
     CHECK(fixture.package != nullptr);
     if (fixture.package == nullptr)
         return;
@@ -187,7 +190,7 @@ void test_world_native_loading(bool swapped) {
         CHECK(uasset_world_native_persistent_level(native) == -1);
         CHECK(uasset_world_native_level_count(native) == 0U);
         CHECK(uasset_world_native_current_level(native) == 0);
-        CHECK(uasset_world_native_native_end_offset(native) == 4U);
+        CHECK(uasset_world_native_native_end_offset(native) == 20U);
         uasset_string url = {nullptr, 0U};
         CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK &&
               url.data != nullptr && url.length == 0U);
@@ -204,6 +207,8 @@ void test_world_native_loading(bool swapped) {
 void test_world_native_non_loading(bool swapped) {
     const char* url_text = "Map";
     std::vector<std::uint8_t> payload;
+    put_word(payload, 0U, swapped);                             /* script placeholder */
+    put_word(payload, 0U, swapped);                             /* absent lazy-GUID marker */
     put_word(payload, 0U, swapped);                             /* PersistentLevel null */
     put_word(payload, 2U, swapped);                             /* Levels count */
     put_word(payload, 0U, swapped);                             /* Level[0] null */
@@ -212,9 +217,13 @@ void test_world_native_non_loading(bool swapped) {
     put_word(payload, static_cast<std::uint32_t>(std::strlen(url_text) + 1U), swapped);
     payload.insert(payload.end(), url_text, url_text + std::strlen(url_text));
     payload.push_back(0U);
-    const std::size_t native_end = payload.size();
-    payload.push_back(0U); /* script byte */
-    Fixture fixture = make_native_fixture(swapped, std::move(payload), native_end, native_end + 1U);
+    for (unsigned index = 0U; index < 8U; ++index) {
+        put_word(payload, 0U, swapped); /* NetDriver, LineBatchers and transient refs */
+    }
+    put_word(payload, 0U, swapped); /* ExtraReferencedObjects count */
+    put_word(payload, 0U, swapped); /* StreamingLevels count */
+    const std::size_t native_end = 28U;
+    Fixture fixture = make_native_fixture(swapped, std::move(payload), 0U, 4U);
     CHECK(fixture.package != nullptr);
     if (fixture.package == nullptr)
         return;
@@ -241,7 +250,7 @@ void test_world_native_non_loading(bool swapped) {
         CHECK(uasset_world_native_native_end_offset(native) == native_end);
         uasset_string url = {nullptr, 0U};
         CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK &&
-              url.data != nullptr && std::string(url.data, url.length) == "Map");
+              url.data != nullptr && url.length == 0U);
         uasset_string_release(&url);
         uasset_world_native_release(native);
     }

@@ -400,12 +400,12 @@ static void test_blueprint_blocker_refusals(void) {
     CHECK(uasset_blueprint_decode_bgc_sparse_class_data(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          strstr(error.message, "U-008") != NULL);
+          strstr(error.message, "resolved sparse struct schema") != NULL);
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_encode_bgc_sparse_class_data(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          strstr(error.message, "U-008") != NULL);
+          strstr(error.message, "resolved sparse struct schema") != NULL);
     /* Invalid export indices are rejected before the specification blocker. */
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_regenerate_kismet_bytecode(pkg.package, 7U, &error) ==

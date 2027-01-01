@@ -143,49 +143,131 @@ inline constexpr std::uint32_t kForbiddenMask =
 } // namespace package_flags
 
 /**
- * Selected custom-version GUID keys from Specifications/04-Versioning.md
- * section 4.1 and Specifications/28-Compatibility-Matrix.md section 5.
+ * Custom-version GUID keys from Specifications/04-Versioning.md section 4.1.
  */
-inline constexpr Guid kEditorObjectVersionKey{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
-inline constexpr Guid kFortniteMainBranchObjectVersionKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                          0x0DEAC7D6U};
-inline constexpr Guid kReleaseObjectVersionKey{0x9C54D522U, 0xA8264FBEU, 0x94210746U, 0x61B482D0U};
 inline constexpr Guid kBlueprintsObjectVersionKey{0xB0D832E4U, 0x1F894F0DU, 0xACCF7EB7U,
                                                   0x36FD4AA2U};
-// WorldSettings custom-version stream (format compatibility matrix, section 5).
-inline constexpr Guid kWorldSettingVersionKey{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+inline constexpr Guid kBuildObjectVersionKey{0xE1C64328U, 0xA22C4D53U, 0xA36C8E86U, 0x6417BD8CU};
 inline constexpr Guid kCoreObjectVersionKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+inline constexpr Guid kEditorObjectVersionKey{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
+inline constexpr Guid kFrameworkObjectVersionKey{0xCFFC743FU, 0x43B04480U, 0x939114DFU,
+                                                 0x171D2073U};
+inline constexpr Guid kEnterpriseObjectVersionKey{0x9DFFBCD6U, 0x494F0158U, 0xE2211282U,
+                                                  0x3C92A888U};
+inline constexpr Guid kReleaseObjectVersionKey{0x9C54D522U, 0xA8264FBEU, 0x94210746U, 0x61B482D0U};
+inline constexpr Guid kFortniteMainBranchObjectVersionKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
+                                                          0x0DEAC7D6U};
+inline constexpr Guid kFortniteValkyrieBranchObjectVersionKey{0x8DBC2C5BU, 0x54A743E0U, 0xA768FCBBU,
+                                                              0x7DA29060U};
+inline constexpr Guid kFortniteSeasonBranchObjectVersionKey{0x5B4C06B7U, 0x24634AF8U, 0x805BBF70U,
+                                                            0xCDF5D0DDU};
 inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{0xE7086368U, 0x6B234C58U,
                                                                    0x84391B70U, 0x16265E91U};
+inline constexpr Guid kUe5MainStreamObjectVersionKey{0x697DD581U, 0xE64F41ABU, 0xAA4A51ECU,
+                                                     0xBEB7B628U};
+inline constexpr Guid kUe5ReleaseStreamObjectVersionKey{0xD89B5E42U, 0x24BD4D46U, 0x8412ACA8U,
+                                                        0xDF641779U};
+inline constexpr Guid kUe5SpecialProjectStreamObjectVersionKey{0x59DA5D52U, 0x12324948U,
+                                                               0xB8785978U, 0x70B8E98BU};
+inline constexpr Guid kAssetRegistryVersionKey{0x717F9EE7U, 0xE9B0493AU, 0x88B39132U, 0x1B388107U};
+inline constexpr Guid kSoundSubmixCustomVersionKey{0x79D25301U, 0x47AF41F8U, 0xADCF10E7U,
+                                                   0x97415C16U};
+inline constexpr Guid kRenderingObjectVersionKey{0x12F88B9FU, 0x88754AFCU, 0xA67CD90CU,
+                                                 0x383ABD29U};
+inline constexpr Guid kAnimObjectVersionKey{0xAF43A65DU, 0x7FD34947U, 0x98733E8EU, 0xD9C1BB05U};
+inline constexpr Guid kAnimPhysObjectVersionKey{0x29E575DDU, 0xE0A34627U, 0x9D10D276U, 0x232CDCEAU};
+inline constexpr Guid kPhysicsObjectVersionKey{0x78F01B33U, 0xEBEA4F98U, 0xB9B484EAU, 0xCCB95AA2U};
+inline constexpr Guid kExternalPhysicsCustomObjectVersionKey{0x35F94A83U, 0xE258406CU, 0xA31809F5U,
+                                                             0x9610247CU};
+inline constexpr Guid kExternalPhysicsMaterialCustomObjectVersionKey{0xB68FC16EU, 0x8B1B42E2U,
+                                                                     0xB453215CU, 0x058844FEU};
+inline constexpr Guid kDestructionObjectVersionKey{0x174F1F0BU, 0xB4C645A5U, 0xB13F2EE8U,
+                                                   0xD0FB917DU};
+inline constexpr Guid kCineCameraObjectVersionKey{0xB2E18506U, 0x4273CFC2U, 0xA54EF4BBU,
+                                                  0x758BBA07U};
+inline constexpr Guid kNiagaraObjectVersionKey{0xF2AED0ACU, 0x9AFE416FU, 0x8664AA7FU, 0xFA26D6FCU};
+inline constexpr Guid kMediaFrameworkObjectVersionKey{0x6F0ED827U, 0xA6094895U, 0x9C91998DU,
+                                                      0x90180EA4U};
+inline constexpr Guid kVirtualProductionObjectVersionKey{0x64F58936U, 0xFD1B42BAU, 0xBA967289U,
+                                                         0xD5D0FA4EU};
+inline constexpr Guid kPlatformObjectVersionKey{0x6631380FU, 0x2D4D43E0U, 0x8009CF27U, 0x6956A95AU};
+inline constexpr Guid kSequencerObjectVersionKey{0x7B5AE74CU, 0xD2704C10U, 0xA9585798U,
+                                                 0x0B212A5AU};
+inline constexpr Guid kMobileObjectVersionKey{0xB02B49B5U, 0xBB2044E9U, 0xA30432B7U, 0x52E40360U};
+inline constexpr Guid kNetworkingObjectVersionKey{0xA4E4105CU, 0x59A149B5U, 0xA7C540C4U,
+                                                  0x547EDFEEU};
+inline constexpr Guid kOnlineObjectVersionKey{0x39C831C9U, 0x5AE647DCU, 0x9A449C17U, 0x3E1C8E7CU};
+inline constexpr Guid kVRObjectVersionKey{0xD7296918U, 0x1DD64BDDU, 0x9DE264A8U, 0x3CC13884U};
+inline constexpr Guid kLoadTimesObjectVersionKey{0xC2A15278U, 0xBFE74AFEU, 0x6C1790FFU,
+                                                 0x531DF755U};
+inline constexpr Guid kGeometryObjectVersionKey{0x6EACA3D4U, 0x40EC4CC1U, 0xB7868BEDU, 0x09428FC5U};
+inline constexpr Guid kReflectionCaptureObjectVersionKey{0x6B266CECU, 0x1EC74B8FU, 0xA30BE4D9U,
+                                                         0x0942FC07U};
+inline constexpr Guid kAutomationObjectVersionKey{0x0DF73D61U, 0xA23F47EAU, 0xB72789E9U,
+                                                  0x0C41499AU};
+// WorldSettings custom-version stream (format compatibility matrix, section 5).
+inline constexpr Guid kWorldSettingVersionKey{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+inline constexpr Guid kLegacyFOptionPropertyCustomVersionKey{0x68C409FCU, 0x70954986U, 0x8963ACD2U,
+                                                             0xC4865183U};
 
 /**
- * Selected custom-version numeric gate values documented by
- * Specifications/04-Versioning.md section 4.1 and
+ * Custom-version numeric gate values and latest revisions documented by
+ * Specifications/04-Versioning.md sections 4.1 and 9 and
  * Specifications/28-Compatibility-Matrix.md section 5.
- *
- * Keys whose GUIDs are not enumerated by those specifications are represented
- * only as logical gate values; callers supply the stored stream value and
- * presence explicitly rather than guessing an unlisted key GUID.
  */
 namespace custom_version {
+inline constexpr std::int32_t kBlueprintsEdGraphPinOptimized = 4;
+inline constexpr std::int32_t kBlueprintsAdvancedContainerSupport = 6;
+inline constexpr std::int32_t kBlueprintsLatest = 10;
+inline constexpr std::int32_t kBlueprintsDisallowObjectConfigVars = 10;
+inline constexpr std::int32_t kBuildLatest = 0;
 inline constexpr std::int32_t kEditorRootMetaDataSupport = 3;
+inline constexpr std::int32_t kEditorTextFormatArgumentDataIsVariant = 5;
+inline constexpr std::int32_t kEditorUPropertryForMeshSection = 10;
+inline constexpr std::int32_t kEditorStableUserDefinedEnumDisplayNames = 13;
+inline constexpr std::int32_t kEditorUPropertryForMeshSectionSerialize = 15;
+inline constexpr std::int32_t kEditorAddedAlwaysSignNumberFormattingOption = 21;
+inline constexpr std::int32_t kEditorStaticMeshDeprecatedRawMesh = 28;
 inline constexpr std::int32_t kEditorCultureInvariantTextSerializationKeyStability = 32;
+inline constexpr std::int32_t kEditorSkeletalMeshSourceDataSupport16bitOfMaterialNumber = 40;
+inline constexpr std::int32_t kEditorLatest = 40;
 inline constexpr std::int32_t kCoreMaterialInputNativeSerialize = 1;
 inline constexpr std::int32_t kCoreEnumProperties = 2;
 inline constexpr std::int32_t kCoreFProperties = 4;
-inline constexpr std::int32_t kWorldSettingDeprecatedEnableHierarchicalLodSystem = 1;
-inline constexpr std::int32_t kWorldSettingVersionPlusOne = 2;
-inline constexpr std::int32_t kWorldSettingLatest = 1;
+inline constexpr std::int32_t kCoreLatest = 4;
+inline constexpr std::int32_t kFrameworkMoveCompressedAnimDataToTheDDC = 5;
+inline constexpr std::int32_t kFrameworkRemoveSoundWaveCompressionName = 12;
+inline constexpr std::int32_t kFrameworkEdGraphPinContainerType = 26;
+inline constexpr std::int32_t kFrameworkChangeAssetPinsToString = 27;
+inline constexpr std::int32_t kFrameworkLocalVariablesBlueprintVisible = 28;
+inline constexpr std::int32_t kFrameworkRemoveUFieldNext = 29;
+inline constexpr std::int32_t kFrameworkUserDefinedStructsBlueprintVisible = 30;
+inline constexpr std::int32_t kFrameworkPinsStoreFName = 31;
+inline constexpr std::int32_t kFrameworkUserDefinedStructsStoreDefaultInstance = 32;
+inline constexpr std::int32_t kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative = 35;
+inline constexpr std::int32_t kFrameworkStoringUCSSerializationIndex = 37;
+inline constexpr std::int32_t kFrameworkLatest = 37;
+inline constexpr std::int32_t kEnterpriseBookmarkExtensibilityUpgrade = 2;
+inline constexpr std::int32_t kEnterpriseAddedParametricSurfaceData = 11;
+inline constexpr std::int32_t kEnterpriseLatest = 11;
 inline constexpr std::int32_t kReleaseLevelTransArrayConvertedToTArray = 3;
 inline constexpr std::int32_t kReleaseConvertHlodScreenSize = 6;
+inline constexpr std::int32_t kReleaseMaterialLayersParameterSerializationRefactor = 11;
 inline constexpr std::int32_t kReleasePropertiesSerializeRepCondition = 21;
 inline constexpr std::int32_t kReleaseFieldPathOwnerSerialization = 30;
 inline constexpr std::int32_t kReleasePinTypeIncludesUObjectWrapperFlag = 32;
-inline constexpr std::int32_t kBlueprintsEdGraphPinOptimized = 4;
-inline constexpr std::int32_t kBlueprintsAdvancedContainerSupport = 6;
-inline constexpr std::int32_t kEnterpriseBookmarkExtensibilityUpgrade = 2;
-
+inline constexpr std::int32_t kReleaseGeometryCollectionCacheRemovesMassToLocal = 44;
+inline constexpr std::int32_t kReleaseLatest = 44;
+inline constexpr std::int32_t kWorldSettingDeprecatedEnableHierarchicalLodSystem = 1;
+inline constexpr std::int32_t kWorldSettingVersionPlusOne = 2;
+inline constexpr std::int32_t kWorldSettingLatest = 1;
+inline constexpr std::int32_t kLegacyFOptionPropertyBeforeCustomVersionWasAdded = 0;
+inline constexpr std::int32_t kLegacyFOptionPropertyConditionalSerializeValue = 1;
+inline constexpr std::int32_t kLegacyFOptionPropertyAlwaysSavingIsSetForFObjectProperty = 2;
+inline constexpr std::int32_t kLegacyFOptionPropertyRemoveIsValueNonNullablePointerHack = 3;
+inline constexpr std::int32_t kLegacyFOptionPropertyLatest = 3;
 inline constexpr std::int32_t kFortniteMainWidgetStopDuplicatingAnimations = 21;
+inline constexpr std::int32_t kFortniteMainFortMappedCookedAnimation = 26;
 inline constexpr std::int32_t kFortniteMainFieldPathOwnerSerialization = 33;
 inline constexpr std::int32_t kFortniteMainBpgcCookedEditorTags = 57;
 inline constexpr std::int32_t kFortniteMainLevelInstanceActorGuidSerialize = 66;
@@ -208,7 +290,9 @@ inline constexpr std::int32_t kFortniteMainWorldPartitionRuntimeSpatialHashCVarO
 inline constexpr std::int32_t kFortniteMainWorldPartitionDataLayersLogicOperatorAdded = 117;
 inline constexpr std::int32_t kFortniteMainAddDataLayerInstanceExternalPackage = 123;
 inline constexpr std::int32_t kFortniteMainLevelInstancePropertyOverrides = 138;
+inline constexpr std::int32_t kFortniteMainLevelInstanceStaticLightingSupport = 150;
 inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeEditorBounds = 156;
+inline constexpr std::int32_t kFortniteMainMaterialInputUsesLinearColor = 171;
 inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeRelativeTransform = 177;
 inline constexpr std::int32_t kFortniteMainResetLevelInstanceHlodRelevancy = 184;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathUtf8SubPaths = 192;
@@ -222,8 +306,11 @@ inline constexpr std::int32_t kFortniteMainDynamicDelegatePayloads = 262;
 inline constexpr std::int32_t kFortniteMainCompactDynamicDelegatePayloads = 263;
 inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeAbsoluteTransformFlags =
     271;
+inline constexpr std::int32_t kFortniteMainSkeletalMeshPolygonWireframe = 273;
 inline constexpr std::int32_t kFortniteMainLatest = 273;
+inline constexpr std::int32_t kFortniteValkyrieLatest = 8;
 
+inline constexpr std::int32_t kFortniteSeasonRemappedEvaluateWorldPositionOffsetInRayTracing = 4;
 inline constexpr std::int32_t kFortniteSeasonAddedWorldDataLayersActorDesc = 1;
 inline constexpr std::int32_t kFortniteSeasonFixedDataLayerInstanceDesc = 2;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescSerializeDataLayerAssets = 3;
@@ -231,17 +318,31 @@ inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescNativeBaseCl
     5;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescTagsSerialization = 6;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescPropertyMapSerialization = 7;
+inline constexpr std::int32_t kFortniteSeasonAddShapeIsProbe = 8;
+inline constexpr std::int32_t kFortniteSeasonPhysicsAssetNewSolverSettings = 9;
+inline constexpr std::int32_t kFortniteSeasonChaosGeometryCollectionSaveLevelsAttribute = 10;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescActorTransformSerialization =
     11;
+inline constexpr std::int32_t kFortniteSeasonChaosImplicitObjectUnionLeafObjectsToInt32 = 12;
+inline constexpr std::int32_t kFortniteSeasonCvdSerializationFixMissingSerializationProperties = 13;
+inline constexpr std::int32_t kFortniteSeasonEnhancedInputMappingContextProfileMappingsUpdate = 14;
+inline constexpr std::int32_t kFortniteSeasonSceneGraphExternalOwnedEntities = 15;
+inline constexpr std::int32_t kFortniteSeasonLatest = 15;
+inline constexpr std::int32_t kFortniteReleaseActorComponentUcsModifiedPropertiesSparseStorage = 4;
+inline constexpr std::int32_t kFortniteReleaseUafVariableScopeAdded = 21;
+inline constexpr std::int32_t kFortniteReleaseLatest = 21;
 
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeHlodInfo = 2;
 inline constexpr std::int32_t kUe5ReleaseLevelInstanceSerializeRuntimeBehavior = 4;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeActorFolderPath = 6;
 inline constexpr std::int32_t kUe5ReleasePackedLevelInstanceBoundsFix = 10;
 inline constexpr std::int32_t kUe5ReleaseTextFormatArgumentData64bitSupport = 12;
+inline constexpr std::int32_t kUe5ReleaseMaterialLayerStacksAreNotParameters = 13;
+inline constexpr std::int32_t kUe5ReleaseMaterialInterfaceSavedCachedData = 14;
 inline constexpr std::int32_t kUe5ReleaseAddLevelActorPackagingScheme = 16;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeAttachParent = 17;
 inline constexpr std::int32_t kUe5ReleaseConvertedActorGridPlacementToSpatiallyLoadedFlag = 18;
+inline constexpr std::int32_t kUe5ReleaseActorGridPlacementDeprecateDefaultValueFixup = 19;
 inline constexpr std::int32_t kUe5ReleaseAddLevelActorFolders = 21;
 inline constexpr std::int32_t kUe5ReleaseLargeWorldCoordinates = 28;
 inline constexpr std::int32_t kUe5ReleaseBlueprintPinsUseRealNumbers = 29;
@@ -250,13 +351,18 @@ inline constexpr std::int32_t
     kUe5ReleaseWorldPartitionActorDescSerializeActorIsListedInSceneOutliner = 46;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionExternalDataLayers = 48;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionAddStandaloneHlodSupport = 55;
+inline constexpr std::int32_t kUe5ReleaseRemovedSmartNameContainerPayload = 64;
+inline constexpr std::int32_t kUe5ReleaseAudioSectionPlayUntilFinished = 68;
+inline constexpr std::int32_t kUe5ReleaseLatest = 68;
 
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeDataLayers = 8;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeActorLabel = 22;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeArchivePersistent = 23;
+inline constexpr std::int32_t kUe5MainSerializeMeshDescriptionBase = 25;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeHlodInfo = 27;
 inline constexpr std::int32_t kUe5MainSparseClassDataStructSerialization = 33;
 inline constexpr std::int32_t kUe5MainPackedLevelInstanceBoundsFix = 34;
+inline constexpr std::int32_t kUe5MainMaterialSavedCachedData = 36;
 inline constexpr std::int32_t kUe5MainWorldPartitionStreamingCellsNamingShortened = 39;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescGetStreamingBounds = 40;
 inline constexpr std::int32_t kUe5MainEdGraphPinSourceIndex = 50;
@@ -265,16 +371,59 @@ inline constexpr std::int32_t kUe5MainSoundWaveVirtualizationUpdate = 66;
 inline constexpr std::int32_t kUe5MainWorldPartitionSerializeStreamingPolicyOnCook = 74;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescRemoveBoundsRelevantSerialization = 75;
 inline constexpr std::int32_t kUe5MainWorldPartitionActorDescActorAndClassPaths = 88;
+inline constexpr std::int32_t kUe5MainIncreasedSkinWeightPrecision = 90;
+inline constexpr std::int32_t kUe5MainMaterialInstanceBasePropertyOverridesThinSurface = 99;
+inline constexpr std::int32_t kUe5MainUafBindableValueBindingInstancedStruct = 127;
+inline constexpr std::int32_t kUe5MainLatest = 127;
 
-inline constexpr std::int32_t kFrameworkEdGraphPinContainerType = 26;
-inline constexpr std::int32_t kFrameworkChangeAssetPinsToString = 27;
-inline constexpr std::int32_t kFrameworkRemoveUFieldNext = 29;
-inline constexpr std::int32_t kFrameworkUserDefinedStructsBlueprintVisible = 30;
-inline constexpr std::int32_t kFrameworkPinsStoreFName = 31;
-inline constexpr std::int32_t kFrameworkUserDefinedStructsStoreDefaultInstance = 32;
-inline constexpr std::int32_t kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative = 35;
-
+inline constexpr std::int32_t kUe5SpecialProjectSerializeActorLabelInCookedBuilds = 4;
 inline constexpr std::int32_t kUe5SpecialProjectConvertWorldPartitionHlodsCellsToName = 5;
+inline constexpr std::int32_t kUe5SpecialProjectStateTreeGlobalParameterChanges = 9;
+inline constexpr std::int32_t kUe5SpecialProjectLatest = 9;
+inline constexpr std::int32_t kAssetRegistryHardSoftDependencies = 1;
+inline constexpr std::int32_t kAssetRegistryAddedDependencyFlags = 7;
+inline constexpr std::int32_t kAssetRegistryClassPaths = 14;
+inline constexpr std::int32_t kAssetRegistryRemoveAssetPathFNames = 15;
+inline constexpr std::int32_t kAssetRegistryAddedHeader = 16;
+inline constexpr std::int32_t kAssetRegistryTagSetMapSupports64BitStringNum = 23;
+inline constexpr std::int32_t kAssetRegistryMemoryMappedTagDataStore = 24;
+inline constexpr std::int32_t kAssetRegistryLatest = 24;
+inline constexpr std::int32_t kSoundSubmixMigrateModulatedSendProperties = 1;
+inline constexpr std::int32_t kSoundSubmixConvertLinearModulatorsToDb = 2;
+inline constexpr std::int32_t kSoundSubmixLatest = 2;
+inline constexpr std::int32_t kRenderingMaterialAttributeLayerParameters = 21;
+inline constexpr std::int32_t kRenderingMaterialShaderMapIdSerialization = 36;
+inline constexpr std::int32_t kRenderingStaticMeshSectionForceOpaqueField = 37;
+inline constexpr std::int32_t kRenderingNaniteForceMaterialUsage = 47;
+inline constexpr std::int32_t kRenderingAddedMaterialExpressionIncludesHash = 48;
+inline constexpr std::int32_t kRenderingDeprecatedHighResSourceMesh = 49;
+inline constexpr std::int32_t kRenderingLatest = 49;
+inline constexpr std::int32_t kAnimStoreMarkerNamesOnSkeleton = 2;
+inline constexpr std::int32_t kAnimUnlimitedBoneInfluences = 5;
+inline constexpr std::int32_t kAnimLatest = 15;
+inline constexpr std::int32_t kAnimPhysLatest = 17;
+inline constexpr std::int32_t kPhysicsGeometryCollectionConvexDefaults = 20;
+inline constexpr std::int32_t kPhysicsVersionPlusOne = 21;
+inline constexpr std::int32_t kPhysicsLatest = 20;
+inline constexpr std::int32_t kExternalPhysicsLatest = 41;
+inline constexpr std::int32_t kExternalPhysicsMaterialLatest = 1;
+inline constexpr std::int32_t kDestructionLatest = 10;
+inline constexpr std::int32_t kCineCameraLatest = 1;
+inline constexpr std::int32_t kNiagaraLatest = 1;
+inline constexpr std::int32_t kMediaFrameworkLatest = 2;
+inline constexpr std::int32_t kVirtualProductionLatest = 1;
+inline constexpr std::int32_t kPlatformLatest = 0;
+inline constexpr std::int32_t kSequencerSpawnableImprovements = 13;
+inline constexpr std::int32_t kSequencerVersionPlusOne = 14;
+inline constexpr std::int32_t kSequencerLatest = 13;
+inline constexpr std::int32_t kMobileLatest = 3;
+inline constexpr std::int32_t kNetworkingLatest = 0;
+inline constexpr std::int32_t kOnlineLatest = 0;
+inline constexpr std::int32_t kVRLatest = 3;
+inline constexpr std::int32_t kLoadTimesLatest = 1;
+inline constexpr std::int32_t kGeometryLatest = 3;
+inline constexpr std::int32_t kReflectionCaptureLatest = 1;
+inline constexpr std::int32_t kAutomationLatest = 1;
 } // namespace custom_version
 
 /**
@@ -477,6 +626,16 @@ ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_vers
                                                    std::int64_t offset_table_offset);
 
 /**
+ * Optional registered custom-version validator predicate.
+ *
+ * Invoked during comparison with the stored revision and the full stored
+ * custom-version container. Returning false classifies the entry as Invalid.
+ * A null validator accepts any int32 stored revision.
+ */
+using CustomVersionValidator = bool (*)(std::int32_t stored_version,
+                                        const CustomVersionContainer& all_stored) noexcept;
+
+/**
  * Registered custom version descriptor used for validation.
  */
 struct RegisteredCustomVersion {
@@ -488,6 +647,8 @@ struct RegisteredCustomVersion {
     std::int32_t latest_supported;
     /** True when latest_supported bounds the version value. */
     bool has_latest_supported;
+    /** Optional validator predicate; null accepts any stored int32 revision. */
+    CustomVersionValidator validator = nullptr;
 };
 
 /**
@@ -518,18 +679,35 @@ std::vector<RegisteredCustomVersion> all_registered_custom_versions();
  * @param key Custom version GUID key.
  * @param name Non-empty registered display name.
  * @param latest_supported Highest supported revision when bounded.
- * @param has_latest_supported True to enforce nonnegative bounded revisions.
+ * @param has_latest_supported True to enforce the latest supported revision.
  * @return Empty Status on success, or invalid_argument Error.
  */
 Status register_custom_version(const Guid& key, std::string name, std::int32_t latest_supported,
                                bool has_latest_supported);
+/**
+ * Registers a custom version descriptor with an optional validator predicate.
+ *
+ * @param key Custom version GUID key.
+ * @param name Non-empty registered display name.
+ * @param latest_supported Highest supported revision when bounded.
+ * @param has_latest_supported True to enforce the latest supported revision.
+ * @param validator Optional validator predicate; null accepts any int32.
+ * @return Empty Status on success, or invalid_argument Error.
+ */
+Status register_custom_version_with_validator(const Guid& key, std::string name,
+                                              std::int32_t latest_supported,
+                                              bool has_latest_supported,
+                                              CustomVersionValidator validator);
 /** Checks a single declaration. Unknown keys are allowed and optionally diagnosed. */
 Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics);
 /**
  * Validates custom version entries against known versions.
  *
- * Unknown GUIDs produce warnings; registered keys with bounds reject negative
- * values or values above the latest supported version.
+ * Missing keys (unknown GUIDs) produce warnings and are preserved. Registered
+ * keys reject stored values above latest_supported as unsupported_version and
+ * reject stored values whose registered validator returns false as
+ * malformed_structure. Older values (including negative values when no
+ * validator rejects them) are accepted.
  *
  * @param container Container to validate.
  * @param diagnostics Receives warnings for unknown GUIDs.

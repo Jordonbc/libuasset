@@ -443,7 +443,7 @@ void test_argument_data_gates() {
           value == nullptr);
 
     /* Stored editor present makes the variant gate unresolved in auto mode. */
-    Owner with_editor = make_package(522, 1018, false, 64);
+    Owner with_editor = make_package(522, 1018, false, 40);
     if (with_editor) {
         uasset_ftext_decode_gates no_gates = gates();
         no_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
@@ -529,7 +529,7 @@ void test_argument_format_history() {
     }
 
     /* Stored editor version makes the variant gate unresolved in snapshot. */
-    Owner with_editor = make_package(522, 1018, false, 64);
+    Owner with_editor = make_package(522, 1018, false, 40);
     if (with_editor) {
         std::vector<uint8_t> value;
         word(value, 0U);
@@ -601,7 +601,7 @@ void test_currency_and_options_gates() {
     }
 
     /* Number formatting options with explicit AlwaysSign gate. */
-    Owner modern = make_package(522, 1018, false, 64);
+    Owner modern = make_package(522, 1018, false, 40);
     if (modern) {
         std::vector<uint8_t> bytes;
         word(bytes, 0U);
@@ -714,7 +714,7 @@ void test_malformed_and_unknown_histories() {
     CHECK(decode_value(bytes, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
 
-    /* NamedFormat count zero decodes; non-zero argument key encoding unresolved. */
+    /* NamedFormat count zero decodes; a count with no key/value bytes is malformed. */
     bytes.clear();
     word(bytes, 0U);
     bytes.push_back(1U);
@@ -733,7 +733,7 @@ void test_malformed_and_unknown_histories() {
     named_one.push_back(1U);
     text_base_bytes(named_one, "Fmt", false);
     word(named_one, 1U);
-    CHECK(decode_value(named_one, &value, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(decode_value(named_one, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
     std::vector<uint8_t> named_negative;
     word(named_negative, 0U);

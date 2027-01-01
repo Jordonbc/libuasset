@@ -75,9 +75,9 @@ Status validate_staged_entry(const TrailerPayloadStage& entry, std::int32_t vers
 ValueResult<std::vector<std::uint8_t>> assemble_authored_trailer(const Package& package) {
     const std::int32_t version = package.authored_trailer_version;
     if (version == kTrailerVersionZero) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Trailer version 0 layout is not fully verified; refusing construction", "trailer"));
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Trailer version 0 is read-only; refusing construction",
+                                          "trailer"));
     }
     if (version != kTrailerVersionOne && version != kTrailerVersionTwo) {
         return std::unexpected(make_error(ErrorCategory::unsupported_version,

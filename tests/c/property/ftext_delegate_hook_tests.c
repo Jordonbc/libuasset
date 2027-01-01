@@ -49,19 +49,21 @@ static uasset_status key_callback(void* user_data, const uint8_t* data, size_t a
     int* calls = (int*)user_data;
     (void)error;
     ++*calls;
-    if (available < 1U)
+    if (available < 5U)
         return UASSET_ERROR_MALFORMED_PROPERTY;
-    const size_t length = data[0];
-    if (length == 0U || length + 1U > available)
+    const uint32_t length = (uint32_t)data[0] | ((uint32_t)data[1] << 8U) |
+                            ((uint32_t)data[2] << 16U) | ((uint32_t)data[3] << 24U);
+    if (length == 0U || length > available - 4U || data[4U + length - 1U] != 0U)
         return UASSET_ERROR_MALFORMED_PROPERTY;
-    char* text = (char*)malloc(length + 1U);
+    const size_t chars = (size_t)length - 1U;
+    char* text = (char*)malloc(chars + 1U);
     if (text == NULL)
         return UASSET_ERROR_INTERNAL;
-    memcpy(text, data + 1U, length);
-    text[length] = '\0';
+    memcpy(text, data + 4U, chars);
+    text[chars] = '\0';
     out_key_text->data = text;
-    out_key_text->length = length;
-    *consumed = length + 1U;
+    out_key_text->length = chars;
+    *consumed = 4U + length;
     return UASSET_OK;
 }
 
@@ -107,10 +109,10 @@ static void test_named_format_hook(void) {
     value[at++] = 1U;
     base_text(value, &at, "Fmt");
     word(value, &at, 1U);
-    value[at++] = 2U;
+    word(value, &at, 2U); /* FString key "O" (ANSI length including NUL) */
     value[at++] = 'O';
-    value[at++] = 'K';
     value[at++] = 0U;
+    value[at++] = 0U; /* FFormatArgumentValue::Int */
     u64(value, &at, 7U);
 
     int calls = 0;
@@ -138,7 +140,7 @@ static void test_named_format_hook(void) {
                 info.kind == UASSET_VALUE_UTF8_STRING) {
                 uasset_string text = {0};
                 if (uasset_property_value_get_string(decoded, i, &text, NULL) == UASSET_OK) {
-                    if (text.length == 2U && memcmp(text.data, "OK", 2U) == 0)
+                    if (text.length == 1U && memcmp(text.data, "O", 1U) == 0)
                         found_key = 1;
                     uasset_string_release(&text);
                 }
@@ -150,8 +152,10 @@ static void test_named_format_hook(void) {
     }
     gates.named_format_hook = NULL;
     CHECK(uasset_package_decode_ftext_value(package, value, at, &gates, &decoded, &consumed,
-                                            NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
-          decoded == NULL);
+                                            NULL) == UASSET_OK &&
+          decoded != NULL);
+    uasset_property_value_release(decoded);
+    decoded = NULL;
     uasset_package_release(package);
 }
 
@@ -195,7 +199,7 @@ static void test_delegate_payload_hook(void) {
     uasset_script_delegate_value unchanged;
     unchanged.struct_size = 42U;
     CHECK(uasset_package_decode_script_delegate(package, record, at, NULL, &unchanged, &consumed,
-                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
           unchanged.struct_size == 42U);
     uasset_package_release(package);
 }

@@ -340,9 +340,10 @@ void test_bulk_sweeps() {
         },
         [](const FramingOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1);
-            CHECK(out.info.chunk_size == 65536 && out.info.opaque_tail_size == 4U);
+            CHECK(out.info.chunk_size == 65536 && out.info.summary_uncompressed_size == 6 &&
+                  out.info.opaque_tail_size == 0U);
         },
-        [](FramingOutputs&) {}, false);
+        [](FramingOutputs&) {}, true);
 
     const Bytes record_bytes = build_bulk_record_bytes();
     struct RecordOutputs {

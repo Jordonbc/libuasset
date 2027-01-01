@@ -146,19 +146,18 @@ Status validate_semantic_property_constraints(Package& package,
                                               ValidationMode mode = ValidationMode::lenient);
 
 /**
- * Applies strict-mode DataResourceOffset enforcement from Specifications/27
+ * Applies DataResourceOffset absent-sentinel enforcement from Specifications/27
  * section 2 step 7.
  *
- * Lenient and suppress-warnings loading preserve the documented compatibility
- * exception that treats DataResourceOffset 0 as an absent table; positive
- * values remain rejected by the baseline summary validator. In strict mode any
- * non-negative DataResourceOffset indicates cooked-only data resources and is
- * rejected as unsupported_cooked with structured path, section, limit, offset
- * when the summary end offset is known, and no_output=true.
+ * Any non-negative DataResourceOffset, including legacy 0, indicates cooked-only
+ * data resources and is rejected as unsupported_cooked in every validation
+ * mode. Values below -1 are rejected as malformed by the baseline summary
+ * validator. The error carries structured path, section, limit, offset when the
+ * summary end offset is known, and no_output=true.
  *
  * @param summary Parsed package summary to inspect.
- * @return Empty Status when DataResourceOffset is negative, or
- *         unsupported_cooked Error for a non-negative offset.
+ * @return Empty Status when DataResourceOffset equals the -1 absent sentinel,
+ *         or unsupported_cooked Error for a non-negative offset.
  */
 Status validate_strict_data_resource_offset(const PackageSummary& summary);
 

@@ -169,6 +169,14 @@ struct SchemaNodeRecord {
     bool external_field = false;
     /** Decoded extras for a registered external field type, in wire order. */
     std::vector<SchemaExtraRecord> external_extras;
+    /** True when this node was synthesized from a legacy pre-FProperties UProperty. */
+    bool legacy_property = false;
+    /** Exact legacy UProperty object class name (for example "UIntProperty"). */
+    std::string legacy_class_name;
+    /** True when the legacy UProperty UField::Next field was present. */
+    bool legacy_has_next = false;
+    /** Legacy UProperty UField::Next raw package index. */
+    std::int32_t legacy_next = 0;
 };
 
 /**

@@ -99,11 +99,11 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
                                                       0x2E46BB41U};
     if (uasset_package_declare_custom_version(fixture.package, kFortnite, 273, nullptr) !=
             UASSET_OK ||
-        uasset_package_declare_custom_version(fixture.package, kEditor, 64, nullptr) != UASSET_OK) {
+        uasset_package_declare_custom_version(fixture.package, kEditor, 40, nullptr) != UASSET_OK) {
         return fixture;
     }
     std::uint32_t max_index = 5U;
-    for (const auto& entry : names) {
+    for (const std::pair<const std::uint32_t, std::string>& entry : names) {
         if (entry.first > max_index) {
             max_index = entry.first;
         }
@@ -115,7 +115,7 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
         if (index < 6U) {
             text = base_names[index];
         } else {
-            const auto found = names.find(index);
+            const std::map<std::uint32_t, std::string>::const_iterator found = names.find(index);
             text = found != names.end() ? found->second : ("Pad" + std::to_string(index));
         }
         std::uint32_t added = 0U;

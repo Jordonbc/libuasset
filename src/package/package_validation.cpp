@@ -63,7 +63,7 @@ Status validate_loaded_append(const Package& package, std::size_t added_imports,
         package.original_export_offsets.size() != package.exports.size() ||
         package.original_export_sizes.size() != package.exports.size() ||
         package.export_payload_overrides.size() > package.exports.size() ||
-        package.summary.data_resource_offset < -1 || package.summary.data_resource_offset > 0 ||
+        package.summary.data_resource_offset != -1 ||
         package.summary.legacy_unpacked.offset_table_offset != 0 || package.has_trailer ||
         package.summary.payload_toc_offset > 0 || package.bulk_region_override ||
         package.trailer_override || package.world_tile_modified ||
@@ -596,11 +596,11 @@ Status validate_strict_data_resource_offset(const PackageSummary& summary) {
     Error error = make_error(
         ErrorCategory::unsupported_cooked,
         "DataResourceOffset is non-negative (" + std::to_string(summary.data_resource_offset) +
-            "), indicating a cooked-only data resource table; strict validation requires the "
-            "-1 absent sentinel",
+            "), indicating a cooked-only data resource table; the -1 absent sentinel is required",
         "summary");
     error.path = "summary.DataResourceOffset";
-    error.limit = "strict-required=-1";
+    error.limit = "absent-sentinel=-1";
+    error.no_output = true;
     if (summary.summary_end_offset >= GInt32Size) {
         error.offset = summary.summary_end_offset - GInt32Size;
         error.has_offset = true;

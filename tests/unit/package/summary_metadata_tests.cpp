@@ -243,9 +243,18 @@ void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localizat
     }
     CHECK(parsed->byte_swapped == swapped);
     libuasset::Diagnostics diagnostics;
-    CHECK(libuasset::validate_package_summary(*parsed, GFileSize, libuasset::ParseLimits{},
-                                              diagnostics)
-              .has_value());
+    const libuasset::Status summary_status = libuasset::validate_package_summary(
+        *parsed, GFileSize, libuasset::ParseLimits{}, diagnostics);
+    if (data_resource_offset < 0) {
+        CHECK(summary_status.has_value());
+    } else {
+        // Non-negative DataResourceOffset including legacy 0 is cooked-only.
+        CHECK(!summary_status.has_value());
+        if (!summary_status) {
+            CHECK(summary_status.error().category == libuasset::ErrorCategory::unsupported_cooked);
+            CHECK(summary_status.error().path == "summary.DataResourceOffset");
+        }
+    }
 
     uasset_package handle{};
     handle.package.summary = *parsed;

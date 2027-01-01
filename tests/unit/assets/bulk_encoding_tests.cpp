@@ -93,12 +93,12 @@ void test_uncooked_flag_normalization() {
     std::uint32_t flags = 0U;
     CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_INLINE, &flags,
                                                       nullptr) == UASSET_OK);
-    CHECK(flags ==
-          (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | 0x00100000U));
+    CHECK(flags == (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB |
+                    UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | 0x00100000U));
     CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_END_OF_PACKAGE,
                                                       &flags, nullptr) == UASSET_OK);
-    CHECK(flags ==
-          (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | 0x00100000U));
+    CHECK(flags == (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB |
+                    UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | 0x00100000U));
     std::uint32_t untouched = 0x1234U;
     CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_INLINE, nullptr,
                                                       nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
@@ -165,7 +165,7 @@ void test_bulk_record_vectors(bool swapped) {
     put_u64(expected, 77U, swapped);
     put_u16(expected, 0x1234U, swapped);
     put_word(expected, 0x55U, swapped);
-    put_word(expected, 5U, swapped);
+    put_u64(expected, 5U, swapped);
     put_u64(expected, 99U, swapped);
     CHECK(consumed == expected.size() &&
           std::memcmp(buffer.data(), expected.data(), expected.size()) == 0);
@@ -184,8 +184,12 @@ void test_bulk_record_vectors(bool swapped) {
     std::size_t unchanged = 33U;
     record.flags = UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                    &unchanged, nullptr) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
-    CHECK(unchanged == 33U && buffer[0] == 0xA5U);
+                                    &unchanged, nullptr) == UASSET_OK);
+    CHECK(unchanged == 20U);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), unchanged, &decoded,
+                                    &decode_consumed, nullptr) == UASSET_OK);
+    CHECK(decoded.is_compressed != 0U);
+    unchanged = 33U;
     record.flags = UASSET_BULK_FLAG_BAD_DATA_VERSION;
     record.has_bad_data_version = 0U;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),

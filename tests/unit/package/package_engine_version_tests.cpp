@@ -200,8 +200,8 @@ std::vector<std::uint8_t> build_summary_bytes(bool swapped, std::int32_t ue4,
     append_i32(out, kLegacyUe3Version, swapped);
     append_i32(out, ue4, swapped);
     append_i32(out, kCurrentUe5Version, swapped);
-    append_i32(out, 0, swapped);                       // FileVersionLicenseeUE
-    append_zeros(out, kSavedHashSize);                 // SavedHash placeholder
+    append_i32(out, 0, swapped);       // FileVersionLicenseeUE
+    append_zeros(out, kSavedHashSize); // SavedHash placeholder
     const std::size_t total_header_field = out.size();
     append_i32(out, kDefaultTotalHeaderSize, swapped); // TotalHeaderSize patched below.
     append_i32(out, 0, swapped);                       // CustomVersions.Count

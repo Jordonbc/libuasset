@@ -464,6 +464,22 @@ Status apply_edit_operation(const TypeSpec& type, Value& root, ContainerEditOper
                             std::uint32_t target_node_index, std::uint32_t position,
                             ContainerEditFlag edit_flags,
                             std::span<const ContainerNodeValue> new_nodes, const Context& context) {
+    const auto has_legacy_option = [](const auto& self, const TypeSpec& spec) -> bool {
+        if ((spec.flags & GStepFlagLegacyOptionProperty) != 0U) {
+            return true;
+        }
+        for (const TypeSpec& child : spec.children) {
+            if (self(self, child)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (has_legacy_option(has_legacy_option, type)) {
+        return std::unexpected(
+            container_error(ErrorCategory::unsupported_operation,
+                            "Legacy OptionProperty is read-only and cannot be mutated"));
+    }
     if (edit_flags != ContainerEditFlag::none && edit_flags != ContainerEditFlag::removal_list) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Unknown container edit flag"));

@@ -324,7 +324,7 @@ void test_bulk_encoders(bool swapped) {
     consumed = 0U;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
                                     &consumed, &error) == UASSET_OK);
-    CHECK(consumed == GBulkRecordSize64 + 2U + 16U);
+    CHECK(consumed == GBulkRecordSize64 + 2U + 20U);
     std::memset(&decoded, 0, sizeof(decoded));
     CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
                                     &decode_consumed, &error) == UASSET_OK);
@@ -349,10 +349,10 @@ void test_bulk_encoders(bool swapped) {
                                     &decode_consumed, &error) == UASSET_OK);
     CHECK(decoded.size_on_disk == 0 && decoded.element_count == 0);
 
-    /* Compressed payloads and runtime-only persisted bits are refused. */
+    /* Metadata preserves compressed flags; runtime-only persisted bits are refused. */
     record.flags = UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                    &consumed, &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+                                    &consumed, &error) == UASSET_OK);
     record.flags = 0x80000000U;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
                                     &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);

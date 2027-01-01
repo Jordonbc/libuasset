@@ -9,6 +9,7 @@
 
 #include "core/error.h"
 #include "format/binary_types.h"
+#include "package/package.h"
 #include "world/world_partition_versions.h"
 
 namespace libuasset {
@@ -74,6 +75,41 @@ Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>&
 Status inspect_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& versions,
                                        ActorMetaDataVersionReport& out_report,
                                        std::string& out_opaque_reason);
+
+/** Result of checking ActorMetaData registry tags against package/descriptor data. */
+struct ActorMetaDataConsistency {
+    /** ActorMetaDataClass tag text is non-empty. */
+    bool has_class_path = false;
+    /** True when the decoded descriptor carried BaseClass. */
+    bool has_descriptor_base_class = false;
+    /** True when the decoded descriptor carried NativeClass. */
+    bool has_descriptor_native_class = false;
+    /** ActorMetaDataClass matches decoded descriptor BaseClass. */
+    bool class_matches_base_class = false;
+    /** ActorMetaDataClass matches decoded descriptor NativeClass. */
+    bool class_matches_native_class = false;
+    /** All World Partition gate streams were supplied with supported values. */
+    bool descriptor_decoded = false;
+};
+
+/**
+ * Checks ActorMetaDataClass against the decoded descriptor class fields.
+ *
+ * The descriptor payload is decoded only when all World Partition gate
+ * streams are present and within supported maxima; otherwise the consistency
+ * result reports only the class-path presence. Descriptor class fields are
+ * never synthesized when absent from the payload.
+ *
+ * @param package Package supplying byte order and names for the descriptor.
+ * @param class_path ActorMetaDataClass tag text.
+ * @param descriptor Parsed ActorMetaData wrapper content.
+ * @param versions Explicit gate values (all descriptor streams required).
+ * @return Consistency result or decode error.
+ */
+ValueResult<ActorMetaDataConsistency>
+check_actor_metadata_consistency(const Package& package, std::string_view class_path,
+                                 const ActorMetaDataParsed& descriptor,
+                                 const WorldPartitionVersions& versions);
 
 /**
  * Validates explicit World Partition gate streams before descriptor branching.

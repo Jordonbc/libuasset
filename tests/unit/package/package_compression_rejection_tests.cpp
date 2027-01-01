@@ -451,24 +451,15 @@ void check_trailer_compressed_buffer_rejection() {
 
     std::vector<std::uint8_t> crc_broken = bytes;
     crc_broken[payload_offset + GCompressedRawHashOffset] ^= 0xFFU;
-    package = uasset_package_open_memory(crc_broken.data(), crc_broken.size(), &options, &error);
-    CHECK(package != nullptr);
-    if (package == nullptr) {
-        return;
-    }
-    uasset_compressed_buffer_info unchanged;
-    std::memset(&unchanged, GUnchangedByte, sizeof(unchanged));
     error = uasset_error{};
-    CHECK(uasset_package_decode_trailer_compressed_buffer(package, 0U, &unchanged, &error) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    package = uasset_package_open_memory(crc_broken.data(), crc_broken.size(), &options, &error);
+    CHECK(package == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
-    CHECK(std::string(error.section) == "compressed-buffer");
+    CHECK(std::string(error.section) == "trailer-payload");
     CHECK(std::string(error.path) == "CompressedBuffer.Crc32");
     CHECK(std::string(error.limit) == "crc32==computed");
-    CHECK(error.has_offset == 1U && error.offset == GCompressedCrcOffset && error.no_output == 1U);
-    CHECK(unchanged.struct_size == GUnchangedWord);
-    uasset_package_release(package);
+    CHECK(error.has_offset == 1U && error.offset == payload_offset && error.no_output == 1U);
 }
 
 } // namespace

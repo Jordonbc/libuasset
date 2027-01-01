@@ -266,6 +266,84 @@ PackageOwner make_package(const Bytes& struct_payload, bool swapped,
                                      ue5_version);
 }
 
+/** Builds a legacy pre-FProperties struct whose Children list references one UIntProperty. */
+PackageOwner make_legacy_struct_package(bool swapped) {
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
+    if (!package) {
+        return package;
+    }
+    package->package.summary.versions.ue4 = GUe4Version;
+    package->package.summary.versions.ue5 = GUe5Version;
+    package->package.byte_swapped = swapped;
+    package->package.summary.byte_swapped = swapped;
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GLegacyCorePropertiesVersion,
+                                              nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+    for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
+        std::uint32_t added = 0U;
+        if (uasset_package_add_name(package.get(), GNames[index], &added, nullptr) != UASSET_OK ||
+            added != index) {
+            return PackageOwner(nullptr, uasset_package_release);
+        }
+    }
+    std::uint32_t uint_property_name = 0U;
+    if (uasset_package_add_name(package.get(), "UIntProperty", &uint_property_name, nullptr) !=
+        UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+    if (!add_import(package.get(), N_CORE, N_PACKAGE, N_CORE, 0, 0U, false) ||
+        !add_import(package.get(), N_CORE, N_CLASS, N_SCRIPT_STRUCT, -1, 0U, false) ||
+        !add_import(package.get(), N_CORE, N_CLASS, N_DATATABLE, 0, N_ENGINE, true)) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+    const std::uint32_t property_import = uasset_package_import_count(package.get());
+    if (!add_import(package.get(), N_CORE, N_CLASS, uint_property_name, -1, 0U, false)) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+    const std::int32_t uint_property_class = -static_cast<std::int32_t>(property_import) - 1;
+
+    Bytes table_payload;
+    table_payload.push_back(0U);
+    put_name_order(table_payload, N_NONE, swapped);
+    std::uint32_t export_index = 0U;
+    if (!add_export(package.get(), GDataTableClassReference, N_ASSET, table_payload,
+                    static_cast<std::int64_t>(table_payload.size()), &export_index) ||
+        export_index != 0U) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+
+    Bytes struct_payload;
+    struct_payload.push_back(0U);
+    put_name_order(struct_payload, N_NONE, swapped);
+    put_i32_order(struct_payload, 0, swapped); // Lazy GUID marker: false.
+    put_i32_order(struct_payload, 0, swapped); // SuperStruct.
+    put_i32_order(struct_payload, 1, swapped); // Children count.
+    put_i32_order(struct_payload, 3, swapped); // Child export index 2 (reference 3).
+    put_i32_order(struct_payload, 0, swapped); // Script bytecode size.
+    put_i32_order(struct_payload, 0, swapped); // Serialized script size.
+    put_u32_order(struct_payload, GStructFlagsWord, swapped);
+    if (!add_export(package.get(), GImportedStructReference, N_ROW_STRUCT_ASSET, struct_payload,
+                    GScriptNoneLength, &export_index) ||
+        export_index != 1U) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+
+    Bytes property_payload;
+    property_payload.push_back(0U);
+    put_name_order(property_payload, N_NONE, swapped);
+    put_i32_order(property_payload, 0, swapped); // Lazy GUID marker: false.
+    put_i32_order(property_payload, static_cast<std::int32_t>(GSchemaArrayDim), swapped);
+    put_u64_order(property_payload, 0U, swapped);      // PropertyFlags.
+    put_name_order(property_payload, N_NONE, swapped); // RepNotifyFunc.
+    if (!add_export(package.get(), uint_property_class, N_FIELD_A, property_payload,
+                    GScriptNoneLength, &export_index) ||
+        export_index != 2U) {
+        return PackageOwner(nullptr, uasset_package_release);
+    }
+    return package;
+}
+
 void test_resolution_roundtrip(bool swapped) {
     const Bytes payload = make_struct_payload(swapped);
     PackageOwner package = make_package(payload, swapped);
@@ -319,13 +397,19 @@ void test_resolution_roundtrip(bool swapped) {
 
 void test_legacy_and_malformed() {
     const Bytes payload = make_struct_payload(false);
-    PackageOwner legacy = make_package(payload, false, GLegacyCorePropertiesVersion);
+    PackageOwner legacy = make_legacy_struct_package(false);
     CHECK(legacy != nullptr);
     if (legacy) {
         const libuasset::StructSchemaResolution result =
             libuasset::resolve_local_script_struct_schema(legacy->package, GSelfStructReference);
-        CHECK(result.status == libuasset::StructSchemaResolutionStatus::unsupported_layout);
-        CHECK(result.error.category == libuasset::ErrorCategory::unsupported_operation);
+        CHECK(result.status == libuasset::StructSchemaResolutionStatus::resolved);
+        CHECK(result.schema.nodes.size() == 2U);
+        if (result.schema.nodes.size() == 2U) {
+            CHECK(result.schema.nodes[0].info.property_count == 1U);
+            CHECK(result.schema.nodes[1].info.property_kind == libuasset::GSchemaPropertyInt32);
+            CHECK(result.schema.nodes[1].info.array_dim ==
+                  static_cast<std::int32_t>(GSchemaArrayDim));
+        }
     }
     PackageOwner pre_ue5 =
         make_package(payload, false, GCurrentCorePropertiesVersion, GPreUe5Version);

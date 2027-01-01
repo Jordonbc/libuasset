@@ -306,6 +306,35 @@ ValidationReportSavedHash append_saved_hash_check(const Package& package, bool v
     return info;
 }
 
+/**
+ * Reports null or out-of-range DependsMap indices as structural errors in
+ * strict validation policy. Lenient policy keeps the load-time warning.
+ */
+void append_strict_depends_map_checks(const Package& package, BucketArray& buckets,
+                                      ValidationMode mode) {
+    if (mode != ValidationMode::strict || !package.depends_map.present) {
+        return;
+    }
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
+    for (const std::vector<std::int32_t>& row : package.depends_map.export_dependencies) {
+        for (std::int32_t dependency : row) {
+            if (dependency == 0) {
+                add_error(buckets, GStructuralLayer,
+                          make_error(ErrorCategory::malformed_structure,
+                                     "DependsMap contains a null package index", "depends-map"));
+                return;
+            }
+            const Status valid = validate_package_index(dependency, export_count, import_count,
+                                                        "depends-map entry", 0U);
+            if (!valid) {
+                add_error(buckets, GStructuralLayer, valid.error());
+                return;
+            }
+        }
+    }
+}
+
 void append_structural_checks(const Package& package, BucketArray& buckets, ValidationMode mode) {
     if (!package.loaded_from_source || package.modified) {
         return;
@@ -323,10 +352,15 @@ void append_structural_checks(const Package& package, BucketArray& buckets, Vali
     const Status summary_status =
         validate_package_summary(source_summary, file_size, ParseLimits{}, summary_diagnostics);
     if (!summary_status) {
-        const std::uint32_t layer = is_compatibility_category(summary_status.error().category)
-                                        ? GCompatibilityLayer
-                                        : GStructuralLayer;
-        add_error(buckets, layer, summary_status.error());
+        const bool reported_by_compatibility =
+            summary_status.error().path == "summary.DataResourceOffset" &&
+            summary_status.error().category == ErrorCategory::unsupported_cooked;
+        if (!reported_by_compatibility) {
+            const std::uint32_t layer = is_compatibility_category(summary_status.error().category)
+                                            ? GCompatibilityLayer
+                                            : GStructuralLayer;
+            add_error(buckets, layer, summary_status.error());
+        }
     }
     for (const Diagnostic& diagnostic : summary_diagnostics.items()) {
         buckets[classify_diagnostic(diagnostic)].push_back(diagnostic);
@@ -392,8 +426,7 @@ void append_semantic_checks(const Package& package, BucketArray& buckets,
     }
 }
 
-void append_compatibility_checks(const Package& package, BucketArray& buckets,
-                                 ValidationMode mode) {
+void append_compatibility_checks(const Package& package, BucketArray& buckets) {
     const PackageSummary& summary = package.summary;
     const PackageFileVersion& versions = summary.versions;
 
@@ -461,16 +494,10 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets,
             "Legacy package-level compression flags or compressed chunks are unsupported",
             "summary.CompressionFlags", "required=0|empty-chunks");
     }
-    if (summary.data_resource_offset > 0) {
-        add_compatibility_error(ErrorCategory::unsupported_cooked,
-                                "DataResourceOffset is positive (" +
-                                    std::to_string(summary.data_resource_offset) +
-                                    "), indicating a cooked-only data resource table",
-                                "summary.DataResourceOffset", "absent-sentinel=-1|0");
-    } else if (mode == ValidationMode::strict && summary.data_resource_offset == 0) {
-        const Status strict_status = validate_strict_data_resource_offset(summary);
-        if (!strict_status) {
-            add_error(buckets, GCompatibilityLayer, strict_status.error());
+    if (summary.data_resource_offset >= 0) {
+        const Status offset_status = validate_strict_data_resource_offset(summary);
+        if (!offset_status) {
+            add_error(buckets, GCompatibilityLayer, offset_status.error());
         }
     }
     if (summary.cell_export_count != 0 || summary.cell_import_count != 0) {
@@ -502,6 +529,7 @@ ValidationReport build_validation_report(const Package& package,
     for (const Diagnostic& diagnostic : package.suppressed_diagnostics.items()) {
         append_diagnostic(buckets, diagnostic, options.validation_mode);
     }
+    append_strict_depends_map_checks(package, buckets, options.validation_mode);
     append_structural_checks(package, buckets, options.validation_mode);
     append_effective_checks(package, buckets, options.validation_mode);
     ValidationReport report;
@@ -510,7 +538,7 @@ ValidationReport build_validation_report(const Package& package,
     for (const Diagnostic& diagnostic : value_diagnostics) {
         append_diagnostic(buckets, diagnostic, options.validation_mode);
     }
-    append_compatibility_checks(package, buckets, options.validation_mode);
+    append_compatibility_checks(package, buckets);
 
     std::size_t total = 0U;
     for (const std::vector<Diagnostic>& bucket : buckets) {

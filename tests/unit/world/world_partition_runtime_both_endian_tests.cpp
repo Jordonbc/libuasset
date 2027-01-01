@@ -53,26 +53,6 @@ void put_utf8_string_order(std::vector<uint8_t>& out, const std::string& text, b
     out.insert(out.end(), text.begin(), text.end());
 }
 
-void putf64_order(std::vector<uint8_t>& out, double value, bool swapped) {
-    uint64_t bits = 0U;
-    std::memcpy(&bits, &value, sizeof(bits));
-    if (!swapped) {
-        put64(out, bits);
-        return;
-    }
-    for (unsigned shift = 64U; shift > 0U; shift -= 8U) {
-        out.push_back(static_cast<uint8_t>((bits >> (shift - 8U)) & 0xFFU));
-    }
-}
-
-void put_guid_order(std::vector<uint8_t>& out, uint32_t a, uint32_t b, uint32_t c, uint32_t d,
-                    bool swapped) {
-    put32_order(out, a, swapped);
-    put32_order(out, b, swapped);
-    put32_order(out, c, swapped);
-    put32_order(out, d, swapped);
-}
-
 void test_runtime_decoders_both_endian() {
     for (int endian = 0; endian < 2; ++endian) {
         const bool swapped = endian != 0;
@@ -140,9 +120,47 @@ void test_runtime_decoders_both_endian() {
         uasset_string_release(&package_name);
         uasset_string_release(&world_asset);
 
-        std::vector<std::string> mapping_extra = {"PkgName",      "PathName",  "BasePkg",
-                                                  "BaseAsset",    "NativePkg", "NativeAsset",
-                                                  "ContainerPkg", "WorldPkg",  "LoadedPath"};
+        std::vector<std::string> mapping_extra = {"PkgName",
+                                                  "PathName",
+                                                  "BasePkg",
+                                                  "BaseAsset",
+                                                  "NativePkg",
+                                                  "NativeAsset",
+                                                  "ContainerPkg",
+                                                  "WorldPkg",
+                                                  "LoadedPath",
+                                                  "Package",
+                                                  "Path",
+                                                  "BaseClass",
+                                                  "NativeClass",
+                                                  "ContainerID",
+                                                  "ContainerTransform",
+                                                  "EditorOnlyParentTransform",
+                                                  "ContainerPackage",
+                                                  "WorldPackage",
+                                                  "ActorInstanceGuid",
+                                                  "bIsEditorOnly",
+                                                  "PropertyOverrides",
+                                                  "OwnerContainerID",
+                                                  "AssetPath",
+                                                  "PackageName",
+                                                  "ContainerPath",
+                                                  "NameProperty",
+                                                  "StructProperty",
+                                                  "BoolProperty",
+                                                  "ArrayProperty",
+                                                  "StrProperty",
+                                                  "TopLevelAssetPath",
+                                                  "AssetName",
+                                                  "Guid",
+                                                  "Transform",
+                                                  "Quat",
+                                                  "Vector",
+                                                  "Rotation",
+                                                  "Translation",
+                                                  "Scale3D",
+                                                  "WorldPartitionRuntimeCellPropertyOverride",
+                                                  "/Script/CoreUObject"};
         PackageOwner mapping_package = make_class_package(
             "/Script/Engine", "RuntimeCellObjectMapping", empty_payload, 0, mapping_extra);
         CHECK(mapping_package != nullptr);
@@ -150,37 +168,52 @@ void test_runtime_decoders_both_endian() {
             return;
         mapping_package->package.byte_swapped = swapped;
         mapping_package->package.summary.byte_swapped = swapped;
-        std::vector<uint8_t> mapping;
-        put_name_order(mapping, 5, 0, swapped);
-        put_name_order(mapping, 6, 0, swapped);
-        put_name_order(mapping, 7, 0, swapped);
-        put_name_order(mapping, 8, 0, swapped);
-        put_name_order(mapping, 9, 0, swapped);
-        put_name_order(mapping, 10, 0, swapped);
-        put_guid_order(mapping, 0xA1U, 0xB2U, 0xC3U, 0xD4U, swapped);
-        for (unsigned i = 0U; i < 10U; ++i)
-            putf64_order(mapping, i + 1.0, swapped);
-        for (unsigned i = 0U; i < 10U; ++i)
-            putf64_order(mapping, i + 21.0, swapped);
-        put_name_order(mapping, 11, 0, swapped);
-        put_name_order(mapping, 12, 0, swapped);
-        put_guid_order(mapping, 1U, 2U, 3U, 4U, swapped);
-        put_name_order(mapping, 13, 0, swapped);
-        put_bool32_order(mapping, true, swapped);
-        put32_order(mapping, 1U, swapped);
-        mapping.insert(mapping.end(), {'P', 'R', 'O', 'P'});
+        uasset_wp_cell_mapping_encode_input encode_input{};
+        encode_input.struct_size = sizeof(encode_input);
+        encode_input.package = {5, 0};
+        encode_input.path = {6, 0};
+        encode_input.base_class_package_name = {7, 0};
+        encode_input.base_class_name = {8, 0};
+        encode_input.native_class_package_name = {9, 0};
+        encode_input.native_class_name = {10, 0};
+        encode_input.container_id_words[0] = 0xA1U;
+        for (unsigned i = 0U; i < 4U; ++i) {
+            encode_input.container_rotation[i] = i + 1.0;
+            encode_input.editor_parent_rotation[i] = i + 21.0;
+        }
+        for (unsigned i = 0U; i < 3U; ++i) {
+            encode_input.container_translation[i] = i + 5.0;
+            encode_input.container_scale[i] = i + 8.0;
+            encode_input.editor_parent_translation[i] = i + 25.0;
+            encode_input.editor_parent_scale[i] = i + 28.0;
+        }
+        encode_input.container_package = {11, 0};
+        encode_input.world_package = {12, 0};
+        encode_input.actor_instance_guid_words[0] = 1U;
+        encode_input.loaded_path = {13, 0};
+        encode_input.is_editor_only = 1U;
+        uint8_t* mapping = nullptr;
+        size_t mapping_size = 0U;
+        CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(
+                  mapping_package.get(), &encode_input, &mapping, &mapping_size, nullptr) ==
+              UASSET_OK);
+        CHECK(mapping != nullptr && mapping_size != 0U);
+        if (mapping == nullptr) {
+            return;
+        }
         uasset_wp_cell_mapping_info mapping_info;
         std::memset(&mapping_info, 0, sizeof(mapping_info));
         const uint8_t* opaque = nullptr;
         size_t opaque_size = 0U;
         CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(
-                  mapping_package.get(), mapping.data(), mapping.size(), &mapping_info, &consumed,
-                  &opaque, &opaque_size, nullptr) == UASSET_OK);
-        CHECK(consumed == mapping.size() && mapping_info.package.index == 5 &&
+                  mapping_package.get(), mapping, mapping_size, &mapping_info, &consumed, &opaque,
+                  &opaque_size, nullptr) == UASSET_OK);
+        CHECK(consumed == mapping_size && mapping_info.package.index == 5 &&
               mapping_info.container_id_words[0] == 0xA1U &&
               mapping_info.container_rotation[0] == 1.0 && mapping_info.loaded_path.index == 13 &&
-              mapping_info.is_editor_only == 1U && mapping_info.property_override_count == 1U &&
-              opaque_size == 4U && opaque != nullptr && std::memcmp(opaque, "PROP", 4U) == 0);
+              mapping_info.is_editor_only == 1U && mapping_info.property_override_count == 0U &&
+              opaque_size == 0U);
+        uasset_buffer_release(mapping);
     }
 }
 

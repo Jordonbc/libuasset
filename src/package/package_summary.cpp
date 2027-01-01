@@ -312,8 +312,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& caller_reader,
         return std::unexpected(status.error());
     }
     if (summary.name_count > 0 && summary.name_offset > 0) {
-        status = narrow_summary_to_offset(reader,
-                                          static_cast<std::uint64_t>(summary.name_offset));
+        status = narrow_summary_to_offset(reader, static_cast<std::uint64_t>(summary.name_offset));
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -338,9 +337,8 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& caller_reader,
         }
         omit_filtered_fields = !*fields_present;
     }
-    status = summary_fields::fields_after_filter_probe(bounded_archive, summary,
-                                                       omit_filtered_fields,
-                                                       &summary.parsed_field_offsets);
+    status = summary_fields::fields_after_filter_probe(
+        bounded_archive, summary, omit_filtered_fields, &summary.parsed_field_offsets);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -443,17 +441,15 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& caller_reader,
     }
     summary.summary_end_offset = bounded_archive.position();
 
-    if (summary.total_header_size <= 0 ||
+    if (summary.total_header_size < 0 ||
         static_cast<std::uint64_t>(summary.total_header_size) > input_file_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "TotalHeaderSize is outside file size", "summary"));
     }
 
-    // Real UE5 editor packages use both -1 and 0 for an absent data-resource
-    // table; 0 cannot locate a table because it is the package summary offset.
-    // Positive offsets remain rejected as cooked-only data resources. Sentinel
-    // and cooked-only classification is deferred to validate_package_summary
-    // after summary bounds and forbidden-flag checks.
+    // DataResourceOffset is parsed raw; the summary validator rejects every
+    // non-negative value (including 0) as cooked-only per Specifications 03,
+    // 22, 27 and 28.
     caller_reader.set_byte_swapped(bounded_archive.reader().byte_swapped());
     const Status sync_status = caller_reader.seek(bounded_archive.position());
     if (!sync_status) {

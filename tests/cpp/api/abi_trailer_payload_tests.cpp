@@ -10,8 +10,10 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <span>
 #include <vector>
 
+#include "format/compressed_buffer.h"
 #include "support/package/golden_packages.h"
 #include "support/package/trailer_fixtures.h"
 
@@ -104,12 +106,35 @@ void check_header_status(const uasset_package* package, std::uint32_t index, uas
 void test_optional_header_check() {
     constexpr std::size_t kMethodByte = 8U;
     constexpr std::size_t kRawSizeLastByte = 23U;
-    constexpr std::size_t kCrcFirstByte = 4U;
+    constexpr std::size_t kCrcOffset = 4U;
+    constexpr std::size_t kCrcCoveredOffset = 8U;
     const auto base = test_fixtures::build_f1_package();
-    auto valid = build_uncompressed_buffer({0x91U, 0x32U});
-    // A method-None size check is intentionally independent of CRC policy.
-    valid[kCrcFirstByte] ^= 0x80U;
+    const auto valid = build_uncompressed_buffer({0x91U, 0x32U});
     const auto local = make_local_entry(0x44U, valid.size(), 2U);
+
+    const auto reseal_crc = [](std::vector<std::uint8_t>& encoded) {
+        const std::uint32_t crc =
+            libuasset::compute_crc32_fcompressed(std::span<const std::uint8_t>(
+                encoded.data() + kCrcCoveredOffset,
+                libuasset::kCompressedBufferHeaderBytes - kCrcCoveredOffset));
+        for (std::size_t index = 0U; index < 4U; ++index) {
+            encoded[kCrcOffset + index] =
+                static_cast<std::uint8_t>((crc >> (24U - 8U * index)) & 0xFFU);
+        }
+    };
+    const auto expect_open_failure = [&](const std::vector<std::uint8_t>& encoded,
+                                         const TrailerEntry& row, uasset_status status,
+                                         const char* explanation) {
+        const auto input = attach_trailer(base, build_trailer(2, {row}, encoded));
+        uasset_error error{};
+        const Package package(
+            uasset_package_open_memory(input.data(), input.size(), nullptr, &error),
+            uasset_package_release);
+        CHECK(package == nullptr);
+        CHECK(error.code == status);
+        CHECK(std::strcmp(error.section, "trailer-payload") == 0);
+        CHECK(std::strstr(error.message, explanation) != nullptr);
+    };
 
     const auto check_case = [&](const std::vector<std::uint8_t>& encoded, const TrailerEntry& row,
                                 uasset_status status, const char* explanation = nullptr) {
@@ -136,16 +161,22 @@ void test_optional_header_check() {
         }
     };
     check_case(valid, local, UASSET_OK);
+
+    auto bad_crc = valid;
+    bad_crc[kCrcOffset] ^= 0x80U;
+    expect_open_failure(bad_crc, local, UASSET_ERROR_MALFORMED_STRUCTURE, "CRC-32");
     auto bad_raw = valid;
     bad_raw[kRawSizeLastByte] = 3U;
-    check_case(bad_raw, local, UASSET_ERROR_MALFORMED_STRUCTURE, "lookup entry");
-    auto too_large = local;
-    too_large.raw_size = 3U;
-    check_case(bad_raw, too_large, UASSET_ERROR_MALFORMED_STRUCTURE, "raw bytes");
-    for (std::uint8_t method : {std::uint8_t{3}, std::uint8_t{4}, std::uint8_t{9}}) {
+    reseal_crc(bad_raw);
+    expect_open_failure(bad_raw, local, UASSET_ERROR_MALFORMED_STRUCTURE, "raw + header");
+    auto bad_lookup_raw = local;
+    bad_lookup_raw.raw_size = 3U;
+    expect_open_failure(valid, bad_lookup_raw, UASSET_ERROR_MALFORMED_STRUCTURE, "TotalRawSize");
+    for (std::uint8_t method : {std::uint8_t{1}, std::uint8_t{9}}) {
         auto opaque = valid;
         opaque[kMethodByte] = method;
-        check_case(opaque, local, UASSET_ERROR_UNSUPPORTED_OPERATION, "method-None");
+        reseal_crc(opaque);
+        expect_open_failure(opaque, local, UASSET_ERROR_UNSUPPORTED_COMPRESSION, "method");
     }
 }
 

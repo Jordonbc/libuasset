@@ -19,8 +19,8 @@ A walkthrough is in [`Examples/inspect_world.cpp`](../Examples/inspect_world.cpp
   the UWorld native prefix for the loading/saving archive (UE5 packages with
   authoritative script offsets) and the explicit non-loading archive mode
   (PersistentLevel, Levels, CurrentLevel, URL). Legacy EditorViews mode is
-  rejected as unsupported because its layout is unspecified. They also read
-  UWorld `StreamingLevels`, `ExtraReferencedObjects` and editor `Layers`.
+  rejected as unsupported by the package-level reader. They also read UWorld
+  `StreamingLevels`, `ExtraReferencedObjects` and editor `Layers`.
 - [`level_fields.h`](../include/libuasset/advanced/world/level_fields.h) reads
   documented ULevel, AWorldSettings, ULevelStreaming, AWorldDataLayers and
   UDataLayerInstance reflected fields.
@@ -46,8 +46,7 @@ A walkthrough is in [`Examples/inspect_world.cpp`](../Examples/inspect_world.cpp
   the channels are never merged or prioritized. Non-authoritative local-export
   discovery is not membership. The existing raw byte-range native decoder
   (`uasset_level_native_actors_decode`) remains separate; package-level native
-  ULevel actor layouts and legacy TTransArray remain spec-blocked
-  (DESGAP-017).
+  ULevel actor layouts and legacy TTransArray remain unsupported.
 - [`world_actor_members.h`](../include/libuasset/advanced/world/world_actor_members.h)
   reads AActor fields and array members (`Children`, components, `Layers`,
   `DataLayerAssets` soft paths), UActorComponent `AssetUserData`, and the

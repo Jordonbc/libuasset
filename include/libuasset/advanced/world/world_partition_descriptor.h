@@ -178,6 +178,48 @@ UASSET_API uasset_status uasset_package_validate_actor_registry_metadata(
     const uasset_world_partition_versions* versions, uasset_actor_registry_metadata_validation* out,
     uasset_error* error);
 
+/** Consistency report for one ActorMetaDataClass/ActorMetaData pair. */
+typedef struct uasset_actor_metadata_consistency {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when ActorMetaDataClass tag text is non-empty. */
+    uint8_t has_class_path;
+    /** Nonzero when the descriptor payload decoded with the supplied gates. */
+    uint8_t descriptor_decoded;
+    /** Nonzero when the decoded descriptor carried BaseClass. */
+    uint8_t has_descriptor_base_class;
+    /** Nonzero when the decoded descriptor carried NativeClass. */
+    uint8_t has_descriptor_native_class;
+    /** Nonzero when ActorMetaDataClass matches descriptor BaseClass. */
+    uint8_t class_matches_base_class;
+    /** Nonzero when ActorMetaDataClass matches descriptor NativeClass. */
+    uint8_t class_matches_native_class;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} uasset_actor_metadata_consistency;
+
+/**
+ * Checks ActorMetaDataClass against the decoded descriptor class fields.
+ *
+ * Uses the supplied complete World Partition gate versions. The descriptor
+ * payload is decoded only when all four descriptor streams are present and
+ * supported; otherwise descriptor_decoded stays 0. BaseClass/NativeClass are
+ * not payload fields (spec 20.1 §3.1), so their presence flags stay 0 unless
+ * a future payload branch supplies them. Outputs are unchanged on error.
+ *
+ * @param package Non-NULL package handle supplying byte order and names.
+ * @param class_path Non-NULL ActorMetaDataClass tag text.
+ * @param metadata Non-NULL parsed ActorMetaData handle.
+ * @param versions Non-NULL explicit gate versions.
+ * @param out Non-NULL consistency output.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_actor_metadata_check_consistency(
+    const uasset_package* package, const char* class_path, const uasset_actor_metadata* metadata,
+    const uasset_world_partition_versions* versions, uasset_actor_metadata_consistency* out,
+    uasset_error* error);
+
 /** Named FName or FTopLevelAssetPath reference components. */
 typedef struct uasset_wp_asset_path_ref {
     /** Package-name FName (nonzero for FTopLevelAssetPath forms). */
@@ -429,11 +471,21 @@ typedef struct uasset_wp_actor_descriptor uasset_wp_actor_descriptor;
  *
  * Applies documented field order, delta framing (gate
  * WorldPartitionActorClassDescSerialize=88), and stored gate values from
- * versions. Branches with documented field order are decoded; when a field's
- * framing is genuinely unspecified (FPropertyPairsMap or per-component
- * descriptor payload sizing) decoding stops with an exact opaque tail and
- * stopped_at field. Remaining trailing bytes are also reported as opaque.
- * Custom-version entries must have already been mapped by the caller.
+ * versions. BaseClass/NativeClass are not payload fields (spec 20.1 §3.1);
+ * those outputs stay unset and always report 0. When a field's framing is
+ * unspecified (FPropertyPairsMap `Properties`) decoding stops with an exact
+ * opaque tail and stopped_at field. Remaining trailing bytes are also
+ * reported as opaque. Custom-version entries must have already been mapped
+ * by the caller.
+ *
+ * @param package Non-NULL package handle.
+ * @param data Pointer to descriptor payload bytes; may be NULL when size is zero.
+ * @param size Input byte count.
+ * @param versions Non-NULL explicit mapped World Partition gate versions.
+ * @param out_descriptor Required output receiving the owned descriptor on success.
+ * @param out_consumed Required output receiving the exact bytes consumed.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
  */
 UASSET_API uasset_status uasset_package_decode_world_partition_actor_descriptor(
     const uasset_package* package, const uint8_t* data, size_t size,
@@ -476,6 +528,22 @@ UASSET_API uasset_status uasset_wp_actor_descriptor_get_data_layer(
 UASSET_API uasset_status uasset_wp_actor_descriptor_get_component_init(
     const uasset_wp_actor_descriptor* descriptor, uint32_t index, uasset_name_ref* out_type_package,
     uasset_name_ref* out_type_asset, uasset_name_ref* out_name, uasset_error* error);
+
+/**
+ * Copies the per-entry ComponentDesc BaseClass FTopLevelAssetPath.
+ *
+ * Component descriptors are serialized after all init entries; each entry
+ * carries only BaseClass as an FTopLevelAssetPath.
+ *
+ * @param descriptor Non-NULL decoded actor descriptor handle.
+ * @param index Zero-based component descriptor index.
+ * @param out_base_class Non-NULL destination receiving the asset path; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a structured failure status.
+ */
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_component_base_class(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index,
+    uasset_wp_asset_path_ref* out_base_class, uasset_error* error);
 
 /** Copies one soft-path UTF-8 subpath for field 0=actor path 1=HLOD 2=external EDL. */
 UASSET_API uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(

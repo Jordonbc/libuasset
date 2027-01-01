@@ -459,13 +459,17 @@ bool test_world_prefix() {
     put32(payload, 0U);
     append(payload, script_none(true));
     append(payload, lazy_marker());
+    put32(payload, 0U); /* PersistentLevel */
+    put32(payload, 0U); /* ExtraReferencedObjects count */
+    put32(payload, 0U); /* StreamingLevels count */
     uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
+    entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 4;
-    entry.script_serialization_end_offset = static_cast<std::int64_t>(payload.size() - 4U);
+    entry.script_serialization_end_offset = 13;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
                                     nullptr) == UASSET_OK);
     uasset_world_prefix_info info;

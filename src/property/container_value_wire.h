@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/error.h"
@@ -62,6 +64,40 @@ bool legacy_array_struct_requires_inner_tag(std::int32_t ue4, std::int32_t ue5,
                                             const TypeSpec& type) noexcept;
 /** Returns true when the legacy inner tag gates reject the package version. */
 bool legacy_inner_tag_version_mismatch(std::int32_t ue4, std::int32_t ue5) noexcept;
+
+/**
+ * Reads the FLegacyFOptionPropertyCustomVersion value; absent resolves to 0.
+ *
+ * @param package Package supplying custom versions.
+ * @return Version in 0..3, or -1 when no package is available.
+ */
+std::int32_t legacy_option_property_version(const Package& package) noexcept;
+
+/**
+ * Applies the version-dependent pre-non-nullable Object/Class heuristic.
+ *
+ * Only the ClassProperty/ObjectProperty special case is representable from a
+ * bare typed-container schema; callers without raw PropertyFlags treat the
+ * CPF_NonNullable flag as clear for other property types.
+ *
+ * @param version FLegacyFOptionPropertyCustomVersion value.
+ * @param inner Inner property type spec.
+ * @return True when the pre-v2 direct object-reference branch applies.
+ */
+bool legacy_option_property_non_nullable(std::int32_t version, const TypeSpec& inner) noexcept;
+
+/**
+ * Formats the documented text-structured-archive OptionProperty slot payload.
+ *
+ * Text-format packages are rejected by this binary-format project; this helper
+ * provides the documented JSON array slot form for callers that already hold
+ * structured values: "[true,<inner>]" or "[false]".
+ *
+ * @param present True when the optional value is set.
+ * @param inner_json Serialized inner value JSON text (ignored when unset).
+ * @return JSON array slot text.
+ */
+std::string format_legacy_option_text_slot(bool present, std::string_view inner_json);
 
 /** Returns true when the decoded count is the replacement sentinel. */
 inline bool is_replace_sentinel(std::int32_t count) noexcept {

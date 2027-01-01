@@ -55,6 +55,24 @@ template <SerializationArchive Archive> bool legacy_schema_layout(const Archive&
     return core_version.has_value() && *core_version < custom_version::kCoreFProperties;
 }
 
+/** Tests whether legacy UField::Next and single-reference Children framing apply. */
+template <SerializationArchive Archive>
+bool legacy_u_field_next_layout(const Archive& archive) noexcept {
+    const std::optional<std::int32_t> framework_version =
+        archive.custom_version(kFrameworkObjectVersionKey);
+    return framework_version.has_value() &&
+           *framework_version < custom_version::kFrameworkRemoveUFieldNext;
+}
+
+/** Tests whether legacy UProperty BlueprintReplicationCondition is loaded for this archive. */
+template <SerializationArchive Archive>
+bool legacy_property_rep_condition_loaded(const Archive& archive) noexcept {
+    const std::optional<std::int32_t> release_version =
+        archive.custom_version(kReleaseObjectVersionKey);
+    return release_version.has_value() &&
+           *release_version >= custom_version::kReleasePropertiesSerializeRepCondition;
+}
+
 /** Tests whether UFunction event-graph fields are serialized at this version. */
 template <SerializationArchive Archive>
 bool function_uses_event_graph(const Archive& archive) noexcept {
@@ -555,6 +573,20 @@ Status serialize_uobject_struct_base(Archive& archive, Info& info, Children& chi
     if (!ue5_struct_base_supported(archive)) {
         return hooks.pre_ue5_struct_base_error();
     }
+    if (legacy_u_field_next_layout(archive)) {
+        std::int32_t next = 0;
+        if constexpr (!Archive::is_loading) {
+            next = info.has_legacy_field_next ? info.legacy_field_next : 0;
+        }
+        const Status next_status = serialize_package_ref(archive, next, "UField Next", hooks);
+        if (!next_status) {
+            return next_status;
+        }
+        if constexpr (Archive::is_loading) {
+            info.has_legacy_field_next = true;
+            info.legacy_field_next = next;
+        }
+    }
     std::int32_t super_struct = 0;
     if constexpr (!Archive::is_loading) {
         super_struct = info.super_struct;
@@ -567,37 +599,60 @@ Status serialize_uobject_struct_base(Archive& archive, Info& info, Children& chi
         info.super_struct = super_struct;
     }
 
-    std::int32_t child_count = 0;
-    if constexpr (!Archive::is_loading) {
-        status = hooks.validate_children_save(info, children, archive.position());
-        if (!status) {
-            return status;
-        }
-        child_count = static_cast<std::int32_t>(children.size());
-    }
-    status = serialize_native_count(archive, child_count, GCountMinimumBytes,
-                                    "UStruct Children count", hooks);
-    if (!status) {
-        return status;
-    }
-    if constexpr (Archive::is_loading) {
-        children.reserve(static_cast<std::size_t>(child_count));
-    }
-    for (std::int32_t index = 0; index < child_count; ++index) {
-        std::int32_t reference = 0;
+    if (legacy_u_field_next_layout(archive)) {
+        std::int32_t head = 0;
         if constexpr (!Archive::is_loading) {
-            reference = children[static_cast<std::size_t>(index)];
+            if (info.has_legacy_children_head) {
+                head = info.legacy_children_head;
+            } else if (!children.empty()) {
+                head = children[0];
+            }
         }
-        status = serialize_package_ref(archive, reference, "UStruct Children reference", hooks);
+        status = serialize_package_ref(archive, head, "UStruct Children head", hooks);
         if (!status) {
             return status;
         }
         if constexpr (Archive::is_loading) {
-            children.push_back(reference);
+            info.has_legacy_children_head = true;
+            info.legacy_children_head = head;
+            if (head != 0) {
+                children.push_back(head);
+            }
+            info.child_count = static_cast<std::uint32_t>(children.size());
         }
-    }
-    if constexpr (Archive::is_loading) {
-        info.child_count = static_cast<std::uint32_t>(children.size());
+    } else {
+        std::int32_t child_count = 0;
+        if constexpr (!Archive::is_loading) {
+            status = hooks.validate_children_save(info, children, archive.position());
+            if (!status) {
+                return status;
+            }
+            child_count = static_cast<std::int32_t>(children.size());
+        }
+        status = serialize_native_count(archive, child_count, GCountMinimumBytes,
+                                        "UStruct Children count", hooks);
+        if (!status) {
+            return status;
+        }
+        if constexpr (Archive::is_loading) {
+            children.reserve(static_cast<std::size_t>(child_count));
+        }
+        for (std::int32_t index = 0; index < child_count; ++index) {
+            std::int32_t reference = 0;
+            if constexpr (!Archive::is_loading) {
+                reference = children[static_cast<std::size_t>(index)];
+            }
+            status = serialize_package_ref(archive, reference, "UStruct Children reference", hooks);
+            if (!status) {
+                return status;
+            }
+            if constexpr (Archive::is_loading) {
+                children.push_back(reference);
+            }
+        }
+        if constexpr (Archive::is_loading) {
+            info.child_count = static_cast<std::uint32_t>(children.size());
+        }
     }
 
     status = hooks.serialize_schema(archive, info);

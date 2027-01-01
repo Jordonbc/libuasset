@@ -91,22 +91,158 @@ classify_ofpa_package_path(std::string_view package_path) {
         external_objects ? OfpaPackageKind::external_objects : OfpaPackageKind::external_actors;
     if (!external_objects && after_root < package_path.size() && package_path[after_root] == '/') {
         const std::size_t next = after_root + 1U;
-        if (package_path.substr(next, content_bundle.size()) == content_bundle &&
-            (next + content_bundle.size() == package_path.size() ||
-             package_path[next + content_bundle.size()] == '/')) {
+        const bool is_bundle = package_path.substr(next, content_bundle.size()) == content_bundle &&
+                               next + content_bundle.size() < package_path.size() &&
+                               package_path[next + content_bundle.size()] == '/';
+        const bool is_edl = package_path.substr(next, edl.size()) == edl &&
+                            next + edl.size() < package_path.size() &&
+                            package_path[next + edl.size()] == '/';
+        if (is_bundle) {
             kind = OfpaPackageKind::content_bundle;
-        } else if (package_path.substr(next, edl.size()) == edl &&
-                   (next + edl.size() == package_path.size() ||
-                    package_path[next + edl.size()] == '/')) {
+            const std::size_t guid_begin = next + content_bundle.size() + 1U;
+            const std::size_t guid_end = package_path.find('/', guid_begin);
+            if (guid_end == std::string_view::npos || guid_end == guid_begin ||
+                guid_end + 1U >= package_path.size()) {
+                result.malformed_prefix_guid = true;
+            } else {
+                result.has_content_bundle_guid = true;
+                result.content_bundle_guid = package_path.substr(guid_begin, guid_end - guid_begin);
+            }
+        } else if (is_edl) {
             kind = OfpaPackageKind::edl;
+            const std::size_t guid_begin = next + edl.size() + 1U;
+            const std::size_t guid_end = package_path.find('/', guid_begin);
+            if (guid_end == std::string_view::npos || guid_end == guid_begin ||
+                guid_end + 1U >= package_path.size()) {
+                result.malformed_prefix_guid = true;
+            } else {
+                result.has_edl_guid = true;
+                result.edl_guid = package_path.substr(guid_begin, guid_end - guid_begin);
+            }
         }
     }
     result.kind = kind;
     result.scheme = scheme;
     result.has_scheme = has_scheme;
+    result.is_external_objects = external_objects;
     result.prefix = package_path.substr(0U, slash);
     result.base_filename = base;
     return result;
+}
+
+namespace {
+
+/** Appends the scheme-specific key split. */
+void append_key_split(std::string& out, const std::string& key, std::uint32_t scheme) {
+    if (scheme == static_cast<std::uint32_t>(OfpaPackagingScheme::original)) {
+        out.append(key.substr(0U, 2U));
+        out.push_back('/');
+        out.append(key.substr(2U, 2U));
+        out.push_back('/');
+        out.append(key.substr(4U));
+    } else {
+        out.append(key.substr(0U, 1U));
+        out.push_back('/');
+        out.append(key.substr(1U, 2U));
+        out.push_back('/');
+        out.append(key.substr(3U));
+    }
+}
+
+/** Reconstructs a canonical actor path from a scheme split package path. */
+ValueResult<std::string> reconstruct_actor_path(const OfpaPackagePathClassification& classified) {
+    const std::string_view prefix = classified.prefix;
+    const char* root_literal = classified.is_external_objects ? GObjectRoot : GActorRoot;
+    const std::string_view root(root_literal);
+    const std::size_t root_pos = find_segment(prefix, root);
+    if (root_pos == std::string_view::npos || root_pos + root.size() >= prefix.size() ||
+        prefix[root_pos + root.size()] != '/') {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "External package prefix has no root segment", GSection));
+    }
+    const std::string_view mount = prefix.substr(0U, root_pos);
+    const std::string_view after_root = prefix.substr(root_pos + root.size() + 1U);
+    std::string_view relative = after_root;
+    if (classified.kind == OfpaPackageKind::content_bundle) {
+        if (!classified.has_content_bundle_guid) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Content-bundle path has no GUID segment", GSection));
+        }
+        relative = after_root.substr(std::string_view(GContentBundle).size() + 1U +
+                                     classified.content_bundle_guid.size() + 1U);
+    } else if (classified.kind == OfpaPackageKind::edl) {
+        if (!classified.has_edl_guid) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "EDL path has no GUID segment", GSection));
+        }
+        relative =
+            after_root.substr(std::string_view(GEdl).size() + 1U + classified.edl_guid.size() + 1U);
+    }
+    if (relative.empty()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "External package relative path is empty", GSection));
+    }
+    std::string actor_path;
+    if (classified.kind == OfpaPackageKind::content_bundle) {
+        // Content-bundle actor paths are package-relative (`/<relative>/<share>.<actor>`).
+        actor_path.push_back('/');
+        actor_path.append(relative);
+        actor_path.push_back('.');
+    } else {
+        actor_path.append(mount);
+        actor_path.append(root);
+        actor_path.push_back('/');
+        actor_path.append(after_root);
+        actor_path.push_back('.');
+    }
+    actor_path.append(classified.base_filename);
+    return actor_path;
+}
+
+} // namespace
+
+ValueResult<OfpaPackagePathClassification>
+validate_ofpa_external_package_path(std::string_view package_path,
+                                    std::string_view expected_actor_path) {
+    const ValueResult<OfpaPackagePathClassification> classified =
+        classify_ofpa_package_path(package_path);
+    if (!classified) {
+        return classified;
+    }
+    if (classified->malformed_prefix_guid) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Content-bundle/EDL path GUID segment is missing",
+                                          GSection));
+    }
+    const std::uint32_t scheme = classified->scheme;
+    if (classified->is_external_objects &&
+        scheme != static_cast<std::uint32_t>(OfpaPackagingScheme::reduced)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "External object packages must use the Reduced scheme",
+                                          GSection));
+    }
+    std::string actor_path(expected_actor_path);
+    if (actor_path.empty()) {
+        const ValueResult<std::string> reconstructed = reconstruct_actor_path(*classified);
+        if (!reconstructed) {
+            return std::unexpected(reconstructed.error());
+        }
+        actor_path = *reconstructed;
+    }
+    const ValueResult<std::string> key = ofpa_actor_key_base36(actor_path);
+    if (!key) {
+        return std::unexpected(key.error());
+    }
+    std::string expected;
+    expected.push_back('/');
+    append_key_split(expected, *key, scheme);
+    if (package_path.size() < expected.size() ||
+        package_path.substr(package_path.size() - expected.size()) != expected) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "External package key does not match the actor path",
+                                          GSection));
+    }
+    return classified;
 }
 
 OfpaExternalReferenceCollector::OfpaExternalReferenceCollector(const Package& package)
@@ -120,11 +256,21 @@ Status OfpaExternalReferenceCollector::record_reference(const std::string& path,
     }
     const ValueResult<OfpaPackagePathClassification> classified = classify_ofpa_package_path(path);
     if (!classified) {
-        return {};
+        if (classified.error().category == ErrorCategory::invalid_argument) {
+            // Ordinary non-OFPA package paths are outside collection scope.
+            return {};
+        }
+        return std::unexpected(classified.error());
+    }
+    if (classified->malformed_prefix_guid) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Content-bundle/EDL path GUID segment is missing",
+                                          GClassificationSection));
     }
     if (classified->kind != OfpaPackageKind::external_actors &&
         classified->kind != OfpaPackageKind::content_bundle &&
         classified->kind != OfpaPackageKind::edl) {
+        // External object packages are intentionally outside actor reference scope.
         return {};
     }
     ++total_reference_count_;

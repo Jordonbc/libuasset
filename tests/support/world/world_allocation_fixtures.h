@@ -203,16 +203,19 @@ inline PackageOwner make_world_native_package() {
     const uint32_t class_import = package.add_class_import("World");
     const uint32_t object_name = package.name("World");
     std::vector<uint8_t> payload;
-    put32(payload, 0U);
-    put32(payload, 1U);
-    put32(payload, 0U);
-    put32(payload, 0U);
+    put32(payload, 0U); // Super script placeholder.
+    put32(payload, 0U); // Absent lazy-GUID marker.
+    put32(payload, 0U); // PersistentLevel.
+    put32(payload, 1U); // Levels count.
+    put32(payload, 0U); // Levels[0].
+    put32(payload, 0U); // CurrentLevel.
     put_fstring(payload, "Map");
-    const size_t native_end = payload.size();
-    payload.push_back(0U);
-    const uint32_t export_index =
-        package.add_export(class_import, object_name, payload, static_cast<int64_t>(native_end),
-                           static_cast<int64_t>(payload.size()));
+    for (unsigned index = 0U; index < 8U; ++index) {
+        put32(payload, 0U); // NetDriver, LineBatchers and transient refs.
+    }
+    put32(payload, 0U); // ExtraReferencedObjects count.
+    put32(payload, 0U); // StreamingLevels count.
+    const uint32_t export_index = package.add_export(class_import, object_name, payload, 0, 4);
     if (export_index == UINT32_MAX) {
         return PackageOwner(nullptr, uasset_package_release);
     }
@@ -228,10 +231,12 @@ inline PackageOwner make_world_prefix_package() {
     const uint32_t class_import = package.add_class_import("World");
     const uint32_t object_name = package.name("World");
     std::vector<uint8_t> payload;
-    put32(payload, 0U);
-    payload.push_back(0U);
-    const uint32_t export_index = package.add_export(class_import, object_name, payload, 4,
-                                                     static_cast<int64_t>(payload.size()));
+    put32(payload, 0U); // Super script placeholder.
+    put32(payload, 0U); // Absent lazy-GUID marker.
+    put32(payload, 0U); // PersistentLevel.
+    put32(payload, 0U); // ExtraReferencedObjects count.
+    put32(payload, 0U); // StreamingLevels count.
+    const uint32_t export_index = package.add_export(class_import, object_name, payload, 0, 4);
     if (export_index == UINT32_MAX) {
         return PackageOwner(nullptr, uasset_package_release);
     }

@@ -431,7 +431,7 @@ typedef struct uasset_sound_cue_prefix_info {
     uint8_t unknown_global_bits;
     /** Nonzero when unknown_global_bits is nonzero. */
     uint8_t has_unknown_global_bits;
-    /** Nonzero when strip flags and editor-only SoundCueGraph ref were present. */
+    /** Nonzero when strip flags and a non-stripped editor-only SoundCueGraph ref were present. */
     uint8_t has_strip_and_graph;
     /** Reserved padding; zero. */
     uint8_t reserved;
@@ -446,7 +446,9 @@ typedef struct uasset_sound_cue_prefix_info {
 /**
  * Decodes USoundCue's UE4-gated FStripDataFlags and SoundCueGraph reference.
  *
- * Caller selects whether the UE4 gate applies. Tagged FirstNode/cue graph
+ * Caller selects whether the UE4 gate applies. When the gate applies the strip
+ * flags are always read; the editor-only SoundCueGraph reference is read only
+ * when GlobalStripFlags bit 0 (EditorOnly) is clear. Tagged FirstNode/cue graph
  * properties follow at opaque_tail_offset.
  */
 UASSET_API uasset_status uasset_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data,

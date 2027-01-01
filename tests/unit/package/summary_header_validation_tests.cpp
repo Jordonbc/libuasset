@@ -103,7 +103,7 @@ void test_data_resource_sentinel() {
     std::vector<std::uint8_t> bytes = golden;
     patch_u32(bytes, kDataResourceOffsetField,
               static_cast<std::uint32_t>(kInvalidDataResourceOffset));
-    expect_malformed(bytes, "summary.DataResourceOffset", "absent-sentinel=-1|0",
+    expect_malformed(bytes, "summary.DataResourceOffset", "absent-sentinel=-1",
                      "below the -1 absent sentinel", kExpectedDataResourceOffset);
 }
 

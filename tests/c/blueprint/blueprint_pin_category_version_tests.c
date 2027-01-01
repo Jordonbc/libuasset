@@ -168,8 +168,13 @@ static void put_pin_type(test_wire* wire, const uasset_blueprint_format* format,
     put_i32(wire, 0); /* PinSubCategoryObject */
     put_byte(wire, (uint8_t)container_type);
     if (container_type == K_CONTAINER_MAP) {
-        put_name(wire, terminal_category, 0);
-        put_name(wire, N_TERM_SUBCAT, 0);
+        if (use_fname) {
+            put_name(wire, terminal_category, 0);
+            put_name(wire, N_TERM_SUBCAT, 0);
+        } else {
+            put_fstring(wire, GNames[terminal_category]);
+            put_fstring(wire, GNames[N_TERM_SUBCAT]);
+        }
         put_i32(wire, 0);   /* TerminalSubCategoryObject */
         put_bool(wire, 0U); /* bTerminalIsConst */
         put_bool(wire, 0U); /* bTerminalIsWeakPointer */

@@ -211,10 +211,6 @@ inline Bytes make_descriptor_payload(PackageBuilder& builder, const DescriptorSp
     const bool swapped = builder.swapped;
     Bytes data;
     world_scene_fixture::put32(data, 0U, swapped); // bIsDefaultActorDesc false.
-    world_scene_fixture::put_name(data, spec.base_class_package, swapped);
-    world_scene_fixture::put_name(data, spec.base_class_asset, swapped);
-    world_scene_fixture::put_name(data, spec.native_class_package, swapped);
-    world_scene_fixture::put_name(data, spec.native_class_asset, swapped);
     put_guid_words(data, spec.guid, swapped);
     put_relative_bounds(data, 100.0, true, swapped);
     put_relative_bounds(data, 200.0, false, swapped);

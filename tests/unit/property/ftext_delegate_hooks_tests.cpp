@@ -261,12 +261,12 @@ void test_named_format_key_hook() {
             decoded = nullptr;
         }
 
-        /* No hook: precise U-001 schema unresolved, output unchanged. */
+        /* No hook: built-in FString key codec rejects the custom compact key bytes. */
         uasset_ftext_decode_gates no_hook = gates();
         uasset_property_value* sentinel = reinterpret_cast<uasset_property_value*>(1);
         CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &no_hook,
                                                 &sentinel, &consumed,
-                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               sentinel == reinterpret_cast<uasset_property_value*>(1));
 
         /* Callback error propagates and releases any callback text. */
@@ -394,12 +394,12 @@ void test_delegate_payload_hook() {
           std::string(out.payload_text.data) == "Payload");
     uasset_script_delegate_value_release(&out);
 
-    /* No hook leaves the schema-dependent payload unresolved. */
+    /* No hook: built-in schema parser rejects the custom payload bytes. */
     uasset_script_delegate_value sentinel{};
     sentinel.struct_size = 77U;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), nullptr,
                                                 &sentinel, &consumed,
-                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           sentinel.struct_size == 77U);
 
     /* Callback rejection propagates an error. */
@@ -448,7 +448,7 @@ void test_delegate_payload_hook() {
     list = nullptr;
     CHECK(uasset_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),
                                                    nullptr, &list,
-                                                   nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+                                                   nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(list == nullptr);
 }
 

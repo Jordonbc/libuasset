@@ -235,23 +235,21 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     if (section_lower_limit != 0U && section_start < section_lower_limit) {
         return std::unexpected(registry_error(
             "Asset registry offset points inside the package summary or earlier region",
-            GRegistrySection, GRegistrySection,
-            "minimum=" + std::to_string(section_lower_limit), section_start));
+            GRegistrySection, GRegistrySection, "minimum=" + std::to_string(section_lower_limit),
+            section_start));
     }
     if (section_starts.empty() && section_start >= header_limit) {
         return std::unexpected(registry_error(
-            "Asset registry offset is outside the header/input", GRegistrySection,
-            GRegistrySection, "minimum=1|maximum_exclusive=" + std::to_string(header_limit),
-            section_start));
+            "Asset registry offset is outside the header/input", GRegistrySection, GRegistrySection,
+            "minimum=1|maximum_exclusive=" + std::to_string(header_limit), section_start));
     }
     const std::uint64_t main_window_limit =
-        section_starts.empty()
-            ? header_limit
-            : section_upper_bound(section_start, header_limit, section_starts);
+        section_starts.empty() ? header_limit
+                               : section_upper_bound(section_start, header_limit, section_starts);
     BinaryReader section_reader;
-    Status status = open_registry_reader(reader, section_start, main_window_limit,
-                                         GObjectCountFieldSize, GRegistrySection,
-                                         GRegistrySection, section_reader);
+    Status status =
+        open_registry_reader(reader, section_start, main_window_limit, GObjectCountFieldSize,
+                             GRegistrySection, GRegistrySection, section_reader);
     if (!status) {
         return status;
     }

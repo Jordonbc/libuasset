@@ -261,24 +261,24 @@ void test_ofpa_helpers() {
     uint8_t has_scheme = 0U;
     uasset_string prefix = {nullptr, 0U}, base = {nullptr, 0U};
     CHECK(uasset_ofpa_classify_package_path(
-              "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7", &kind, &scheme,
+              "/Game/__ExternalActors__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R", &kind, &scheme,
               &has_scheme, &prefix, &base, nullptr) == UASSET_OK);
     CHECK(kind == UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL && has_scheme == 1U &&
-          text_of(prefix) == "/Game/__ExternalActors__/Maps/MyMap/5K/6U" &&
-          text_of(base) == "13DYS1L4SFVIB861F35D7");
+          text_of(prefix) == "/Game/__ExternalActors__/Maps/MyMap/3Q/EB" &&
+          text_of(base) == "H505691Z3P9SLL1LLJ95R");
     uasset_string_release(&prefix);
     uasset_string_release(&base);
     CHECK(uasset_ofpa_classify_package_path(
-              "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/5/K6/U13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R",
               &kind, &scheme, &has_scheme, &prefix, &base, nullptr) == UASSET_OK);
     CHECK(kind == UASSET_OFPA_PACKAGE_CONTENT_BUNDLE &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED &&
-          text_of(base) == "U13DYS1L4SFVIB861F35D7");
+          text_of(base) == "BH505691Z3P9SLL1LLJ95R");
     uasset_string_release(&prefix);
     uasset_string_release(&base);
     CHECK(uasset_ofpa_classify_package_path(
-              "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map/5/K6/U13DYS1L4SFVIB861F35D7", &kind,
+              "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R", &kind,
               &scheme, &has_scheme, &prefix, &base, nullptr) == UASSET_OK);
     CHECK(kind == UASSET_OFPA_PACKAGE_EDL && scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     uasset_string_release(&prefix);
@@ -288,23 +288,23 @@ void test_ofpa_helpers() {
 
     uint8_t matches = 0U;
     CHECK(uasset_ofpa_validate_external_package_name(
-              "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalActors__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R",
               "/Game/Map.Map:PersistentLevel.Actor_1", &matches, nullptr) == UASSET_OK &&
           matches == 1U);
     CHECK(uasset_ofpa_validate_external_package_name(
-              "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R",
               "/Game/Map.Map:PersistentLevel.Actor_1", &matches, nullptr) == UASSET_OK &&
           matches == 1U);
     CHECK(uasset_ofpa_validate_external_package_name(
-              "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalObjects__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R",
               "/Game/Map.Map:PersistentLevel.Actor_1", &matches, nullptr) == UASSET_OK &&
           matches == 1U);
     CHECK(uasset_ofpa_validate_external_package_name(
-              "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R",
               "/Game/Map.Map:PersistentLevel.OtherActor", &matches, nullptr) == UASSET_OK &&
           matches == 0U);
     CHECK(uasset_ofpa_validate_external_package_name(
-              "/Game/__ExternalObjects__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7",
+              "/Game/__ExternalObjects__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R",
               "/Game/Map.Map:PersistentLevel.Actor_1", &matches,
               nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
 

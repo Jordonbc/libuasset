@@ -54,9 +54,9 @@ using world_semantics_context_test::set_package_path;
 constexpr const char* GActorPath = "/Script/Engine.Actor";
 constexpr const char* GExtPath = "/Game/Ext";
 constexpr const char* GActorPackagePath =
-    "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R";
 constexpr const char* GActorObjectPath =
-    "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7.Actor_1";
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R.Actor_1";
 
 bool string_equals(const uasset_string& text, std::string_view expected) {
     return text.length == expected.size() &&
@@ -613,8 +613,7 @@ void test_swept_external_actor(const ExternalActorSweepFixture& fixture) {
             CHECK(status == UASSET_OK);
             if (status == UASSET_OK) {
                 CHECK(string_equals(metadata, "/Game/Base.BaseActor"));
-                CHECK(string_equals(base, "/Game/Base.BaseActor"));
-                CHECK(string_equals(native, "/Script/Engine.Actor"));
+                CHECK(base.length == 0U && native.length == 0U);
                 uasset_string again_metadata{};
                 uasset_string again_base{};
                 uasset_string again_native{};

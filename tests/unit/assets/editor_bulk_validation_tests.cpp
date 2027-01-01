@@ -167,21 +167,12 @@ void test_content_id_and_size_mismatch() {
         uasset_package_release(package);
     }
 
+    // A lookup RawSize disagreeing with the FCompressedBuffer header is rejected at open.
     entry.raw_size = static_cast<std::uint64_t>(raw.size() + 1U);
     package_bytes = build_trailer_package({entry}, buffer);
     package = open_memory_package(package_bytes);
-    CHECK(package != nullptr);
+    CHECK(package == nullptr);
     if (package != nullptr) {
-        const std::vector<std::uint8_t> record = build_editor_prefix(
-            kTrailerFlags, false, digest, static_cast<std::int64_t>(raw.size() + 1U), 0);
-        uasset_editor_bulk_validation_info out;
-        std::memset(&out, 0, sizeof(out));
-        std::size_t consumed = 0U;
-        uasset_error error;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                       kEditorPrefixBytes, &out, &consumed,
-                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
-        CHECK(std::string(error.path) == "Trailer.PayloadData");
         uasset_package_release(package);
     }
 }
@@ -486,22 +477,13 @@ void test_compressed_method_behavior() {
         uasset_package_release(package);
     }
 
+    // A CRC mismatch is rejected when the trailer payload is parsed.
     std::vector<std::uint8_t> bad_crc_buffer = compressed;
     bad_crc_buffer[10U] ^= 0x01U;
     package_bytes = build_trailer_package({entry}, bad_crc_buffer);
     package = open_memory_package(package_bytes);
-    CHECK(package != nullptr);
+    CHECK(package == nullptr);
     if (package != nullptr) {
-        const std::vector<std::uint8_t> record =
-            build_editor_prefix(kTrailerFlags, false, id, static_cast<std::int64_t>(raw.size()), 0);
-        uasset_editor_bulk_validation_info out;
-        std::memset(&out, 0, sizeof(out));
-        std::size_t consumed = 0U;
-        uasset_error error;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                       kEditorPrefixBytes, &out, &consumed,
-                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
-        CHECK(std::string(error.path) == "CompressedBuffer.Crc32");
         uasset_package_release(package);
     }
 

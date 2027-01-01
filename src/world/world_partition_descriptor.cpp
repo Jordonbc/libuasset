@@ -7,6 +7,9 @@
 
 #include "core/base64.h"
 #include "core/versioning.h"
+#include "package/package_object_class.h"
+#include "world/world_partition_actor_descriptor.h"
+#include "world/world_partition_validation.h"
 
 namespace libuasset {
 namespace {
@@ -17,10 +20,10 @@ constexpr std::size_t GGuidBytes = 16U;
 constexpr std::uint32_t GMaxVersionEntries = 1024U;
 
 /** Highest documented gate ordinals for explicit World Partition streams. */
-constexpr std::int32_t GFortniteMainMaxGate = 273;
-constexpr std::int32_t GFortniteSeasonMaxGate = 11;
-constexpr std::int32_t GUe5ReleaseMaxGate = 55;
-constexpr std::int32_t GUe5MainMaxGate = 88;
+constexpr std::int32_t GFortniteMainMaxGate = custom_version::kFortniteMainLatest;
+constexpr std::int32_t GFortniteSeasonMaxGate = custom_version::kFortniteSeasonLatest;
+constexpr std::int32_t GUe5ReleaseMaxGate = custom_version::kUe5ReleaseLatest;
+constexpr std::int32_t GUe5MainMaxGate = custom_version::kUe5MainLatest;
 
 /** Known custom-version key and maximum numeric gate documented in spec 28. */
 struct KnownVersionGate {
@@ -28,13 +31,18 @@ struct KnownVersionGate {
     std::int32_t max_version;
 };
 
-constexpr std::array<KnownVersionGate, 6> GKnownGates = {{
-    {kFortniteMainBranchObjectVersionKey, 273},
-    {kReleaseObjectVersionKey, 32},
-    {kBlueprintsObjectVersionKey, 6},
-    {kEditorObjectVersionKey, 32},
-    {kCoreObjectVersionKey, 4},
-    {kWorldSettingVersionKey, 1},
+constexpr std::array<KnownVersionGate, 11> GKnownGates = {{
+    {kFortniteMainBranchObjectVersionKey, custom_version::kFortniteMainLatest},
+    {kFortniteSeasonBranchObjectVersionKey, custom_version::kFortniteSeasonLatest},
+    {kUe5MainStreamObjectVersionKey, custom_version::kUe5MainLatest},
+    {kUe5ReleaseStreamObjectVersionKey, custom_version::kUe5ReleaseLatest},
+    {kUe5SpecialProjectStreamObjectVersionKey, custom_version::kUe5SpecialProjectLatest},
+    {kFortniteReleaseBranchCustomObjectVersionKey, 21},
+    {kReleaseObjectVersionKey, custom_version::kReleaseLatest},
+    {kBlueprintsObjectVersionKey, 10},
+    {kEditorObjectVersionKey, custom_version::kEditorLatest},
+    {kCoreObjectVersionKey, custom_version::kCoreLatest},
+    {kWorldSettingVersionKey, custom_version::kWorldSettingLatest},
 }};
 
 /** Finds the principal known gate for a key. */
@@ -176,6 +184,56 @@ Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>&
                                           GSection));
     }
     return {};
+}
+
+ValueResult<ActorMetaDataConsistency>
+check_actor_metadata_consistency(const Package& package, std::string_view class_path,
+                                 const ActorMetaDataParsed& descriptor,
+                                 const WorldPartitionVersions& versions) {
+    ActorMetaDataConsistency result;
+    result.has_class_path = !class_path.empty();
+    const Status gates = validate_world_partition_gate_versions(versions, true);
+    if (!gates || !has_descriptor_gate_streams(versions)) {
+        return result;
+    }
+    const std::span<const std::uint8_t> payload(descriptor.descriptor.data(),
+                                                descriptor.descriptor.size());
+    const ValueResult<WpActorDescriptorState> decoded =
+        decode_wp_actor_descriptor(package, payload, versions);
+    if (!decoded) {
+        return std::unexpected(decoded.error());
+    }
+    result.descriptor_decoded = true;
+    const WpActorDescriptorInfo& info = decoded->info;
+    result.has_descriptor_base_class = info.has_base_class;
+    result.has_descriptor_native_class = info.has_native_class;
+    const auto matches = [&package, &class_path](const WpAssetPathRef& ref) {
+        const ValueResult<std::string> asset = resolve_name_ref(package, ref.asset_name);
+        if (!asset) {
+            return false;
+        }
+        std::string path;
+        if (ref.has_package_name) {
+            const ValueResult<std::string> package_text =
+                resolve_name_ref(package, ref.package_name);
+            if (!package_text) {
+                return false;
+            }
+            path = *package_text;
+            path.push_back('.');
+            path += *asset;
+        } else {
+            path = *asset;
+        }
+        return package_ascii_name_equal(class_path, path);
+    };
+    if (info.has_base_class) {
+        result.class_matches_base_class = matches(info.base_class);
+    }
+    if (info.has_native_class) {
+        result.class_matches_native_class = matches(info.native_class);
+    }
+    return result;
 }
 
 Status validate_world_partition_gate_versions(const WorldPartitionVersions& versions,

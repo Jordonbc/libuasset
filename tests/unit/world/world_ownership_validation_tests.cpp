@@ -167,10 +167,16 @@ std::vector<std::uint8_t> build_empty_payload(bool swapped, std::size_t& script_
 
 std::vector<std::uint8_t> build_world_payload(std::int32_t persistent_level, bool swapped,
                                               std::size_t& script_end) {
+    // Four-byte script placeholder, absent lazy-GUID marker, then the current
+    // UWorld native layout: PersistentLevel, ExtraReferencedObjects, StreamingLevels.
     std::vector<std::uint8_t> payload;
-    put_i32(payload, persistent_level, swapped);
-    payload.push_back(0U);
+    put_i32(payload, 0, swapped);
+    put_i32(payload, 0, swapped);
     script_end = payload.size();
+    put_i32(payload, 0, swapped);
+    put_i32(payload, persistent_level, swapped);
+    put_i32(payload, 0, swapped);
+    put_i32(payload, 0, swapped);
     return payload;
 }
 

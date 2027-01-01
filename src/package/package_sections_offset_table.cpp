@@ -85,8 +85,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         if (!primary && overflow_lower_limit != 0U && current < overflow_lower_limit) {
             return std::unexpected(offset_table_error(
                 "Overflow table offset points inside a known earlier region", current,
-                "offset-table.OverflowOffset",
-                "minimum=" + std::to_string(overflow_lower_limit)));
+                "offset-table.OverflowOffset", "minimum=" + std::to_string(overflow_lower_limit)));
         }
         const char* const offset_field = primary ? "OffsetTableOffset" : "OverflowOffset";
         const Status header_span = validate_section_range_bounds(

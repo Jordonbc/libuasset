@@ -36,7 +36,7 @@ modified output file is produced.
 
 | Input / marker | Result status |
 |---|---|
-| Cooked/filtered flags (`PKG_Cooked`, `PKG_FilterEditorOnly`, `PKG_LoadUncooked`, `PKG_CookGenerated`) or a positive `DataResourceOffset` | `UASSET_ERROR_UNSUPPORTED_COOKED` |
+| Cooked/filtered flags (`PKG_Cooked`, `PKG_FilterEditorOnly`, `PKG_LoadUncooked`, `PKG_CookGenerated`) or a non-negative `DataResourceOffset` | `UASSET_ERROR_UNSUPPORTED_COOKED` |
 | Split cooked segments (`.uexp`, `.ubulk`, `.uptnl`, `.m.ubulk`, including a sibling segment next to a file being opened) | `UASSET_ERROR_UNSUPPORTED_SEGMENT` |
 | Unversioned properties (`PKG_UnversionedProperties`) or all three global versions zero | `UASSET_ERROR_UNSUPPORTED_UNVERSIONED` |
 | Packaged-game containers (`.pak`, `.utoc`, `.ucas`), standalone `.upayload`, standalone asset-registry `.bin`, invalid leading magic | `UASSET_ERROR_UNSUPPORTED_CONTAINER` |
@@ -46,11 +46,15 @@ modified output file is produced.
 | Non-empty Verse cell tables, world tile info on UE4 versions below `522`, package trailer version `0` | `UASSET_ERROR_UNSUPPORTED_OPERATION` |
 | Corrupt structure, malformed tables, or out-of-bounds sections | `UASSET_ERROR_MALFORMED_STRUCTURE` |
 
-`DataResourceOffset` accepts both `-1` and `0` as absent in lenient mode and
-preserves the stored value on source-loaded rewrites; strict validation rejects
-any non-negative value including `0`. Invalid negative known custom-version
-revisions are rejected as malformed rather than guessed. Conversion from
-unsupported formats is out of scope.
+`DataResourceOffset` must be `-1` (absent); any non-negative value including
+`0` indicates a cooked-only data-resource table and is rejected as
+`UASSET_ERROR_UNSUPPORTED_COOKED` in every validation mode. Values below `-1`
+are malformed. `TotalHeaderSize` accepts `0` through the file size, subject to
+the remaining structural bounds (the summary end may not exceed it).
+Known custom-version revisions older than the registered latest are accepted
+(including negative signed values with no validator); newer revisions are
+`UASSET_ERROR_UNSUPPORTED_VERSION`, and Invalid (validator predicate rejection)
+is malformed. Conversion from unsupported formats is out of scope.
 
 ## Open options and compatibility behavior
 
@@ -75,8 +79,7 @@ interoperability.
 
 ### Validation modes
 
-`validation_mode` controls how open-time semantic anomalies are handled;
-strict mode also rejects non-negative `DataResourceOffset` values. See
+`validation_mode` controls how open-time semantic anomalies are handled. See
 [Validation](Validation.md) for mode behavior, diagnostics and reports.
 
 ### SavedHash
@@ -87,11 +90,13 @@ diagnostics.
 
 ### Custom versions
 
-Known custom-version keys are checked against supported ranges: newer known
-revisions fail with `UASSET_ERROR_UNSUPPORTED_VERSION`, and invalid negative
-revisions for bounded known keys are rejected as malformed. Unknown custom
-version GUIDs are preserved and reported as warning diagnostics with the GUID
-and stored revision in diagnostic details. The advanced
+Known custom-version keys are compared against registered latest revisions:
+older revisions (including negative values when no validator rejects them) are
+allowed and drive gates from the stored value, newer revisions fail with
+`UASSET_ERROR_UNSUPPORTED_VERSION`, and Invalid (registered validator predicate
+false) fails as malformed. Unknown custom version GUIDs are preserved and
+reported as warning diagnostics with the GUID and stored revision in
+diagnostic details. The advanced
 [`custom_versions.h`](../include/libuasset/advanced/package/custom_versions.h)
 API can look up stored revisions, evaluate read-side gates, register
 caller-defined descriptors before later loads, and declare versions on a new

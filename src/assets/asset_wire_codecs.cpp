@@ -2,6 +2,8 @@
 
 #include "assets/asset_wire_codecs.h"
 
+#include "assets/audio_umg_input_conformance.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -635,10 +637,14 @@ libuasset::asset_wire::decode_sound_cue_prefix(bool byte_swapped,
     classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                          result.audio_visual_strip_flag, result.needed_for_cooking_strip_flag,
                          result.unknown_global_bits, result.has_unknown_global_bits);
-    if (!archive.i32(result.sound_cue_graph_ref)) {
-        return malformed("SoundCueGraph reference is truncated", section);
+    result.has_strip_flags = true;
+    if ((result.global_strip_flags & GStripEditorOnlyBit) == 0U) {
+        if (!archive.i32(result.sound_cue_graph_ref)) {
+            return malformed("SoundCueGraph reference is truncated", section);
+        }
+        result.has_sound_cue_graph = true;
+        result.has_strip_and_graph = true;
     }
-    result.has_strip_and_graph = true;
     result.opaque_tail_offset = archive.position();
     result.consumed = static_cast<std::size_t>(archive.position());
     return result;
@@ -647,87 +653,140 @@ libuasset::asset_wire::decode_sound_cue_prefix(bool byte_swapped,
 libuasset::ValueResult<libuasset::asset_wire::SoundWaveNativeTail>
 libuasset::asset_wire::decode_sound_wave_native_tail(bool byte_swapped,
                                                      std::span<const std::uint8_t> bytes,
+                                                     const SoundWaveNativeDecodeOptions& options,
+                                                     const char* section) {
+    SoundWaveSequenceOptions sequence_options;
+    sequence_options.has_legacy_compression_name = options.has_legacy_compression_name;
+    sequence_options.serialize_cue_points = options.serialize_cue_points;
+    sequence_options.use_editor_bulk_data = options.use_editor_bulk_data;
+    sequence_options.streaming_disabled = options.streaming_disabled;
+    sequence_options.supports_streaming = options.supports_streaming;
+    sequence_options.object_reference_collector = options.object_reference_collector;
+    sequence_options.is_streaming_sound = options.is_streaming_sound;
+    sequence_options.should_stream_sound = options.should_stream_sound;
+    sequence_options.cooking_save = options.cooking_save;
+    const ValueResult<SoundWaveSequence> scanned =
+        scan_sound_wave_sequence(byte_swapped, bytes, sequence_options, ParseLimits{}, section);
+    if (!scanned) {
+        return std::unexpected(scanned.error());
+    }
+    SoundWaveNativeTail result;
+    result.flags = scanned->flags;
+    result.has_legacy_compression_name = scanned->has_legacy_compression_name;
+    result.legacy_compression_name = scanned->legacy_compression_name;
+    result.cue_points_offset = scanned->cue_points_offset;
+    result.compressed_data_guid_offset = scanned->compressed_data_guid_offset;
+    result.opaque_payload_size = scanned->compressed_data_guid_offset - scanned->cue_points_offset;
+    result.has_opaque_payload = result.opaque_payload_size != 0U;
+    result.compressed_data_guid = scanned->compressed_data_guid;
+    result.has_cue_points = scanned->has_cue_points;
+    result.cue_point_count = scanned->cue_point_count;
+    result.cue_points_size = scanned->cue_points_size;
+    result.has_cooked_format_container = scanned->has_cooked_format_container;
+    result.format_count = scanned->format_count;
+    result.cooked_format_container_size = scanned->cooked_format_container_size;
+    result.has_raw_payload = scanned->has_raw_payload;
+    result.raw_payload_offset = scanned->raw_payload_offset;
+    result.raw_payload_size = scanned->raw_payload_size;
+    result.has_streamed_platform_data = scanned->has_streamed_platform_data;
+    result.streamed_chunk_count = scanned->streamed_chunk_count;
+    result.streamed_platform_data_offset = scanned->streamed_platform_data_offset;
+    result.streamed_platform_data_size = scanned->streamed_platform_data_size;
+    result.consumed = scanned->consumed;
+    return result;
+}
+
+libuasset::ValueResult<libuasset::asset_wire::SoundWaveNativeTail>
+libuasset::asset_wire::decode_sound_wave_native_tail(bool byte_swapped,
+                                                     std::span<const std::uint8_t> bytes,
                                                      bool has_legacy_compression_name,
                                                      const char* section) {
-    BinaryReader reader(bytes, byte_swapped);
-    LoadArchive archive(reader, wire_context());
-    SoundWaveNativeTail result;
-    std::uint32_t flags = 0U;
-    const SoundWaveFlagsTransfer<LoadArchive> wave = transfer_sound_wave_flags(
-        archive, flags, has_legacy_compression_name, result.legacy_compression_name);
-    if (!wave.status) {
-        return malformed(wave.failing_field == 0U
-                             ? "USoundWave Flags is truncated"
-                             : "USoundWave legacy compression FName is truncated",
-                         section);
+    const ValueResult<SoundWavePrefix> prefix =
+        decode_sound_wave_prefix(byte_swapped, bytes, has_legacy_compression_name, section);
+    if (!prefix) {
+        return std::unexpected(prefix.error());
     }
-    result.flags = classify_sound_wave_flags(flags);
-    result.has_legacy_compression_name = has_legacy_compression_name;
-    const std::uint64_t cue_points_offset = archive.position();
-    const std::uint64_t input_size = static_cast<std::uint64_t>(bytes.size());
-    if (input_size < cue_points_offset || input_size - cue_points_offset < GGuidSize) {
-        return malformed("USoundWave native tail is shorter than CompressedDataGuid", section);
-    }
-    const std::uint64_t guid_offset = input_size - GGuidSize;
-    const Status seek_status = archive.seek(guid_offset);
-    if (!seek_status) {
-        return std::unexpected(seek_status.error());
-    }
-    Guid guid;
-    if (!archive.guid(guid)) {
-        return malformed("USoundWave CompressedDataGuid is truncated", section);
-    }
-    result.cue_points_offset = cue_points_offset;
-    result.opaque_payload_size = guid_offset - cue_points_offset;
-    result.has_opaque_payload = result.opaque_payload_size != 0U;
-    result.compressed_data_guid_offset = guid_offset;
-    result.compressed_data_guid = guid;
-    return result;
+    SoundWaveNativeDecodeOptions options;
+    options.has_legacy_compression_name = has_legacy_compression_name;
+    options.serialize_cue_points = prefix->flags.is_cooked;
+    options.use_editor_bulk_data = false;
+    options.streaming_disabled = true;
+    options.supports_streaming = false;
+    return decode_sound_wave_native_tail(byte_swapped, bytes, options, section);
 }
 
 libuasset::ValueResult<std::vector<std::uint8_t>>
 libuasset::asset_wire::encode_sound_wave_native_tail(bool byte_swapped,
                                                      const SoundWaveNativeWriteDesc& desc,
                                                      const char* section) {
-    (void)section;
-    BinaryWriter writer(byte_swapped);
-    SaveArchive archive(writer, wire_context());
-    std::uint32_t flags = desc.flags;
-    NameRef legacy_name = desc.legacy_compression_name;
-    const SoundWaveFlagsTransfer<SaveArchive> wave =
-        transfer_sound_wave_flags(archive, flags, desc.has_legacy_compression_name, legacy_name);
-    if (!wave.status) {
-        return std::unexpected(wave.status.error());
+    if ((desc.flags & 0x1U) != 0U) {
+        return invalid("Cooked USoundWave native tail is outside uncooked encode scope", section);
     }
-    if (!desc.opaque_payload.empty()) {
-        const Status payload_status = archive.bytes(desc.opaque_payload);
-        if (!payload_status) {
-            return std::unexpected(payload_status.error());
-        }
+    const ValueResult<SoundWaveRawEditorPayload> parsed = decode_sound_wave_raw_editor_payload(
+        byte_swapped, desc.opaque_payload, desc.use_editor_bulk_data, ParseLimits{}, section);
+    if (!parsed) {
+        return std::unexpected(parsed.error());
     }
-    const Guid guid{desc.compressed_data_guid_words[0], desc.compressed_data_guid_words[1],
-                    desc.compressed_data_guid_words[2], desc.compressed_data_guid_words[3]};
-    const Status guid_status = archive.guid(guid);
-    if (!guid_status) {
-        return std::unexpected(guid_status.error());
+    if (parsed->consumed != desc.opaque_payload.size()) {
+        return malformed("USoundWave raw payload has trailing bytes", section);
     }
-    return writer.take_bytes();
+    SoundWaveRawEditorPayloadWrite raw;
+    raw.is_editor_bulk_data = parsed->is_editor_bulk_data;
+    raw.legacy_bulk = parsed->legacy_bulk;
+    raw.editor_bulk = parsed->editor_bulk;
+    raw.has_editor_offset_in_file = parsed->editor_bulk.has_offset_in_file;
+    raw.editor_offset_in_file = parsed->editor_bulk.offset_in_file;
+    if (parsed->has_inline_legacy_payload) {
+        raw.inline_legacy_payload = desc.opaque_payload.subspan(
+            static_cast<std::size_t>(parsed->inline_legacy_payload_offset),
+            static_cast<std::size_t>(parsed->inline_legacy_payload_size));
+    }
+    if (parsed->opaque_payload_size != 0U) {
+        raw.opaque_payload =
+            desc.opaque_payload.subspan(static_cast<std::size_t>(parsed->opaque_payload_offset),
+                                        static_cast<std::size_t>(parsed->opaque_payload_size));
+    }
+    SoundWaveSequenceWrite sequence;
+    sequence.flags = desc.flags;
+    sequence.has_legacy_compression_name = desc.has_legacy_compression_name;
+    sequence.legacy_compression_name = desc.legacy_compression_name;
+    sequence.has_raw_payload = true;
+    sequence.raw_payload = raw;
+    sequence.compressed_data_guid =
+        Guid{desc.compressed_data_guid_words[0], desc.compressed_data_guid_words[1],
+             desc.compressed_data_guid_words[2], desc.compressed_data_guid_words[3]};
+    SoundWaveSequenceOptions options;
+    options.has_legacy_compression_name = desc.has_legacy_compression_name;
+    options.use_editor_bulk_data = desc.use_editor_bulk_data;
+    options.streaming_disabled = true;
+    options.supports_streaming = false;
+    return encode_sound_wave_sequence(byte_swapped, sequence, options, ParseLimits{}, section);
 }
 
 libuasset::ValueResult<std::vector<std::uint8_t>>
 libuasset::asset_wire::encode_sound_cue_native_tail(bool byte_swapped,
                                                     const SoundCueNativeWriteDesc& desc,
                                                     const char* section) {
-    (void)section;
+    if (!desc.has_strip_and_graph_gate && desc.sound_cue_graph_ref != 0) {
+        return invalid("SoundCueGraph reference supplied while the gate is clear", section);
+    }
     BinaryWriter writer(byte_swapped);
     SaveArchive archive(writer, wire_context());
     if (desc.has_strip_and_graph_gate) {
         std::uint8_t global_flags = desc.global_strip_flags;
         std::uint8_t class_flags = desc.class_strip_flags;
-        Status status = transfer_strip_flag_pair(archive, global_flags, class_flags);
-        status = status ? archive.i32(desc.sound_cue_graph_ref) : status;
-        if (!status) {
-            return std::unexpected(status.error());
+        const Status flags_status = transfer_strip_flag_pair(archive, global_flags, class_flags);
+        if (!flags_status) {
+            return std::unexpected(flags_status.error());
+        }
+        if ((desc.global_strip_flags & GStripEditorOnlyBit) == 0U) {
+            const Status graph_status = archive.i32(desc.sound_cue_graph_ref);
+            if (!graph_status) {
+                return std::unexpected(graph_status.error());
+            }
+        } else if (desc.sound_cue_graph_ref != 0) {
+            return invalid("SoundCueGraph reference supplied for editor-only stripped SoundCue",
+                           section);
         }
     }
     if (!desc.opaque_tail.empty()) {

@@ -89,21 +89,28 @@ void test_world_native(bool swapped) {
     uint8_t* out = nullptr;
     std::size_t size = 0U;
     uasset_error error{};
-    /* Loading/saving: PersistentLevel only. */
+    /* Loading/saving: PersistentLevel plus empty ExtraReferencedObjects/StreamingLevels. */
     CHECK(uasset_package_encode_world_native(package.get(), 0U, -2, nullptr, 0U, 0, nullptr, &out,
                                              &size, &error) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     append_u32(expected, static_cast<std::uint32_t>(-2), swapped);
+    append_u32(expected, 0U, swapped);
+    append_u32(expected, 0U, swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
     uasset_buffer_release(out);
     out = nullptr;
     size = 0U;
 
-    /* Non-loading: PersistentLevel, Levels, CurrentLevel, URL. */
+    /* Non-loading: FURL has no verified codec, so nonempty URL input fails closed. */
     const int32_t levels[2] = {-1, -2};
     const FStringOwner url = make_ascii_string("Map");
+    out = nullptr;
+    size = 0U;
     CHECK(uasset_package_encode_world_native(package.get(), 1U, -1, levels, 2U, -2, url.value, &out,
+                                             &size, &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(out == nullptr && size == 0U);
+    CHECK(uasset_package_encode_world_native(package.get(), 1U, -1, levels, 2U, -2, nullptr, &out,
                                              &size, &error) == UASSET_OK);
     expected.clear();
     append_u32(expected, static_cast<std::uint32_t>(-1), swapped);
@@ -111,7 +118,6 @@ void test_world_native(bool swapped) {
     append_u32(expected, static_cast<std::uint32_t>(-1), swapped);
     append_u32(expected, static_cast<std::uint32_t>(-2), swapped);
     append_u32(expected, static_cast<std::uint32_t>(-2), swapped);
-    append_ascii(expected, "Map", swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
     uasset_buffer_release(out);

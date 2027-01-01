@@ -490,15 +490,6 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + kTrailerVersionFieldOffset, 0U);
-        libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
-        CHECK(!loaded.has_value());
-        if (!loaded) {
-            CHECK(loaded.error().category == libuasset::ErrorCategory::unsupported_operation);
-        }
-    }
-    {
-        std::vector<std::uint8_t> bytes = valid;
         patch_u32(bytes, trailer_offset + kTrailerVersionFieldOffset, 3U);
         libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
         CHECK(!loaded.has_value());

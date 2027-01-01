@@ -351,8 +351,8 @@ static void test_legacy_pin_vectors(void) {
         put_fstring_raw(&expected_map, "Sub", 3U);
         put_i32(&expected_map, 0);
         put_bool(&expected_map, 1); /* bIsMap */
-        put_name(&expected_map, 4U, 0);
-        put_name(&expected_map, 5U, 0);
+        put_fstring_raw(&expected_map, "TermCat", 7U);
+        put_fstring_raw(&expected_map, "TermSub", 7U);
         put_i32(&expected_map, 0);
         put_bool(&expected_map, 0);
         put_bool(&expected_map, 0);

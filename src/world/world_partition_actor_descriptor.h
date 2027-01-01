@@ -173,6 +173,7 @@ struct WpActorDescriptorState {
     std::vector<NameRef> deprecated_layers;
     std::vector<NameRef> data_layers;
     std::vector<WpComponentInit> components;
+    std::vector<WpAssetPathRef> component_base_classes;
     std::array<std::string, 3> soft_path_subpaths;
     std::string tail_reason;
     std::vector<std::uint8_t> opaque_tail;

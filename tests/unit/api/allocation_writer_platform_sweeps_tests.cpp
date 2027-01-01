@@ -150,8 +150,8 @@ void sweep_world_exports(PackageOwner& package) {
 
     sweep_buffer("uasset_package_encode_world_native",
                  [&](std::uint8_t** out, std::size_t* out_size, uasset_error* encode_error) {
-                     return uasset_package_encode_world_native(package.get(), 1U, -1, nullptr, 0U,
-                                                               -2, layer, out, out_size,
+                     return uasset_package_encode_world_native(package.get(), 0U, -1, nullptr, 0U,
+                                                               0, nullptr, out, out_size,
                                                                encode_error);
                  });
 

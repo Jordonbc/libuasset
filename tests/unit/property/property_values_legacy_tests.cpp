@@ -708,7 +708,7 @@ bool test_swapped_and_unresolved_values() {
     put_word(text_stream, 14U, plain);
     text_stream.push_back(0U);
     put_word(text_stream, 0U, plain);
-    text_stream.push_back(1U);
+    text_stream.push_back(13U); /* Unknown history type: unresolved opaque fallback. */
     put_word(text_stream, 0U, plain);
     text_stream.push_back(0xFFU);
     put_word(text_stream, 1U, plain);

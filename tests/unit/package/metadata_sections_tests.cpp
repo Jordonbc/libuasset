@@ -678,54 +678,47 @@ void test_legacy_soft_path_compatibility() {
         }
     }
 }
-void test_data_resource_offset_zero_absent() {
+void test_data_resource_offset_zero_rejected() {
     {
+        // Legacy DataResourceOffset 0 is non-negative and therefore cooked-only
+        // in every validation mode; only -1 is accepted as absent.
         const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, 0};
         const BuiltFixture fixture = build_fixture(options);
-        libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
-        CHECK(loaded.has_value());
-        if (!loaded) {
-            std::cerr << "data-resource zero fixture load failed: " << loaded.error().message
-                      << "\n";
-            return;
-        }
-        CHECK(loaded->summary.data_resource_offset == 0);
-        libuasset::Package reloaded;
-        CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
-        CHECK(reloaded.summary.data_resource_offset == 0);
-        uasset_package handle{};
-        handle.package = *loaded;
-        uasset_package_summary_metadata metadata{};
-        CHECK(uasset_package_get_summary_metadata(&handle, &metadata, nullptr) == UASSET_OK);
-        CHECK(metadata.data_resource_offset == 0);
-        uasset_package_info info{};
-        CHECK(uasset_package_get_info(&handle, &info, nullptr) == UASSET_OK);
-        CHECK(info.data_resource_offset == 0);
-
-        libuasset::ValueResult<libuasset::Package> suppressed =
-            load_package(fixture.bytes, false, libuasset::ValidationMode::suppress_warnings);
-        CHECK(suppressed.has_value());
-        if (suppressed) {
-            CHECK(suppressed->summary.data_resource_offset == 0);
-        }
-
-        libuasset::ValueResult<libuasset::Package> strict =
-            load_package(fixture.bytes, false, libuasset::ValidationMode::strict);
-        CHECK(!strict.has_value());
-        if (!strict) {
-            CHECK(strict.error().category == libuasset::ErrorCategory::unsupported_cooked);
-            CHECK(strict.error().section == "summary");
-            CHECK(strict.error().path == "summary.DataResourceOffset");
-            CHECK(strict.error().limit == "strict-required=-1");
-            CHECK(strict.error().no_output);
-            CHECK(strict.error().has_offset);
+        for (const libuasset::ValidationMode mode :
+             {libuasset::ValidationMode::lenient, libuasset::ValidationMode::strict,
+              libuasset::ValidationMode::suppress_warnings}) {
+            libuasset::ValueResult<libuasset::Package> loaded =
+                load_package(fixture.bytes, false, mode);
+            CHECK(!loaded.has_value());
+            if (!loaded) {
+                CHECK(loaded.error().category == libuasset::ErrorCategory::unsupported_cooked);
+                CHECK(loaded.error().section == "summary");
+                CHECK(loaded.error().path == "summary.DataResourceOffset");
+                CHECK(loaded.error().limit == "absent-sentinel=-1");
+                CHECK(loaded.error().no_output);
+                CHECK(loaded.error().has_offset);
+            }
         }
     }
     {
         const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, 4};
         const BuiltFixture fixture = build_fixture(options);
         expect_load_failure(fixture.bytes, libuasset::ErrorCategory::unsupported_cooked,
-                            "positive DataResourceOffset");
+                            "non-negative DataResourceOffset");
+    }
+    {
+        const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, -1};
+        const BuiltFixture fixture = build_fixture(options);
+        libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
+        CHECK(loaded.has_value());
+        if (loaded) {
+            CHECK(loaded->summary.data_resource_offset == -1);
+            uasset_package handle{};
+            handle.package = *loaded;
+            uasset_package_summary_metadata metadata{};
+            CHECK(uasset_package_get_summary_metadata(&handle, &metadata, nullptr) == UASSET_OK);
+            CHECK(metadata.data_resource_offset == -1);
+        }
     }
 }
 
@@ -739,7 +732,7 @@ int main() {
     test_world_tile_version_gates();
     test_indexed_metadata_soft_path();
     test_legacy_soft_path_compatibility();
-    test_data_resource_offset_zero_absent();
+    test_data_resource_offset_zero_rejected();
 
     if (GFailures == 0) {
         std::cout << "[PASS] unit.metadata_sections\n";

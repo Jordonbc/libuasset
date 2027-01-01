@@ -82,6 +82,19 @@ bool apply_wp_version_entry(const Guid& key, std::int32_t version,
         return assign_wp_stream(out_versions.fortnite_main, out_versions.has_fortnite_main,
                                 version);
     }
+    if (key == kFortniteSeasonBranchObjectVersionKey) {
+        return assign_wp_stream(out_versions.fortnite_season, out_versions.has_fortnite_season,
+                                version);
+    }
+    if (key == kUe5MainStreamObjectVersionKey) {
+        return assign_wp_stream(out_versions.ue5_main, out_versions.has_ue5_main, version);
+    }
+    if (key == kUe5ReleaseStreamObjectVersionKey) {
+        return assign_wp_stream(out_versions.ue5_release, out_versions.has_ue5_release, version);
+    }
+    if (key == kUe5SpecialProjectStreamObjectVersionKey) {
+        return assign_wp_stream(out_versions.ue5_special, out_versions.has_ue5_special, version);
+    }
     if (key == kFortniteReleaseBranchCustomObjectVersionKey) {
         return assign_wp_stream(out_versions.fortnite_release, out_versions.has_fortnite_release,
                                 version);

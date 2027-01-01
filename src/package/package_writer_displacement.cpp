@@ -219,9 +219,10 @@ ValueResult<ExportTable> read_exact_original_exports(const Package& package,
     ExportTable table;
     Diagnostics diagnostics;
     std::uint64_t end = 0;
-    const Status read = table.read(reader, original_summary.export_count,
-                                   original_summary.export_offset, original_summary.versions,
-                                   original_names, header_size, package.limits, diagnostics, end);
+    const Status read =
+        table.read(reader, original_summary.export_count, original_summary.export_offset,
+                   original_summary.versions, original_names, header_size, package.limits,
+                   diagnostics, end, original_summary.import_count);
     if (!read || end != export_range.end) {
         return std::unexpected(refused("The original export table could not be consumed exactly"));
     }
@@ -594,7 +595,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
             const Status imports_status = original_imports.read(
                 import_reader, original_summary->import_count, original_summary->import_offset,
                 original_summary->versions, source_context.names, header_size, package.limits,
-                import_diagnostics, imports_end);
+                import_diagnostics, imports_end, original_summary->export_count);
             if (!imports_status) {
                 return std::unexpected(
                     refused("Original import table could not be read independently"));

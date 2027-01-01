@@ -226,32 +226,6 @@ uasset_status commit_descriptor(libuasset::ValueResult<WpActorDescriptorState> d
     return UASSET_OK;
 }
 
-/** Resolves FName or FTopLevelAssetPath text using the private reference. */
-bool resolve_asset_path(const libuasset::Package& package, const libuasset::WpAssetPathRef& ref,
-                        std::string& out) {
-    out.clear();
-    const libuasset::ValueResult<std::string> asset =
-        libuasset::resolve_name_ref(package, ref.asset_name);
-    if (!asset) {
-        return false;
-    }
-    if (!ref.has_package_name) {
-        out = *asset;
-        return !out.empty();
-    }
-    const libuasset::ValueResult<std::string> package_text =
-        libuasset::resolve_name_ref(package, ref.package_name);
-    if (!package_text) {
-        return false;
-    }
-    out = *package_text;
-    if (!out.empty()) {
-        out.push_back('.');
-    }
-    out += *asset;
-    return !out.empty();
-}
-
 } // namespace
 
 uasset_status
@@ -389,32 +363,71 @@ uasset_status uasset_package_validate_actor_registry_metadata(
                 }
             }
             if (gates_current && streams_present && result.has_class_path != 0U) {
-                const libuasset::ValueResult<WpActorDescriptorState> decoded =
-                    decode_descriptor_payload(package->package, metadata->descriptor.data(),
-                                              metadata->descriptor.size(), private_gate);
-                if (!decoded) {
-                    return set_error(error, decoded.error());
+                libuasset::ActorMetaDataParsed parsed;
+                parsed.versions = metadata->versions;
+                parsed.descriptor = metadata->descriptor;
+                const libuasset::ValueResult<libuasset::ActorMetaDataConsistency> consistency =
+                    libuasset::check_actor_metadata_consistency(package->package, class_text,
+                                                                parsed, private_gate);
+                if (!consistency) {
+                    return set_error(error, consistency.error());
                 }
-                const libuasset::WpActorDescriptorInfo& info = decoded->info;
                 result.consistency_checked = 1U;
-                result.has_descriptor_class_fields =
-                    (info.has_base_class || info.has_native_class) ? 1U : 0U;
-                std::string descriptor_path;
-                if (info.has_base_class &&
-                    resolve_asset_path(package->package, info.base_class, descriptor_path) &&
-                    libuasset::package_ascii_name_equal(class_text, descriptor_path)) {
-                    result.class_path_matches_base_class = 1U;
-                }
-                if (info.has_native_class &&
-                    resolve_asset_path(package->package, info.native_class, descriptor_path) &&
-                    libuasset::package_ascii_name_equal(class_text, descriptor_path)) {
-                    result.class_path_matches_native_class = 1U;
-                }
+                result.has_descriptor_class_fields = (consistency->has_descriptor_base_class ||
+                                                      consistency->has_descriptor_native_class)
+                                                         ? 1U
+                                                         : 0U;
+                result.class_path_matches_base_class =
+                    consistency->class_matches_base_class ? 1U : 0U;
+                result.class_path_matches_native_class =
+                    consistency->class_matches_native_class ? 1U : 0U;
             }
             *out = result;
             return UASSET_OK;
         },
         GSection, "Unexpected actor registry metadata validation failure");
+}
+
+uasset_status uasset_actor_metadata_check_consistency(
+    const uasset_package* package, const char* class_path, const uasset_actor_metadata* metadata,
+    const uasset_world_partition_versions* versions, uasset_actor_metadata_consistency* out,
+    uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || class_path == nullptr || metadata == nullptr ||
+                versions == nullptr || out == nullptr) {
+                return tagged_error(
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package, class path, metadata, versions and output are required", GSection);
+            }
+            libuasset::WorldPartitionVersions private_gate;
+            const libuasset::Status gate_status =
+                translate_and_validate_gate_versions(*versions, private_gate);
+            if (!gate_status) {
+                return set_error(error, gate_status.error());
+            }
+            libuasset::ActorMetaDataParsed parsed;
+            parsed.versions = metadata->versions;
+            parsed.descriptor = metadata->descriptor;
+            const libuasset::ValueResult<libuasset::ActorMetaDataConsistency> consistency =
+                libuasset::check_actor_metadata_consistency(package->package, class_path, parsed,
+                                                            private_gate);
+            if (!consistency) {
+                return set_error(error, consistency.error());
+            }
+            uasset_actor_metadata_consistency result{};
+            result.struct_size = static_cast<uint32_t>(sizeof(result));
+            result.has_class_path = consistency->has_class_path ? 1U : 0U;
+            result.descriptor_decoded = consistency->descriptor_decoded ? 1U : 0U;
+            result.has_descriptor_base_class = consistency->has_descriptor_base_class ? 1U : 0U;
+            result.has_descriptor_native_class = consistency->has_descriptor_native_class ? 1U : 0U;
+            result.class_matches_base_class = consistency->class_matches_base_class ? 1U : 0U;
+            result.class_matches_native_class = consistency->class_matches_native_class ? 1U : 0U;
+            *out = result;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected ActorMetaData consistency check failure");
 }
 
 uasset_status uasset_package_decode_world_partition_actor_descriptor(
@@ -577,6 +590,23 @@ uasset_status uasset_wp_actor_descriptor_get_component_init(
             return UASSET_OK;
         },
         GSection, "Unexpected WP component init read failure");
+}
+
+uasset_status uasset_wp_actor_descriptor_get_component_base_class(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index,
+    uasset_wp_asset_path_ref* out_base_class, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (descriptor == nullptr || out_base_class == nullptr ||
+                index >= descriptor->state.component_base_classes.size()) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Descriptor, index and output are required", GSection);
+            }
+            *out_base_class = to_public_asset_path(descriptor->state.component_base_classes[index]);
+            return UASSET_OK;
+        },
+        GSection, "Unexpected WP component base class read failure");
 }
 
 uasset_status

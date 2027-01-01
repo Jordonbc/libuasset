@@ -66,8 +66,12 @@ struct ObjectGateContext {
     bool legacy_regenerating_on_load = false;
     /** Nonzero when BGC CDO sparse class data is serializable. */
     bool sparse_class_data_serializable = false;
+    /** Nonzero when the package has PKG_Cooked (sparse-data block condition). */
+    bool sparse_class_data_cooked = false;
     /** Nonzero when BGC CDO sparse data is skipped. */
     bool sparse_class_data_skipped = false;
+    /** Save-side nonzero when the class overrides archetype sparse class data. */
+    bool sparse_class_data_overrides_archetype = false;
     /** Nonzero when resolved SparseClassDataStruct is missing/mismatched. */
     bool sparse_class_data_struct_unavailable = false;
     /** Nonzero when UUserDefinedStruct status is up to date. */

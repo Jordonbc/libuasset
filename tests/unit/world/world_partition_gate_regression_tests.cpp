@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-// Spec-blocked regression coverage for World Partition gate version resolution.
-// Only specification-enumerated custom-version GUIDs are used; a synthetic
+// Regression coverage for World Partition gate version resolution.
+// Documented stream custom-version GUIDs from 04 §4.1 are mapped; a synthetic
 // non-spec key made from already-documented words verifies unknown-key
 // behavior without inventing an engine GUID. No guessed defaults are applied.
 
@@ -41,7 +41,7 @@ constexpr std::int32_t GEditorVersion = 32;
 constexpr std::int32_t GBlueprintsVersion = 6;
 constexpr std::int32_t GCoreVersion = 4;
 constexpr std::int32_t GWorldSettingVersion = 1;
-constexpr std::int32_t GFortniteReleaseVersion = 30;
+constexpr std::int32_t GFortniteReleaseVersion = 21;
 
 // Documented GUID words from Specifications/04 §4.1, 20.2 §4 and 28 §5.
 constexpr uasset_custom_version_key GFortniteMainKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
@@ -55,6 +55,13 @@ constexpr uasset_custom_version_key GWorldSettingKey{0x1ED048F4U, 0x2F2E4C68U, 0
                                                      0xF18F102DU};
 constexpr uasset_custom_version_key GFortniteReleaseKey{0xE7086368U, 0x6B234C58U, 0x84391B70U,
                                                         0x16265E91U};
+constexpr uasset_custom_version_key GFortniteSeasonKey{0x5B4C06B7U, 0x24634AF8U, 0x805BBF70U,
+                                                       0xCDF5D0DDU};
+constexpr uasset_custom_version_key GUe5MainKey{0x697DD581U, 0xE64F41ABU, 0xAA4A51ECU, 0xBEB7B628U};
+constexpr uasset_custom_version_key GUe5ReleaseKey{0xD89B5E42U, 0x24BD4D46U, 0x8412ACA8U,
+                                                   0xDF641779U};
+constexpr uasset_custom_version_key GUe5SpecialKey{0x59DA5D52U, 0x12324948U, 0xB8785978U,
+                                                   0x70B8E98BU};
 // Synthetic non-spec combination of documented words; it is not an engine GUID.
 constexpr uasset_custom_version_key GUnknownKey{0xAC644F84U, 0x601D1886U, 0xAA16D3DEU, 0x0DEAC7D6U};
 
@@ -65,6 +72,10 @@ struct KeyVersion {
 
 constexpr KeyVersion GKnownVersions[] = {
     {GFortniteMainKey, GFortniteMainVersion},
+    {GFortniteSeasonKey, 15},
+    {GUe5MainKey, 127},
+    {GUe5ReleaseKey, 68},
+    {GUe5SpecialKey, 9},
     {GReleaseKey, GReleaseVersion},
     {GEditorKey, GEditorVersion},
     {GBlueprintsKey, GBlueprintsVersion},
@@ -92,10 +103,11 @@ void check_documented_mapping(const uasset_world_partition_versions& versions, u
     CHECK(versions.has_world_setting == 1U && versions.world_setting == GWorldSettingVersion);
     CHECK(versions.has_fortnite_release == 1U &&
           versions.fortnite_release == GFortniteReleaseVersion);
-    // Required descriptor stream GUIDs are not enumerated in repository specs.
-    CHECK(versions.has_fortnite_season == 0U && versions.has_ue5_release == 0U &&
-          versions.has_ue5_main == 0U && versions.has_ue5_special == 0U);
-    CHECK(complete == 0U);
+    CHECK(versions.has_fortnite_season == 1U && versions.fortnite_season == 15);
+    CHECK(versions.has_ue5_release == 1U && versions.ue5_release == 68);
+    CHECK(versions.has_ue5_main == 1U && versions.ue5_main == 127);
+    CHECK(versions.has_ue5_special == 1U && versions.ue5_special == 9);
+    CHECK(complete == 1U);
 }
 
 void test_package_resolver_only_maps_enumerated_keys() {
@@ -104,26 +116,25 @@ void test_package_resolver_only_maps_enumerated_keys() {
     if (package == nullptr) {
         return;
     }
+    uasset_error error{};
     for (const KeyVersion& entry : GKnownVersions) {
-        CHECK(uasset_package_declare_custom_version(package, entry.key, entry.version, nullptr) ==
-              UASSET_OK);
+        const uasset_status status =
+            uasset_package_declare_custom_version(package, entry.key, entry.version, &error);
+        if (status != UASSET_OK)
+            std::fprintf(stderr, "declare key %08X failed: %s\n", entry.key.a, error.message);
+        CHECK(status == UASSET_OK);
     }
+    CHECK(uasset_custom_version_register(GUnknownKey, "TestUnknownKey", 0, true, nullptr) ==
+          UASSET_OK);
     CHECK(uasset_package_declare_custom_version(package, GUnknownKey, 0, nullptr) == UASSET_OK);
 
     uasset_world_partition_versions versions{};
     uint8_t complete = 1U;
-    uasset_error error{};
     CHECK(uasset_package_resolve_world_partition_versions(package, &versions, &complete, &error) ==
           UASSET_OK);
     check_documented_mapping(versions, complete);
 
-    uint8_t is_complete = 1U;
-    CHECK(uasset_world_partition_versions_is_complete(&versions, &is_complete, nullptr) ==
-          UASSET_OK);
-    CHECK(is_complete == 0U);
-    versions.has_fortnite_season = 1U;
-    versions.has_ue5_release = 1U;
-    versions.has_ue5_main = 1U;
+    uint8_t is_complete = 0U;
     CHECK(uasset_world_partition_versions_is_complete(&versions, &is_complete, nullptr) ==
           UASSET_OK);
     CHECK(is_complete == 1U);
@@ -136,7 +147,7 @@ void test_package_resolver_only_maps_enumerated_keys() {
     uasset_package* unknown_only = uasset_package_create(nullptr);
     CHECK(unknown_only != nullptr);
     if (unknown_only != nullptr) {
-        CHECK(uasset_package_declare_custom_version(unknown_only, GUnknownKey, 5, nullptr) ==
+        CHECK(uasset_package_declare_custom_version(unknown_only, GUnknownKey, 0, nullptr) ==
               UASSET_OK);
         uasset_world_partition_versions unknown_versions{};
         uint8_t unknown_complete = 1U;

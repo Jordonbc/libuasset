@@ -513,7 +513,14 @@ Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& form
             decoded.sparse_class_data_skipped = true;
             return {};
         }
-        if (context.sparse_class_data_serializable && reader.remaining() != 0U) {
+        if (struct_ref == 0) {
+            /* Null SparseClassDataStruct reference: reader skips to export end. */
+            decoded.sparse_class_data_skipped = true;
+            return {};
+        }
+        const bool block_condition =
+            context.sparse_class_data_serializable || context.sparse_class_data_cooked;
+        if (block_condition && reader.remaining() != 0U) {
             decoded.has_sparse_class_data = true;
             decoded.sparse_class_data_offset = base + decoded.native_tail_consumed;
             decoded.sparse_class_data_size = reader.remaining();
@@ -526,7 +533,9 @@ Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& form
         decoded.sparse_class_data_skipped = true;
         return {};
     }
-    if (context.sparse_class_data_serializable && !tail.empty()) {
+    const bool pre_gate_block =
+        context.sparse_class_data_serializable || context.sparse_class_data_cooked;
+    if (pre_gate_block && !tail.empty()) {
         decoded.has_sparse_class_data = true;
         decoded.sparse_class_data_offset = base;
         decoded.sparse_class_data_size = tail.size();

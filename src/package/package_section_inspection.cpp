@@ -236,11 +236,11 @@ Status reject_selected_aliases(const std::vector<ActiveSectionStart>& active,
             }
         }
         if (selected && distinct) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Selected inspection section aliases another active section at offset " +
-                    std::to_string(active[group].offset),
-                "section-inspection", active[group].offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Selected inspection section aliases another active section at offset " +
+                               std::to_string(active[group].offset),
+                           "section-inspection", active[group].offset));
         }
         group = group_end;
     }
@@ -403,10 +403,10 @@ inspect_package_sections_core(BinaryReader& reader, std::uint64_t file_size,
             section_upper_bound(static_cast<std::uint64_t>(package.summary.import_offset),
                                 header_limit, section_starts);
         std::uint64_t end_offset = 0U;
-        status = package.imports.read(reader, package.summary.import_count,
-                                      package.summary.import_offset, package.summary.versions,
-                                      package.names, limit, limits, package.diagnostics, end_offset,
-                                      package.summary.is_filter_editor_only());
+        status = package.imports.read(
+            reader, package.summary.import_count, package.summary.import_offset,
+            package.summary.versions, package.names, limit, limits, package.diagnostics, end_offset,
+            package.summary.export_count, package.summary.is_filter_editor_only());
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -420,10 +420,10 @@ inspect_package_sections_core(BinaryReader& reader, std::uint64_t file_size,
             section_upper_bound(static_cast<std::uint64_t>(package.summary.export_offset),
                                 header_limit, section_starts);
         std::uint64_t end_offset = 0U;
-        status =
-            package.exports.read(reader, package.summary.export_count,
-                                 package.summary.export_offset, package.summary.versions,
-                                 package.names, limit, limits, package.diagnostics, end_offset);
+        status = package.exports.read(reader, package.summary.export_count,
+                                      package.summary.export_offset, package.summary.versions,
+                                      package.names, limit, limits, package.diagnostics, end_offset,
+                                      package.summary.import_count);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -561,15 +561,15 @@ inspect_package_sections_core(BinaryReader& reader, std::uint64_t file_size,
     }
 
     if (has_section(loaded_sections, kInspectionThumbnails)) {
-        const std::uint64_t limit = section_upper_bound(
-            static_cast<std::uint64_t>(package.summary.thumbnail_table_offset), header_limit,
-            section_starts);
-        const std::uint64_t payload_lower_limit =
-            package.name_range.present ? package.name_range.offset
-                                       : package.summary.summary_end_offset;
-        status = package.thumbnails.read(reader, package.summary.thumbnail_table_offset, limit,
-                                         limits, package.diagnostics, section_starts,
-                                         payload_lower_limit);
+        const std::uint64_t limit =
+            section_upper_bound(static_cast<std::uint64_t>(package.summary.thumbnail_table_offset),
+                                header_limit, section_starts);
+        const std::uint64_t payload_lower_limit = package.name_range.present
+                                                      ? package.name_range.offset
+                                                      : package.summary.summary_end_offset;
+        status =
+            package.thumbnails.read(reader, package.summary.thumbnail_table_offset, limit, limits,
+                                    package.diagnostics, section_starts, payload_lower_limit);
         if (!status) {
             return std::unexpected(status.error());
         }

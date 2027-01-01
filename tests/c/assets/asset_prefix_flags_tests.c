@@ -149,7 +149,7 @@ static void test_sound_cue_flags(void) {
 
     int swapped = 0;
     for (swapped = 0; swapped <= 1; ++swapped) {
-        bytes[0] = (uint8_t)GLOBAL_FLAGS;
+        bytes[0] = (uint8_t)(GLOBAL_FLAGS & ~0x01U);
         bytes[1] = (uint8_t)CLASS_FLAGS;
         put_u32(bytes, 2U, (uint32_t)SOUND_CUE_REF, swapped);
         uint8_t original[SOUND_CUE_PREFIX_BYTES];
@@ -159,13 +159,23 @@ static void test_sound_cue_flags(void) {
         CHECK(uasset_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U,
                                              &info, &consumed, NULL) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == SOUND_CUE_PREFIX_BYTES);
-        CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
-        CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
+        CHECK(info.global_strip_flags == (uint8_t)(GLOBAL_FLAGS & ~0x01U) &&
+              info.class_strip_flags == CLASS_FLAGS);
+        CHECK(info.editor_only_strip_flag == 0U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
               info.unknown_global_bits == UNKNOWN_STRIP_BITS && info.has_unknown_global_bits == 1U);
         CHECK(info.has_strip_and_graph == 1U && info.sound_cue_graph_ref == SOUND_CUE_REF);
         CHECK(info.opaque_tail_offset == SOUND_CUE_PREFIX_BYTES);
         CHECK(memcmp(bytes, original, sizeof(original)) == 0);
+
+        bytes[0] = (uint8_t)GLOBAL_FLAGS;
+        memset(&info, 0, sizeof(info));
+        consumed = 0U;
+        CHECK(uasset_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U,
+                                             &info, &consumed, NULL) == UASSET_OK);
+        CHECK(consumed == 2U && info.global_strip_flags == GLOBAL_FLAGS &&
+              info.editor_only_strip_flag == 1U && info.has_strip_and_graph == 0U &&
+              info.sound_cue_graph_ref == 0 && info.opaque_tail_offset == 2U);
     }
 }
 

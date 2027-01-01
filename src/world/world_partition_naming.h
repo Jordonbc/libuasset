@@ -49,7 +49,7 @@ std::string world_partition_guid_base36(const std::uint32_t* words);
 /**
  * Serializes a string as a lowercased UTF-16 FString for hashing.
  *
- * Emits the negative int32 code-unit count including the trailing NUL and
+ * Emits the positive int32 code-unit count including the trailing NUL and
  * UTF-16LE code units. ASCII letters are folded to lowercase.
  *
  * @param text UTF-8 text.
@@ -89,9 +89,52 @@ spatial_cell_guid(std::string_view grid_name, std::int64_t x, std::int64_t y, st
                   std::int32_t cell_size);
 
 /**
+ * Computes GetTypeHash(FGuid): low 32 bits of CityHash64 over 16 GUID bytes.
+ *
+ * @param words Four FGuid words in A, B, C, D order.
+ * @return 32-bit content-bundle hash; zero for an invalid (all-zero) GUID.
+ */
+std::uint32_t guid_type_hash(const std::uint32_t* words) noexcept;
+
+/**
  * Computes CityHash64 over FGuid serialized words.
  */
 std::uint64_t guid_cityhash64(const std::uint32_t* words) noexcept;
+
+/**
+ * Builds a runtime hash-set cell GUID per spec 20.1 section 1.5.
+ *
+ * MD5 over CellNameID FString, uint32 data-layer hash and FGuid content
+ * bundle; then MD5 over that digest, Name FString, int32 HLOD index and
+ * int32 cell size.
+ */
+ValueResult<std::array<std::uint32_t, 4>>
+runtime_hash_set_cell_guid(std::string_view cell_name_id, std::uint32_t data_layer_id,
+                           const std::uint32_t content_bundle_words[4],
+                           std::string_view partition_name, std::int32_t hlod_index,
+                           std::int32_t cell_size);
+
+/**
+ * Builds a content-bundle external actor package path.
+ *
+ * `<external_actors_root>/ContentBundle/<guid>/<relative_path>/<split>`, where
+ * the trailing split is the actor key split for the persisted scheme.
+ */
+ValueResult<std::string> ofpa_content_bundle_actor_path(std::string_view external_actors_root,
+                                                        std::string_view container_guid_text,
+                                                        std::string_view relative_path,
+                                                        std::string_view actor_path,
+                                                        OfpaPackagingScheme scheme);
+
+/**
+ * Builds an external-data-layer (EDL) actor package path.
+ *
+ * `<external_actors_root>/EDL/<guid>/<object_path_root>/<relative_path>/<split>`.
+ */
+ValueResult<std::string>
+ofpa_edl_actor_path(std::string_view external_actors_root, std::string_view edl_guid_text,
+                    std::string_view object_path_root, std::string_view relative_path,
+                    std::string_view actor_path, OfpaPackagingScheme scheme);
 
 /**
  * Computes FLevelInstanceID hash from container bytes and actor FName bytes.

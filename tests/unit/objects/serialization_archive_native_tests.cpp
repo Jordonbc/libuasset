@@ -408,23 +408,32 @@ void decode_error_mapping() {
         CHECK(std::strstr(error.message, "Truncated UStruct script size fields") != nullptr);
         CHECK(error.has_offset != 0U && error.offset == 25U);
     }
-    // Legacy pre-FProperties schema custom version maps to legacy_layout.
+    // Legacy pre-FProperties schema custom version omits the schema list and
+    // decodes the documented legacy UStruct base.
     {
-        Bytes payload = make_struct_payload(swapped);
+        Bytes payload = script_none(swapped);
+        put32(payload, 0U, swapped);          /* lazy marker */
+        put32(payload, 0U, swapped);          /* SuperStruct */
+        put32(payload, 0U, swapped);          /* Children count */
+        put32(payload, 0U, swapped);          /* ScriptBytecodeSize */
+        put32(payload, 0U, swapped);          /* SerializedScriptSize */
+        put32(payload, 0x12345678U, swapped); /* StructFlags */
         PackageOwner package = make_package(payload, N_SCRIPT_STRUCT, 0, 9, swapped, false, 522, 3);
         CHECK(package != nullptr);
         libuasset::NativeDecodeFailure failure = libuasset::NativeDecodeFailure::none;
         const libuasset::ValueResult<libuasset::NativeObjectSnapshot> decoded =
             libuasset::decode_native_object_classified(package->package, 0U, failure, nullptr,
                                                        false);
-        CHECK(!decoded.has_value());
-        CHECK(failure == libuasset::NativeDecodeFailure::legacy_layout);
-        if (!decoded.has_value()) {
-            CHECK(decoded.error().category == libuasset::ErrorCategory::unsupported_operation);
-            CHECK(std::strcmp(decoded.error().section.c_str(), "native-object") == 0);
-            CHECK(std::strstr(decoded.error().message.c_str(),
-                              "Legacy pre-FProperties UStruct schema layout is unsupported") !=
-                  nullptr);
+        CHECK(decoded.has_value() && failure == libuasset::NativeDecodeFailure::none);
+        if (decoded.has_value()) {
+            CHECK(decoded->info.kind == libuasset::NativeObjectKind::struct_type);
+            CHECK(decoded->info.has_schema_list && decoded->info.property_count == 0U);
+            CHECK(decoded->info.struct_flags == 0x12345678U);
+            CHECK(decoded->schema.nodes.size() == 1U);
+            const libuasset::ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_native_object_payload(package->package, *decoded,
+                                                        decoded->script_stream, false);
+            CHECK(encoded.has_value() && *encoded == payload);
         }
     }
     // Pre-UE5 packages are rejected with unsupported_version classification.

@@ -58,7 +58,7 @@ static void test_bulk_record_vectors(void) {
     CHECK(consumed == 20U && swapped_info.element_count == 4 && swapped_info.size_on_disk == 16 &&
           swapped_info.offset == 40);
 
-    uint8_t extended[46] = {0};
+    uint8_t extended[50] = {0};
     const uint32_t flags = UASSET_BULK_FLAG_SIZE_64BIT | UASSET_BULK_FLAG_BAD_DATA_VERSION |
                            UASSET_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD |
                            UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
@@ -76,8 +76,8 @@ static void test_bulk_record_vectors(void) {
     pos += 2U;
     le32(extended + pos, 0x5678U);
     pos += 4U;
-    le32(extended + pos, 7U);
-    pos += 4U;
+    le64(extended + pos, 7U);
+    pos += 8U;
     le64(extended + pos, 9U);
     pos += 8U;
     CHECK(pos == sizeof(extended));
@@ -123,6 +123,99 @@ static void test_bulk_record_vectors(void) {
     compressed_info.is_compressed = 0U;
     CHECK(uasset_bulk_record_validate_payload_support(&compressed_info, NULL) == UASSET_OK);
     CHECK(uasset_bulk_record_validate_payload_support(NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+}
+
+static void test_bulk_duplicate_widths(void) {
+    const uint32_t base_flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE |
+                                UASSET_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD | 0x00100000U;
+
+    /* Size64Bit clear: 4-byte duplicate size. */
+    uint8_t narrow[36] = {0};
+    le32(narrow, base_flags);
+    le32(narrow + 4, 2U);
+    le32(narrow + 8, 9U);
+    le64(narrow + 12, 10U);
+    le32(narrow + 20, 0x1234U);
+    le32(narrow + 24, 42U);
+    le64(narrow + 28, 77U);
+    uasset_bulk_record_info info;
+    memset(&info, 0, sizeof(info));
+    size_t consumed = 0U;
+    CHECK(uasset_bulk_record_decode(0U, narrow, sizeof(narrow), &info, &consumed, NULL) ==
+          UASSET_OK);
+    CHECK(consumed == sizeof(narrow) && info.has_duplicate == 1U &&
+          info.duplicate_flags == 0x1234U && info.duplicate_size_on_disk == 42 &&
+          info.duplicate_offset == 77 && info.has_unknown_flags == 1U);
+    uasset_bulk_record_info_ext narrow_ext;
+    memset(&narrow_ext, 0, sizeof(narrow_ext));
+    narrow_ext.base.struct_size = sizeof(narrow_ext.base);
+    consumed = 0U;
+    CHECK(uasset_bulk_record_decode_ext(0U, narrow, sizeof(narrow), &narrow_ext, &consumed, NULL) ==
+          UASSET_OK);
+    CHECK(consumed == sizeof(narrow) && narrow_ext.duplicate_size_on_disk_64 == 42 &&
+          narrow_ext.base.duplicate_size_on_disk == 42 && narrow_ext.reserved3 == 0U);
+    uint8_t encoded[64] = {0};
+    size_t encoded_size = 0U;
+    CHECK(uasset_bulk_record_encode(&info, 0U, encoded, sizeof(encoded), &encoded_size, NULL) ==
+          UASSET_OK);
+    CHECK(encoded_size == sizeof(narrow) && memcmp(encoded, narrow, sizeof(narrow)) == 0);
+
+    /* Size64Bit set: 8-byte duplicate size; values beyond int32 require the extended API. */
+    uint8_t wide[48] = {0};
+    le32(wide, base_flags | UASSET_BULK_FLAG_SIZE_64BIT);
+    le64(wide + 4, 3U);
+    le64(wide + 12, 11U);
+    le64(wide + 20, 12U);
+    le32(wide + 28, 0x55AAU);
+    le64(wide + 32, 0x123456789ULL);
+    le64(wide + 40, 0x100000000ULL);
+    memset(&info, 0, sizeof(info));
+    consumed = 0U;
+    CHECK(uasset_bulk_record_decode(0U, wide, sizeof(wide), &info, &consumed, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(consumed == 0U);
+    uasset_bulk_record_info_ext wide_ext;
+    memset(&wide_ext, 0, sizeof(wide_ext));
+    wide_ext.base.struct_size = sizeof(wide_ext.base);
+    consumed = 0U;
+    CHECK(uasset_bulk_record_decode_ext(0U, wide, sizeof(wide), &wide_ext, &consumed, NULL) ==
+          UASSET_OK);
+    CHECK(consumed == sizeof(wide) && wide_ext.base.has_duplicate == 1U &&
+          wide_ext.base.duplicate_flags == 0x55AAU && wide_ext.base.duplicate_size_on_disk == 0 &&
+          wide_ext.duplicate_size_on_disk_64 == 0x123456789LL &&
+          wide_ext.base.duplicate_offset == 0x100000000LL &&
+          wide_ext.base.has_unknown_flags == 1U &&
+          wide_ext.reserved3 == UASSET_BULK_DUPLICATE_SIZE_64BIT_ONLY);
+    encoded_size = 0U;
+    CHECK(uasset_bulk_record_encode_ext(&wide_ext, 0U, encoded, sizeof(encoded), &encoded_size,
+                                        NULL) == UASSET_OK);
+    CHECK(encoded_size == sizeof(wide) && memcmp(encoded, wide, sizeof(wide)) == 0);
+
+    /* Truncated 64-bit duplicate extension and negative duplicate size reject cleanly. */
+    uasset_bulk_record_info_ext ext_sentinel;
+    memset(&ext_sentinel, 0x5A, sizeof(ext_sentinel));
+    ext_sentinel.base.struct_size = sizeof(ext_sentinel.base);
+    const uasset_bulk_record_info_ext unchanged_ext = ext_sentinel;
+    consumed = 99U;
+    CHECK(uasset_bulk_record_decode_ext(0U, wide, sizeof(wide) - 1U, &ext_sentinel, &consumed,
+                                        NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+          consumed == 99U && memcmp(&ext_sentinel, &unchanged_ext, sizeof(ext_sentinel)) == 0);
+
+    uint8_t negative[48] = {0};
+    memcpy(negative, wide, sizeof(wide));
+    memset(negative + 32, 0xFF, 8U);
+    memset(&ext_sentinel, 0x5A, sizeof(ext_sentinel));
+    ext_sentinel.base.struct_size = sizeof(ext_sentinel.base);
+    const uasset_bulk_record_info_ext unchanged_negative = ext_sentinel;
+    CHECK(uasset_bulk_record_decode_ext(0U, negative, sizeof(negative), &ext_sentinel, &consumed,
+                                        NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+          consumed == 99U && memcmp(&ext_sentinel, &unchanged_negative, sizeof(ext_sentinel)) == 0);
+    CHECK(uasset_bulk_record_decode_ext(0U, wide, sizeof(wide), &ext_sentinel, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    ext_sentinel.base.struct_size = sizeof(ext_sentinel.base) - 1U;
+    consumed = 0U;
+    CHECK(uasset_bulk_record_decode_ext(0U, wide, sizeof(wide), &ext_sentinel, &consumed, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 static void test_bulk_record_rejections(void) {
@@ -308,78 +401,87 @@ static void test_resolution_errors(void) {
 
 static void test_compressed_framing(void) {
     const uint64_t package_tag = 0x9E2A83C1ULL;
-    const uint64_t package_tag_swapped = 0xC1832A9EULL;
     const uint64_t archive_v2_tag = 0x222222229E2A83C1ULL;
     const int64_t default_legacy_chunk = 131072;
-    const uint64_t v2_header_size = 40ULL;
-    const uint64_t v1_header_size = 16ULL;
 
-    /* Version 1 little-endian header plus opaque tail. */
-    uint8_t v1[20] = {0};
+    /* Version 1 little-endian stream: header, summary, chunk table, payload. */
+    uint8_t v1[52] = {0};
     le64(v1, package_tag);
     le64(v1 + 8, 65536ULL);
-    v1[16] = 0xAAU;
-    v1[17] = 0xBBU;
-    v1[18] = 0xCCU;
-    v1[19] = 0xDDU;
+    le64(v1 + 16, 4ULL);
+    le64(v1 + 24, 6ULL);
+    le64(v1 + 32, 4ULL);
+    le64(v1 + 40, 6ULL);
+    v1[48] = 0xAAU;
+    v1[49] = 0xBBU;
+    v1[50] = 0xCCU;
+    v1[51] = 0xDDU;
     uasset_bulk_compressed_framing_info info;
     memset(&info, 0x5A, sizeof(info));
     CHECK(uasset_bulk_compressed_framing_decode(0U, v1, sizeof(v1), &info, NULL) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) &&
           info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1 && info.chunk_size == 65536 &&
           info.has_compressor_name == 0U);
-    CHECK(info.summary_compressed_size == 0 && info.summary_uncompressed_size == 0);
-    CHECK(info.opaque_tail_offset == v1_header_size &&
-          info.opaque_tail_size == sizeof(v1) - v1_header_size);
+    CHECK(info.summary_compressed_size == 4 && info.summary_uncompressed_size == 6);
+    CHECK(info.opaque_tail_offset == sizeof(v1) && info.opaque_tail_size == 0U);
     CHECK(info.compressor_name.index == 0 && info.compressor_name.number == 0);
 
     /* Version 1 swapped tag and chunk-size sentinel fallback. */
-    uint8_t v1_swapped[16] = {0};
-    be64(v1_swapped, package_tag_swapped);
-    be64(v1_swapped + 8, package_tag_swapped);
+    uint8_t v1_swapped[52] = {0};
+    be64(v1_swapped, package_tag);
+    be64(v1_swapped + 8, package_tag);
+    be64(v1_swapped + 16, 4ULL);
+    be64(v1_swapped + 24, 6ULL);
+    be64(v1_swapped + 32, 4ULL);
+    be64(v1_swapped + 40, 6ULL);
+    v1_swapped[48] = 0xAAU;
+    v1_swapped[49] = 0xBBU;
+    v1_swapped[50] = 0xCCU;
+    v1_swapped[51] = 0xDDU;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_bulk_compressed_framing_decode(1U, v1_swapped, sizeof(v1_swapped), &info, NULL) ==
           UASSET_OK);
     CHECK(info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1 &&
           info.chunk_size == default_legacy_chunk && info.has_compressor_name == 0U &&
-          info.opaque_tail_offset == v1_header_size && info.opaque_tail_size == 0U);
+          info.summary_compressed_size == 4 && info.summary_uncompressed_size == 6 &&
+          info.opaque_tail_offset == sizeof(v1_swapped) && info.opaque_tail_size == 0U);
 
-    /* Version 2 little-endian header, compressor FName and summary. */
-    uint8_t v2[43] = {0};
+    /* Version 2 little-endian stream with a built-in compressor index. */
+    uint8_t v2[53] = {0};
     le64(v2, archive_v2_tag);
     le64(v2 + 8, 65536ULL);
-    le32(v2 + 16, 5U);
-    le32(v2 + 20, 0U);
-    le64(v2 + 24, 100ULL);
-    le64(v2 + 32, 12345ULL);
-    v2[40] = 1U;
-    v2[41] = 2U;
-    v2[42] = 3U;
+    v2[16] = 5U; /* LZ4 */
+    le64(v2 + 17, 4ULL);
+    le64(v2 + 25, 6ULL);
+    le64(v2 + 33, 4ULL);
+    le64(v2 + 41, 6ULL);
+    v2[49] = 1U;
+    v2[50] = 2U;
+    v2[51] = 3U;
+    v2[52] = 4U;
     memset(&info, 0x5A, sizeof(info));
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2, sizeof(v2), &info, NULL) == UASSET_OK);
     CHECK(info.format == UASSET_BULK_COMPRESSED_FORMAT_V2 && info.chunk_size == 65536);
     CHECK(info.has_compressor_name == 1U && info.compressor_name.index == 5 &&
           info.compressor_name.number == 0);
-    CHECK(info.summary_compressed_size == 100 && info.summary_uncompressed_size == 12345);
-    CHECK(info.opaque_tail_offset == v2_header_size &&
-          info.opaque_tail_size == sizeof(v2) - v2_header_size);
+    CHECK(info.summary_compressed_size == 4 && info.summary_uncompressed_size == 6);
+    CHECK(info.opaque_tail_offset == sizeof(v2) && info.opaque_tail_size == 0U);
 
-    /* Version 2 swapped encoding with no trailing data. */
-    uint8_t v2_swapped[40] = {0};
+    /* Version 2 swapped encoding with an empty chunk table. */
+    uint8_t v2_swapped[33] = {0};
     be64(v2_swapped, archive_v2_tag);
     be64(v2_swapped + 8, 32768ULL);
-    be32(v2_swapped + 16, 7U);
-    be32(v2_swapped + 20, 1U);
-    be64(v2_swapped + 24, 50ULL);
-    be64(v2_swapped + 32, 999ULL);
+    v2_swapped[16] = 2U; /* Oodle */
+    be64(v2_swapped + 17, 0ULL);
+    be64(v2_swapped + 25, 0ULL);
     memset(&info, 0, sizeof(info));
     CHECK(uasset_bulk_compressed_framing_decode(1U, v2_swapped, sizeof(v2_swapped), &info, NULL) ==
           UASSET_OK);
     CHECK(info.format == UASSET_BULK_COMPRESSED_FORMAT_V2 && info.chunk_size == 32768 &&
-          info.has_compressor_name == 1U && info.compressor_name.index == 7 &&
-          info.compressor_name.number == 1);
-    CHECK(info.summary_compressed_size == 50 && info.summary_uncompressed_size == 999);
-    CHECK(info.opaque_tail_offset == v2_header_size && info.opaque_tail_size == 0U);
+          info.has_compressor_name == 1U && info.compressor_name.index == 2 &&
+          info.compressor_name.number == 0);
+    CHECK(info.summary_compressed_size == 0 && info.summary_uncompressed_size == 0);
+    CHECK(info.opaque_tail_offset == sizeof(v2_swapped) && info.opaque_tail_size == 0U);
 
     /* Failures leave the output untouched. */
     uasset_bulk_compressed_framing_info sentinel;
@@ -404,19 +506,40 @@ static void test_compressed_framing(void) {
     le64(v2_short_name + 8, 65536ULL);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2_short_name, sizeof(v2_short_name), &sentinel,
                                                 NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
-    uint8_t v2_short_summary[32] = {0};
+    uint8_t v2_short_summary[30] = {0};
     le64(v2_short_summary, archive_v2_tag);
     le64(v2_short_summary + 8, 65536ULL);
+    v2_short_summary[16] = 3U; /* Zlib */
+    le64(v2_short_summary + 17, 0ULL);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2_short_summary, sizeof(v2_short_summary),
                                                 &sentinel,
                                                 NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     uint8_t v2_negative_summary[40] = {0};
     le64(v2_negative_summary, archive_v2_tag);
     le64(v2_negative_summary + 8, 65536ULL);
-    le64(v2_negative_summary + 24, (uint64_t)-1);
+    v2_negative_summary[16] = 3U; /* Zlib */
+    le64(v2_negative_summary + 17, (uint64_t)-1);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2_negative_summary,
                                                 sizeof(v2_negative_summary), &sentinel,
                                                 NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    /* Trailing bytes and chunk-table/summary disagreement are rejected. */
+    uint8_t trailing[53] = {0};
+    memcpy(trailing, v1, sizeof(v1));
+    trailing[52] = 0x99U;
+    CHECK(uasset_bulk_compressed_framing_decode(0U, trailing, sizeof(trailing), &sentinel, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
+    uint8_t bad_table_sum[52] = {0};
+    memcpy(bad_table_sum, v1, sizeof(v1));
+    le64(bad_table_sum + 16, 5ULL);
+    le64(bad_table_sum + 32, 5ULL);
+    CHECK(uasset_bulk_compressed_framing_decode(0U, bad_table_sum, sizeof(bad_table_sum), &sentinel,
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    /* Unknown v2 compressor index maps to None and is rejected. */
+    uint8_t unknown_index[53] = {0};
+    memcpy(unknown_index, v2, sizeof(v2));
+    unknown_index[16] = 99U;
+    CHECK(uasset_bulk_compressed_framing_decode(0U, unknown_index, sizeof(unknown_index), &sentinel,
+                                                NULL) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v1, sizeof(v1), NULL, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_bulk_compressed_framing_decode(0U, NULL, sizeof(v1), &info, NULL) ==
@@ -476,14 +599,83 @@ static void test_runtime_only_flags(void) {
                                     NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
+static void test_legacy_compressed_encode_chunk_requirement(void) {
+    uint8_t out[128] = {0};
+    size_t out_size = 0U;
+    uasset_bulk_compressed_encode_desc empty;
+    memset(&empty, 0, sizeof(empty));
+    empty.struct_size = sizeof(empty);
+    empty.format = UASSET_BULK_COMPRESSED_FORMAT_V2;
+    empty.chunk_size = 8;
+    CHECK(uasset_bulk_compressed_stream_encode(&empty, out, sizeof(out), &out_size, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(out_size == 0U);
+
+    const uint8_t single_payload[] = {1U, 2U, 3U};
+    uasset_bulk_compressed_chunk_input single;
+    memset(&single, 0, sizeof(single));
+    single.struct_size = sizeof(single);
+    single.compressed_data = single_payload;
+    single.compressed_size = sizeof(single_payload);
+    single.uncompressed_size = 5;
+    uasset_bulk_compressed_encode_desc one;
+    memset(&one, 0, sizeof(one));
+    one.struct_size = sizeof(one);
+    one.format = UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1;
+    one.chunk_size = 16;
+    one.chunk_count = 1U;
+    one.chunks = &single;
+    CHECK(uasset_bulk_compressed_stream_encode(&one, out, sizeof(out), &out_size, NULL) ==
+          UASSET_OK);
+    CHECK(out_size > 0U);
+    uasset_bulk_compressed_chunk_info chunk;
+    uasset_bulk_compressed_stream_info info;
+    memset(&chunk, 0, sizeof(chunk));
+    memset(&info, 0, sizeof(info));
+    CHECK(uasset_bulk_compressed_stream_decode(0U, out, out_size, 5, 0U, 1U, &info, &chunk, 1U,
+                                               NULL) == UASSET_OK);
+    CHECK(info.chunk_count == 1U && info.summary_uncompressed_size == 5 &&
+          info.summary_compressed_size == 3 && chunk.uncompressed_size == 5);
+
+    const uint8_t multi_payloads[2][2] = {{4U, 5U}, {6U}};
+    uasset_bulk_compressed_chunk_input multi[2];
+    memset(multi, 0, sizeof(multi));
+    multi[0].struct_size = sizeof(multi[0]);
+    multi[0].compressed_data = multi_payloads[0];
+    multi[0].compressed_size = 2U;
+    multi[0].uncompressed_size = 8;
+    multi[1].struct_size = sizeof(multi[1]);
+    multi[1].compressed_data = multi_payloads[1];
+    multi[1].compressed_size = 1U;
+    multi[1].uncompressed_size = 3;
+    uasset_bulk_compressed_encode_desc many;
+    memset(&many, 0, sizeof(many));
+    many.struct_size = sizeof(many);
+    many.format = UASSET_BULK_COMPRESSED_FORMAT_V2;
+    many.chunk_size = 8;
+    many.chunk_count = 2U;
+    many.chunks = multi;
+    CHECK(uasset_bulk_compressed_stream_encode(&many, out, sizeof(out), &out_size, NULL) ==
+          UASSET_OK);
+    uasset_bulk_compressed_chunk_info chunks[2];
+    memset(chunks, 0, sizeof(chunks));
+    memset(&info, 0, sizeof(info));
+    CHECK(uasset_bulk_compressed_stream_decode(0U, out, out_size, 11, 0U, 1U, &info, chunks, 2U,
+                                               NULL) == UASSET_OK);
+    CHECK(info.chunk_count == 2U && chunks[0].compressed_size == 2 &&
+          chunks[1].uncompressed_size == 3 && info.summary_uncompressed_size == 11);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     test_bulk_record_vectors();
+    test_bulk_duplicate_widths();
     test_bulk_record_rejections();
     test_runtime_only_flags();
     test_editor_bulk();
     test_resolution_errors();
     test_compressed_framing();
+    test_legacy_compressed_encode_chunk_requirement();
     return GFailures == 0 ? 0 : 1;
 }

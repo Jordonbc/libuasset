@@ -114,30 +114,22 @@ uasset_status uasset_ofpa_validate_external_package_name(const char* package_pat
                                     "External object packages must use the Reduced scheme",
                                     GSection);
             }
-            const libuasset::ValueResult<std::string> key =
-                libuasset::ofpa_actor_key_base36(actor_path);
-            if (!key) {
-                return set_error(error, key.error());
+            if (classified->malformed_prefix_guid) {
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                                    "Content-bundle/EDL path GUID segment is missing", GSection);
             }
-            std::string expected;
-            if (scheme == libuasset::OfpaPackagingScheme::original) {
-                expected.append(key->substr(0U, 2U));
-                expected.push_back('/');
-                expected.append(key->substr(2U, 2U));
-                expected.push_back('/');
-                expected.append(key->substr(4U));
-            } else {
-                expected.append(key->substr(0U, 1U));
-                expected.push_back('/');
-                expected.append(key->substr(1U, 2U));
-                expected.push_back('/');
-                expected.append(key->substr(3U));
+            const libuasset::ValueResult<libuasset::OfpaPackagePathClassification> validated =
+                libuasset::validate_ofpa_external_package_path(path, actor_path);
+            if (!validated) {
+                const libuasset::Error& failure = validated.error();
+                if (failure.category == libuasset::ErrorCategory::invalid_argument ||
+                    failure.message == "External package key does not match the actor path") {
+                    *out_matches = 0U;
+                    return UASSET_OK;
+                }
+                return set_error(error, failure);
             }
-            const std::string suffix = "/" + expected;
-            *out_matches =
-                path.size() >= suffix.size() && path.substr(path.size() - suffix.size()) == suffix
-                    ? 1U
-                    : 0U;
+            *out_matches = 1U;
             return UASSET_OK;
         },
         GSection, "Unexpected OFPA package name validation failure");

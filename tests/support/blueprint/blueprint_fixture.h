@@ -245,7 +245,7 @@ static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture
     }
     const uasset_custom_version_key editor_key = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU,
                                                   0x2E46BB41U};
-    if (uasset_package_declare_custom_version(fixture->package, editor_key, 64, &error) !=
+    if (uasset_package_declare_custom_version(fixture->package, editor_key, 40, &error) !=
         UASSET_OK) {
         return 0;
     }
