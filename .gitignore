@@ -67,6 +67,8 @@ vcpkg_installed/
 Testing/
 .cache/
 .just.lock
+.blood.lock
+.blood.lock.d
 Engine/
 .env
 /UnrealPackageFormat
