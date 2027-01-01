@@ -1,62 +1,32 @@
-# Project tasks for libuasset.
-#
-# Development, intermediate and verification artefacts live under build/:
-# build/debug, build/release, build/shared, build/clang, build/extended
-# build/sanitizers/{asan,ubsan,combined,gcc,clang}
-# build/sanitizers/{asan-gcc,asan-clang,ubsan-gcc,ubsan-clang}
-# Final Debug/Release products are emitted directly into bin/debug/ and bin/release/.
+# Project tasks for libuasset (Blood package).
 
-default: build
+lock := if os() == "windows" {
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/with_lock.ps1"
+} else {
+    "sh scripts/with_lock.sh"
+}
 
-workflow_script := justfile_directory() / "scripts" / "build_workflows.sh"
+static_lib := if os() == "windows" { "build/libuasset.lib" } else { "build/libuasset.a" }
 
-# Configure with the Ninja preset and build the library and CLI only
-# (tests are excluded from ALL; pass -r for Release).
-build *args:
-    bash "{{workflow_script}}" build {{args}}
+# Show available recipes.
+default:
+    @just --list
 
-# Configure and build the library, CLI and all test executables (pass -r for Release).
-build-all *args:
-    bash "{{workflow_script}}" build-all {{args}}
+# Build the Blood library.
+build:
+    {{lock}} blood build libuasset --emit staticlib -o {{static_lib}}
 
-# Build all standalone examples against a locally staged library install
-# under build/examples/ (no system-wide install; examples stay out of build/test).
-build-examples:
-    bash "{{workflow_script}}" build-examples
+# Type-check the Blood package.
+check:
+    blood check
 
-# Build all targets and run the normal (fast, deterministic) test suite
-# (pass -r to use the Release preset). Works from a fresh checkout.
-test *args:
-    bash "{{workflow_script}}" test {{args}}
+# Lint the Blood package.
+lint:
+    blood lint
 
-# Configure, build and test with sanitizers (kind: asan|ubsan|both; compiler: default|gcc|clang).
-sanitize kind="both" compiler="default":
-    bash "{{workflow_script}}" sanitize "{{kind}}" "{{compiler}}"
+# Run the Blood test suite.
+test:
+    {{lock}} blood test
 
-# Build and test an isolated Debug configuration under the normal build lock.
-verify configuration:
-    bash "{{workflow_script}}" verify "{{configuration}}"
-
-# Format all C++ sources and headers with clang-format.
-format:
-    bash "{{workflow_script}}" format
-
-# Remove only recognized generated build configurations and recognized final
-# products from bin/.
-clean:
-    bash "{{workflow_script}}" clean all
-
-# Remove generated verification and sanitizer configuration directories
-# (shared, clang, extended and build/sanitizers/*), retaining debug, release
-# and all final products in bin/debug/ and bin/release/.
-clean-verify:
-    bash "{{workflow_script}}" clean verify
-
-# Remove only generated sanitizer configuration directories under build/sanitizers/.
-clean-sanitize:
-    bash "{{workflow_script}}" clean sanitize
-
-# Report storage for development build configurations, final Debug/Release
-# products in bin/ and their combined total.
-build-size:
-    bash "{{workflow_script}}" build-size
+# Type-check, lint and run all tests.
+verify: check lint test
