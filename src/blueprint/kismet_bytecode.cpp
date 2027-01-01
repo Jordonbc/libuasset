@@ -15,15 +15,12 @@ namespace libuasset::blueprint_kismet {
 
 namespace {
 
-constexpr const char* GSection = "kismet-bytecode";
-constexpr std::uint32_t GFieldPathCountBytes = 4U;
 constexpr std::uint32_t GInt32Bytes = 4U;
 constexpr std::uint32_t GInt64Bytes = 8U;
 constexpr std::uint32_t GByteBytes = 1U;
 constexpr std::uint32_t GUInt16Bytes = 2U;
 constexpr std::uint32_t GVectorComponentCount = 3U;
 constexpr std::uint32_t GTransformComponentCount = 10U;
-constexpr std::uint32_t GContextOperandCount = 4U;
 constexpr std::uint32_t GSwitchCaseOperandCount = 3U;
 constexpr std::uint32_t GFieldPathSlotBytes = 8U;
 

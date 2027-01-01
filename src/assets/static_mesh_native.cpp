@@ -11,8 +11,6 @@
 namespace libuasset {
 namespace {
 
-constexpr const char* GSection = "static-mesh";
-
 std::unexpected<Error> malformed(const char* message, const char* section) {
     return std::unexpected(make_error(ErrorCategory::malformed_structure, message, section));
 }

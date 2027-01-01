@@ -1097,12 +1097,13 @@ struct JsonValue {
     double number = 0.0;
     std::string string;
     std::vector<JsonValue> items;
-    std::vector<std::pair<std::string, JsonValue>> members;
+    std::vector<std::string> keys;
+    std::vector<JsonValue> values;
 
     const JsonValue* find(std::string_view key) const {
-        for (const std::pair<std::string, JsonValue>& member : members) {
-            if (member.first == key) {
-                return &member.second;
+        for (std::size_t i = 0U; i < keys.size(); ++i) {
+            if (keys[i] == key) {
+                return &values[i];
             }
         }
         return nullptr;
@@ -1191,8 +1192,9 @@ class JsonParser {
             if (!value) {
                 return value;
             }
-            object.members.emplace_back(std::move(key->string), std::move(*value));
-            if (object.members.size() > max_entries(limits_)) {
+            object.keys.push_back(std::move(key->string));
+            object.values.push_back(std::move(*value));
+            if (object.keys.size() > max_entries(limits_)) {
                 return std::unexpected(fail(ErrorCategory::malformed_structure,
                                             "FBX JSON object member count exceeds limits"));
             }

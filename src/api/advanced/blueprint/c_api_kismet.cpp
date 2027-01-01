@@ -71,7 +71,6 @@ using libuasset::c_api_detail::guard_tagged_operation;
 
 constexpr const char* GSection = "kismet";
 constexpr std::uint64_t GSizesFieldBytes = 8U;
-constexpr std::int32_t GMaxInt32 = 2147483647;
 
 /** Releases an owned decoded native object handle. */
 struct NativeObjectDeleter {

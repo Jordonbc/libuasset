@@ -47,8 +47,6 @@ using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "audio-umg-conformance";
 constexpr std::uint32_t GChunkFlagCooked = 0x1U;
-constexpr std::uint32_t GChunkFlagHasSeekOffset = 0x2U;
-constexpr std::uint32_t GChunkFlagInlined = 0x4U;
 
 std::span<const std::uint8_t> input_bytes(const std::uint8_t* data, std::size_t size) {
     return std::span<std::uint8_t>(const_cast<std::uint8_t*>(data), size);

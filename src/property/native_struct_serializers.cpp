@@ -21,7 +21,6 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "native-struct-serializer";
-constexpr std::size_t GNameWireBytes = 8U;
 constexpr std::uint32_t GInstancedStructMagic = 0xABABABABU;
 constexpr std::uint8_t GInstancedStructContainerInitialVersion = 0U;
 constexpr std::size_t GMaxOverriddenNodeDepth = 256U;

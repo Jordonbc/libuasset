@@ -32,7 +32,6 @@ constexpr std::size_t GMaxListEntries = 1U << 20;
 constexpr std::uint64_t GMinShaderMapEntryBytes = 4U;
 constexpr std::size_t GMaxExpressionInputTailBytes = 16U << 20;
 constexpr std::uint32_t GMaxResourceLength = std::numeric_limits<std::int32_t>::max();
-constexpr std::uint64_t GGuidSize = 16U;
 constexpr std::uint8_t GStripDocumentedGlobalMask = 0x07U;
 constexpr std::uint8_t GStripEditorOnlyBit = 0x01U;
 constexpr std::uint8_t GStripAudioVisualBit = 0x02U;

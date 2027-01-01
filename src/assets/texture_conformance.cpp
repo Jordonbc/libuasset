@@ -20,7 +20,6 @@ namespace libuasset {
 namespace {
 
 constexpr std::size_t GPlaceholderBytes = 15U;
-constexpr std::size_t GHashBytes = 20U;
 
 std::unexpected<Error> malformed(const char* message, const char* section) {
     return std::unexpected(make_error(ErrorCategory::malformed_structure, message, section));

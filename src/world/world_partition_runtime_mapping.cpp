@@ -27,7 +27,6 @@ namespace {
 constexpr const char* GSection = "wp-runtime-mapping";
 constexpr std::size_t GGuidBytes = 16U;
 constexpr std::size_t GNameBytes = 8U;
-constexpr std::size_t GNodeBytes = 12U;
 constexpr std::int32_t GMaxEntries = 1 << 20;
 
 Error mapping_error(ErrorCategory category, std::string message, const char* path = nullptr,

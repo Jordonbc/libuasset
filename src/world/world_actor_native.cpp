@@ -19,7 +19,6 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "world-actor-native";
-constexpr std::uint32_t GActorNativeFlagLocalBit = 0x20U;
 constexpr const char* GActorClassPath = "/Script/Engine.Actor";
 constexpr const char* GComponentClassPath = "/Script/Engine.ActorComponent";
 constexpr const char* GWorldSettingsClassPath = "/Script/Engine.WorldSettings";
