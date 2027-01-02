@@ -214,8 +214,10 @@ pub fn decode_graph_network_with_limits(package: libuasset.package.Package,
             payload[frame.stream_start..graph_stream_end], true, limits)?
         let entries = parsed.entries.view_of()
         let network = Network { graph_export_index }
-        let nodes_position = libuasset.blueprint.graph.field_entry_index(entries, .Nodes)
-        let nodes_index = nodes_position ?? return .Ok(network)
+        let nodes_index = match libuasset.blueprint.graph.field_entry_index(entries, .Nodes) {
+            .Some(value) => value
+            .None => return .Ok(network)
+        }
         let refs = libuasset.blueprint.graph.extract_nodes_refs(entries, nodes_index,
             package.names)?
         network.nodes_property = .Some(refs)
@@ -628,7 +630,10 @@ priv fn resolve_links(mut network: Network) -> () {
         let node = network.nodes[node_position]
         for pin_position in 0..node.pins.len() {
             let network_pin = node.pins[pin_position]
-            let pin = network_pin.entry ?? continue
+            let pin = match network_pin.entry {
+                .Some(value) => value
+                .None => continue
+            }
             let key = link_key(export_index_raw(node.export_index), pin.pin_id)
             match index.lookup(key) {
                 .Some(existing) => index.insert(key, PinLocation {
@@ -645,7 +650,10 @@ priv fn resolve_links(mut network: Network) -> () {
     }
     for node_position in 0..network.nodes.len() {
         for pin_position in 0..network.nodes[node_position].pins.len() {
-            let pin = network.nodes[node_position].pins[pin_position].entry ?? continue
+            let pin = match network.nodes[node_position].pins[pin_position].entry {
+                .Some(value) => value
+                .None => continue
+            }
             let linked_to = pin.linked_to
             for reference in linked_to.view_of() {
                 let link = resolve_one(index, reference)

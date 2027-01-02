@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-bound World ownership validation over reflected/native package
+// data, mirroring validate_package_world_ownership and its decode helpers.
+
+namespace libuasset.world.ownership_validation
+
+/// True when the package name classifies as an OFPA external actor package.
+pub fn package_is_external_actor_package(package: libuasset.package.Package) -> bool {
+    match libuasset.world.ofpa.classify_package_path(package.package_name()) {
+        .Ok(classification) => classification.kind() == .ExternalActors ||
+            classification.kind() == .ContentBundle || classification.kind() == .Edl
+        .Err(_) => false
+    }
+}
+
+/// Resolves whether one reference targets a local export whose class derives from base_path.
+priv fn target_is_class(package: libuasset.package.Package, raw_reference: i32,
+    classification_counts: PackageTableCounts, base_path: str) -> bool {
+    let classification = classification_counts.classify(raw_reference)
+    if classification.kind != .Export {
+        return false
+    }
+    export_proves_class(package, classification.resolved_index.to_u64(), base_path)
+}
+
+/// Proves one export's class chain against base_path, reusing package class ancestry.
+priv fn export_proves_class(package: libuasset.package.Package, export_index: u64,
+    base_path: str) -> bool {
+    match libuasset.package.class_ancestry.resolve_export_instance_class_ancestry(package,
+        export_index, base_path, .None) {
+        .Ok(result) => libuasset.package.class_ancestry.class_proof(result) == .Proved
+        .Err(_) => false
+    }
+}
+
+priv fn world_unavailable() -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.UnsupportedOperation,
+            "World native prefix is unavailable"), libuasset.world.native.WORLD_LEVELS_SECTION)
+}
+
+priv fn decode_world_persistent_level_result(package: libuasset.package.Package,
+    export_index: u64) -> Result<i32, libuasset.core.error.Error> {
+    let entry = package.exports_view()[export_index]
+    let class_path = package.resolve_object_path(entry.class_index)?
+    if class_path != libuasset.world.property_access.WORLD_CLASS_PATH {
+        return .Err(world_unavailable())
+    }
+    if !package.summary_view().versions.ue5_at_least(
+        libuasset.world.property_access.UE5_SCRIPT_SERIALIZATION_OFFSET) {
+        return .Err(world_unavailable())
+    }
+    if entry.serial_offset < 0 || entry.serial_size < 0 {
+        return .Err(world_unavailable())
+    }
+    let payload_start = entry.serial_offset.to_u64()
+    let payload_size = entry.serial_size.to_u64()
+    let source_bytes = package.bytes()
+    if payload_start > source_bytes.len() ||
+        payload_size > source_bytes.len() - payload_start {
+        return .Err(world_unavailable())
+    }
+    let payload_slice = source_bytes[payload_start..payload_start + payload_size]
+    let script_start = entry.script_serialization_start_offset
+    let script_end = entry.script_serialization_end_offset
+    if script_start < 0 || script_end < script_start || script_end.to_u64() > payload_size {
+        return .Err(world_unavailable())
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(payload_slice)
+    reader.set_byte_swapped(package.is_byte_swapped())
+    reader.seek(script_end.to_u64())?
+    let has_guid = libuasset.world.native.read_bool32(mut reader,
+        libuasset.world.native.WORLD_LEVELS_SECTION)?
+    if has_guid {
+        reader.skip(libuasset.world.native.GUID_BYTES)?
+    }
+    let native_start = reader.position()
+    if native_start > payload_size {
+        return .Err(world_unavailable())
+    }
+    let native_data = payload_slice[native_start..payload_size]
+    let context = libuasset.world.native.NativeContext.from_package(package)
+    let decoded = libuasset.world.native.decode_world_prefix(native_data, context,
+        libuasset.world.native.WORLD_ARCHIVE_MODE_LOADING_SAVING, 0)?
+    .Ok(decoded.persistent_level)
+}
+
+/// Decodes UWorld PersistentLevel from the native prefix when the export is exact UWorld.
+priv fn decode_world_persistent_level(package: libuasset.package.Package, export_index: u64)
+    -> Option<i32> {
+    match decode_world_persistent_level_result(package, export_index) {
+        .Ok(persistent_level) => .Some(persistent_level)
+        .Err(_) => .None
+    }
+}
+
+priv fn decode_optional_object_ref(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, field_name: str) -> Result<Option<i32>,
+    libuasset.core.error.Error> {
+    let decoded = libuasset.world.property_access.decode_field(accessor, package, field_name,
+        libuasset.property.values.ValueDecodeLimits.new())?
+    let .Some(field) = decoded else { return .Ok(.None) }
+    let root = libuasset.world.property_access.value_root(field.value)?
+    match libuasset.world.property_access.value_object_ref(root) {
+        .Ok(reference) => .Ok(.Some(reference))
+        .Err(error) => .Err(error)
+    }
+}
+
+/// Decodes one optional object-reference tagged field; errors and absence both yield None.
+priv fn decode_object_ref_field_result(package: libuasset.package.Package, export_index: u64,
+    field_name: str) -> Result<Option<i32>, libuasset.core.error.Error> {
+    let accessor = libuasset.world.property_access.open_export_properties(package, export_index)?
+    decode_optional_object_ref(accessor, package, field_name)
+}
+
+priv fn decode_object_ref_field(package: libuasset.package.Package, export_index: u64,
+    field_name: str) -> Option<i32> {
+    decode_object_ref_field_result(package, export_index, field_name) ?? .None
+}
+
+/// Decodes actor RootComponent and ParentComponent together; any decode error skips both.
+priv fn decode_actor_root_parent_result(package: libuasset.package.Package, export_index: u64)
+    -> Result<(Option<i32>, Option<i32>), libuasset.core.error.Error> {
+    let accessor = libuasset.world.property_access.open_export_properties(package, export_index)?
+    let root = decode_optional_object_ref(accessor, package, ROOT_COMPONENT_FIELD_NAME)?
+    let parent = decode_optional_object_ref(accessor, package, PARENT_COMPONENT_FIELD_NAME)?
+    .Ok((root, parent))
+}
+
+priv fn decode_actor_root_parent(package: libuasset.package.Package, export_index: u64)
+    -> Option<(Option<i32>, Option<i32>)> {
+    match decode_actor_root_parent_result(package, export_index) {
+        .Ok(decoded) => .Some(decoded)
+        .Err(_) => .None
+    }
+}
+
+/// Validates an exact ArrayProperty<ObjectProperty> type tree.
+priv fn is_object_reference_array(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag) -> Result<bool, libuasset.core.error.Error> {
+    let spec = libuasset.property.values.type_spec_from_tag(tag,
+        libuasset.world.package_access.name_table(package))?
+    .Ok(spec.name == ARRAY_PROPERTY_TYPE_NAME && spec.children.len() == 1 &&
+        spec.children[0].name == OBJECT_PROPERTY_TYPE_NAME &&
+        spec.children[0].children.len() == 0)
+}
+
+/// Decodes one optional top-level ArrayProperty<ObjectProperty> field.
+priv fn decode_object_ref_array(package: libuasset.package.Package, export_index: u64,
+    field_name: str, classification_counts: PackageTableCounts)
+    -> Result<Option<Vec<i32>>, libuasset.core.error.Error> {
+    let accessor = libuasset.world.property_access.open_export_properties(package, export_index)?
+    let decoded = libuasset.world.property_access.decode_field(accessor, package, field_name,
+        libuasset.property.values.ValueDecodeLimits.new())?
+    let .Some(field) = decoded else { return .Ok(.None) }
+    if field.tag.skipped_serialize {
+        return .Ok(.None)
+    }
+    if field.tag.array_index != 0 || !is_object_reference_array(package, field.tag)? {
+        return .Err(malformed_ref_array("$field_name is not a plain object reference array"))
+    }
+    let root = libuasset.world.property_access.value_root(field.value)?
+    if root.category != .Array {
+        return .Err(malformed_ref_array("$field_name did not decode an array value"))
+    }
+    let refs: Vec<i32> = []
+    let child = root.first_child
+    let visited: u64 = 0
+    while child != libuasset.property.values.NO_NODE_INDEX {
+        if child.to_u64() >= field.value.nodes.len() ||
+            visited > field.value.nodes.len() {
+            return .Err(malformed_ref_array("$field_name array node is unavailable"))
+        }
+        let node = libuasset.world.property_access.node_at(field.value, child)?
+        if node.category != .Reference || !node.has_package_index {
+            return .Err(malformed_ref_array("$field_name element is not an object reference"))
+        }
+        let classification = classification_counts.classify(node.package_index)
+        if !classification.valid {
+            return .Err(malformed_ref_array(
+                "$field_name reference is outside the package tables"))
+        }
+        refs.push(node.package_index)
+        visited += 1
+        child = node.next_sibling
+    }
+    .Ok(.Some(refs))
+}
+
+priv fn malformed_ref_array(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.MalformedProperty, message), SECTION)
+}
+
+priv fn ownership_target(package: libuasset.package.Package, raw_reference: i32,
+    classification_counts: PackageTableCounts, base_path: str) -> OwnershipTarget {
+    OwnershipTarget {
+        raw_reference,
+        target_matches_class: target_is_class(package, raw_reference, classification_counts,
+            base_path),
+    }
+}
+
+/// Decodes one optional object-reference array into ownership targets.
+priv fn decode_target_array(package: libuasset.package.Package, export_index: u64,
+    field_name: str, base_path: str, classification_counts: PackageTableCounts)
+    -> Result<Vec<OwnershipTarget>, libuasset.core.error.Error> {
+    let targets: Vec<OwnershipTarget> = []
+    let decoded = decode_object_ref_array(package, export_index, field_name, classification_counts)?
+    if decoded is .Some(references) {
+        for reference in references {
+            targets.push(ownership_target(package, reference, classification_counts, base_path))
+        }
+    }
+    .Ok(targets)
+}
+
+/// Decodes the documented AActor array member references together.
+priv fn decode_actor_member_targets(package: libuasset.package.Package, export_index: u64,
+    classification_counts: PackageTableCounts)
+    -> Result<ActorMemberTargets, libuasset.core.error.Error> {
+    let children = decode_target_array(package, export_index, CHILDREN_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_CLASS_PATH, classification_counts)?
+    let instance_components = decode_target_array(package, export_index,
+        INSTANCE_COMPONENTS_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
+    let blueprint_created_components = decode_target_array(package, export_index,
+        BLUEPRINT_CREATED_COMPONENTS_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
+    .Ok(ActorMemberTargets { children, instance_components, blueprint_created_components })
+}
+
+/// Walks a component outer chain starting from an export-typed outer reference.
+priv fn component_outer_chain(package: libuasset.package.Package, export_index: u64)
+    -> ComponentOuterChain {
+    let exports = package.exports_view()
+    let entry = exports[export_index]
+    let classification_counts = package_table_counts(package)
+    let outer = classification_counts.classify(entry.outer_index)
+    if outer.kind != .Export {
+        return .NoActor
+    }
+    let visited: Vec<str> = []
+    let current = outer.resolved_index + PACKAGE_INDEX_UNIT
+    let reached = .NoActor
+    loop {
+        if current == 0 || visited.len() >= MAX_OUTER_CHAIN_DEPTH {
+            break
+        }
+        let classification = classification_counts.classify(current)
+        if !classification.valid || classification.kind == .Invalid {
+            break
+        }
+        if classification.kind == .Null {
+            break
+        }
+        if classification.kind == .Import {
+            reached = .ReachesExternal { package_index: current }
+            break
+        }
+        let node = "e:${classification.resolved_index.to_u64()}"
+        if visited.contains(node) {
+            break
+        }
+        visited.push(node)
+        let target_export = classification.resolved_index.to_u64()
+        if export_proves_class(package, target_export,
+            libuasset.world.property_access.ACTOR_CLASS_PATH) {
+            reached = .ReachesActor
+            break
+        }
+        current = package.exports_view()[target_export].outer_index
+    }
+    reached
+}
+
+/// Validates documented world/level/actor/component ownership relationships.
+///
+/// Inspects outer chains, summary class counts, UWorld PersistentLevel,
+/// ULevel WorldSettings, AActor outer and member references, and
+/// UActorComponent outer chains and AssetUserData references.
+pub fn validate_package_world_ownership(package: libuasset.package.Package) -> OwnershipReport {
+    let report = OwnershipReport.new()
+    let classification_counts = package_table_counts(package)
+    report.summary.export_count = package.export_count()
+    report.summary.import_count = package.import_count()
+    let external_actor_package = package_is_external_actor_package(package)
+    report.summary.package_is_external_actor_package = external_actor_package
+    report.add_package_outer_chain_findings(package)
+    let exports = package.exports_view()
+    for export_index in 0..package.export_count() {
+        let entry = exports[export_index]
+        if export_proves_class(package, export_index,
+            libuasset.world.property_access.WORLD_CLASS_PATH) {
+            report.summary.world_export_count += 1
+            if decode_world_persistent_level(package, export_index) is .Some(persistent_level) {
+                report.add_world_persistent_level_findings(export_index.to_u32(),
+                    persistent_level, classification_counts,
+                    target_is_class(package, persistent_level, classification_counts,
+                        libuasset.world.property_access.LEVEL_CLASS_PATH))
+            }
+        }
+        if export_proves_class(package, export_index,
+            libuasset.world.property_access.LEVEL_CLASS_PATH) {
+            report.summary.level_export_count += 1
+            let decoded_settings = decode_object_ref_field(package, export_index,
+                WORLD_SETTINGS_FIELD_NAME)
+            let world_settings_ref = decoded_settings ?? 0
+            report.add_level_export_findings(export_index.to_u32(), entry.outer_index,
+                target_is_class(package, entry.outer_index, classification_counts,
+                    libuasset.world.property_access.WORLD_CLASS_PATH),
+                decoded_settings is .Some, world_settings_ref,
+                target_is_class(package, world_settings_ref, classification_counts,
+                    libuasset.world.property_access.WORLD_SETTINGS_CLASS_PATH),
+                classification_counts)
+        }
+        if export_proves_class(package, export_index,
+            libuasset.world.property_access.ACTOR_CLASS_PATH) {
+            report.summary.actor_export_count += 1
+            let root_component: Option<OwnershipTarget> = .None
+            let parent_component: Option<OwnershipTarget> = .None
+            if decode_actor_root_parent(package, export_index) is .Some(decoded_components) {
+                let (root_ref, parent_ref) = decoded_components
+                if root_ref is .Some(reference) {
+                    root_component = .Some(ownership_target(package, reference,
+                        classification_counts,
+                        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH))
+                }
+                if parent_ref is .Some(reference) {
+                    parent_component = .Some(ownership_target(package, reference,
+                        classification_counts,
+                        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH))
+                }
+            }
+            let members = decode_actor_member_targets(package, export_index,
+                classification_counts) ?? ActorMemberTargets {}
+            report.add_actor_export_findings(export_index.to_u32(), external_actor_package,
+                entry.outer_index,
+                target_is_class(package, entry.outer_index, classification_counts,
+                    libuasset.world.property_access.LEVEL_CLASS_PATH),
+                root_component, parent_component, members, classification_counts)
+        }
+        if export_proves_class(package, export_index,
+            libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH) {
+            report.summary.actor_component_export_count += 1
+            let asset_user_data = decode_target_array(package, export_index,
+                ASSET_USER_DATA_FIELD_NAME, ASSET_USER_DATA_CLASS_PATH,
+                classification_counts) ?? []
+            report.add_component_export_findings(export_index.to_u32(), entry.outer_index,
+                component_outer_chain(package, export_index), asset_user_data,
+                classification_counts)
+        }
+    }
+    report
+}

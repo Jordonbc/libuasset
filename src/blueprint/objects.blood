@@ -69,6 +69,12 @@ pub struct UserStructData {
     pub decoded: bool = false
 }
 
+/// One decoded NewVariables or GeneratedVariables collection.
+pub struct VariableCollection {
+    pub bytes: Vec<u8> = []
+    pub entries: Vec<libuasset.blueprint.variables.BlueprintVariable> = []
+}
+
 /// Decoded Blueprint-family object metadata and preserved reflected stream.
 pub struct BlueprintObject {
     priv kind: libuasset.blueprint.format.BlueprintObjectKind = .Unknown
@@ -111,10 +117,8 @@ pub struct BlueprintObject {
     priv node_comment: Option<str> = .None
     priv error_msg: Option<str> = .None
 
-    priv new_variables: Option<(Vec<u8>, Vec<libuasset.blueprint.variables.BlueprintVariable>)> =
-        .None
-    priv generated_variables:
-        Option<(Vec<u8>, Vec<libuasset.blueprint.variables.BlueprintVariable>)> = .None
+    priv new_variables: Option<VariableCollection> = .None
+    priv generated_variables: Option<VariableCollection> = .None
     priv property_guids_present: bool = false
     priv property_guid_count: u64 = 0
     priv cooked_property_guids_present: bool = false
@@ -234,27 +238,27 @@ pub fn BlueprintObject.error_msg(object: BlueprintObject) -> Option<str> {
 }
 pub fn BlueprintObject.new_variables_bytes(object: BlueprintObject) -> Option<[u8]> {
     match object.new_variables {
-        .Some((bytes, _)) => .Some(bytes.view_of())
+        .Some(collection) => .Some(collection.bytes.view_of())
         .None => .None
     }
 }
 pub fn BlueprintObject.new_variable_entries(object: BlueprintObject)
     -> [libuasset.blueprint.variables.BlueprintVariable] {
     match object.new_variables {
-        .Some((_, entries)) => entries.view_of()
+        .Some(collection) => collection.entries.view_of()
         .None => []
     }
 }
 pub fn BlueprintObject.generated_variables_bytes(object: BlueprintObject) -> Option<[u8]> {
     match object.generated_variables {
-        .Some((bytes, _)) => .Some(bytes.view_of())
+        .Some(collection) => .Some(collection.bytes.view_of())
         .None => .None
     }
 }
 pub fn BlueprintObject.generated_variable_entries(object: BlueprintObject)
     -> [libuasset.blueprint.variables.BlueprintVariable] {
     match object.generated_variables {
-        .Some((_, entries)) => entries.view_of()
+        .Some(collection) => collection.entries.view_of()
         .None => []
     }
 }
@@ -481,7 +485,10 @@ priv fn guid_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry,
 
 priv fn reference_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
     -> Option<i32> {
-    let tree = entry.decoded_root() ?? return .None
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return .None
+    }
     if tree.nodes[0].category != .Reference || !tree.nodes[0].has_package_index {
         return .None
     }
@@ -490,32 +497,47 @@ priv fn reference_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEn
 
 priv fn signed_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
     -> Option<i64> {
-    let tree = entry.decoded_root() ?? return .None
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return .None
+    }
     if tree.nodes[0].category != .Integer { return .None }
     .Some(tree.nodes[0].signed_value)
 }
 
 priv fn unsigned_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
     -> Option<u64> {
-    let tree = entry.decoded_root() ?? return .None
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return .None
+    }
     if tree.nodes[0].category != .Unsigned { return .None }
     .Some(tree.nodes[0].unsigned_value)
 }
 
 priv fn bool_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> Option<bool> {
-    let tree = entry.decoded_root() ?? return .None
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return .None
+    }
     if tree.nodes[0].category != .Bool { return .None }
     .Some(tree.nodes[0].bool_value)
 }
 
 priv fn string_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> Option<str> {
-    let tree = entry.decoded_root() ?? return .None
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return .None
+    }
     if tree.nodes[0].category != .String { return .None }
     .Some(tree.nodes[0].text.clone())
 }
 
 priv fn map_entry_count(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> u64 {
-    let tree = entry.decoded_root() ?? return 0
+    let tree = match entry.decoded_root() {
+        .Some(value) => value
+        .None => return 0
+    }
     if tree.nodes[0].category != .Map { return 0 }
     tree.nodes[0].element_count
 }
@@ -629,10 +651,11 @@ priv fn extract_metadata(mut object: BlueprintObject, byte_swapped: bool) {
         if field == .NodeComment { set_once_string(mut object.node_comment, entry) }
         if field == .ErrorMsg { set_once_string(mut object.error_msg, entry) }
         if field == .NewVariables && object.new_variables is .None {
-            object.new_variables = .Some((copy_entry_value(entry), []))
+            object.new_variables = .Some(VariableCollection { bytes: copy_entry_value(entry) })
         }
         if field == .GeneratedVariables && object.generated_variables is .None {
-            object.generated_variables = .Some((copy_entry_value(entry), []))
+            object.generated_variables =
+                .Some(VariableCollection { bytes: copy_entry_value(entry) })
         }
         if field == .PropertyGuids {
             object.property_guids_present = true
@@ -664,13 +687,15 @@ priv fn decode_variable_collection(value_bytes: [u8], package: libuasset.package
 priv fn decode_variable_collections(mut object: BlueprintObject,
     package: libuasset.package.Package, format: libuasset.blueprint.format.BlueprintFormat)
     -> () fails { libuasset.core.error.Error } {
-    if object.new_variables is .Some((bytes, _)) {
+    if object.new_variables is .Some(collection) {
+        let bytes = collection.bytes.clone()
         let entries = decode_variable_collection(bytes.view_of(), package, format)?
-        object.new_variables = .Some((bytes, entries))
+        object.new_variables = .Some(VariableCollection { bytes, entries })
     }
-    if object.generated_variables is .Some((bytes, _)) {
+    if object.generated_variables is .Some(collection) {
+        let bytes = collection.bytes.clone()
         let entries = decode_variable_collection(bytes.view_of(), package, format)?
-        object.generated_variables = .Some((bytes, entries))
+        object.generated_variables = .Some(VariableCollection { bytes, entries })
     }
 }
 
@@ -824,7 +849,10 @@ priv fn apply_user_struct_data_gate(mut object: BlueprintObject,
     format: libuasset.blueprint.format.BlueprintFormat, context: ObjectDecodeContext)
     -> () fails { libuasset.core.error.Error } {
     if object.kind != .UserDefinedStruct { return }
-    let index = entry_index(object.entries.view_of(), .UserStructData) ?? return
+    let index = match entry_index(object.entries.view_of(), .UserStructData) {
+        .Some(value) => value
+        .None => return
+    }
     let entry = object.entries[index]
     let offset = object.stream_offset + entry.tag.value_offset
     let size = entry.tag.value_size
@@ -851,7 +879,10 @@ priv fn apply_user_struct_data_gate(mut object: BlueprintObject,
 }
 
 priv fn infer_variant(mut object: BlueprintObject, package: libuasset.package.Package) {
-    let raw_parent = object.parent_class_ref ?? return
+    let raw_parent = match object.parent_class_ref {
+        .Some(value) => value
+        .None => return
+    }
     let parent_path = package.resolve_object_path(raw_parent) catch {
         _ => return
     }
