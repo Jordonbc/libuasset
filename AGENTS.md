@@ -25,6 +25,7 @@
 - Reuse Blood std implementations (`std.enc`, `std.crypto.md5`, `std.hash.Blake3`, etc.); never reimplement provided functionality. General-purpose algorithms unavailable in Blood belong in independent consumed packages with tests, never embedded in `libuasset`.
 - Use full variable names (never `i`, `c`, `x` or similar) and never write magic numbers: name widths, gates, offsets, limits, flags and masks as constants. Name by technical purpose; no agent names, task IDs, phases or filler suffixes.
 - Reuse shared modules in `src/format/` and `src/core/`; avoid parallel reader/writer codecs. Preserve exact wire layouts, validation ordering and error categories.
+- Port behaviour, not C++ architecture: operations belong on domain types as methods (for example `Package.validate()` and `Reader.read_u32()`), internal state is private with invariant-preserving APIs, borrows replace ownership transfers/clones, native `Option` replaces presence flags, failures use `?`/`fails`, and C-style APIs stay only at the C ABI boundary. Remove stubs, deferred shortcuts and non-canonical serialization rather than preserving them.
 
 ## Build and verification
 
