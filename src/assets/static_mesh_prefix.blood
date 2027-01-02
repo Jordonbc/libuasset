@@ -33,34 +33,24 @@ pub const PREFIX_NAV_BYTES: u64 = PREFIX_BASE_BYTES + PACKAGE_INDEX_BYTES
 const SECTION: str = "static-mesh"
 const BOOL32_FALSE: u32 = 0
 const BOOL32_TRUE: u32 = 1
-const NO_PACKAGE_INDEX: i32 = 0
 
-/// Decoded FStripDataFlags pair with the documented global-bit classification.
-/// Raw bytes are preserved verbatim; no flag is normalized.
-@derive(Copy, Eq, Show)
-pub struct StripDataFlags {
-    pub global_strip_flags: u8 = 0
-    pub class_strip_flags: u8 = 0
-    pub editor_only_strip_flag: bool = false
-    pub audio_visual_strip_flag: bool = false
-    pub needed_for_cooking_strip_flag: bool = false
-    pub unknown_global_bits: u8 = 0
-    pub has_unknown_global_bits: bool = false
-}
-
-/// Decoded UStaticMesh native prefix through LightingGuid plus opaque-tail span.
+/// Decoded UStaticMesh native prefix through LightingGuid plus opaque-tail size.
 @derive(Copy, Eq, Show)
 pub struct StaticMeshPrefix {
-    pub strip_flags: StripDataFlags = StripDataFlags {}
+    pub strip_flags: libuasset.assets.texture_prefix.StripDataFlags =
+        libuasset.assets.texture_prefix.StripDataFlags.new(0, 0)
     pub b_cooked: bool = false
     pub body_setup_ref: i32 = 0
-    pub has_nav_collision_ref: bool = false
-    pub nav_collision_ref: i32 = 0
+    pub nav_collision_ref: Option<i32> = .None
     pub lighting_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
     pub prefix_size: u64 = 0
-    pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
-    pub has_opaque_tail: bool = false
+}
+
+/// Decode options for the optional UStaticMesh NavCollision package reference.
+@derive(Copy, Eq, Show)
+pub struct StaticMeshPrefixDecodeOptions {
+    pub has_nav_collision_ref: bool = false
 }
 
 /// Byte span of the unparsed native tail after the documented prefix.
@@ -68,7 +58,22 @@ pub struct StaticMeshPrefix {
 pub struct OpaqueTail {
     pub offset: u64 = 0
     pub size: u64 = 0
-    pub has_tail: bool = false
+}
+
+pub fn OpaqueTail.has_tail(tail: OpaqueTail) -> bool {
+    tail.size != 0
+}
+
+pub fn StaticMeshPrefix.has_nav_collision_ref(prefix: StaticMeshPrefix) -> bool {
+    prefix.nav_collision_ref is .Some
+}
+
+pub fn StaticMeshPrefix.opaque_tail_offset(prefix: StaticMeshPrefix) -> u64 {
+    prefix.prefix_size
+}
+
+pub fn StaticMeshPrefix.has_opaque_tail(prefix: StaticMeshPrefix) -> bool {
+    prefix.opaque_tail_size != 0
 }
 
 priv fn prefix_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -85,34 +90,20 @@ priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, me
     }
 }
 
-/// Classifies the stored GlobalStripFlags byte; ClassStripFlags is passed through.
-pub fn classify_strip_flags(global_strip_flags: u8, class_strip_flags: u8) -> StripDataFlags {
-    let unknown_global_bits = global_strip_flags & GLOBAL_STRIP_FLAG_UNKNOWN_MASK
-    StripDataFlags {
-        global_strip_flags: global_strip_flags,
-        class_strip_flags: class_strip_flags,
-        editor_only_strip_flag: (global_strip_flags & GLOBAL_STRIP_FLAG_EDITOR_ONLY) != 0,
-        audio_visual_strip_flag: (global_strip_flags & GLOBAL_STRIP_FLAG_AUDIO_VISUAL) != 0,
-        needed_for_cooking_strip_flag:
-            (global_strip_flags & GLOBAL_STRIP_FLAG_NEEDED_FOR_COOKING) != 0,
-        unknown_global_bits: unknown_global_bits,
-        has_unknown_global_bits: unknown_global_bits != 0,
-    }
-}
-
 /// Reads the two FStripDataFlags bytes in declaration order.
-pub fn read_strip_data_flags(mut reader: libuasset.format.binary.Reader) -> StripDataFlags
-    fails { libuasset.core.error.Error } {
+priv fn read_strip_data_flags(mut reader: libuasset.format.binary.Reader)
+    -> libuasset.assets.texture_prefix.StripDataFlags fails { libuasset.core.error.Error } {
     require_remaining(reader, STRIP_FLAGS_BYTES, "StaticMesh strip flags are truncated")?
     let global_strip_flags = reader.read_u8()?
     let class_strip_flags = reader.read_u8()?
-    classify_strip_flags(global_strip_flags, class_strip_flags)
+    libuasset.assets.texture_prefix.StripDataFlags.new(global_strip_flags, class_strip_flags)
 }
 
 /// Decodes the documented UStaticMesh native prefix through LightingGuid.
 /// Bytes after the prefix are reported as the opaque tail and never parsed.
-pub fn decode_static_mesh_prefix(swapped: bool, data: [u8], has_nav_collision_ref: bool)
-    -> StaticMeshPrefix fails { libuasset.core.error.Error } {
+pub fn StaticMeshPrefix.decode(swapped: bool, data: [u8],
+    options: StaticMeshPrefixDecodeOptions) -> StaticMeshPrefix
+    fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let strip_flags = read_strip_data_flags(mut reader)?
@@ -128,57 +119,41 @@ pub fn decode_static_mesh_prefix(swapped: bool, data: [u8], has_nav_collision_re
     require_remaining(reader, PACKAGE_INDEX_BYTES,
         "StaticMesh BodySetup reference is truncated")?
     let body_setup_ref = reader.read_i32()?
-    let nav_collision_ref = if has_nav_collision_ref {
+    let nav_collision_ref = if options.has_nav_collision_ref {
         require_remaining(reader, PACKAGE_INDEX_BYTES,
             "StaticMesh NavCollision reference is truncated")?
-        reader.read_i32()?
+        .Some(reader.read_i32()?)
     } else {
-        NO_PACKAGE_INDEX
+        .None
     }
     require_remaining(reader, GUID_BYTES, "StaticMesh LightingGuid is truncated")?
     let lighting_guid = reader.read_guid()?
     let prefix_size = reader.position()
     StaticMeshPrefix {
-        strip_flags: strip_flags,
-        b_cooked: b_cooked,
-        body_setup_ref: body_setup_ref,
-        has_nav_collision_ref: has_nav_collision_ref,
-        nav_collision_ref: nav_collision_ref,
-        lighting_guid: lighting_guid,
-        prefix_size: prefix_size,
-        opaque_tail_offset: prefix_size,
+        strip_flags,
+        b_cooked,
+        body_setup_ref,
+        nav_collision_ref,
+        lighting_guid,
+        prefix_size,
         opaque_tail_size: data.len() - prefix_size,
-        has_opaque_tail: data.len() > prefix_size,
     }
 }
 
-/// Byte count consumed by the documented prefix through LightingGuid.
-pub fn prefix_end(prefix: StaticMeshPrefix) -> u64 {
-    prefix.prefix_size
-}
-
 /// Computes the opaque tail span after the prefix for a full input length.
-pub fn opaque_tail_bounds(prefix: StaticMeshPrefix, data_size: u64) -> OpaqueTail
-    fails { libuasset.core.error.Error } {
+pub fn StaticMeshPrefix.opaque_tail_bounds(prefix: StaticMeshPrefix, data_size: u64)
+    -> OpaqueTail fails { libuasset.core.error.Error } {
     if data_size < prefix.prefix_size {
         fail prefix_error(.MalformedStructure,
             "StaticMesh prefix exceeds the input length", data_size)
     }
     let tail_size = data_size - prefix.prefix_size
-    OpaqueTail {
-        offset: prefix.prefix_size,
-        size: tail_size,
-        has_tail: tail_size != 0,
-    }
+    OpaqueTail { offset: prefix.prefix_size, size: tail_size }
 }
 
 /// Rejects cooked-scope prefixes and inconsistent opaque-tail bounds.
-pub fn validate_uncooked(prefix: StaticMeshPrefix) -> () fails { libuasset.core.error.Error } {
-    if prefix.opaque_tail_offset != prefix.prefix_size ||
-        prefix.has_opaque_tail != (prefix.opaque_tail_size != 0) {
-        fail prefix_error(.MalformedStructure,
-            "StaticMesh opaque tail bounds are inconsistent", prefix.prefix_size)
-    }
+pub fn StaticMeshPrefix.validate_uncooked(prefix: StaticMeshPrefix)
+    -> () fails { libuasset.core.error.Error } {
     if prefix.b_cooked {
         fail prefix_error(.UnsupportedCooked,
             "UStaticMesh bCooked selects cooked render-data scope", prefix.prefix_size)
@@ -187,10 +162,10 @@ pub fn validate_uncooked(prefix: StaticMeshPrefix) -> () fails { libuasset.core.
 
 /// Encodes the documented native prefix in field order (uncooked only).
 /// Strip flags and references are written verbatim; cooked prefixes rejected.
-pub fn encode_static_mesh_prefix(prefix: StaticMeshPrefix, swapped: bool) -> Vec<u8>
+pub fn StaticMeshPrefix.encode(prefix: StaticMeshPrefix, swapped: bool) -> Vec<u8>
     fails { libuasset.core.error.Error } {
-    validate_uncooked(prefix)?
-    let expected_prefix_size = if prefix.has_nav_collision_ref {
+    prefix.validate_uncooked()?
+    let expected_prefix_size = if prefix.has_nav_collision_ref() {
         PREFIX_NAV_BYTES
     } else {
         PREFIX_BASE_BYTES
@@ -199,17 +174,13 @@ pub fn encode_static_mesh_prefix(prefix: StaticMeshPrefix, swapped: bool) -> Vec
         fail prefix_error(.InvalidArgument,
             "StaticMesh prefix size does not match its fields", prefix.prefix_size)
     }
-    if !prefix.has_nav_collision_ref && prefix.nav_collision_ref != NO_PACKAGE_INDEX {
-        fail prefix_error(.InvalidArgument,
-            "StaticMesh NavCollision reference is present without its gate", prefix.prefix_size)
-    }
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    writer.write_u8(prefix.strip_flags.global_strip_flags)
-    writer.write_u8(prefix.strip_flags.class_strip_flags)
+    writer.write_u8(prefix.strip_flags.global_strip_flags())
+    writer.write_u8(prefix.strip_flags.class_strip_flags())
     writer.write_u32(if prefix.b_cooked { BOOL32_TRUE } else { BOOL32_FALSE })
     writer.write_i32(prefix.body_setup_ref)
-    if prefix.has_nav_collision_ref {
-        writer.write_i32(prefix.nav_collision_ref)
+    if prefix.nav_collision_ref is .Some(nav_ref) {
+        writer.write_i32(nav_ref)
     }
     writer.write_guid(prefix.lighting_guid)
     writer.take_bytes().into_vec()
