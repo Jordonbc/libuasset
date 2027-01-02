@@ -23,16 +23,12 @@ const OTHER_PATH: str = "/Script/Engine.ActorComponent"
 const BASE_PATH_LOWER: str = "/script/engine.actor"
 
 fn complete_versions() -> WorldPartitionVersions {
-    WorldPartitionVersions {
-        fortnite_main: FORTNITE_MAIN_LATEST,
-        fortnite_season: SAMPLE_GATE,
-        ue5_release: UE5_RELEASE_LATEST,
-        ue5_main: UE5_MAIN_LATEST,
-        has_fortnite_main: true,
-        has_fortnite_season: true,
-        has_ue5_release: true,
-        has_ue5_main: true,
-    }
+    let versions = WorldPartitionVersions.new()
+    versions.set(FORTNITE_MAIN_SLOT, FORTNITE_MAIN_LATEST)
+    versions.set(FORTNITE_SEASON_SLOT, SAMPLE_GATE)
+    versions.set(UE5_RELEASE_SLOT, UE5_RELEASE_LATEST)
+    versions.set(UE5_MAIN_SLOT, UE5_MAIN_LATEST)
+    versions
 }
 
 fn fixture_path(reference: i32) -> Option<str> {
@@ -66,7 +62,8 @@ fn deep_path(reference: i32) -> Option<str> {
 test "descriptor gate streams require all four descriptor streams" {
     let defaults = WorldPartitionVersions.new()
     assert !has_descriptor_gate_streams(defaults)
-    assert !defaults.has_fortnite_main && !defaults.has_world_setting
+    assert defaults.get(FORTNITE_MAIN_SLOT).is_none()
+    assert defaults.get(WORLD_SETTING_SLOT).is_none()
     assert validate_world_partition_gate_versions(defaults, false).is_ok()
     assert validate_world_partition_gate_versions(defaults, true).is_err()
 
@@ -75,90 +72,84 @@ test "descriptor gate streams require all four descriptor streams" {
     assert validate_world_partition_gate_versions(complete, true).is_ok()
 
     let missing_main = complete_versions()
-    missing_main.has_fortnite_main = false
-    missing_main.fortnite_main = 0
+    missing_main.clear(FORTNITE_MAIN_SLOT)
     assert !has_descriptor_gate_streams(missing_main)
     assert validate_world_partition_gate_versions(missing_main, true).is_err()
     assert validate_world_partition_gate_versions(missing_main, false).is_ok()
 
     let missing_season = complete_versions()
-    missing_season.has_fortnite_season = false
+    missing_season.clear(FORTNITE_SEASON_SLOT)
     assert !has_descriptor_gate_streams(missing_season)
     assert validate_world_partition_gate_versions(missing_season, true).is_err()
 
     let missing_release = complete_versions()
-    missing_release.has_ue5_release = false
+    missing_release.clear(UE5_RELEASE_SLOT)
     assert !has_descriptor_gate_streams(missing_release)
     assert validate_world_partition_gate_versions(missing_release, true).is_err()
 
     let missing_ue5_main = complete_versions()
-    missing_ue5_main.has_ue5_main = false
+    missing_ue5_main.clear(UE5_MAIN_SLOT)
     assert !has_descriptor_gate_streams(missing_ue5_main)
     assert validate_world_partition_gate_versions(missing_ue5_main, true).is_err()
 
     let optional_streams = complete_versions()
-    optional_streams.has_ue5_special = true
-    optional_streams.has_world_setting = true
-    optional_streams.world_setting = WORLD_SETTING_LATEST
+    optional_streams.set(UE5_SPECIAL_SLOT, UE5_SPECIAL_PROJECT_LATEST)
+    optional_streams.set(WORLD_SETTING_SLOT, WORLD_SETTING_LATEST)
     assert has_descriptor_gate_streams(optional_streams)
     assert validate_world_partition_gate_versions(optional_streams, true).is_ok()
 }
 
 test "gate validation rejects values above documented descriptor maxima" {
     let at_max = complete_versions()
-    at_max.fortnite_main = FORTNITE_MAIN_LATEST
-    at_max.fortnite_season = FORTNITE_SEASON_LATEST
-    at_max.ue5_release = UE5_RELEASE_LATEST
-    at_max.ue5_main = UE5_MAIN_LATEST
+    at_max.set(FORTNITE_MAIN_SLOT, FORTNITE_MAIN_LATEST)
+    at_max.set(FORTNITE_SEASON_SLOT, FORTNITE_SEASON_LATEST)
+    at_max.set(UE5_RELEASE_SLOT, UE5_RELEASE_LATEST)
+    at_max.set(UE5_MAIN_SLOT, UE5_MAIN_LATEST)
     assert validate_world_partition_gate_versions(at_max, true).is_ok()
 
     let above_main = complete_versions()
-    above_main.fortnite_main = FORTNITE_MAIN_LATEST + 1
+    above_main.set(FORTNITE_MAIN_SLOT, FORTNITE_MAIN_LATEST + 1)
     assert validate_world_partition_gate_versions(above_main, true).is_err()
 
     let above_season = complete_versions()
-    above_season.fortnite_season = FORTNITE_SEASON_LATEST + 1
+    above_season.set(FORTNITE_SEASON_SLOT, FORTNITE_SEASON_LATEST + 1)
     assert validate_world_partition_gate_versions(above_season, true).is_err()
 
     let above_release = complete_versions()
-    above_release.ue5_release = UE5_RELEASE_LATEST + 1
+    above_release.set(UE5_RELEASE_SLOT, UE5_RELEASE_LATEST + 1)
     assert validate_world_partition_gate_versions(above_release, true).is_err()
 
     let above_ue5_main = complete_versions()
-    above_ue5_main.ue5_main = UE5_MAIN_LATEST + 1
+    above_ue5_main.set(UE5_MAIN_SLOT, UE5_MAIN_LATEST + 1)
     assert validate_world_partition_gate_versions(above_ue5_main, true).is_err()
 
     let optional_above_maximum = complete_versions()
-    optional_above_maximum.has_ue5_special = true
-    optional_above_maximum.ue5_special = UE5_SPECIAL_PROJECT_LATEST + 1
+    optional_above_maximum.set(UE5_SPECIAL_SLOT, UE5_SPECIAL_PROJECT_LATEST + 1)
     assert validate_world_partition_gate_versions(optional_above_maximum, true).is_ok()
 }
 
 test "gate validation always rejects negative stored values" {
     let negative_descriptor = complete_versions()
-    negative_descriptor.ue5_main = NEGATIVE_ONE
+    negative_descriptor.set(UE5_MAIN_SLOT, NEGATIVE_ONE)
     assert validate_world_partition_gate_versions(negative_descriptor, true).is_err()
 
     let optional_negative = complete_versions()
-    optional_negative.has_editor = true
-    optional_negative.editor = NEGATIVE_GATE
+    optional_negative.set(EDITOR_SLOT, NEGATIVE_GATE)
     assert validate_world_partition_gate_versions(optional_negative, true).is_err()
     assert validate_world_partition_gate_versions(optional_negative, false).is_err()
 
     let optional_zero = complete_versions()
-    optional_zero.has_core = true
-    optional_zero.core = 0
+    optional_zero.set(CORE_SLOT, 0)
     assert validate_world_partition_gate_versions(optional_zero, false).is_ok()
 
     let optional_above_considered = complete_versions()
-    optional_above_considered.has_fortnite_release = true
-    optional_above_considered.fortnite_release = FORTNITE_RELEASE_LATEST + 1
+    optional_above_considered.set(FORTNITE_RELEASE_SLOT, FORTNITE_RELEASE_LATEST + 1)
     assert validate_world_partition_gate_versions(optional_above_considered, false).is_ok()
 }
 
 test "gate validation errors match C++ category section and messages" {
     let missing = complete_versions()
-    missing.has_ue5_release = false
+    missing.clear(UE5_RELEASE_SLOT)
     let missing_result = validate_world_partition_gate_versions(missing, true)
     assert missing_result.is_err()
     let missing_error = missing_result.err().unwrap_or(libuasset.core.error.Error {})
@@ -167,15 +158,14 @@ test "gate validation errors match C++ category section and messages" {
     assert missing_error.message.contains("FUE5ReleaseStreamObjectVersion")
 
     let negative = complete_versions()
-    negative.has_editor = true
-    negative.editor = NEGATIVE_GATE
+    negative.set(EDITOR_SLOT, NEGATIVE_GATE)
     let negative_error = (validate_world_partition_gate_versions(negative, false).err())
         .unwrap_or(libuasset.core.error.Error {})
     assert negative_error.message.contains("FEditorObjectVersion")
     assert negative_error.message.contains("negative stored value")
 
     let too_new = complete_versions()
-    too_new.fortnite_season = FORTNITE_SEASON_LATEST + 1
+    too_new.set(FORTNITE_SEASON_SLOT, FORTNITE_SEASON_LATEST + 1)
     let too_new_error = (validate_world_partition_gate_versions(too_new, true).err())
         .unwrap_or(libuasset.core.error.Error {})
     assert too_new_error.message.contains("FFortniteSeasonBranchObjectVersion")

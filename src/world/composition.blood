@@ -81,6 +81,15 @@ pub struct TilesDecodeResult {
     pub consumed: u64 = 0
 }
 
+/// Byte order, gate flags and parse limits for tile codecs.
+@derive(Copy, Eq)
+pub struct CompositionCodecContext {
+    pub byte_swapped: bool = false
+    pub flags: u32 = TILE_FLAG_KNOWN
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
+}
+
 priv fn composition_error(code: libuasset.core.error.ErrorCode, message: str, section: str)
     -> libuasset.core.error.Error {
     libuasset.core.error.Error.with_section(
@@ -286,48 +295,53 @@ priv fn validate_encode_flags(flags: u32) fails { libuasset.core.error.Error } {
 }
 
 /// Decodes one standalone FWorldCompositionTile wire region.
-pub fn decode_tile(swapped: bool, data: [u8], flags: u32,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn CompositionCodecContext.decode_tile(context: CompositionCodecContext, data: [u8])
     -> Result<TileDecodeResult, libuasset.core.error.Error> {
-    try {
-        validate_decode_flags(flags)?
-        let reader = libuasset.format.binary.Reader.from_bytes(data)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-        let tile = read_tile(mut reader, flags, limits)?
-        .Ok(TileDecodeResult { tile, consumed: libuasset.format.binary.Reader.position(reader) })
-    } catch {
-        error => .Err(error)
-    }
+    validate_decode_flags(context.flags)?
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    reader.set_byte_swapped(context.byte_swapped)
+    let mutated = reader
+    let tile = read_tile(mut mutated, context.flags, context.limits)?
+    .Ok(TileDecodeResult { tile, consumed: libuasset.format.binary.Reader.position(reader) })
 }
 
 /// Decodes a standalone persisted TArray<FWorldCompositionTile> wire region.
+pub fn CompositionCodecContext.decode_tiles(context: CompositionCodecContext, data: [u8])
+    -> Result<TilesDecodeResult, libuasset.core.error.Error> {
+    validate_decode_flags(context.flags)?
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    reader.set_byte_swapped(context.byte_swapped)
+    if reader.remaining() < INT32_BYTES {
+        return .Err(malformed("World composition tile count is invalid"))
+    }
+    let tile_count = reader.read_i32()?
+    let tile_limit = max_composition_tiles(context.limits)
+    if tile_count < 0 || tile_count.to_u64() > tile_limit {
+        return .Err(malformed("World composition tile count is invalid"))
+    }
+    let needed = tile_count.to_u64() * min_tile_bytes(context.flags)
+    if needed > reader.remaining() {
+        return .Err(malformed("World composition tile array is truncated"))
+    }
+    let tiles: Vec<WorldCompositionTile> = []
+    for _tile_index in 0..tile_count.to_u64() {
+        tiles.push(read_tile(mut reader, context.flags, context.limits)?)
+    }
+    .Ok(TilesDecodeResult { tiles, consumed: reader.position() })
+}
+
+/// Convenience wrapper over a default-limited codec context.
+pub fn decode_tile(swapped: bool, data: [u8], flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<TileDecodeResult, libuasset.core.error.Error> {
+    CompositionCodecContext { byte_swapped: swapped, flags, limits }.decode_tile(data)
+}
+
+/// Convenience wrapper over a default-limited codec context.
 pub fn decode_tiles(swapped: bool, data: [u8], flags: u32,
     limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<TilesDecodeResult, libuasset.core.error.Error> {
-    try {
-        validate_decode_flags(flags)?
-        let reader = libuasset.format.binary.Reader.from_bytes(data)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-        if reader.remaining() < INT32_BYTES {
-            fail malformed("World composition tile count is invalid")
-        }
-        let tile_count = reader.read_i32()?
-        let tile_limit = max_composition_tiles(limits)
-        if tile_count < 0 || tile_count.to_u64() > tile_limit {
-            fail malformed("World composition tile count is invalid")
-        }
-        let needed = tile_count.to_u64() * min_tile_bytes(flags)
-        if needed > reader.remaining() {
-            fail malformed("World composition tile array is truncated")
-        }
-        let tiles: Vec<WorldCompositionTile> = []
-        for _tile_index in 0..tile_count.to_u64() {
-            tiles.push(read_tile(mut reader, flags, limits)?)
-        }
-        .Ok(TilesDecodeResult { tiles, consumed: reader.position() })
-    } catch {
-        error => .Err(error)
-    }
+    CompositionCodecContext { byte_swapped: swapped, flags, limits }.decode_tiles(data)
 }
 
 priv fn validate_tile_for_encode(tile: WorldCompositionTile, flags: u32,
@@ -369,67 +383,71 @@ priv fn validate_tile_for_encode(tile: WorldCompositionTile, flags: u32,
 }
 
 /// Encodes one FWorldCompositionTile using explicit gate flags.
-pub fn encode_tile(tile: WorldCompositionTile, swapped: bool, flags: u32,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    try {
-        validate_encode_flags(flags)?
-        validate_tile_for_encode(tile, flags, limits)?
-        let has_3d = has_3d_position(flags)
-        let has_hide_parent = has_hide_and_parent(flags)
-        let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        writer.write_fname(tile.package_name)
-        writer.write_i32(tile.tile_info.position_x)
-        writer.write_i32(tile.tile_info.position_y)
-        if has_3d {
-            writer.write_i32(tile.tile_info.position_z)
-        }
-        for bound_index in 0..BOUNDS_COUNT {
-            writer.write_u32(std.f32.to_bits(tile.tile_info.bounds[bound_index]))
-        }
-        write_tile_fstring(mut writer, tile.tile_info.layer_name, limits, "Layer.Name")?
-        writer.write_i32(tile.tile_info.layer_reserved0)
-        writer.write_i32(tile.tile_info.layer_reserved1_x)
-        writer.write_i32(tile.tile_info.layer_reserved1_y)
-        writer.write_i32(tile.tile_info.layer_streaming_distance)
-        write_bool32(mut writer, tile.tile_info.layer_distance_streaming_enabled)
-        if has_hide_parent {
-            write_bool32(mut writer, tile.tile_info.hide_in_tile_view)
-            write_tile_fstring(mut writer, tile.tile_info.parent_name, limits,
-                "ParentTilePackageName")?
-        }
-        writer.write_i32(tile.tile_info.lod_count)
-        for word_index in 0..tile.tile_info.lod_words.len() {
-            writer.write_u32(tile.tile_info.lod_words[word_index])
-        }
-        writer.write_i32(tile.tile_info.z_order)
-        writer.write_i32(tile.tile_info.lod_names.len().to_i32())
-        for name_index in 0..tile.tile_info.lod_names.len() {
-            writer.write_fname(tile.tile_info.lod_names[name_index])
-        }
-        .Ok(writer.take_bytes().into_vec())
-    } catch {
-        error => .Err(error)
+pub fn CompositionCodecContext.encode_tile(context: CompositionCodecContext,
+    tile: WorldCompositionTile) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    validate_encode_flags(context.flags)?
+    validate_tile_for_encode(tile, context.flags, context.limits)?
+    let has_3d = has_3d_position(context.flags)
+    let has_hide_parent = has_hide_and_parent(context.flags)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(context.byte_swapped)
+    writer.write_fname(tile.package_name)
+    writer.write_i32(tile.tile_info.position_x)
+    writer.write_i32(tile.tile_info.position_y)
+    if has_3d {
+        writer.write_i32(tile.tile_info.position_z)
     }
+    for bound_index in 0..BOUNDS_COUNT {
+        writer.write_u32(std.f32.to_bits(tile.tile_info.bounds[bound_index]))
+    }
+    write_tile_fstring(mut writer, tile.tile_info.layer_name, context.limits, "Layer.Name")?
+    writer.write_i32(tile.tile_info.layer_reserved0)
+    writer.write_i32(tile.tile_info.layer_reserved1_x)
+    writer.write_i32(tile.tile_info.layer_reserved1_y)
+    writer.write_i32(tile.tile_info.layer_streaming_distance)
+    write_bool32(mut writer, tile.tile_info.layer_distance_streaming_enabled)
+    if has_hide_parent {
+        write_bool32(mut writer, tile.tile_info.hide_in_tile_view)
+        write_tile_fstring(mut writer, tile.tile_info.parent_name, context.limits,
+            "ParentTilePackageName")?
+    }
+    writer.write_i32(tile.tile_info.lod_count)
+    for word_index in 0..tile.tile_info.lod_words.len() {
+        writer.write_u32(tile.tile_info.lod_words[word_index])
+    }
+    writer.write_i32(tile.tile_info.z_order)
+    writer.write_i32(tile.tile_info.lod_names.len().to_i32())
+    for name_index in 0..tile.tile_info.lod_names.len() {
+        writer.write_fname(tile.tile_info.lod_names[name_index])
+    }
+    .Ok(writer.take_bytes().into_vec())
 }
 
 /// Encodes a persisted TArray<FWorldCompositionTile>.
+pub fn CompositionCodecContext.encode_tiles(context: CompositionCodecContext,
+    tiles: [WorldCompositionTile]) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    validate_encode_flags(context.flags)?
+    if tiles.len() > max_composition_tiles(context.limits) {
+        return .Err(invalid_encode("World composition tile count exceeds limit"))
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(context.byte_swapped)
+    writer.write_i32(tiles.len().to_i32())
+    for tile_index in 0..tiles.len() {
+        let encoded = context.encode_tile(tiles[tile_index])?
+        writer.write_bytes(encoded.view_of())
+    }
+    .Ok(writer.take_bytes().into_vec())
+}
+
+/// Convenience wrapper over a default-limited codec context.
+pub fn encode_tile(tile: WorldCompositionTile, swapped: bool, flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    CompositionCodecContext { byte_swapped: swapped, flags, limits }.encode_tile(tile)
+}
+
+/// Convenience wrapper over a default-limited codec context.
 pub fn encode_tiles(tiles: [WorldCompositionTile], swapped: bool, flags: u32,
     limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
-    try {
-        validate_encode_flags(flags)?
-        if tiles.len() > max_composition_tiles(limits) {
-            fail invalid_encode("World composition tile count exceeds limit")
-        }
-        let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        writer.write_i32(tiles.len().to_i32())
-        for tile_index in 0..tiles.len() {
-            let encoded = encode_tile(tiles[tile_index], swapped, flags, limits)?
-            writer.write_bytes(encoded.view_of())
-        }
-        .Ok(writer.take_bytes().into_vec())
-    } catch {
-        error => .Err(error)
-    }
+    CompositionCodecContext { byte_swapped: swapped, flags, limits }.encode_tiles(tiles)
 }

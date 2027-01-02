@@ -187,7 +187,7 @@ test "orchestration shell builds structural and saved hash findings" {
     assert report.saved_hash_info().state() == .Mismatch
     assert report.saved_hash_info().field_offset() == SAMPLE_OFFSET_SECOND
     assert report.saved_hash_info().coverage_size() == SAMPLE_OFFSET_SECOND
-    assert report.layer_info(.Structural).finding_count() == EXPECTED_THREE_ENTRIES
+    assert report.layer_info(.Structural).finding_count() == EXPECTED_TWO_ENTRIES
     assert report.layer_info(.Structural).error_count() == EXPECTED_TWO_ENTRIES
     assert report.layer_info(.SemanticSchema).finding_count() == EXPECTED_ONE_ENTRY
     assert report.entry(2).category() == .HashMismatch

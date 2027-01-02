@@ -197,7 +197,6 @@ pub struct TexturePlatformDecodeOptions {
 pub struct TexturePlatformData {
     pub cooked: bool = false
     pub using_derived_data: bool = false
-    pub derived_branch: bool = false
     pub is_virtual_derived: bool = false
     pub mip_size_x: i32 = 0
     pub mip_size_y: i32 = 0
@@ -260,6 +259,27 @@ pub struct Texture2DPlatformPrefix {
     pub has_cooked_placeholder: bool = false
     pub platform: TexturePlatformData = TexturePlatformData {}
     pub consumed: u64 = 0
+}
+
+pub fn TexturePlatformData.derived_branch(data: TexturePlatformData) -> bool {
+    data.using_derived_data
+}
+
+/// Decode options for a VirtualTexture chunk metadata list.
+pub struct VirtualTextureChunkDecodeOptions {
+    pub byte_swapped: bool = false
+    pub cooked: bool = false
+    pub layer_count: u32 = 0
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
+}
+
+/// Encode options for a VirtualTexture chunk metadata list.
+pub struct VirtualTextureChunkEncodeOptions {
+    pub byte_swapped: bool = false
+    pub cooked: bool = false
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
 }
 
 priv fn texture_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -522,13 +542,13 @@ priv fn encode_bulk_record(swapped: bool, record: BulkRecordInfo) -> Vec<u8>
 }
 
 /// Decodes a VirtualTexture chunk metadata list (codec payload stays opaque).
-pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked: bool,
-    layer_count: u32, limits: libuasset.core.parse_limits.ParseLimits)
+pub fn VirtualTextureChunkMetadataList.decode(bytes: [u8],
+    options: VirtualTextureChunkDecodeOptions)
     -> VirtualTextureChunkMetadataList fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(bytes)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-    let max_entries = effective_max_entries(limits)
-    let max_string = effective_max_string_characters(limits)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, options.byte_swapped)
+    let max_entries = effective_max_entries(options.limits)
+    let max_string = effective_max_string_characters(options.limits)
     let count_offset = reader.position()
     let count_raw = read_field_u32(mut reader, "Virtual texture chunk count is invalid")?
     if is_negative_i32_word(count_raw) || count_raw.to_u64() > max_entries {
@@ -548,7 +568,7 @@ pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked:
             "Virtual texture chunk metadata is truncated")?
         chunk.codec_payload_size = read_field_u32(mut reader,
             "Virtual texture chunk metadata is truncated")?
-        for layer in 0..layer_count {
+        for _layer_ordinal in 0..options.layer_count {
             let layer_codec = read_field_u8(mut reader,
                 "Virtual texture layer codec metadata is truncated")?
             let payload_offset = read_field_u32(mut reader,
@@ -557,7 +577,7 @@ pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked:
             chunk.layer_codec_payload_offsets.push(payload_offset)
         }
         let remaining = bytes[reader.position()..bytes.len()]
-        let (bulk, bulk_consumed) = decode_bulk_record(swapped, remaining)?
+        let (bulk, bulk_consumed) = decode_bulk_record(options.byte_swapped, remaining)?
         reader.skip(bulk_consumed)?
         chunk.bulk = bulk
         if (chunk.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
@@ -572,7 +592,7 @@ pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked:
             chunk.inline_payload_size = payload_size
             reader.skip(payload_size)?
         }
-        if !cooked {
+        if !options.cooked {
             let key = read_fstring_text(mut reader, max_string,
                 "Virtual texture chunk DerivedDataKey FString is malformed")?
             chunk.has_derived_data_key = true
@@ -586,11 +606,10 @@ pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked:
 }
 
 /// Encodes a VirtualTexture chunk metadata list.
-pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
-    list: VirtualTextureChunkMetadataWriteList, cooked: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn VirtualTextureChunkMetadataWriteList.encode(list: VirtualTextureChunkMetadataWriteList,
+    options: VirtualTextureChunkEncodeOptions)
     -> Vec<u8> fails { libuasset.core.error.Error } {
-    let max_entries = effective_max_entries(limits)
+    let max_entries = effective_max_entries(options.limits)
     if list.num_chunks < 0 || list.num_chunks.to_u64() > max_entries {
         fail texture_error(.InvalidArgument,
             "Virtual texture chunk count exceeds configured limits", 0)
@@ -599,7 +618,7 @@ pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
         fail texture_error(.InvalidArgument,
             "Virtual texture chunk count disagrees with chunk list", 0)
     }
-    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(options.byte_swapped)
     writer.write_i32(list.num_chunks)
     for chunk in list.chunks {
         if chunk.layer_codecs.len() != chunk.layer_codec_payload_offsets.len() {
@@ -615,7 +634,7 @@ pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
             writer.write_u8(chunk.layer_codecs[layer_index])
             writer.write_u32(chunk.layer_codec_payload_offsets[layer_index])
         }
-        let bulk_bytes = encode_bulk_record(swapped, chunk.bulk)?
+        let bulk_bytes = encode_bulk_record(options.byte_swapped, chunk.bulk)?
         writer.write_bytes(bulk_bytes.view_of())
         let expects_inline = (chunk.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
             chunk.bulk.size_on_disk > MIN_NONNEGATIVE
@@ -629,7 +648,7 @@ pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
                 "Non-inline virtual texture chunk forbids inline payload bytes", 0)
         }
         writer.write_bytes(chunk.inline_payload.view_of())
-        if !cooked {
+        if !options.cooked {
             write_fstring_text(mut writer, chunk.derived_data_key,
                 "Virtual texture DerivedDataKey is not valid UTF-8")?
         }
@@ -638,7 +657,7 @@ pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
 }
 
 /// Decodes UTexture2D post-bSerializeMipData FTexturePlatformData order.
-pub fn decode_texture_platform_data(swapped: bool, bytes: [u8],
+pub fn TexturePlatformData.decode(swapped: bool, bytes: [u8],
     options: TexturePlatformDecodeOptions)
     -> TexturePlatformData fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(bytes)
@@ -651,7 +670,6 @@ pub fn decode_texture_platform_data(swapped: bool, bytes: [u8],
             "Texture platform bUsingDerivedData bool is invalid")?
     }
     if result.using_derived_data {
-        result.derived_branch = true
         result.mip_size_x = read_field_i32(mut reader,
             "Texture derived-data MipSize fields are truncated")?
         result.mip_size_y = read_field_i32(mut reader,
@@ -813,7 +831,7 @@ pub fn decode_texture_platform_data(swapped: bool, bytes: [u8],
 }
 
 /// Encodes UTexture2D FTexturePlatformData fields in documented order.
-pub fn encode_texture_platform_data(swapped: bool, data: TexturePlatformDataWrite,
+pub fn TexturePlatformDataWrite.encode(data: TexturePlatformDataWrite, swapped: bool,
     options: TexturePlatformDecodeOptions) -> Vec<u8> fails { libuasset.core.error.Error } {
     let max_entries = effective_max_entries(options.limits)
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
@@ -920,18 +938,15 @@ pub fn encode_texture_platform_data(swapped: bool, data: TexturePlatformDataWrit
 }
 
 /// Decodes UTexture2D platform data branch including cooked placeholder handling.
-pub fn decode_texture2d_platform_branch(swapped: bool, bytes: [u8], cooked: bool,
-    serialize_mip_data: bool, options: TexturePlatformDecodeOptions)
-    -> Texture2DPlatformPrefix fails { libuasset.core.error.Error } {
-    let local = options
-    local.cooked = cooked
-    local.serialize_mip_data = serialize_mip_data
-    let decoded = decode_texture_platform_data(swapped, bytes, local)?
-    let has_placeholder = cooked && !decoded.using_derived_data && !decoded.derived_branch
+pub fn Texture2DPlatformPrefix.decode(swapped: bool, bytes: [u8],
+    options: TexturePlatformDecodeOptions) -> Texture2DPlatformPrefix
+    fails { libuasset.core.error.Error } {
+    let decoded = TexturePlatformData.decode(swapped, bytes, options)?
+    let has_placeholder = options.cooked && !decoded.using_derived_data
     let consumed = decoded.consumed
     Texture2DPlatformPrefix {
-        cooked,
-        serialize_mip_data,
+        cooked: options.cooked,
+        serialize_mip_data: options.serialize_mip_data,
         has_cooked_placeholder: has_placeholder,
         platform: decoded,
         consumed,

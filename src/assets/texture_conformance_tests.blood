@@ -114,7 +114,7 @@ priv fn bytes_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
 priv fn try_decode_platform(swapped: bool, bytes: [u8], options: TexturePlatformDecodeOptions)
     -> Result<TexturePlatformData, libuasset.core.error.Error> {
     try {
-        Result.Ok(decode_texture_platform_data(swapped, bytes, options)?)
+        Result.Ok(TexturePlatformData.decode(swapped, bytes, options)?)
     } catch {
         error => Result.Err(error)
     }
@@ -123,7 +123,7 @@ priv fn try_decode_platform(swapped: bool, bytes: [u8], options: TexturePlatform
 priv fn try_encode_platform(swapped: bool, data: TexturePlatformDataWrite,
     options: TexturePlatformDecodeOptions) -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        Result.Ok(encode_texture_platform_data(swapped, data, options)?)
+        Result.Ok(data.encode(swapped, options)?)
     } catch {
         error => Result.Err(error)
     }
@@ -133,8 +133,9 @@ priv fn try_decode_vt(swapped: bool, bytes: [u8], cooked: bool, layer_count: u32
     limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<VirtualTextureChunkMetadataList, libuasset.core.error.Error> {
     try {
-        Result.Ok(decode_virtual_texture_chunk_metadata(swapped, bytes, cooked,
-            layer_count, limits)?)
+        Result.Ok(VirtualTextureChunkMetadataList.decode(bytes,
+            VirtualTextureChunkDecodeOptions { byte_swapped: swapped, cooked, layer_count,
+                limits })?)
     } catch {
         error => Result.Err(error)
     }
@@ -144,7 +145,8 @@ priv fn try_encode_vt(swapped: bool, list: VirtualTextureChunkMetadataWriteList,
     cooked: bool, limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        Result.Ok(encode_virtual_texture_chunk_metadata(swapped, list, cooked, limits)?)
+        Result.Ok(list.encode(VirtualTextureChunkEncodeOptions { byte_swapped: swapped,
+            cooked, limits })?)
     } catch {
         error => Result.Err(error)
     }
@@ -230,7 +232,7 @@ priv fn sample_vt_chunk(ordinal: u32) -> VirtualTextureChunkWrite {
 
 test "uncooked platform data round trips in both byte orders" {
     for swapped in [false, true] {
-        let bytes = encode_texture_platform_data(swapped, sample_write(), sample_options())?
+        let bytes = sample_write().encode(swapped, sample_options())?
         let decoded = decode_texture_platform_data(swapped, bytes.view_of(),
             sample_options())?
         assert decoded.size_x == SAMPLE_SIZE_X && decoded.size_y == SAMPLE_SIZE_Y
@@ -280,7 +282,7 @@ test "uncooked platform data round trips in both byte orders" {
             }],
             is_virtual: decoded.is_virtual,
         }
-        let again = encode_texture_platform_data(swapped, reencoded, sample_options())?
+        let again = reencoded.encode(swapped, sample_options())?
         assert again.view_of() == bytes.view_of()
     }
 }
@@ -293,13 +295,13 @@ test "cooked placeholder is fifteen zero bytes and rejects nonzero or short inpu
         pixel_format: "PF_B8G8R8A8",
         first_mip_to_serialize: 0,
     }
-    let bytes = encode_texture_platform_data(false, write, options)?
+    let bytes = write.encode(false, options)?
     assert bytes.len() > SAMPLE_COOKED_PREFIX
     assert bytes[0] == 0
     for byte_index in 1..SAMPLE_COOKED_PREFIX {
         assert bytes[byte_index] == 0
     }
-    let decoded = decode_texture_platform_data(false, bytes.view_of(), options)?
+    let decoded = TexturePlatformData.decode(false, bytes.view_of(), options)?
     assert decoded.cooked
     assert decoded.first_mip_to_serialize == 0
     assert decoded.pixel_format == "PF_B8G8R8A8"
@@ -323,10 +325,10 @@ test "derived-data virtual prefix decodes in both byte orders" {
         mip_size_z: SAMPLE_BRANCH_MIP_Z,
     }
     for swapped in [false, true] {
-        let bytes = encode_texture_platform_data(swapped, write, options)?
+        let bytes = write.encode(swapped, options)?
         assert bytes.len() == SAMPLE_DERIVED_BYTES
-        let decoded = decode_texture_platform_data(swapped, bytes.view_of(), options)?
-        assert decoded.using_derived_data && decoded.derived_branch
+        let decoded = TexturePlatformData.decode(swapped, bytes.view_of(), options)?
+        assert decoded.using_derived_data && decoded.derived_branch()
         assert decoded.is_virtual_derived
         assert decoded.mip_size_x == SAMPLE_BRANCH_MIP_X
         assert decoded.mip_size_y == SAMPLE_BRANCH_MIP_Y
@@ -342,10 +344,9 @@ test "derived-data non-virtual round trips and rejects every truncation" {
         cooked: true, serialize_mip_data: true, has_opt_data: true
     }
     for swapped in [false, true] {
-        let bytes = encode_texture_platform_data(swapped, derived_non_virtual_write(),
-            options)?
-        let decoded = decode_texture_platform_data(swapped, bytes.view_of(), options)?
-        assert decoded.using_derived_data && decoded.derived_branch
+        let bytes = derived_non_virtual_write().encode(swapped, options)?
+        let decoded = TexturePlatformData.decode(swapped, bytes.view_of(), options)?
+        assert decoded.using_derived_data && decoded.derived_branch()
         assert !decoded.is_virtual_derived
         assert decoded.mip_size_x == SAMPLE_BRANCH_MIP_X
         assert decoded.mip_size_y == SAMPLE_DERIVED_MIP_Y
@@ -484,9 +485,8 @@ test "platform branch wrapper mirrors decode without placeholder flag" {
         size_y: SAMPLE_FLAT_SIZE,
         pixel_format: "PF_R8G8B8A8",
     }
-    let bytes = encode_texture_platform_data(false, write, options)?
-    let branch = decode_texture2d_platform_branch(false, bytes.view_of(), false, false,
-        options)?
+    let bytes = write.encode(false, options)?
+    let branch = Texture2DPlatformPrefix.decode(false, bytes.view_of(), options)?
     assert !branch.cooked && !branch.serialize_mip_data
     assert !branch.has_cooked_placeholder
     assert branch.platform.size_x == SAMPLE_FLAT_SIZE
@@ -498,9 +498,9 @@ test "platform branch wrapper mirrors decode without placeholder flag" {
         size_y: SAMPLE_COOKED_SIZE,
         pixel_format: "PF_B8G8R8A8",
     }
-    let cooked_bytes = encode_texture_platform_data(false, cooked_write, cooked_options)?
-    let cooked_branch = decode_texture2d_platform_branch(false, cooked_bytes.view_of(),
-        true, false, options)?
+    let cooked_bytes = cooked_write.encode(false, cooked_options)?
+    let cooked_branch = Texture2DPlatformPrefix.decode(false, cooked_bytes.view_of(),
+        cooked_options)?
     assert cooked_branch.has_cooked_placeholder
     assert cooked_branch.platform.cooked
 }
@@ -598,14 +598,14 @@ test "mip inline payload boundaries and opaque tail round trip" {
         mips: [mip],
         opaque_tail: [SAMPLE_TAIL_A, SAMPLE_TAIL_B],
     }
-    let bytes = encode_texture_platform_data(false, write, options)?
-    let decoded = decode_texture_platform_data(false, bytes.view_of(), options)?
+    let bytes = write.encode(false, options)?
+    let decoded = TexturePlatformData.decode(false, bytes.view_of(), options)?
     assert decoded.mips[0].has_inline_payload
     assert decoded.mips[0].inline_payload_size == TWO_U64
     assert decoded.opaque_tail_size == TWO_U64
     assert decoded.opaque_tail_offset == decoded.consumed
     assert decoded.consumed + decoded.opaque_tail_size == bytes.len()
-    let reencoded = encode_texture_platform_data(false, TexturePlatformDataWrite {
+    let reencoded = TexturePlatformDataWrite {
         size_x: decoded.size_x,
         size_y: decoded.size_y,
         pixel_format: decoded.pixel_format,
@@ -617,7 +617,7 @@ test "mip inline payload boundaries and opaque tail round trip" {
             size_z: decoded.mips[0].size_z,
         }],
         opaque_tail: [SAMPLE_TAIL_A, SAMPLE_TAIL_B],
-    }, options)?
+    }.encode(false, options)?
     assert reencoded.view_of() == bytes.view_of()
 
     let truncated_writer = libuasset.format.binary.Writer.with_byte_swapped(false)

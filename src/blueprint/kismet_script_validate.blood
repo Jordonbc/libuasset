@@ -5,8 +5,14 @@
 
 namespace libuasset.blueprint.kismet_script
 
-/// True when the offset is a sorted expression boundary.
-priv fn is_boundary(table: [u32], offset: u32) -> bool {
+/// Sorted expression boundaries and script limit for target checks.
+struct ScriptValidator {
+    table: Vec<u32>
+    script_limit: u32
+}
+
+/// True when the offset appears in the sorted boundary table.
+pub fn is_boundary(table: [u32], offset: u32) -> bool {
     for boundary in table {
         if boundary == offset { break true }
     } else {
@@ -14,38 +20,41 @@ priv fn is_boundary(table: [u32], offset: u32) -> bool {
     }
 }
 
-/// Checks a control-flow target against expression boundaries.
-priv fn check_target(table: [u32], target: u32, script_limit: u32, offset: u32)
-    -> () fails { KismetError } {
-    if target > script_limit {
-        fail codec_error(.BoundaryMismatch,
-            "Control-flow target ${decimal(target)} is outside ScriptBytecodeSize ${decimal(script_limit)}",
-            offset, offset)
+/// Validates control-flow targets, context skips and SwitchValue layouts after
+/// the expression walk.
+pub fn validate_script(script: DecodedScript) -> () fails { KismetError } {
+    let table = Vec.with_capacity<u32>(script.nodes.len() + 1)
+    for node in script.nodes {
+        table.push(node.script_offset)
     }
-    if !is_boundary(table, target) {
-        fail codec_error(.BoundaryMismatch,
-            "Control-flow target ${decimal(target)} is not on an expression boundary",
-            offset, offset)
+    table.push(script.walked_script_bytes)
+    table.sort()
+    let validator = ScriptValidator {
+        table: move table,
+        script_limit: script.walked_script_bytes,
+    }
+    for root_index in script.roots {
+        validator.validate_node(script.nodes.view_of(), root_index)?
     }
 }
 
 /// Visits one node and validates control-flow targets and context skips.
-priv fn validate_node(table: [u32], script_limit: u32, nodes: [ExprNode], node_index: u32)
-    -> () fails { KismetError } {
+priv fn ScriptValidator.validate_node(validator: ScriptValidator, nodes: [ExprNode],
+    node_index: u32) -> () fails { KismetError } {
     let node = nodes[node_index.to_u64()]
     let is_context = node.token == TOKEN_CLASS_CONTEXT || node.token == TOKEN_CONTEXT ||
         node.token == TOKEN_CONTEXT_FAIL_SILENT
     let offset_index: u64 = 0
     for target in node.code_offsets {
         if !(is_context && offset_index == 0) {
-            check_target(table, target, script_limit, node.script_offset)?
+            validator.check_target(target, node.script_offset)?
         }
         offset_index += 1
     }
     for skip in node.context_skips {
         let end = skip.body_start.to_u64() + skip.length.to_u64()
         let expected_end = node.script_offset.to_u64() + node.script_size.to_u64()
-        if end > script_limit.to_u64() {
+        if end > validator.script_limit.to_u64() {
             fail codec_error(.BoundaryMismatch,
                 "Context skip length exceeds ScriptBytecodeSize",
                 node.script_offset, node.archive_offset)
@@ -55,49 +64,69 @@ priv fn validate_node(table: [u32], script_limit: u32, nodes: [ExprNode], node_i
                 "Context skip length does not reach the context expression end",
                 node.script_offset, node.archive_offset)
         }
-        if !is_boundary(table, expected_end.to_u32()) {
+        if !is_boundary(validator.table.view_of(), expected_end.to_u32()) {
             fail codec_error(.BoundaryMismatch, "Context end is not an expression boundary",
                 node.script_offset, node.archive_offset)
         }
     }
     if node.token == TOKEN_SWITCH_VALUE {
-        validate_switch(node, nodes)?
+        validator.validate_switch(node, nodes)?
     }
-    for child_index in node.children {
-        validate_node(table, script_limit, nodes, child_index)?
+    for operand in node.operands {
+        if operand is .Expr { index } {
+            validator.validate_node(nodes, index)?
+        }
+    }
+}
+
+/// Checks a control-flow target against expression boundaries.
+priv fn ScriptValidator.check_target(validator: ScriptValidator, target: u32, offset: u32)
+    -> () fails { KismetError } {
+    if target > validator.script_limit {
+        fail codec_error(.BoundaryMismatch,
+            "Control-flow target ${decimal(target)} is outside ScriptBytecodeSize",
+            offset, offset)
+    }
+    if !is_boundary(validator.table.view_of(), target) {
+        fail codec_error(.BoundaryMismatch,
+            "Control-flow target ${decimal(target)} is not on an expression boundary",
+            offset, offset)
     }
 }
 
 /// Validates SwitchValue case offsets and operand counts after the walk.
-priv fn validate_switch(node: ExprNode, nodes: [ExprNode]) -> () fails { KismetError } {
+priv fn ScriptValidator.validate_switch(validator: ScriptValidator, node: ExprNode,
+    nodes: [ExprNode]) -> () fails { KismetError } {
+    let child_indices = collect_child_indices(node)
     if node.scalar32.is_empty() || node.code_offsets.is_empty() {
-        fail codec_error(.Malformed, "SwitchValue missing header operands", 0, 0)
+        fail codec_error(.Malformed, "SwitchValue missing header operands",
+            node.script_offset, node.archive_offset)
     }
     let cases = node.scalar32[0]
     if node.code_offsets.len() != cases.to_u64() + 1 ||
-        node.children.len() != cases.to_u64() * 2 + 2 {
-        fail codec_error(.Malformed, "SwitchValue case operand count disagrees with NumCases",
-            0, 0)
+        child_indices.len() != cases.to_u64() * 2 + 2 {
+        fail codec_error(.Malformed,
+            "SwitchValue case operand count disagrees with NumCases",
+            node.script_offset, node.archive_offset)
     }
     let switch_end = node.script_offset + node.script_size
-    let last_child_index = node.children[node.children.len() - 1]
-    let default_offset = nodes[last_child_index.to_u64()].script_offset
+    let default_child = child_indices[child_indices.len() - 1]
+    let default_offset = nodes[default_child.to_u64()].script_offset
     let to_end = node.code_offsets[0]
     if to_end != default_offset && to_end != switch_end {
         fail codec_error(.BoundaryMismatch,
             "SwitchValue OffsetToEnd does not target the default/end",
             node.script_offset, node.archive_offset)
     }
-    for case_index in 0..cases {
-        let target = node.code_offsets[case_index.to_u64() + 1]
-        let next_case_index = if case_index + 1 < cases {
-            node.children[(1 + 2 * (case_index + 1)).to_u64()]
+    for case_index in 0..cases.to_u64() {
+        let target = node.code_offsets[case_index + 1]
+        let last_case = case_index + 1 == cases.to_u64()
+        let next_offset = if last_case {
+            default_offset
         } else {
-            last_child_index
+            nodes[child_indices[1 + 2 * (case_index + 1)].to_u64()].script_offset
         }
-        let next_case_offset = nodes[next_case_index.to_u64()].script_offset
-        let last_case = case_index + 1 == cases
-        if target != next_case_offset && !(last_case && target == switch_end) {
+        if target != next_offset && !(last_case && target == switch_end) {
             fail codec_error(.BoundaryMismatch,
                 "SwitchValue OffsetToNextCase does not target the next case",
                 node.script_offset, node.archive_offset)

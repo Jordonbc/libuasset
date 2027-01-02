@@ -301,19 +301,19 @@ priv fn build_package(package_name: str, exports: [ExportSpec])
         let name_entries = fixture_names()
         let import_entries = fixture_imports()
         let names_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer,
+            name_entries.view_of(), UE4_CURRENT)?
         let names_size = names_writer.len()
 
         let summary_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_writer,
+        libuasset.package.summary.PackageSummary.write(mut summary_writer,
             libuasset.package.summary.PackageSummary { package_name: package_name.clone() })?
         let summary_size = summary_writer.len()
 
         let import_writer = libuasset.format.binary.Writer.new()
         for import_entry in import_entries {
-            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
-                UE4_CURRENT, UE5_CURRENT)
+            libuasset.package.tables.ImportEntry.write(mut import_writer, import_entry,
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })
         }
         let import_size = import_writer.len()
         let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
@@ -356,7 +356,7 @@ priv fn build_package(package_name: str, exports: [ExportSpec])
             names_referenced_from_export_data_count: name_entries.len().to_i32(),
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         out.write_bytes(names_writer.view())
         out.write_bytes(import_writer.view())
         for index in 0..exports.len() {
@@ -377,13 +377,13 @@ priv fn build_package(package_name: str, exports: [ExportSpec])
                 script_serialization_end_offset: script_end,
             }
             let export_writer = libuasset.format.binary.Writer.new()
-            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
-                UE5_CURRENT)?
+            libuasset.package.tables.ExportEntry.write(mut export_writer, entry,
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
             out.write_bytes(export_writer.view())
         }
         out.write_bytes(payload_bytes.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -432,8 +432,7 @@ test "data layer CVar state mapping accepts only documented 0..2" {
 
 test "data layer membership validates duplicate set members and root membership" {
     let clean_refs = DataLayerMembershipRefs {
-        data_layer_instances: [1, 2], has_root_external_data_layer: true,
-        root_external_data_layer_ref: 1,
+        data_layer_instances: [1, 2], root_external_data_layer_ref: .Some(1),
     }
     let clean = clean_refs.validate(PURE_TABLE_COUNTS)?
     assert clean.issue_flags == 0
@@ -444,8 +443,7 @@ test "data layer membership validates duplicate set members and root membership"
     assert clean.root_reference_kind == .Export
 
     let duplicate_refs = DataLayerMembershipRefs {
-        data_layer_instances: [1, 1], has_root_external_data_layer: true,
-        root_external_data_layer_ref: 1,
+        data_layer_instances: [1, 1], root_external_data_layer_ref: .Some(1),
     }
     let duplicate = duplicate_refs.validate(PURE_TABLE_COUNTS)?
     assert duplicate.issue_flags == WORLD_DATA_LAYERS_ISSUE_DUPLICATE_INSTANCE_REF
@@ -453,8 +451,7 @@ test "data layer membership validates duplicate set members and root membership"
     assert duplicate.duplicate_instance_ref_count == 1
 
     let missing_root_refs = DataLayerMembershipRefs {
-        data_layer_instances: [1], has_root_external_data_layer: true,
-        root_external_data_layer_ref: 2,
+        data_layer_instances: [1], root_external_data_layer_ref: .Some(2),
     }
     let missing_root = missing_root_refs.validate(PURE_TABLE_COUNTS)?
     assert missing_root.issue_flags == WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES
@@ -462,8 +459,7 @@ test "data layer membership validates duplicate set members and root membership"
     assert !missing_root.root_in_instances
 
     let null_and_import_refs = DataLayerMembershipRefs {
-        data_layer_instances: [0, -1], has_root_external_data_layer: true,
-        root_external_data_layer_ref: 0,
+        data_layer_instances: [0, -1], root_external_data_layer_ref: .Some(0),
     }
     let null_and_import = null_and_import_refs.validate(PURE_TABLE_COUNTS)?
     assert null_and_import.issue_flags == 0
@@ -490,8 +486,7 @@ test "data layer membership rejects out-of-table references" {
     assert bad_instance_error.code == .MalformedProperty
     assert bad_instance_error.section == DATA_LAYERS_SECTION
     let bad_root_refs = DataLayerMembershipRefs {
-        data_layer_instances: [1], has_root_external_data_layer: true,
-        root_external_data_layer_ref: BAD_REF,
+        data_layer_instances: [1], root_external_data_layer_ref: .Some(BAD_REF),
     }
     let bad_root_result = bad_root_refs.validate(PURE_TABLE_COUNTS)
     assert bad_root_result.is_err()

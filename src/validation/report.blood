@@ -332,7 +332,7 @@ pub fn ValidationLayerInfo.error_count(info: ValidationLayerInfo) -> u64 { info.
 /// Defaults mirror the C++ ValidationReportOptions: lenient mode, SavedHash
 /// verification disabled, unresolved external soft dependencies kept, and no
 /// diagnostic cap.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct ReportOptions {
     priv mode: ValidationMode = .Lenient
     priv verify_saved_hash: bool = false

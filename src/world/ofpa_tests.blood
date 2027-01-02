@@ -57,38 +57,38 @@ test "infer_scheme maps lengths 21 and 22 and rejects others" {
 
 test "classify_package_path extracts actor prefixes and base filenames" {
     let original = unwrap(classify_package_path(ORIGINAL_PACKAGE))?
-    assert original.kind == .ExternalActors
-    assert original.scheme == .Original
-    assert original.has_scheme
-    assert original.prefix == "/Game/__ExternalActors__/Maps/MyMap/3Q/EB"
-    assert original.base_filename == EXPECTED_ORIGINAL_FILENAME
-    assert !original.is_external_objects
-    assert !original.has_content_bundle_guid && !original.has_edl_guid
-    assert !original.malformed_prefix_guid
+    assert original.kind() == .ExternalActors
+    assert original.scheme() == .Original
+    assert original.has_scheme()
+    assert original.prefix() == "/Game/__ExternalActors__/Maps/MyMap/3Q/EB"
+    assert original.base_filename() == EXPECTED_ORIGINAL_FILENAME
+    assert !original.is_external_objects()
+    assert original.content_bundle_guid().is_none() && original.edl_guid().is_none()
+    assert !original.malformed_prefix_guid()
 
     let reduced = unwrap(classify_package_path(REDUCED_PACKAGE))?
-    assert reduced.kind == .ExternalActors && reduced.scheme == .Reduced
-    assert reduced.prefix == "/Game/__ExternalActors__/Maps/MyMap/3/QE"
-    assert reduced.base_filename == "BH505691Z3P9SLL1LLJ95R"
+    assert reduced.kind() == .ExternalActors && reduced.scheme() == .Reduced
+    assert reduced.prefix() == "/Game/__ExternalActors__/Maps/MyMap/3/QE"
+    assert reduced.base_filename() == "BH505691Z3P9SLL1LLJ95R"
 
     let objects = unwrap(classify_package_path(EXTERNAL_OBJECT_PACKAGE))?
-    assert objects.kind == .ExternalObjects && objects.scheme == .Reduced
-    assert objects.is_external_objects
-    assert objects.prefix == "/Game/__ExternalObjects__/Maps/MyMap/3/QE"
+    assert objects.kind() == .ExternalObjects && objects.scheme() == .Reduced
+    assert objects.is_external_objects()
+    assert objects.prefix() == "/Game/__ExternalObjects__/Maps/MyMap/3/QE"
 }
 
 test "classify_package_path extracts ContentBundle and EDL prefix GUIDs" {
     let bundle = unwrap(classify_package_path(CONTENT_BUNDLE_PACKAGE))?
-    assert bundle.kind == .ContentBundle && bundle.scheme == .Reduced
-    assert bundle.has_content_bundle_guid && bundle.content_bundle_guid == "GUID-1"
-    assert !bundle.has_edl_guid && !bundle.malformed_prefix_guid
-    assert bundle.prefix == "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE"
-    assert bundle.base_filename == "BH505691Z3P9SLL1LLJ95R"
+    assert bundle.kind() == .ContentBundle && bundle.scheme() == .Reduced
+    assert bundle.content_bundle_guid() is .Some(guid_text) && guid_text == "GUID-1"
+    assert bundle.edl_guid().is_none() && !bundle.malformed_prefix_guid()
+    assert bundle.prefix() == "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE"
+    assert bundle.base_filename() == "BH505691Z3P9SLL1LLJ95R"
 
     let edl = unwrap(classify_package_path(EDL_PACKAGE))?
-    assert edl.kind == .Edl && edl.scheme == .Reduced
-    assert edl.has_edl_guid && edl.edl_guid == "GUID-2"
-    assert !edl.has_content_bundle_guid && !edl.malformed_prefix_guid
+    assert edl.kind() == .Edl && edl.scheme() == .Reduced
+    assert edl.edl_guid() is .Some(guid_text) && guid_text == "GUID-2"
+    assert edl.content_bundle_guid().is_none() && !edl.malformed_prefix_guid()
 }
 
 test "classify_package_path rejects non-OFPA and malformed base names" {
@@ -113,12 +113,12 @@ test "classify_package_path rejects non-OFPA and malformed base names" {
 
 test "classify_package_path reports missing ContentBundle and EDL GUID segments" {
     let bad_bundle = unwrap(classify_package_path(BAD_BUNDLE_GUID_PACKAGE))?
-    assert bad_bundle.kind == .ContentBundle && bad_bundle.malformed_prefix_guid
-    assert !bad_bundle.has_content_bundle_guid
+    assert bad_bundle.kind() == .ContentBundle && bad_bundle.malformed_prefix_guid()
+    assert bad_bundle.content_bundle_guid().is_none()
 
     let bad_edl = unwrap(classify_package_path(BAD_EDL_GUID_PACKAGE))?
-    assert bad_edl.kind == .Edl && bad_edl.malformed_prefix_guid
-    assert !bad_edl.has_edl_guid
+    assert bad_edl.kind() == .Edl && bad_edl.malformed_prefix_guid()
+    assert bad_edl.edl_guid().is_none()
 }
 
 test "actor key derivation matches known MD5 and Base36 vectors" {
@@ -156,14 +156,15 @@ test "append_key_split formats scheme-specific suffixes" {
 }
 
 test "validate_external_package_path checks key, scheme and prefix GUID" {
-    assert unwrap(validate_external_package_path(ORIGINAL_PACKAGE, ACTOR_PATH))?.kind ==
+    assert unwrap(validate_external_package_path(ORIGINAL_PACKAGE, ACTOR_PATH))?.kind() ==
         .ExternalActors
-    assert unwrap(validate_external_package_path(REDUCED_PACKAGE, ACTOR_PATH))?.scheme == .Reduced
+    assert unwrap(validate_external_package_path(REDUCED_PACKAGE, ACTOR_PATH))?.scheme() ==
+        .Reduced
     assert unwrap(validate_external_package_path(EXTERNAL_OBJECT_PACKAGE, ACTOR_PATH))?
-        .is_external_objects
-    assert unwrap(validate_external_package_path(CONTENT_BUNDLE_PACKAGE, ACTOR_PATH))?.kind ==
+        .is_external_objects()
+    assert unwrap(validate_external_package_path(CONTENT_BUNDLE_PACKAGE, ACTOR_PATH))?.kind() ==
         .ContentBundle
-    assert unwrap(validate_external_package_path(EDL_PACKAGE, ACTOR_PATH))?.kind == .Edl
+    assert unwrap(validate_external_package_path(EDL_PACKAGE, ACTOR_PATH))?.kind() == .Edl
 
     let .Some(mismatch) =
         error_of(validate_external_package_path(REDUCED_PACKAGE, OTHER_ACTOR_PATH))
@@ -199,7 +200,7 @@ test "validate_external_package_name reports key mismatches as matches false" {
     assert unwrap(validate_external_package_name(REDUCED_PACKAGE, ACTOR_PATH))?.matches
     assert unwrap(validate_external_package_name(EXTERNAL_OBJECT_PACKAGE, ACTOR_PATH))?.matches
     let mismatch = unwrap(validate_external_package_name(REDUCED_PACKAGE, OTHER_ACTOR_PATH))?
-    assert !mismatch.matches && mismatch.classification.kind == .ExternalActors
+    assert !mismatch.matches && mismatch.classification.kind() == .ExternalActors
 
     let .Some(object_scheme) =
         error_of(validate_external_package_name(EXTERNAL_OBJECT_ORIGINAL_PACKAGE, ACTOR_PATH))
@@ -220,15 +221,15 @@ test "validate_external_package_name reports key mismatches as matches false" {
 
 test "loading tags and keep-ref predicate mirror C API" {
     let defaults = loading_tags_allow_external([])
-    assert defaults.allow_external_objects && defaults.allow_external_folders
+    assert defaults.allow_external_objects() && defaults.allow_external_folders()
 
     let object_tag = loading_tags_allow_external([
         DONT_LOAD_EXTERNAL_OBJECTS_TAG, "OtherTag"
     ])
-    assert !object_tag.allow_external_objects && object_tag.allow_external_folders
+    assert !object_tag.allow_external_objects() && object_tag.allow_external_folders()
 
     let folder_tag = loading_tags_allow_external([DONT_LOAD_EXTERNAL_FOLDERS_TAG])
-    assert folder_tag.allow_external_objects && !folder_tag.allow_external_folders
+    assert folder_tag.allow_external_objects() && !folder_tag.allow_external_folders()
 
     assert should_level_keep_ref_if_external(KEEP_REF_CLASS_PATH)
     assert !should_level_keep_ref_if_external("/Script/Engine.Actor")

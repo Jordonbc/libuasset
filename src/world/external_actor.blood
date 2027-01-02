@@ -101,8 +101,7 @@ pub struct Inspection {
     pub package_state: PackageState = .Unresolved
     pub path_state: PathState = .Unresolved
     pub path_kind: libuasset.world.ofpa.PackageKind = .None
-    pub path_scheme: libuasset.world.ofpa.PackagingScheme = .Original
-    pub has_path_scheme: bool = false
+    pub path_scheme: Option<libuasset.world.ofpa.PackagingScheme> = .None
     pub package_name: str = ""
     pub actor_path_match: ActorPathMatch = .Inapplicable
     pub export_count: u64 = 0
@@ -112,10 +111,8 @@ pub struct Inspection {
     pub unsupported_candidate_count: u64 = 0
     pub unique_actor_export_index: u32 = NO_EXPORT_INDEX
     pub unresolved_candidates: Vec<Candidate> = []
-    pub has_actor_identity: bool = false
-    pub actor_identity: ActorIdentity = ActorIdentity {}
-    pub has_metadata_class_text: bool = false
-    pub metadata_class_text: str = ""
+    pub actor_identity: Option<ActorIdentity> = .None
+    pub metadata_class_text: Option<str> = .None
     pub descriptor_state: DescriptorState = .Absent
     pub descriptor_blockers: u32 = DESCRIPTOR_BLOCKER_NONE
     pub level_association: LevelAssociation = .NotStored
@@ -195,7 +192,7 @@ priv fn add_pairing_blockers(blockers: u32, reason: PairingReason) -> u32 {
 
 /// Classifies the package summary path into OFPA kind/scheme and path state.
 priv fn classify_package_path(package: libuasset.package.Package, mut result: Inspection) {
-    result.package_name = package.summary.package_name.clone()
+    result.package_name = package.package_name()
     if result.package_name.is_empty() {
         result.path_state = .Unresolved
         return
@@ -203,9 +200,10 @@ priv fn classify_package_path(package: libuasset.package.Package, mut result: In
     match libuasset.world.ofpa.classify_package_path(result.package_name) {
         .Ok(classified) => {
             result.path_state = .External
-            result.path_kind = classified.kind
-            result.path_scheme = classified.scheme
-            result.has_path_scheme = classified.has_scheme
+            result.path_kind = classified.kind()
+            if classified.has_scheme() {
+                result.path_scheme = .Some(classified.scheme())
+            }
         }
         .Err(_) => {
             let has_external_root =
@@ -223,11 +221,16 @@ priv fn classify_package_path(package: libuasset.package.Package, mut result: In
 /// Scans every export through the ancestry engine for Actor compatibility.
 priv fn scan_exports(package: libuasset.package.Package, mut result: Inspection)
     -> () fails { libuasset.core.error.Error } {
-    result.export_count = package.exports.len()
+    result.export_count = package.export_count()
     let single_actor_index = NO_EXPORT_INDEX
     for export_index in 0..result.export_count {
         let resolved = libuasset.package.class_ancestry.resolve_export_instance_class_ancestry(
             package, export_index, ACTOR_CLASS_PATH, .None)?
+        let candidate = Candidate {
+            export_index,
+            ancestry_state: resolved.state,
+            ancestry_reason: resolved.reason,
+        }
         match resolved.state {
             .ConfirmedCompatible => {
                 result.proved_actor_count += 1
@@ -237,19 +240,11 @@ priv fn scan_exports(package: libuasset.package.Package, mut result: Inspection)
                 result.proved_non_actor_count += 1
             }
             .Unresolved => {
-                result.unresolved_candidates.push(Candidate {
-                    export_index,
-                    ancestry_state: resolved.state,
-                    ancestry_reason: resolved.reason,
-                })
+                result.unresolved_candidates.push(candidate)
                 result.unresolved_candidate_count += 1
             }
             .Unsupported => {
-                result.unresolved_candidates.push(Candidate {
-                    export_index,
-                    ancestry_state: resolved.state,
-                    ancestry_reason: resolved.reason,
-                })
+                result.unresolved_candidates.push(candidate)
                 result.unresolved_candidate_count += 1
                 result.unsupported_candidate_count += 1
             }
@@ -302,15 +297,13 @@ priv fn resolve_actor_identity(package: libuasset.package.Package, mut result: I
         return
     }
     let actor_export_index = result.unique_actor_export_index.to_u64()
-    let entry = package.exports.entries()[actor_export_index]
-    let object_path = libuasset.package.paths.resolve_export_path(package.names,
-        package.imports, package.exports, result.package_name, actor_export_index)?
-    let object_name = package.names.resolve_name(entry.object_name)?
+    let entry = package.exports_view()[actor_export_index]
+    let object_path = package.resolve_export_path(actor_export_index)?
+    let object_name = package.resolve_name(entry.object_name)?
     let class_path = ""
     let class_path_resolved = false
     if entry.class_index != 0 {
-        match libuasset.package.paths.resolve_object_path(package.names, package.imports,
-            package.exports, result.package_name, entry.class_index) {
+        match package.resolve_object_path(entry.class_index) {
             .Ok(path) => {
                 class_path = path
                 class_path_resolved = !class_path.is_empty()
@@ -322,11 +315,12 @@ priv fn resolve_actor_identity(package: libuasset.package.Package, mut result: I
             }
         }
     }
-    result.actor_identity.object_path = object_path
-    result.actor_identity.object_name = object_name
-    result.actor_identity.class_path = class_path
-    result.actor_identity.class_path_resolved = class_path_resolved
-    result.has_actor_identity = true
+    result.actor_identity = .Some(ActorIdentity {
+        object_path,
+        object_name,
+        class_path,
+        class_path_resolved,
+    })
 }
 
 /// Validates the classified external path against the unique proved Actor path.
@@ -334,13 +328,13 @@ priv fn validate_actor_path(mut result: Inspection) {
     if result.unique_actor_export_index == NO_EXPORT_INDEX || result.path_state != .External {
         return
     }
-    if !result.has_actor_identity {
+    let .Some(identity) = result.actor_identity else {
         return
     }
     // shortcut: ofpa.validate_external_package_name reports section "ofpa"
     // rather than "world-external-actor"; only the match boolean is consumed.
     match libuasset.world.ofpa.validate_external_package_name(result.package_name,
-        result.actor_identity.object_path) {
+        identity.object_path) {
         .Ok(validation) => {
             result.actor_path_match = if validation.matches { .Matched } else { .Mismatch }
         }
@@ -404,15 +398,9 @@ priv fn classify_registry_tags(tags: Vec<RegistryTagPair>)
 /// Reads one registry FString from the section reader.
 priv fn read_registry_string(mut reader: libuasset.format.binary.Reader, offset: u64)
     -> Result<str, libuasset.core.error.Error> {
-    try {
-        let value = try {
-            reader.read_fstring()?
-        } catch {
-            error => fail contextualize(error, offset)
-        }
-        .Ok(value)
-    } catch {
-        error => .Err(error)
+    match reader.read_fstring() {
+        .Ok(value) => .Ok(value)
+        .Err(error) => .Err(contextualize(error, offset))
     }
 }
 
@@ -420,74 +408,68 @@ priv fn read_registry_string(mut reader: libuasset.format.binary.Reader, offset:
 priv fn read_registry_count(mut reader: libuasset.format.binary.Reader,
     base_offset: u64, maximum_entries: i64)
     -> Result<i32, libuasset.core.error.Error> {
-    try {
-        let count_offset = reader.position()
-        let count = try {
-            reader.read_i32()?
-        } catch {
-            error => fail contextualize(error, base_offset + count_offset)
-        }
-        if count < 0 {
-            fail contextualize(malformed_error("Registry collection count is negative"),
-                base_offset + count_offset)
-        }
-        if count.to_u64() > maximum_entries.to_u64() ||
-            count.to_u64() * ASSET_REGISTRY_MINIMUM_OBJECT_BYTES > reader.remaining() {
-            fail contextualize(malformed_error("Registry collection count exceeds remaining input"),
-                base_offset + count_offset)
-        }
-        .Ok(count)
-    } catch {
-        error => .Err(error)
+    let count_offset = reader.position()
+    let count = match reader.read_i32() {
+        .Ok(value) => value
+        .Err(error) => return .Err(contextualize(error, base_offset + count_offset))
     }
+    if count < 0 {
+        return .Err(contextualize(malformed_error("Registry collection count is negative"),
+            base_offset + count_offset))
+    }
+    if count.to_u64() > maximum_entries.to_u64() ||
+        count.to_u64() * ASSET_REGISTRY_MINIMUM_OBJECT_BYTES > reader.remaining() {
+        return .Err(contextualize(
+            malformed_error("Registry collection count exceeds remaining input"),
+            base_offset + count_offset))
+    }
+    .Ok(count)
 }
 
 /// Opens one bounded reader over the header region starting at offset.
 priv fn open_section_reader(package: libuasset.package.Package, offset: u64,
     header_limit: u64, minimum_size: u64)
     -> Result<libuasset.format.binary.Reader, libuasset.core.error.Error> {
-    try {
-        let source_size = package.original_bytes.len()
-        if offset >= source_size || offset >= header_limit {
-            fail malformed_error("Asset registry section offset is outside the header")
-        }
-        let available = header_limit - offset
-        if minimum_size > available {
-            fail malformed_error("Asset registry section minimum size exceeds remaining header")
-        }
-        if available > source_size - offset {
-            fail malformed_error("Asset registry section extends past end of input")
-        }
-        let slice = package.original_bytes.view_of()[offset..offset + available]
-        let reader = libuasset.format.binary.Reader.from_bytes(slice)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
-        .Ok(reader)
-    } catch {
-        error => .Err(error)
+    let source_bytes = package.bytes()
+    let source_size = source_bytes.len()
+    if offset >= source_size || offset >= header_limit {
+        return .Err(malformed_error("Asset registry section offset is outside the header"))
     }
+    let available = header_limit - offset
+    if minimum_size > available {
+        return .Err(malformed_error(
+            "Asset registry section minimum size exceeds remaining header"))
+    }
+    if available > source_size - offset {
+        return .Err(malformed_error("Asset registry section extends past end of input"))
+    }
+    let slice = source_bytes[offset..offset + available]
+    let reader = libuasset.format.binary.Reader.from_bytes(slice)
+    reader.set_byte_swapped(package.is_byte_swapped())
+    .Ok(reader)
 }
 
 /// Inspects package-local actor registry tag pairing and descriptor availability.
 priv fn analyze_registry_metadata(package: libuasset.package.Package, mut result: Inspection)
     -> () fails { libuasset.core.error.Error } {
-    if !package.summary.versions.ue4_at_least(ASSET_REGISTRY_DEPENDENCY_GATE) ||
-        package.summary.asset_registry_data_offset == ZERO_OFFSET.to_i32() {
+    let summary = package.summary_view()
+    if !summary.versions.ue4_at_least(ASSET_REGISTRY_DEPENDENCY_GATE) ||
+        summary.asset_registry_data_offset == ZERO_OFFSET.to_i32() {
         result.descriptor_state = .Absent
         result.descriptor_blockers |= DESCRIPTOR_BLOCKER_MISSING_TAGS
         return
     }
-    let section_offset_i32 = package.summary.asset_registry_data_offset
+    let section_offset_i32 = summary.asset_registry_data_offset
     if section_offset_i32 < 0 {
         fail malformed_error("AssetRegistryDataOffset is negative")
     }
     let section_offset = section_offset_i32.to_u64()
-    let header_limit = package.header_limit
+    let header_limit = package.header_size()
     let main_reader = open_section_reader(package, section_offset, header_limit,
         ASSET_REGISTRY_MAIN_HEADER_BYTES)?
-    let dependency_offset = try {
-        main_reader.read_i64()?
-    } catch {
-        error => fail contextualize(error, section_offset)
+    let dependency_offset = match main_reader.read_i64() {
+        .Ok(value) => value
+        .Err(error) => return fail contextualize(error, section_offset)
     }
     if dependency_offset < ABSENT_DEPENDENCY_OFFSET {
         fail contextualize(malformed_error(
@@ -529,8 +511,8 @@ priv fn analyze_registry_metadata(package: libuasset.package.Package, mut result
     }
     if dependency_offset >= ZERO_OFFSET &&
         section_offset + main_reader.position() > dependency_offset.to_u64() {
-        fail contextualize(malformed_error("Asset registry main record crosses its dependency record"),
-            section_offset)
+        fail contextualize(malformed_error(
+            "Asset registry main record crosses its dependency record"), section_offset)
     }
     if matches.is_empty() {
         result.descriptor_state = .Absent
@@ -550,8 +532,7 @@ priv fn analyze_registry_metadata(package: libuasset.package.Package, mut result
     }
     let only_match = matches[0].clone()
     if only_match.has_class_text {
-        result.has_metadata_class_text = true
-        result.metadata_class_text = only_match.class_text.clone()
+        result.metadata_class_text = .Some(only_match.class_text.clone())
     }
     if only_match.malformed {
         result.descriptor_state = .Malformed
@@ -568,16 +549,12 @@ priv fn analyze_registry_metadata(package: libuasset.package.Package, mut result
 /// Inspects one standalone package for external actor/object semantics.
 pub fn inspect_external_actor_package(package: libuasset.package.Package)
     -> Result<Inspection, libuasset.core.error.Error> {
-    try {
-        let result = Inspection {}
-        classify_package_path(package, mut result)
-        scan_exports(package, mut result)?
-        classify_package_state(mut result)
-        resolve_actor_identity(package, mut result)?
-        validate_actor_path(mut result)
-        analyze_registry_metadata(package, mut result)?
-        .Ok(result)
-    } catch {
-        error => .Err(error)
-    }
+    let result = Inspection {}
+    classify_package_path(package, mut result)
+    scan_exports(package, mut result)?
+    classify_package_state(mut result)
+    resolve_actor_identity(package, mut result)?
+    validate_actor_path(mut result)
+    analyze_registry_metadata(package, mut result)?
+    .Ok(result)
 }

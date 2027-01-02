@@ -51,8 +51,8 @@ pub struct PackageTableCounts {
 /// Snapshot of one package's reference-table counts.
 pub fn package_table_counts(package: libuasset.package.Package) -> PackageTableCounts {
     PackageTableCounts {
-        export_count: package.exports.len().to_i64(),
-        import_count: package.imports.len().to_i64(),
+        export_count: package.export_count().to_i64(),
+        import_count: package.import_count().to_i64(),
     }
 }
 
@@ -134,8 +134,7 @@ pub fn DataLayerMembershipSourceKind.code(kind: DataLayerMembershipSourceKind) -
 /// Stored AWorldDataLayers membership references supplied for validation.
 pub struct DataLayerMembershipRefs {
     pub data_layer_instances: Vec<i32> = []
-    pub has_root_external_data_layer: bool = false
-    pub root_external_data_layer_ref: i32 = 0
+    pub root_external_data_layer_ref: Option<i32> = .None
 }
 
 /// Read-only membership validation result mirroring uasset_world_data_layers_validation.
@@ -174,7 +173,6 @@ pub fn DataLayerMembershipRefs.validate(refs: DataLayerMembershipRefs,
     let result = DataLayerMembershipValidation {}
     result.has_data_layer_instances = true
     result.instance_count = refs.data_layer_instances.len()
-    result.has_root_external_data_layer = refs.has_root_external_data_layer
     let unique_refs: Vec<i32> = []
     for reference in refs.data_layer_instances {
         let classification = classification_counts.classify(reference)
@@ -197,10 +195,10 @@ pub fn DataLayerMembershipRefs.validate(refs: DataLayerMembershipRefs,
         }
     }
     result.unique_instance_count = unique_refs.len()
-    if refs.has_root_external_data_layer {
-        result.root_external_data_layer_ref = refs.root_external_data_layer_ref
-        let root_classification = classification_counts.classify(
-            refs.root_external_data_layer_ref)
+    if refs.root_external_data_layer_ref is .Some(root_reference) {
+        result.has_root_external_data_layer = true
+        result.root_external_data_layer_ref = root_reference
+        let root_classification = classification_counts.classify(root_reference)
         result.root_reference_kind = root_classification.kind
         if root_classification.kind == .Invalid {
             return .Err(data_layer_error(
@@ -208,7 +206,7 @@ pub fn DataLayerMembershipRefs.validate(refs: DataLayerMembershipRefs,
         }
         result.root_is_valid = true
         result.root_is_null = root_classification.kind == .Null
-        result.root_in_instances = unique_refs.contains(refs.root_external_data_layer_ref)
+        result.root_in_instances = unique_refs.contains(root_reference)
         if !result.root_is_null && !result.root_in_instances {
             result.issue_flags |= WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES
         }

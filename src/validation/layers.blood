@@ -262,7 +262,7 @@ pub fn validate_package_layers(package: libuasset.package.Package,
     let semantic_entries: Vec<libuasset.validation.report.ValidationEntry> = []
     let compatibility_entries: Vec<libuasset.validation.report.ValidationEntry> = []
     for diagnostic in package.diagnostics_view() {
-        let entry = entry_from_package_diagnostic(diagnostic.clone())
+        let entry = entry_from_package_diagnostic(diagnostic)
         let layer = libuasset.validation.report.classify_layer(entry.category(), entry.section())
         if layer == .Structural {
             report.add_diagnostic(move entry)

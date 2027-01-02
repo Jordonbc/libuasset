@@ -116,7 +116,7 @@ priv fn expression_bytes(swapped: bool, kind: MaterialInputKind, use_constant: b
     let input = MaterialExpressionInputWrite {
         expression_ref: SAMPLE_EXPRESSION_REF,
         output_index: SAMPLE_OUTPUT_INDEX,
-        input_name: libuasset.format.binary.NameRef { index: 3, number: 4 },
+        input_name: .FName(libuasset.format.binary.NameRef { index: 3, number: 4 }),
         masks: sample_masks(),
         kind,
         use_constant,
@@ -124,7 +124,7 @@ priv fn expression_bytes(swapped: bool, kind: MaterialInputKind, use_constant: b
             SAMPLE_FLOAT_FOUR],
         word_value: 9,
     }
-    encode_material_expression_input(swapped, input, MaterialNativeGates {})?
+    input.encode(swapped, MaterialNativeGates {})?
 }
 
 test "numeric custom-version gates derive from VersionView" {
@@ -146,7 +146,7 @@ test "numeric custom-version gates derive from VersionView" {
         UE5_MAIN_MATERIAL_INSTANCE_BASE_PROPERTY_OVERRIDES_THIN_SURFACE))
     let versions = libuasset.core.versioning.VersionView.new(
         libuasset.core.versioning.PackageFileVersion {}, move custom)
-    let gates = material_native_gates_from_versions(versions)
+    let gates = MaterialNativeGates.from_versions(versions)
     assert gates.core_material_input_native
     assert gates.framework_pins_store_fname
     assert gates.fortnite_linear_color
@@ -165,7 +165,7 @@ test "numeric custom-version gates derive from VersionView" {
     let empty_versions = libuasset.core.versioning.VersionView.new(
         libuasset.core.versioning.PackageFileVersion {},
         libuasset.core.versioning.CustomVersionContainer.new())
-    let empty_gates = material_native_gates_from_versions(empty_versions)
+    let empty_gates = MaterialNativeGates.from_versions(empty_versions)
     assert !empty_gates.core_material_input_native
     assert !empty_gates.framework_pins_store_fname
 }
@@ -174,32 +174,31 @@ test "expression input color constant round trips in both byte orders" {
     for swapped in [false, true] {
         let bytes = expression_bytes(swapped, .Color, true)?
         assert bytes.len() == EXPRESSION_PREFIX_BYTES + FOUR_U64 + GUID_BYTES
-        let decoded = decode_material_expression_input(swapped, bytes.view_of(),
+        let decoded = MaterialExpressionInput.decode(swapped, bytes.view_of(),
             MaterialNativeGates {}, .Color)?
         assert decoded.expression_ref == SAMPLE_EXPRESSION_REF
         assert decoded.output_index == SAMPLE_OUTPUT_INDEX
-        assert decoded.has_input_name_fname
-        assert decoded.input_name.index == 3 && decoded.input_name.number == 4
+        assert decoded.has_input_name_fname()
+        assert decoded.input_name_ref().index == 3 && decoded.input_name_ref().number == 4
         assert decoded.masks.len() == EXPRESSION_INPUT_MASK_COUNT
         assert decoded.masks[0] == SAMPLE_MASK_ONE
         assert decoded.masks[4] == SAMPLE_MASK_FIVE
-        assert decoded.has_use_constant && decoded.use_constant && decoded.has_constant
+        assert decoded.has_use_constant() && decoded.use_constant && decoded.has_constant()
         assert decoded.linear_color
         assert decoded.float_values.len() == FOUR_U64
         assert decoded.float_values[0] == SAMPLE_FLOAT_ONE
         assert decoded.float_values[3] == SAMPLE_FLOAT_FOUR
         assert decoded.opaque_tail_offset == bytes.len()
         assert decoded.consumed == bytes.len()
-        let encoded = encode_material_expression_input(swapped,
-            MaterialExpressionInputWrite {
-                expression_ref: decoded.expression_ref,
-                output_index: decoded.output_index,
-                input_name: decoded.input_name,
-                masks: decoded.masks,
-                kind: decoded.kind,
-                use_constant: decoded.use_constant,
-                float_values: decoded.float_values,
-            }, MaterialNativeGates {})?
+        let encoded = MaterialExpressionInputWrite {
+            expression_ref: decoded.expression_ref,
+            output_index: decoded.output_index,
+            input_name: decoded.input_name,
+            masks: decoded.masks,
+            kind: decoded.kind,
+            use_constant: decoded.use_constant,
+            float_values: decoded.float_values,
+        }.encode(swapped, MaterialNativeGates {})?
         assert encoded.view_of() == bytes.view_of()
     }
 }
@@ -218,11 +217,11 @@ priv fn check_variant(kind: MaterialInputKind, expected_size: u64)
     -> () fails { libuasset.core.error.Error } {
     let bytes = expression_bytes(false, kind, kind != .ExpressionOnly)?
     assert bytes.len() == expected_size
-    let decoded = decode_material_expression_input(false, bytes.view_of(),
+    let decoded = MaterialExpressionInput.decode(false, bytes.view_of(),
         MaterialNativeGates {}, kind)?
     assert decoded.kind == kind
     assert decoded.consumed == bytes.len()
-    assert decoded.has_use_constant == (kind != .ExpressionOnly)
+    assert decoded.has_use_constant() == (kind != .ExpressionOnly)
     if kind == .ExpressionOnly {
         assert !decoded.use_constant
         assert decoded.float_values.len() == ZERO_U64
@@ -250,32 +249,28 @@ test "legacy FString input name and FColor word gates" {
         fortnite_linear_color: false,
     }
     let input = MaterialExpressionInputWrite {
-        legacy_input_name_utf8: SAMPLE_LEGACY_NAME,
-        pins_store_fname: false,
+        input_name: .LegacyUtf8(SAMPLE_LEGACY_NAME),
         masks: sample_masks(),
         kind: .Color,
         use_constant: true,
         word_value: SAMPLE_WORD_VALUE,
     }
-    let bytes = encode_material_expression_input(false, input, gates)?
+    let bytes = input.encode(false, gates)?
     assert bytes.len() == EXPRESSION_PREFIX_BYTES - EIGHT_U64 +
         LEGACY_NAME_FSTRING_BYTES + U32_BYTES + U32_BYTES
-    let decoded = decode_material_expression_input(false, bytes.view_of(), gates, .Color)?
-    assert !decoded.has_input_name_fname
-    assert decoded.legacy_input_name_utf8 == SAMPLE_LEGACY_NAME
+    let decoded = MaterialExpressionInput.decode(false, bytes.view_of(), gates, .Color)?
+    assert !decoded.has_input_name_fname()
+    assert decoded.legacy_input_name_utf8() == SAMPLE_LEGACY_NAME
     assert !decoded.linear_color
     assert decoded.word_value == SAMPLE_WORD_VALUE
     assert decoded.float_values.len() == ZERO_U64
-    let roundtrip = encode_material_expression_input(false,
-        MaterialExpressionInputWrite {
-            legacy_input_name_utf8: decoded.legacy_input_name_utf8,
-            pins_store_fname: false,
-            masks: decoded.masks,
-            kind: decoded.kind,
-            use_constant: decoded.use_constant,
-            word_value: decoded.word_value,
-            linear_color: decoded.linear_color,
-        }, gates)?
+    let roundtrip = MaterialExpressionInputWrite {
+        input_name: decoded.input_name,
+        masks: decoded.masks,
+        kind: decoded.kind,
+        use_constant: decoded.use_constant,
+        word_value: decoded.word_value,
+    }.encode(false, gates)?
     assert roundtrip.view_of() == bytes.view_of()
 }
 
@@ -284,32 +279,30 @@ test "expression input malformed and gate rejections" {
     assert bytes.len() == EXPRESSION_ONLY_BYTES
     let disabled = MaterialNativeGates { core_material_input_native: false }
     let gate_rejected: Result<MaterialExpressionInput, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_expression_input(false, bytes.view_of(), disabled,
+        Result.Ok(MaterialExpressionInput.decode(false, bytes.view_of(), disabled,
             .ExpressionOnly)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(gate_rejected) == .UnsupportedOperation
     let encode_gate_rejected: bool = try {
-        let _encoded = encode_material_expression_input(false,
-            MaterialExpressionInputWrite {}, disabled)?
+        let _encoded = MaterialExpressionInputWrite {}.encode(false, disabled)?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .UnsupportedOperation
     }
     assert encode_gate_rejected
     let forbidden_constant: bool = try {
-        let _encoded = encode_material_expression_input(false,
-            MaterialExpressionInputWrite { use_constant: true }, MaterialNativeGates {})?
+        let _encoded = MaterialExpressionInputWrite { use_constant: true }
+            .encode(false, MaterialNativeGates {})?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
     }
     assert forbidden_constant
     let legacy_gate: bool = try {
-        let _encoded = encode_material_expression_input(false,
-            MaterialExpressionInputWrite { pins_store_fname: true },
-            MaterialNativeGates { framework_pins_store_fname: false })?
+        let _encoded = MaterialExpressionInputWrite {}
+            .encode(false, MaterialNativeGates { framework_pins_store_fname: false })?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
@@ -317,7 +310,7 @@ test "expression input malformed and gate rejections" {
     assert legacy_gate
     for cut in 0..EXPRESSION_ONLY_BYTES {
         let truncated: Result<MaterialExpressionInput, libuasset.core.error.Error> = try {
-            Result.Ok(decode_material_expression_input(false,
+            Result.Ok(MaterialExpressionInput.decode(false,
                 bytes.view_of()[0..cut], MaterialNativeGates {}, .ExpressionOnly)?)
         } catch {
             error => Result.Err(error)
@@ -328,7 +321,7 @@ test "expression input malformed and gate rejections" {
     invalid_bool.write_bytes(bytes.view_of()[0..EXPRESSION_PREFIX_BYTES - U32_BYTES])
     invalid_bool.write_u32(BOOL32_TRUE_WORD)
     let bad_bool: Result<MaterialExpressionInput, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_expression_input(false,
+        Result.Ok(MaterialExpressionInput.decode(false,
             invalid_bool.view(), MaterialNativeGates {}, .Color)?)
     } catch {
         error => Result.Err(error)
@@ -338,7 +331,7 @@ test "expression input malformed and gate rejections" {
 
 test "handcrafted zero-resource shader map container" {
     let zero_bytes: [u8] = [0, 0, 0, 0]
-    let decoded = decode_material_shader_map_container(false, zero_bytes,
+    let decoded = MaterialShaderMapContainer.decode(false, zero_bytes,
         default_limits())?
     assert decoded.resource_count == 0
     assert decoded.names.len() == ZERO_U64
@@ -346,7 +339,8 @@ test "handcrafted zero-resource shader map container" {
     assert decoded.resources.len() == ZERO_U64
     assert decoded.bytes_size == ZERO_U64
     assert decoded.consumed == ZERO_RESOURCE_BYTES
-    let encoded = encode_material_shader_map_container(false, [], [], [], default_limits())?
+    let encoded = MaterialShaderMapContainerWrite.encode(
+        MaterialShaderMapContainerWrite {}, false, default_limits())?
     assert encoded.view_of() == zero_bytes
 }
 
@@ -384,7 +378,7 @@ test "handcrafted multi-resource shader map container round trips" {
             quality_level: SAMPLE_SECOND_QUALITY,
         },
     ]
-    let decoded = decode_material_shader_map_container(true, bytes.view_of(), default_limits())?
+    let decoded = MaterialShaderMapContainer.decode(true, bytes.view_of(), default_limits())?
     assert decoded.resource_count == 2
     assert decoded.names.len() == TWO_U64
     assert decoded.names[0] == SAMPLE_FIRST_NAME
@@ -404,12 +398,15 @@ test "handcrafted multi-resource shader map container round trips" {
     for resource in decoded.resources {
         packed.push_bytes(resource.view_of())
     }
-    let encoded = encode_material_shader_map_container(true, decoded.names,
-        decoded.locations, packed.view_of(), default_limits())?
+    let container = MaterialShaderMapContainerWrite {
+        names: decoded.names.clone(),
+        locations: decoded.locations.clone(),
+        packed_bytes: packed,
+    }
+    let encoded = container.encode(true, default_limits())?
     assert encoded.view_of() == bytes.view_of()
-    let little_endian = encode_material_shader_map_container(false,
-        decoded.names, decoded.locations, packed.view_of(), default_limits())?
-    let decoded_le = decode_material_shader_map_container(false, little_endian.view_of(),
+    let little_endian = container.encode(false, default_limits())?
+    let decoded_le = MaterialShaderMapContainer.decode(false, little_endian.view_of(),
         default_limits())?
     assert decoded_le.names.len() == TWO_U64
     assert decoded_le.names[0] == SAMPLE_FIRST_NAME
@@ -424,13 +421,17 @@ test "handcrafted multi-resource shader map container round trips" {
 test "handcrafted 7-byte resource location decodes in both byte orders" {
     let be: [u8] = [0, 0, 0, 3, SAMPLE_FEATURE_LEVEL, SAMPLE_SECOND_QUALITY,
         SAMPLE_LOCATION_RESERVED]
-    let location = decode_material_resource_location(true, be)?
+    let location = MaterialResourceLocation.decode(true, be)?
     assert location.offset == SAMPLE_SECOND_OFFSET
     assert location.feature_level == SAMPLE_FEATURE_LEVEL
     assert location.quality_level == SAMPLE_SECOND_QUALITY
     assert location.reserved == SAMPLE_LOCATION_RESERVED
-    let packed: [u8] = [SAMPLE_PACKED_A, SAMPLE_PACKED_B, SAMPLE_PACKED_C, SAMPLE_PACKED_D]
-    let le = encode_material_shader_map_container(false, [], [location], packed, default_limits())?
+    let packed: Vec<u8> = [SAMPLE_PACKED_A, SAMPLE_PACKED_B, SAMPLE_PACKED_C, SAMPLE_PACKED_D]
+    let container = MaterialShaderMapContainerWrite {
+        locations: [location],
+        packed_bytes: packed.clone(),
+    }
+    let le = container.encode(false, default_limits())?
     assert le.len() == CONTAINER_FIXED_BYTES + packed.len()
 }
 
@@ -438,7 +439,7 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     let negative = libuasset.format.binary.Writer.new()
     negative.write_u32(NEGATIVE_COUNT_WORD)
     let negative_result: Result<MaterialShaderMapContainer, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_container(false, negative.view(),
+        Result.Ok(MaterialShaderMapContainer.decode(false, negative.view(),
             default_limits())?)
     } catch {
         error => Result.Err(error)
@@ -450,7 +451,7 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     mismatch.write_i32(0)
     mismatch.write_i32(2)
     let mismatch_result: Result<MaterialShaderMapContainer, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_container(false, mismatch.view(),
+        Result.Ok(MaterialShaderMapContainer.decode(false, mismatch.view(),
             default_limits())?)
     } catch {
         error => Result.Err(error)
@@ -461,7 +462,7 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     truncated.write_i32(1)
     truncated.write_i32(0)
     let truncated_result: Result<MaterialShaderMapContainer, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_container(false, truncated.view(),
+        Result.Ok(MaterialShaderMapContainer.decode(false, truncated.view(),
             default_limits())?)
     } catch {
         error => Result.Err(error)
@@ -480,7 +481,7 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     out_of_bounds.write_u8(SAMPLE_PACKED_A)
     out_of_bounds.write_u8(SAMPLE_PACKED_B)
     let bounds_result: Result<MaterialShaderMapContainer, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_container(false, out_of_bounds.view(),
+        Result.Ok(MaterialShaderMapContainer.decode(false, out_of_bounds.view(),
             default_limits())?)
     } catch {
         error => Result.Err(error)
@@ -498,7 +499,7 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     partial_bytes.write_i32(2)
     partial_bytes.write_u8(SAMPLE_PACKED_A)
     let partial_result: Result<MaterialShaderMapContainer, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_container(false, partial_bytes.view(),
+        Result.Ok(MaterialShaderMapContainer.decode(false, partial_bytes.view(),
             default_limits())?)
     } catch {
         error => Result.Err(error)
@@ -506,8 +507,10 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
     assert is_malformed_container(partial_result)
 
     let encode_bad: bool = try {
-        let _encoded = encode_material_shader_map_container(false, [SAMPLE_FIRST_NAME],
-            [MaterialResourceLocation { offset: SAMPLE_SECOND_OFFSET }], [], default_limits())?
+        let _encoded = MaterialShaderMapContainerWrite.encode(MaterialShaderMapContainerWrite {
+            names: [SAMPLE_FIRST_NAME],
+            locations: [MaterialResourceLocation { offset: SAMPLE_SECOND_OFFSET }],
+        }, false, default_limits())?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
@@ -517,28 +520,28 @@ test "shader map negative, mismatch, truncation and bad-offset rejections" {
 
 test "per-resource bCooked and bValid bool32 prefixes" {
     let uncooked: [u8] = [0, 0, 0, 0]
-    let decoded = decode_material_shader_map_resource_prefix(false, uncooked)?
-    assert decoded.has_b_cooked && !decoded.b_cooked
-    assert !decoded.has_b_valid && !decoded.b_valid
+    let decoded = MaterialShaderMapResourcePrefix.decode(false, uncooked)?
+    assert decoded.has_b_cooked() && !decoded.b_cooked()
+    assert !decoded.has_b_valid() && !decoded.b_valid()
     assert decoded.consumed == FOUR_U64
-    let reencoded = encode_material_shader_map_resource_prefix(false, false, true)
+    let reencoded = MaterialShaderMapResourcePrefix.encode(.NotCooked, false)
     assert reencoded.view_of() == uncooked
 
-    let cooked = encode_material_shader_map_resource_prefix(true, true, true)
+    let cooked = MaterialShaderMapResourcePrefix.encode(.Cooked { b_valid: true }, true)
     assert cooked.len() == EIGHT_U64
     assert cooked[0] == 0 && cooked[3] == 1
     assert cooked[4] == 0 && cooked[7] == 1
-    let cooked_decoded = decode_material_shader_map_resource_prefix(true, cooked.view_of())?
-    assert cooked_decoded.has_b_cooked && cooked_decoded.b_cooked
-    assert cooked_decoded.has_b_valid && cooked_decoded.b_valid
+    let cooked_decoded = MaterialShaderMapResourcePrefix.decode(true, cooked.view_of())?
+    assert cooked_decoded.has_b_cooked() && cooked_decoded.b_cooked()
+    assert cooked_decoded.has_b_valid() && cooked_decoded.b_valid()
     assert cooked_decoded.consumed == EIGHT_U64
 
     let invalid_prefix = libuasset.format.binary.Writer.with_byte_swapped(true)
     invalid_prefix.write_u32(BOOL32_TRUE_WORD)
     invalid_prefix.write_u32(BOOL32_TRUE_WORD)
-    let prefix_result: Result<MaterialShaderMapResourcePrefix, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_resource_prefix(true,
-            invalid_prefix.view())?)
+    let prefix_result: Result<MaterialShaderMapResourcePrefix,
+        libuasset.core.error.Error> = try {
+        Result.Ok(MaterialShaderMapResourcePrefix.decode(true, invalid_prefix.view())?)
     } catch {
         error => Result.Err(error)
     }
@@ -546,7 +549,7 @@ test "per-resource bCooked and bValid bool32 prefixes" {
     let short_prefix: [u8] = [1, 0, 0]
     let truncated_result: Result<MaterialShaderMapResourcePrefix,
         libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_shader_map_resource_prefix(false, short_prefix)?)
+        Result.Ok(MaterialShaderMapResourcePrefix.decode(false, short_prefix)?)
     } catch {
         error => Result.Err(error)
     }
@@ -575,14 +578,13 @@ test "legacy MI base property overrides gate and round trip" {
         override_dithered_lod: true,
         dithered_lod: true,
     }
-    let bytes = encode_material_legacy_base_property_overrides(false, overrides, gates)?
+    let bytes = overrides.encode(false, gates)?
     assert bytes.len() == LEGACY_OVERRIDE_FIXED_BYTES
-    let decoded = decode_material_legacy_base_property_overrides(false, bytes.view_of(), gates)?
+    let decoded = MaterialLegacyBasePropertyOverrides.decode(false, bytes.view_of(), gates)?
     overrides.consumed = bytes.len()
     assert decoded == overrides
     assert decoded.consumed == bytes.len()
-    let none = encode_material_legacy_base_property_overrides(false,
-        MaterialLegacyBasePropertyOverrides {}, gates)?
+    let none = MaterialLegacyBasePropertyOverrides {}.encode(false, gates)?
     assert none.len() == EIGHT_U64
     let invalid_bool = MaterialLegacyBasePropertyOverrides {
         override_opacity_mask_clip: true,
@@ -594,15 +596,14 @@ test "legacy MI base property overrides gate and round trip" {
     writer.write_u8(INVALID_U8_BOOL)
     writer.write_u32(std.f32.to_bits(SAMPLE_OPACITY_CLIP))
     let result: Result<MaterialLegacyBasePropertyOverrides, libuasset.core.error.Error> = try {
-        Result.Ok(decode_material_legacy_base_property_overrides(false,
+        Result.Ok(MaterialLegacyBasePropertyOverrides.decode(false,
             writer.view(), MaterialNativeGates {})?)
     } catch {
         error => Result.Err(error)
     }
     assert is_malformed_overrides(result)
     let encode_invalid: bool = try {
-        let _encoded = encode_material_legacy_base_property_overrides(false,
-            invalid_bool, MaterialNativeGates {})?
+        let _encoded = invalid_bool.encode(false, MaterialNativeGates {})?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
@@ -612,94 +613,93 @@ test "legacy MI base property overrides gate and round trip" {
 
 test "static switch and component mask parameter records" {
     let switch_parameter = StaticSwitchParameter {
-        parameter_info: MaterialParameterInfo {
+        name: .ParameterInfo(MaterialParameterInfo {
             name: libuasset.format.binary.NameRef { index: 4, number: 1 },
             association: 2,
             index: SAMPLE_PARAMETER_INDEX,
-        },
+        }),
         value: true,
         override_value: true,
         expression_guid: sample_guid(),
     }
-    let switch_bytes = encode_material_static_switch_parameter(false, switch_parameter, true)?
+    let switch_options = StaticParameterOptions { has_parameter_info: true }
+    let switch_bytes = switch_parameter.encode(switch_options)?
     assert switch_bytes.len() == PARAMETER_INFO_BYTES + SWITCH_TAIL_BYTES
-    let decoded_switch = decode_material_static_switch_parameter(false,
-        switch_bytes.view_of(), true)?
-    assert decoded_switch.parameter_info == switch_parameter.parameter_info
+    let decoded_switch = StaticSwitchParameter.decode(switch_bytes.view_of(), switch_options)?
+    assert decoded_switch.name == switch_parameter.name
     assert decoded_switch.value && decoded_switch.override_value
     assert decoded_switch.expression_guid == sample_guid()
     assert decoded_switch.consumed == switch_bytes.len()
 
     let legacy_switch = StaticSwitchParameter {
-        has_legacy_name: true,
-        legacy_name: libuasset.format.binary.NameRef { index: 9, number: 0 },
+        name: .Legacy(libuasset.format.binary.NameRef { index: 9, number: 0 }),
         value: true,
     }
-    let legacy_switch_bytes =
-        encode_material_static_switch_parameter(false, legacy_switch, false)?
+    let legacy_options = StaticParameterOptions {}
+    let legacy_switch_bytes = legacy_switch.encode(legacy_options)?
     assert legacy_switch_bytes.len() == EIGHT_U64 + SWITCH_TAIL_BYTES
-    let decoded_legacy_switch = decode_material_static_switch_parameter(false,
-        legacy_switch_bytes.view_of(), false)?
-    assert decoded_legacy_switch.has_legacy_name
-    assert decoded_legacy_switch.legacy_name == legacy_switch.legacy_name
+    let decoded_legacy_switch =
+        StaticSwitchParameter.decode(legacy_switch_bytes.view_of(), legacy_options)?
+    assert decoded_legacy_switch.name == legacy_switch.name
 
     let mask = StaticComponentMaskParameter {
-        parameter_info: MaterialParameterInfo {
+        name: .ParameterInfo(MaterialParameterInfo {
             name: libuasset.format.binary.NameRef { index: 2, number: 0 },
             association: 1,
-        },
+        }),
         r: true,
         b: true,
         override_value: true,
         expression_guid: libuasset.format.binary.Guid { a: 9, b: 8, c: 7, d: 6 },
     }
-    let mask_bytes = encode_material_static_component_mask_parameter(false, mask, true)?
+    let mask_bytes = mask.encode(switch_options)?
     assert mask_bytes.len() == PARAMETER_INFO_BYTES + COMPONENT_MASK_TAIL_BYTES
-    let decoded_mask = decode_material_static_component_mask_parameter(false,
-        mask_bytes.view_of(), true)?
+    let decoded_mask = StaticComponentMaskParameter.decode(mask_bytes.view_of(), switch_options)?
     assert decoded_mask.r && !decoded_mask.g && decoded_mask.b && !decoded_mask.a
     assert decoded_mask.override_value && decoded_mask.expression_guid == mask.expression_guid
     assert decoded_mask.consumed == mask_bytes.len()
 }
 
 test "terrain layer weight and material layers parameter variants" {
+    let terrain_options = TerrainLayerParameterOptions {
+        rendering_has_parameter_info: true,
+        fortnite_has_blend_type: true,
+        editor_only: true,
+    }
     let terrain = StaticTerrainLayerWeightParameter {
-        has_parameter_info: true,
-        parameter_info: MaterialParameterInfo {
+        name: .ParameterInfo(MaterialParameterInfo {
             name: libuasset.format.binary.NameRef { index: 5, number: 0 },
             index: TWO_U64.to_i32(),
-        },
-        dummy_blend_bool: true,
+        }),
+        dummy_blend_bool: .Some(true),
         weightmap_index: SAMPLE_WEIGHTMAP_INDEX,
-        has_legacy_override: true,
-        override_value_deprecated: true,
-        dummy_guid: libuasset.format.binary.Guid { a: 4, b: 5, c: 6, d: 7 },
+        legacy_override: .Some(TerrainLayerLegacyOverride {
+            override_value_deprecated: true,
+            dummy_guid: libuasset.format.binary.Guid { a: 4, b: 5, c: 6, d: 7 },
+        }),
     }
-    let terrain_bytes = encode_material_static_terrain_layer_weight_parameter(false,
-        terrain, true, false, true, true)?
-    let decoded_terrain = decode_material_static_terrain_layer_weight_parameter(false,
-        terrain_bytes.view_of(), true, false, true, true)?
-    assert decoded_terrain.has_parameter_info
-    assert decoded_terrain.parameter_info.index == TWO_U64.to_i32()
-    assert decoded_terrain.has_dummy_blend_bool && decoded_terrain.dummy_blend_bool
+    let terrain_bytes = terrain.encode(terrain_options)?
+    let decoded_terrain = StaticTerrainLayerWeightParameter.decode(
+        terrain_bytes.view_of(), terrain_options)?
+    assert decoded_terrain.name == terrain.name
+    assert decoded_terrain.dummy_blend_bool == .Some(true)
     assert decoded_terrain.weightmap_index == SAMPLE_WEIGHTMAP_INDEX
-    assert decoded_terrain.has_legacy_override && decoded_terrain.override_value_deprecated
-    assert decoded_terrain.dummy_guid == terrain.dummy_guid
+    assert decoded_terrain.legacy_override == terrain.legacy_override
     assert decoded_terrain.consumed == terrain_bytes.len()
 
-    let legacy_terrain_bytes = encode_material_static_terrain_layer_weight_parameter(true,
-        StaticTerrainLayerWeightParameter {
-            has_legacy_name: true,
-            legacy_name: libuasset.format.binary.NameRef { index: 6, number: 0 },
-            weightmap_index: 4,
-        }, false, true, false, false)?
-    let decoded_legacy_terrain = decode_material_static_terrain_layer_weight_parameter(true,
-        legacy_terrain_bytes.view_of(), false, true, false, false)?
-    assert decoded_legacy_terrain.has_legacy_name
-    assert decoded_legacy_terrain.legacy_name.index == 6
+    let legacy_options = TerrainLayerParameterOptions {
+        fortnite_terrain_weights_are_parameters: true,
+    }
+    let legacy_terrain_bytes = StaticTerrainLayerWeightParameter {
+        name: .Legacy(libuasset.format.binary.NameRef { index: 6, number: 0 }),
+        weightmap_index: 4,
+    }.encode(legacy_options)?
+    let decoded_legacy_terrain = StaticTerrainLayerWeightParameter.decode(
+        legacy_terrain_bytes.view_of(), legacy_options)?
+    assert decoded_legacy_terrain.name is .Legacy(legacy_name) && legacy_name.index == 6
     assert decoded_legacy_terrain.weightmap_index == 4
-    assert !decoded_legacy_terrain.has_dummy_blend_bool
-    assert !decoded_legacy_terrain.has_legacy_override
+    assert decoded_legacy_terrain.dummy_blend_bool is .None
+    assert decoded_legacy_terrain.legacy_override is .None
 
     let layers = StaticMaterialLayersParameter {
         parameter_info: MaterialParameterInfo {
@@ -711,20 +711,20 @@ test "terrain layer weight and material layers parameter variants" {
         expression_guid: libuasset.format.binary.Guid { a: 2, b: 3, c: 4, d: 5 },
     }
     let value_tail: [u8] = [0xAA, 0xBB]
-    let layers_bytes = encode_material_static_material_layers_parameter(false,
-        layers, value_tail, true)?
+    let legacy_layers_options = MaterialLayersParameterOptions {
+        release_has_refactored_value_gate: true,
+    }
+    let layers_bytes = layers.encode(value_tail, legacy_layers_options)?
     assert layers_bytes.len() == LAYERS_PREFIX_BYTES + TWO_U64
-    let decoded_layers = decode_material_static_material_layers_parameter(false,
-        layers_bytes.view_of(), true)?
-    assert decoded_layers.has_legacy_value
-    assert decoded_layers.legacy_value_offset == LAYERS_PREFIX_BYTES
+    let decoded_layers = StaticMaterialLayersParameter.decode(
+        layers_bytes.view_of(), legacy_layers_options)?
+    assert decoded_layers.legacy_value_offset == .Some(LAYERS_PREFIX_BYTES)
     assert decoded_layers.consumed == LAYERS_PREFIX_BYTES
-    let modern_layers_bytes = encode_material_static_material_layers_parameter(false,
-        layers, [], false)?
+    let modern_layers_options = MaterialLayersParameterOptions {}
+    let modern_layers_bytes = layers.encode([], modern_layers_options)?
     assert modern_layers_bytes.len() == LAYERS_PREFIX_BYTES
     let reject_tail: bool = try {
-        let _encoded = encode_material_static_material_layers_parameter(false,
-            layers, value_tail, false)?
+        let _encoded = layers.encode(value_tail, modern_layers_options)?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
@@ -735,42 +735,45 @@ test "terrain layer weight and material layers parameter variants" {
 test "material native tail shader maps and gated bool order" {
     let gates = MaterialNativeGates { legacy_interface_cached_data_window: true }
     let resource: [u8] = [79, 75]
-    let tail = MaterialNativeTailDecode {}
-    tail.has_shader_maps = true
-    tail.shader_maps.resource_count = 1
-    tail.shader_maps.names = ["Mat"]
-    tail.shader_maps.locations = [MaterialResourceLocation {
-        offset: SAMPLE_FIRST_OFFSET,
-        feature_level: SAMPLE_FEATURE_LEVEL,
-        quality_level: 1,
-    }]
     let resource_owner: Vec<u8> = []
     resource_owner.push_bytes(resource)
-    tail.shader_maps.resources = [resource_owner]
-    tail.has_force_nanite_usage = true
-    tail.force_nanite_usage = true
-    let bytes = encode_material_native_tail(false, tail, gates, default_limits())?
-    let decoded = decode_material_native_tail(false, bytes.view_of(), gates, default_limits())?
-    assert decoded.has_shader_maps && decoded.shader_maps.resource_count == 1
-    assert decoded.shader_maps.resources.len() == ONE_U64
-    assert decoded.shader_maps.resources[0].view_of() == resource
-    assert decoded.has_legacy_cached_bool && !decoded.legacy_cached_bool
-    assert decoded.has_force_nanite_usage && decoded.force_nanite_usage
+    let tail = MaterialNativeTailDecode {
+        shader_maps: .Some(MaterialShaderMapContainer {
+            resource_count: 1,
+            names: ["Mat"],
+            locations: [MaterialResourceLocation {
+                offset: SAMPLE_FIRST_OFFSET,
+                feature_level: SAMPLE_FEATURE_LEVEL,
+                quality_level: 1,
+            }],
+            resources: [resource_owner],
+        }),
+        force_nanite_usage: .Some(true),
+    }
+    let bytes = tail.encode(false, gates, default_limits())?
+    let decoded = MaterialNativeTailDecode.decode(false, bytes.view_of(), gates, default_limits())?
+    assert decoded.has_shader_maps()
+    let maps = decoded.shader_maps ?? MaterialShaderMapContainer {}
+    assert maps.resource_count == 1
+    assert maps.resources.len() == ONE_U64
+    assert maps.resources[0].view_of() == resource
+    assert decoded.has_legacy_cached_bool() && !decoded.legacy_cached_bool()
+    assert decoded.has_force_nanite_usage() && decoded.force_nanite_usage()
     assert decoded.opaque_tail_size == ZERO_U64
     assert decoded.consumed == bytes.len()
 
-    let modern = encode_material_native_tail(false, MaterialNativeTailDecode {},
-        MaterialNativeGates {}, default_limits())?
+    let modern = MaterialNativeTailDecode {}
+        .encode(false, MaterialNativeGates {}, default_limits())?
     assert modern.len() == EIGHT_U64
     assert modern[0] == 0 && modern[4] == 0
 
     let legacy_bytes: [u8] = [0xA5, 0x5A]
-    let legacy = decode_material_native_tail(false, legacy_bytes,
+    let legacy = MaterialNativeTailDecode.decode(false, legacy_bytes,
         MaterialNativeGates { legacy_material_compile_outputs: true }, default_limits())?
     assert legacy.opaque_tail_offset == ZERO_U64
     assert legacy.opaque_tail_size == TWO_U64
-    assert !legacy.has_shader_maps
-    let legacy_encoded = encode_material_native_tail(false, legacy,
+    assert !legacy.has_shader_maps()
+    let legacy_encoded = legacy.encode(false,
         MaterialNativeGates { legacy_material_compile_outputs: true }, default_limits())?
     assert legacy_encoded.len() == ZERO_U64
 
@@ -778,13 +781,13 @@ test "material native tail shader maps and gated bool order" {
     cached_payload.write_i32(0)
     cached_payload.write_u32(1)
     cached_payload.write_u8(SAMPLE_CACHED_PAYLOAD_BYTE)
-    let cached = decode_material_native_tail(false, cached_payload.view(),
+    let cached = MaterialNativeTailDecode.decode(false, cached_payload.view(),
         gates, default_limits())?
-    assert cached.has_legacy_cached_payload
-    assert cached.legacy_cached_payload_offset == EIGHT_U64
+    assert cached.has_legacy_cached_payload()
+    assert cached.legacy_cached_payload_offset() == EIGHT_U64
     assert cached.opaque_tail_size == ONE_U64
     let reject_cached: bool = try {
-        let _encoded = encode_material_native_tail(false, cached, gates, default_limits())?
+        let _encoded = cached.encode(false, gates, default_limits())?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument

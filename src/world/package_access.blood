@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package access helpers bridging callers to the current Package encapsulation.
+// shortcut: Package exposes only entry slices, so name-table-backed decoders
+// receive a reconstructed NameTable until Package adds a borrowed accessor.
+
+namespace libuasset.world.package_access
+
+/// Rebuilds the caller-facing NameTable from a Package's public name entries.
+pub fn name_table(package: libuasset.package.Package)
+    -> libuasset.package.tables.NameTable {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    for entry in package.names_view() {
+        entries.push(libuasset.package.tables.NameEntry {
+            name: entry.name.clone(),
+            non_case_hash: entry.non_case_hash,
+            case_hash: entry.case_hash,
+        })
+    }
+    libuasset.package.tables.NameTable.from_entries(entries, 0)
+}

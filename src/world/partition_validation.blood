@@ -45,41 +45,53 @@ pub const UE5_SPECIAL_PROJECT_STREAM_OBJECT_VERSION_KEY: libuasset.core.versioni
 /// Maximum class-super chain hops before failing closed.
 pub const MAX_CLASS_CHAIN_DEPTH: u64 = 128
 
-/// Private stored World Partition gate-version values.
+const GATE_COUNT: u64 = 11
+
+const FORTNITE_MAIN_SLOT: u64 = 0
+const FORTNITE_SEASON_SLOT: u64 = 1
+const UE5_RELEASE_SLOT: u64 = 2
+const UE5_MAIN_SLOT: u64 = 3
+const UE5_SPECIAL_SLOT: u64 = 4
+const FORTNITE_RELEASE_SLOT: u64 = 5
+const RELEASE_SLOT: u64 = 6
+const EDITOR_SLOT: u64 = 7
+const BLUEPRINTS_SLOT: u64 = 8
+const CORE_SLOT: u64 = 9
+const WORLD_SETTING_SLOT: u64 = 10
+
+/// Stored World Partition gate-version values; absence is an option, never a
+/// sentinel zero paired with a presence flag.
 pub struct WorldPartitionVersions {
-    pub fortnite_main: i32 = 0
-    pub fortnite_season: i32 = 0
-    pub ue5_release: i32 = 0
-    pub ue5_main: i32 = 0
-    pub ue5_special: i32 = 0
-    pub fortnite_release: i32 = 0
-    pub release: i32 = 0
-    pub editor: i32 = 0
-    pub blueprints: i32 = 0
-    pub core: i32 = 0
-    pub world_setting: i32 = 0
-    pub has_fortnite_main: bool = false
-    pub has_fortnite_season: bool = false
-    pub has_ue5_release: bool = false
-    pub has_ue5_main: bool = false
-    pub has_ue5_special: bool = false
-    pub has_fortnite_release: bool = false
-    pub has_release: bool = false
-    pub has_editor: bool = false
-    pub has_blueprints: bool = false
-    pub has_core: bool = false
-    pub has_world_setting: bool = false
+    priv values: Vec<Option<i32>>
 }
 
 /// Default all-absent gate versions matching the C++ default constructor.
 pub fn WorldPartitionVersions.new() -> WorldPartitionVersions {
-    WorldPartitionVersions {}
+    WorldPartitionVersions { values: Vec.filled<Option<i32>>(GATE_COUNT, .None) }
+}
+
+/// Sets one explicit gate stream value.
+pub fn WorldPartitionVersions.set(mut versions: WorldPartitionVersions, slot: u64,
+    value: i32) {
+    versions.values[slot] = .Some(value)
+}
+
+/// Clears one explicit gate stream value.
+pub fn WorldPartitionVersions.clear(mut versions: WorldPartitionVersions, slot: u64) {
+    versions.values[slot] = .None
+}
+
+/// Reads one explicit gate stream value.
+pub fn WorldPartitionVersions.get(versions: WorldPartitionVersions, slot: u64) -> Option<i32> {
+    versions.values[slot]
 }
 
 /// True when all four descriptor-required gate streams are present.
 pub fn has_descriptor_gate_streams(versions: WorldPartitionVersions) -> bool {
-    versions.has_fortnite_main && versions.has_fortnite_season &&
-        versions.has_ue5_release && versions.has_ue5_main
+    versions.values[FORTNITE_MAIN_SLOT].is_some() &&
+        versions.values[FORTNITE_SEASON_SLOT].is_some() &&
+        versions.values[UE5_RELEASE_SLOT].is_some() &&
+        versions.values[UE5_MAIN_SLOT].is_some()
 }
 
 priv fn gate_error(message: str) -> libuasset.core.error.Error {
@@ -90,8 +102,7 @@ priv fn gate_error(message: str) -> libuasset.core.error.Error {
 /// One explicit gate stream descriptor used for ordered validation.
 struct GateStream {
     name: str
-    present: bool
-    value: i32
+    value: Option<i32>
     descriptor_stream: bool
     maximum: i32
 }
@@ -105,96 +116,56 @@ struct GateStream {
 pub fn validate_world_partition_gate_versions(versions: WorldPartitionVersions,
                                               require_descriptor_streams: bool)
     -> Result<(), libuasset.core.error.Error> {
-    let streams = Vec.new<GateStream>()
-    streams.push(GateStream {
-        name: "FFortniteMainBranchObjectVersion",
-        present: versions.has_fortnite_main,
-        value: versions.fortnite_main,
-        descriptor_stream: true,
-        maximum: FORTNITE_MAIN_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FFortniteSeasonBranchObjectVersion",
-        present: versions.has_fortnite_season,
-        value: versions.fortnite_season,
-        descriptor_stream: true,
-        maximum: FORTNITE_SEASON_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FUE5ReleaseStreamObjectVersion",
-        present: versions.has_ue5_release,
-        value: versions.ue5_release,
-        descriptor_stream: true,
-        maximum: UE5_RELEASE_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FUE5MainStreamObjectVersion",
-        present: versions.has_ue5_main,
-        value: versions.ue5_main,
-        descriptor_stream: true,
-        maximum: UE5_MAIN_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FUE5SpecialProjectStreamObjectVersion",
-        present: versions.has_ue5_special,
-        value: versions.ue5_special,
-        descriptor_stream: false,
-        maximum: UE5_SPECIAL_PROJECT_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FFortniteReleaseBranchCustomObjectVersion",
-        present: versions.has_fortnite_release,
-        value: versions.fortnite_release,
-        descriptor_stream: false,
-        maximum: FORTNITE_RELEASE_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FReleaseObjectVersion",
-        present: versions.has_release,
-        value: versions.release,
-        descriptor_stream: false,
-        maximum: RELEASE_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FEditorObjectVersion",
-        present: versions.has_editor,
-        value: versions.editor,
-        descriptor_stream: false,
-        maximum: EDITOR_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FBlueprintsObjectVersion",
-        present: versions.has_blueprints,
-        value: versions.blueprints,
-        descriptor_stream: false,
-        maximum: BLUEPRINTS_LATEST,
-    })
-    streams.push(GateStream {
-        name: "FCoreObjectVersion",
-        present: versions.has_core,
-        value: versions.core,
-        descriptor_stream: false,
-        maximum: CORE_LATEST,
-    })
-    streams.push(GateStream {
-        name: "WorldSettingVer",
-        present: versions.has_world_setting,
-        value: versions.world_setting,
-        descriptor_stream: false,
-        maximum: WORLD_SETTING_LATEST,
-    })
+    let streams: Vec<GateStream> = [
+        GateStream { name: "FFortniteMainBranchObjectVersion",
+            value: versions.values[FORTNITE_MAIN_SLOT], descriptor_stream: true,
+            maximum: FORTNITE_MAIN_LATEST },
+        GateStream { name: "FFortniteSeasonBranchObjectVersion",
+            value: versions.values[FORTNITE_SEASON_SLOT], descriptor_stream: true,
+            maximum: FORTNITE_SEASON_LATEST },
+        GateStream { name: "FUE5ReleaseStreamObjectVersion",
+            value: versions.values[UE5_RELEASE_SLOT], descriptor_stream: true,
+            maximum: UE5_RELEASE_LATEST },
+        GateStream { name: "FUE5MainStreamObjectVersion",
+            value: versions.values[UE5_MAIN_SLOT], descriptor_stream: true,
+            maximum: UE5_MAIN_LATEST },
+        GateStream { name: "FUE5SpecialProjectStreamObjectVersion",
+            value: versions.values[UE5_SPECIAL_SLOT], descriptor_stream: false,
+            maximum: UE5_SPECIAL_PROJECT_LATEST },
+        GateStream { name: "FFortniteReleaseBranchCustomObjectVersion",
+            value: versions.values[FORTNITE_RELEASE_SLOT], descriptor_stream: false,
+            maximum: FORTNITE_RELEASE_LATEST },
+        GateStream { name: "FReleaseObjectVersion",
+            value: versions.values[RELEASE_SLOT], descriptor_stream: false,
+            maximum: RELEASE_LATEST },
+        GateStream { name: "FEditorObjectVersion",
+            value: versions.values[EDITOR_SLOT], descriptor_stream: false,
+            maximum: EDITOR_LATEST },
+        GateStream { name: "FBlueprintsObjectVersion",
+            value: versions.values[BLUEPRINTS_SLOT], descriptor_stream: false,
+            maximum: BLUEPRINTS_LATEST },
+        GateStream { name: "FCoreObjectVersion",
+            value: versions.values[CORE_SLOT], descriptor_stream: false,
+            maximum: CORE_LATEST },
+        GateStream { name: "WorldSettingVer",
+            value: versions.values[WORLD_SETTING_SLOT], descriptor_stream: false,
+            maximum: WORLD_SETTING_LATEST },
+    ]
     for stream in streams {
-        if !stream.present {
+        let .Some(value) = stream.value else {
             if require_descriptor_streams && stream.descriptor_stream {
                 return .Err(gate_error(
                     "World Partition descriptor gate stream ${stream.name} is missing; refusing to guess an older descriptor branch without a stored gate value"))
             }
-        } else if stream.value < 0 {
+            continue
+        }
+        if value < 0 {
             return .Err(gate_error(
-                "World Partition gate stream ${stream.name} has a negative stored value ${stream.value}"))
-        } else if stream.descriptor_stream && stream.value > stream.maximum {
+                "World Partition gate stream ${stream.name} has a negative stored value $value"))
+        }
+        if stream.descriptor_stream && value > stream.maximum {
             return .Err(gate_error(
-                "World Partition gate stream ${stream.name} value ${stream.value} exceeds the highest documented gate ${stream.maximum}"))
+                "World Partition gate stream ${stream.name} value $value exceeds the highest documented gate ${stream.maximum}"))
         }
     }
     .Ok(())

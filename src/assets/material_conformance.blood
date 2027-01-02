@@ -135,7 +135,7 @@ pub fn MaterialExpressionInput.input_name_ref(input: MaterialExpressionInput)
 
 pub fn MaterialExpressionInput.legacy_input_name_utf8(input: MaterialExpressionInput) -> str {
     match input.input_name {
-        .LegacyUtf8(text) => text
+        .LegacyUtf8(text) => text.clone()
         .FName(_) => ""
     }
 }
@@ -487,13 +487,13 @@ pub fn MaterialExpressionInput.decode(swapped: bool, data: [u8], gates: Material
     let reader = make_reader(swapped, data)
     let expression_ref = reader.read_i32()?
     let output_index = reader.read_i32()?
-    let input_name = if gates.framework_pins_store_fname {
-        .FName(reader.read_fname()?)
+    let input_name: MaterialInputName = if gates.framework_pins_store_fname {
+        MaterialInputName.FName(reader.read_fname()?)
     } else {
         // shortcut: legacy InputName FStrings are decoded as UTF-8 text only; re-encode from that text.
         let legacy = libuasset.property.fstring.read_fstring(mut reader,
             DEFAULT_MAX_INPUT_NAME_CHARACTERS)?
-        .LegacyUtf8(legacy.text)
+        MaterialInputName.LegacyUtf8(legacy.text)
     }
     let masks = Vec.with_capacity<i32>(EXPRESSION_INPUT_MASK_COUNT)
     for _mask_index in 0..EXPRESSION_INPUT_MASK_COUNT {
@@ -816,11 +816,11 @@ pub fn MaterialShaderMapResourcePrefix.decode(swapped: bool, data: [u8])
     -> MaterialShaderMapResourcePrefix fails { libuasset.core.error.Error } {
     let reader = make_reader(swapped, data)
     let b_cooked = read_bool32(mut reader, "Shader map resource bCooked is invalid")?
-    let state = if b_cooked {
+    let state: MaterialShaderMapResourceState = if b_cooked {
         let b_valid = read_bool32(mut reader, "Shader map resource bValid is invalid")?
-        .Cooked { b_valid }
+        MaterialShaderMapResourceState.Cooked { b_valid }
     } else {
-        .NotCooked
+        MaterialShaderMapResourceState.NotCooked
     }
     MaterialShaderMapResourcePrefix { state, consumed: reader.position() }
 }
@@ -928,13 +928,13 @@ pub fn MaterialNativeTailDecode.decode(swapped: bool, data: [u8], gates: Materia
         return result
     }
     let maps = MaterialShaderMapContainer.decode(swapped, data, limits)?
+    let position = maps.consumed
     result.shader_maps = .Some(maps)
-    let position = result.shader_maps.consumed
     if gates.legacy_interface_cached_data_window {
         let reader = make_reader(swapped, data[position..data.len()])
         let legacy = read_bool32(mut reader, "Legacy local cached-expression bool is invalid")?
         result.legacy_cached_bool = .Some(legacy)
-        position += reader.position()
+        position = position + reader.position()
         if legacy {
             result.legacy_cached_payload_offset = .Some(position)
             result.consumed = position
@@ -947,7 +947,7 @@ pub fn MaterialNativeTailDecode.decode(swapped: bool, data: [u8], gates: Materia
         let reader = make_reader(swapped, data[position..data.len()])
         result.force_nanite_usage = .Some(read_bool32(mut reader,
             "bForceNaniteUsage bool is truncated or invalid")?)
-        position += reader.position()
+        position = position + reader.position()
     }
     result.consumed = position
     result.opaque_tail_offset = position
@@ -966,15 +966,15 @@ pub fn MaterialNativeTailDecode.encode(tail: MaterialNativeTailDecode, swapped: 
     if tail.shader_maps is .None {
         writer.write_i32(0)
     } else {
-        let maps = tail.shader_maps
+        let maps = tail.shader_maps ?? MaterialShaderMapContainer {}
         let packed = Vec.new<u8>()
         for resource_index in 0..maps.resources.len() {
             let resource = maps.resources[resource_index]
             packed.push_bytes(resource.view_of())
         }
         let encoded = MaterialShaderMapContainerWrite.encode(MaterialShaderMapContainerWrite {
-            names: maps.names,
-            locations: maps.locations,
+            names: maps.names.clone(),
+            locations: maps.locations.clone(),
             packed_bytes: packed,
         }, swapped, limits)?
         writer.write_bytes(encoded.view_of())

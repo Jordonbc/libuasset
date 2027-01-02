@@ -211,8 +211,11 @@ pub fn extract_nodes_refs(entries: [libuasset.blueprint.reflected.ReflectedTagEn
     -> Result<Vec<i32>, libuasset.core.error.Error> {
     try {
         let entry = entries[position]
-        let tree = entry.decoded_root() ?? fail graph_error(.UnsupportedOperation,
-            "Graph Nodes property is not a decoded ObjectProperty reference array")
+        let tree = match entry.decoded_root() {
+            .Some(value) => value
+            .None => fail graph_error(.UnsupportedOperation,
+                "Graph Nodes property is not a decoded ObjectProperty reference array")
+        }
         if tree.nodes.len() == 0 || tree.nodes[0].category != .Array ||
             !array_tag_is_object_array(entry.tag, names) {
             fail graph_error(.UnsupportedOperation,
@@ -586,7 +589,10 @@ priv fn graph_error(code: libuasset.core.error.ErrorCode, message: str)
 priv fn extract_bool(entries: [libuasset.blueprint.reflected.ReflectedTagEntry],
     field: libuasset.blueprint.reflected.ReflectedField) -> Option<bool> {
     if field_entry_index(entries, field) is .Some(position) {
-        let root = entries[position].decoded_root() ?? return .None
+        let root = match entries[position].decoded_root() {
+            .Some(value) => value
+            .None => return .None
+        }
         if root.nodes.len() == 0 || root.nodes[0].category != .Bool { return .None }
         return .Some(root.nodes[0].bool_value)
     }
@@ -596,7 +602,10 @@ priv fn extract_bool(entries: [libuasset.blueprint.reflected.ReflectedTagEntry],
 priv fn extract_ref(entries: [libuasset.blueprint.reflected.ReflectedTagEntry],
     field: libuasset.blueprint.reflected.ReflectedField) -> Option<i32> {
     if field_entry_index(entries, field) is .Some(position) {
-        let root = entries[position].decoded_root() ?? return .None
+        let root = match entries[position].decoded_root() {
+            .Some(value) => value
+            .None => return .None
+        }
         if root.nodes.len() == 0 || !root.nodes[0].has_package_index { return .None }
         return .Some(root.nodes[0].package_index)
     }
@@ -624,7 +633,10 @@ priv fn extract_object_ref_array(entries: [libuasset.blueprint.reflected.Reflect
     package: libuasset.package.Package) -> Option<Vec<i32>> {
     if field_entry_index(entries, field) is .Some(position) {
         let entry = entries[position]
-        let tree = entry.decoded_root() ?? return .None
+        let tree = match entry.decoded_root() {
+            .Some(value) => value
+            .None => return .None
+        }
         if tree.nodes.len() == 0 || tree.nodes[0].category != .Array { return .None }
         if !array_tag_is_object_array(entry.tag, package.names) { return .None }
         let child_indices = value_child_indices(tree, 0)

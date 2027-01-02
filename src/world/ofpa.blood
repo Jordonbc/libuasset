@@ -70,17 +70,53 @@ pub enum PackageKind {
 
 /// Full classification of one OFPA package path with owned string components.
 pub struct PathClassification {
-    pub kind: PackageKind = .None
-    pub scheme: PackagingScheme = .Original
-    pub has_scheme: bool = false
-    pub prefix: str = ""
-    pub base_filename: str = ""
-    pub is_external_objects: bool = false
-    pub has_edl_guid: bool = false
-    pub edl_guid: str = ""
-    pub has_content_bundle_guid: bool = false
-    pub content_bundle_guid: str = ""
-    pub malformed_prefix_guid: bool = false
+    priv kind: PackageKind = .None
+    priv scheme: PackagingScheme = .Original
+    priv has_scheme: bool = false
+    priv prefix: str = ""
+    priv base_filename: str = ""
+    priv is_external_objects: bool = false
+    priv edl_guid: Option<str> = .None
+    priv content_bundle_guid: Option<str> = .None
+    priv malformed_prefix_guid: bool = false
+}
+
+/// Borrowed classification view used by callers that only need path facts.
+pub fn PathClassification.kind(classification: PathClassification) -> PackageKind {
+    classification.kind
+}
+
+pub fn PathClassification.scheme(classification: PathClassification) -> PackagingScheme {
+    classification.scheme
+}
+
+pub fn PathClassification.has_scheme(classification: PathClassification) -> bool {
+    classification.has_scheme
+}
+
+pub fn PathClassification.prefix(classification: PathClassification) -> str {
+    classification.prefix
+}
+
+pub fn PathClassification.base_filename(classification: PathClassification) -> str {
+    classification.base_filename
+}
+
+pub fn PathClassification.is_external_objects(classification: PathClassification) -> bool {
+    classification.is_external_objects
+}
+
+pub fn PathClassification.edl_guid(classification: PathClassification) -> Option<str> {
+    classification.edl_guid
+}
+
+pub fn PathClassification.content_bundle_guid(classification: PathClassification)
+    -> Option<str> {
+    classification.content_bundle_guid
+}
+
+pub fn PathClassification.malformed_prefix_guid(classification: PathClassification) -> bool {
+    classification.malformed_prefix_guid
 }
 
 /// Result of validating one external package path against a canonical actor path.
@@ -92,8 +128,16 @@ pub struct ExternalPackageValidation {
 /// Allowed external loading flags derived from tag presence.
 @derive(Copy, Eq, Show)
 pub struct LoadingAllowance {
-    pub allow_external_objects: bool = true
-    pub allow_external_folders: bool = true
+    priv allow_external_objects: bool = true
+    priv allow_external_folders: bool = true
+}
+
+pub fn LoadingAllowance.allow_external_objects(allowance: LoadingAllowance) -> bool {
+    allowance.allow_external_objects
+}
+
+pub fn LoadingAllowance.allow_external_folders(allowance: LoadingAllowance) -> bool {
+    allowance.allow_external_folders
 }
 
 priv fn error(code: libuasset.core.error.ErrorCode, section: str, message: str)
@@ -195,8 +239,8 @@ pub fn classify_package_path(path: str)
             if guid_end == path.len() || guid_end == guid_begin || guid_end + 1 >= path.len() {
                 classification.malformed_prefix_guid = true
             } else {
-                classification.has_content_bundle_guid = true
-                classification.content_bundle_guid = slice_text(path, guid_begin, guid_end)
+                classification.content_bundle_guid = .Some(slice_text(path,
+                    guid_begin, guid_end))
             }
         } else if is_edl {
             classification.kind = .Edl
@@ -207,8 +251,7 @@ pub fn classify_package_path(path: str)
             if guid_end == path.len() || guid_end == guid_begin || guid_end + 1 >= path.len() {
                 classification.malformed_prefix_guid = true
             } else {
-                classification.has_edl_guid = true
-                classification.edl_guid = slice_text(path, guid_begin, guid_end)
+                classification.edl_guid = .Some(slice_text(path, guid_begin, guid_end))
             }
         }
     }
@@ -216,7 +259,7 @@ pub fn classify_package_path(path: str)
 }
 
 /// Appends a slash-separated scheme-specific key split.
-pub fn append_key_split(mut out: str, key: str, scheme: PackagingScheme) {
+pub fn PackagingScheme.append_key_split(scheme: PackagingScheme, mut out: str, key: str) {
     if scheme == .Original {
         out.push(slice_text(key, 0, ORIGINAL_FOLDER_END))
         out.push(SLASH)
@@ -230,6 +273,11 @@ pub fn append_key_split(mut out: str, key: str, scheme: PackagingScheme) {
         out.push(SLASH)
         out.push(slice_text(key, REDUCED_MID_END, key.len()))
     }
+}
+
+/// Convenience wrapper over PackagingScheme.append_key_split.
+pub fn append_key_split(mut out: str, key: str, scheme: PackagingScheme) {
+    scheme.append_key_split(mut out, key)
 }
 
 /// Lowercases ASCII code units while leaving non-ASCII code units unchanged.
@@ -360,18 +408,18 @@ priv fn reconstruct_actor_path(classification: PathClassification)
     let after_root = slice_text(prefix, root_pos.to_u64() + root.len() + 1, prefix.len())
     let relative = after_root.clone()
     if classification.kind == .ContentBundle {
-        if !classification.has_content_bundle_guid {
+        let .Some(bundle_guid) = classification.content_bundle_guid else {
             return .Err(error(.MalformedStructure, VALIDATION_SECTION,
                 "Content-bundle path has no GUID segment"))
         }
-        let skip = CONTENT_BUNDLE_TAG.len() + 1 + classification.content_bundle_guid.len() + 1
+        let skip = CONTENT_BUNDLE_TAG.len() + 1 + bundle_guid.len() + 1
         relative = slice_text(after_root, std.num.min(skip, after_root.len()), after_root.len())
     } else if classification.kind == .Edl {
-        if !classification.has_edl_guid {
+        let .Some(edl_guid) = classification.edl_guid else {
             return .Err(error(.MalformedStructure, VALIDATION_SECTION,
                 "EDL path has no GUID segment"))
         }
-        let skip = EDL_TAG.len() + 1 + classification.edl_guid.len() + 1
+        let skip = EDL_TAG.len() + 1 + edl_guid.len() + 1
         relative = slice_text(after_root, std.num.min(skip, after_root.len()), after_root.len())
     }
     if relative.is_empty() {
@@ -413,7 +461,7 @@ pub fn validate_external_package_path(package_path: str, expected_actor_path: st
     }
     let key = actor_key_base36(actor_path)
     let expected = SLASH
-    append_key_split(mut expected, key, classification.scheme)
+    classification.scheme.append_key_split(mut expected, key)
     if package_path.len() < expected.len() ||
         slice_text(package_path, package_path.len() - expected.len(), package_path.len()) != expected {
         return .Err(error(.MalformedStructure, VALIDATION_SECTION,
