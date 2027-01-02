@@ -239,6 +239,35 @@ priv fn write_fname_value(index: u32) -> Vec<u8> {
     writer.take_bytes().into_vec()
 }
 
+priv fn unwrap_field(option: Option<DecodedField>) -> Result<DecodedField,
+    libuasset.core.error.Error> {
+    let .Some(field) = option else {
+        return .Err(libuasset.core.error.Error.new(.MalformedProperty, "Expected decoded field"))
+    }
+    .Ok(field)
+}
+
+priv fn vector_context(package: libuasset.package.Package) -> VectorDecodeContext {
+    VectorDecodeContext {
+        package,
+        byte_swapped: package.is_byte_swapped(),
+        wide_coordinates: package.summary_view().versions.ue5_at_least(
+            libuasset.core.versioning.UE5_LARGE_WORLD_COORDINATES),
+    }
+}
+
+priv fn narrow_package(package: libuasset.package.Package) -> libuasset.package.Package {
+    let parts = libuasset.package.Package.into_parts(package)
+    parts.summary.versions.ue5 = UE5_BELOW_LARGE_WORLD_COORDINATES
+    libuasset.package.Package.from_parts(parts)
+}
+
+priv fn byte_swapped_package(package: libuasset.package.Package) -> libuasset.package.Package {
+    let parts = libuasset.package.Package.into_parts(package)
+    parts.byte_swapped = true
+    libuasset.package.Package.from_parts(parts)
+}
+
 priv fn build_main_stream() -> Result<Vec<u8>, libuasset.core.error.Error> {
     let stream = libuasset.format.binary.Writer.new()
     stream.write_u8(ROOT_CONTROL_NONE)
@@ -588,15 +617,13 @@ test "decodes narrow wide swapped and named axis vectors" {
     let stream = build_main_stream()?
     let package = build_fixture_package(stream.view_of(), true, true)?
 
-    let narrow_package = package.clone()
-    narrow_package.summary.versions.ue5 = UE5_BELOW_LARGE_WORLD_COORDINATES
     let narrow_writer = libuasset.format.binary.Writer.new()
     narrow_writer.write_u32(NARROW_VECTOR_X_BITS)
     narrow_writer.write_u32(NARROW_VECTOR_Y_BITS)
     narrow_writer.write_u32(NARROW_VECTOR_Z_BITS)
     let narrow_bytes = narrow_writer.take_bytes().into_vec()
     let narrow_tree = build_vector_tree(narrow_bytes, NARROW_VECTOR_BYTES)
-    let narrow = value_vector(narrow_package, narrow_tree)?
+    let narrow = value_vector(vector_context(narrow_package(package.clone())), narrow_tree)?
     assert narrow.x == VECTOR_X_VALUE
     assert narrow.y == 2.25
     assert narrow.z == VECTOR_Z_VALUE
@@ -607,25 +634,24 @@ test "decodes narrow wide swapped and named axis vectors" {
     wide_writer.write_u64(WIDE_VECTOR_Z_BITS)
     let wide_bytes = wide_writer.take_bytes().into_vec()
     let wide_tree = build_vector_tree(wide_bytes, WIDE_VECTOR_BYTES)
-    let wide = value_vector(package, wide_tree)?
+    let wide = value_vector(vector_context(package), wide_tree)?
     assert wide.x == VECTOR_X_VALUE
     assert wide.y == VECTOR_Y_VALUE
     assert wide.z == VECTOR_Z_VALUE
 
-    let swapped_package = package.clone()
-    swapped_package.byte_swapped = true
     let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
     swapped_writer.write_u64(WIDE_VECTOR_X_BITS)
     swapped_writer.write_u64(WIDE_VECTOR_Y_BITS)
     swapped_writer.write_u64(WIDE_VECTOR_Z_BITS)
     let swapped_bytes = swapped_writer.take_bytes().into_vec()
     let swapped_tree = build_vector_tree(swapped_bytes, WIDE_VECTOR_BYTES)
-    let swapped = value_vector(swapped_package, swapped_tree)?
+    let swapped = value_vector(vector_context(byte_swapped_package(package.clone())),
+        swapped_tree)?
     assert swapped.x == VECTOR_X_VALUE
     assert swapped.y == VECTOR_Y_VALUE
     assert swapped.z == VECTOR_Z_VALUE
 
-    let named = value_vector(package, build_named_axis_tree())?
+    let named = value_vector(vector_context(package.clone()), build_named_axis_tree())?
     assert named.x == NAMED_VECTOR_X
     assert named.y == NAMED_VECTOR_Y
     assert named.z == NAMED_VECTOR_Z
@@ -633,7 +659,7 @@ test "decodes narrow wide swapped and named axis vectors" {
     let unsupported_nodes: Vec<libuasset.property.values.ValueNode> = []
     unsupported_nodes.push(libuasset.property.values.ValueNode { category: .Integer })
     let unsupported_tree = libuasset.property.values.ValueTree { nodes: unsupported_nodes }
-    let unsupported_code = match value_vector(package, unsupported_tree) {
+    let unsupported_code = match value_vector(vector_context(package), unsupported_tree) {
         .Ok(_) => libuasset.core.error.ErrorCode.Internal
         .Err(error) => error.code
     }
@@ -687,12 +713,11 @@ test "decodes component wire and guid wire with byte swapping" {
     let guid = decode_guid_wire(package, guid_bytes.view_of())?
     assert guid == expected_guid
 
-    let swapped_package = package.clone()
-    swapped_package.byte_swapped = true
     let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
     swapped_writer.write_guid(expected_guid)
     let swapped_bytes = swapped_writer.take_bytes().into_vec()
-    let swapped_guid = decode_guid_wire(swapped_package, swapped_bytes.view_of())?
+    let swapped_guid = decode_guid_wire(byte_swapped_package(package.clone()),
+        swapped_bytes.view_of())?
     assert swapped_guid == expected_guid
 
     let short_code = match decode_guid_wire(package,

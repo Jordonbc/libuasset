@@ -527,13 +527,14 @@ pub fn uasset_package_get_metadata(handle: u64, mut out_flags: u32,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    out_flags = package.summary.package_flags
-    out_effective_flags = package.summary.effective_flags()
-    out_ue4 = package.summary.versions.ue4
-    out_ue5 = package.summary.versions.ue5
-    out_name_count = libuasset.package.name_count(package).to_u32()
-    out_import_count = libuasset.package.import_count(package).to_u32()
-    out_export_count = libuasset.package.export_count(package).to_u32()
+    let summary = package.summary_view()
+    out_flags = package.package_flags()
+    out_effective_flags = package.effective_flags()
+    out_ue4 = summary.versions.ue4
+    out_ue5 = summary.versions.ue5
+    out_name_count = package.name_count().to_u32()
+    out_import_count = package.import_count().to_u32()
+    out_export_count = package.export_count().to_u32()
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
@@ -550,7 +551,7 @@ pub fn uasset_package_find_name(handle: u64, name: std.ffi.CStr, mut out_result:
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let match_result = libuasset.package.find_name(package, read_cstr(name))
+    let match_result = package.find_name(read_cstr(name))
     out_result = if match_result.match_count == 0 {
         LOOKUP_ABSENT
     } else if match_result.match_count == 1 {
@@ -578,7 +579,7 @@ pub fn uasset_package_name_at(handle: u64, index: u32, mut buffer: [u8],
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let resolved_result = libuasset.package.name_at(package, index.to_u64())
+    let resolved_result = package.name_at(index.to_u64())
     let .Ok(resolved) = resolved_result else {
         let _ignored = put_package(handle, move package)
         write_bounded(mut message, "Name index is outside name table")
@@ -602,8 +603,7 @@ pub fn uasset_package_write_memory(handle: u64, mut buffer: [u8], mut out_size: 
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let written_result = libuasset.package.write_package_memory(package,
-        libuasset.package.WriteOptions.new())
+    let written_result = package.write_memory(libuasset.package.WriteOptions.new())
     let .Ok(written) = written_result else {
         let _ignored = put_package(handle, move package)
         write_bounded(mut message, "Package serialization failed")
@@ -635,7 +635,7 @@ pub fn uasset_package_validate(handle: u64, verify_saved_hash: u8, mut message: 
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let validation = libuasset.package.validate_package(package, verify_saved_hash != 0)
+    let validation = package.validate(verify_saved_hash != 0)
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during validation")
         return STATUS_INTERNAL
@@ -662,7 +662,7 @@ pub fn uasset_package_find_object_by_name(handle: u64, name: std.ffi.CStr,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let lookup = libuasset.package.find_object_by_name(package, read_cstr(name))
+    let lookup = package.find_object_by_name(read_cstr(name))
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
@@ -680,7 +680,7 @@ pub fn uasset_package_find_object_by_path(handle: u64, path: std.ffi.CStr,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let lookup = libuasset.package.find_object_by_path(package, read_cstr(path))
+    let lookup = package.find_object_by_path(read_cstr(path))
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
@@ -697,8 +697,7 @@ pub fn uasset_package_resolve_name(handle: u64, name_index: u32, number: u32,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let resolved = libuasset.package.resolve_name(package,
-        libuasset.format.binary.NameRef { index: name_index, number })
+    let resolved = package.resolve_name(libuasset.format.binary.NameRef { index: name_index, number })
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
@@ -714,7 +713,7 @@ pub fn uasset_package_resolve_object_path(handle: u64, raw_index: i32,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let resolved = libuasset.package.resolve_object_path(package, raw_index)
+    let resolved = package.resolve_object_path(raw_index)
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
@@ -730,7 +729,7 @@ pub fn uasset_package_resolve_export_path(handle: u64, export_index: u64,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let resolved = libuasset.package.resolve_export_path(package, export_index)
+    let resolved = package.resolve_export_path(export_index)
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
