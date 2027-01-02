@@ -68,10 +68,27 @@ pub struct InspectedProperty {
     pub skipped_serialize: bool = false
     pub binary_or_native_serialize: bool = false
     pub has_unknown_flags: bool = false
-    pub value_decode_status: Option<libuasset.core.error.ErrorCode> = .None
-    pub has_decoded_value: bool = false
-    pub raw_value_bytes: Vec<u8> = []
-    pub decoded_value: Option<libuasset.property.values.ValueTree> = .None
+    value_decode_status: Option<libuasset.core.error.ErrorCode> = .None
+    raw_value_bytes: Vec<u8> = []
+    decoded_value: Option<libuasset.property.values.ValueTree> = .None
+}
+
+pub fn InspectedProperty.value_decode_status(property: InspectedProperty)
+    -> Option<libuasset.core.error.ErrorCode> {
+    property.value_decode_status
+}
+
+pub fn InspectedProperty.has_decoded_value(property: InspectedProperty) -> bool {
+    property.decoded_value.is_some()
+}
+
+pub fn InspectedProperty.raw_value_bytes(property: InspectedProperty) -> [u8] {
+    property.raw_value_bytes.view_of()
+}
+
+pub fn InspectedProperty.decoded_value(property: InspectedProperty)
+    -> Option<libuasset.property.values.ValueTree> {
+    property.decoded_value
 }
 
 /// Row framing and raw byte range relative to the Data section.
@@ -92,32 +109,121 @@ pub struct InspectedRow {
 /// Owned read-only report for one UDataTable export; all offsets are payload-relative
 /// except raw_offset/raw_size on rows, which are Data-section-relative.
 pub struct DataTableInspection {
-    pub export_index: u64 = 0
+    export_index: u64 = 0
     pub class_path: str = ""
-    pub flags: u32 = 0
-    pub property_count: u32 = 0
-    pub unclassified_property_count: u32 = 0
-    pub row_count: u32 = 0
-    pub row_struct_property_ordinal: u32 = 0
-    pub row_struct_path_name_ordinal: u32 = 0
-    pub row_struct_name_deprecated_ordinal: u32 = 0
+    flags: u32 = 0
+    row_struct_property_ordinal: u32 = 0
+    row_struct_path_name_ordinal: u32 = 0
+    row_struct_name_deprecated_ordinal: u32 = 0
     /// None is UASSET_OK.
-    pub rows_decode_status: Option<libuasset.core.error.ErrorCode> = .None
-    pub row_struct_package_index: i32 = 0
-    pub num_rows: i32 = 0
-    pub data_section_offset: u64 = 0
-    pub data_section_size: u64 = 0
-    pub has_row_struct: bool = false
-    pub row_struct_is_null: bool = false
-    pub row_struct_is_reference: bool = false
-    pub has_row_struct_path_name: bool = false
-    pub has_row_struct_name_deprecated: bool = false
-    pub legacy_gate_unresolved: bool = false
-    pub data_section_preserved: bool = false
-    pub rows_framing_valid: bool = false
+    rows_decode_status: Option<libuasset.core.error.ErrorCode> = .None
+    row_struct_package_index: i32 = 0
+    num_rows: i32 = 0
+    data_section_offset: u64 = 0
+    data_section_size: u64 = 0
+    row_struct_is_reference: bool = false
+    row_struct_is_null: bool = false
+    legacy_gate_unresolved: bool = false
+    has_row_struct_path_name: bool = false
+    has_row_struct_name_deprecated: bool = false
+    rows_framing_valid: bool = false
     pub properties: Vec<InspectedProperty> = []
     pub rows: Vec<InspectedRow> = []
-    pub data_section_bytes: Vec<u8> = []
+    data_section_bytes: Vec<u8> = []
+}
+
+pub fn DataTableInspection.export_index(report: DataTableInspection) -> u64 {
+    report.export_index
+}
+
+pub fn DataTableInspection.flags(report: DataTableInspection) -> u32 {
+    report.flags
+}
+
+pub fn DataTableInspection.row_struct_property_ordinal(report: DataTableInspection) -> u32 {
+    report.row_struct_property_ordinal
+}
+
+pub fn DataTableInspection.row_struct_path_name_ordinal(report: DataTableInspection) -> u32 {
+    report.row_struct_path_name_ordinal
+}
+
+pub fn DataTableInspection.row_struct_name_deprecated_ordinal(report: DataTableInspection) -> u32 {
+    report.row_struct_name_deprecated_ordinal
+}
+
+pub fn DataTableInspection.rows_decode_status(report: DataTableInspection)
+    -> Option<libuasset.core.error.ErrorCode> {
+    report.rows_decode_status
+}
+
+pub fn DataTableInspection.row_struct_package_index(report: DataTableInspection) -> i32 {
+    report.row_struct_package_index
+}
+
+pub fn DataTableInspection.num_rows(report: DataTableInspection) -> i32 {
+    report.num_rows
+}
+
+pub fn DataTableInspection.data_section_offset(report: DataTableInspection) -> u64 {
+    report.data_section_offset
+}
+
+pub fn DataTableInspection.data_section_size(report: DataTableInspection) -> u64 {
+    report.data_section_size
+}
+
+pub fn DataTableInspection.property_count(report: DataTableInspection) -> u32 {
+    report.properties.len().to_u32()
+}
+
+pub fn DataTableInspection.unclassified_property_count(report: DataTableInspection) -> u32 {
+    let count: u32 = 0
+    for property in report.properties {
+        if property.role == .Unclassified { count += 1 }
+    }
+    count
+}
+
+pub fn DataTableInspection.row_count(report: DataTableInspection) -> u32 {
+    report.rows.len().to_u32()
+}
+
+pub fn DataTableInspection.has_row_struct(report: DataTableInspection) -> bool {
+    (report.flags & FLAG_ROW_STRUCT_PRESENT) != 0
+}
+
+pub fn DataTableInspection.has_row_struct_path_name(report: DataTableInspection) -> bool {
+    report.has_row_struct_path_name
+}
+
+pub fn DataTableInspection.has_row_struct_name_deprecated(report: DataTableInspection) -> bool {
+    report.has_row_struct_name_deprecated
+}
+
+pub fn DataTableInspection.row_struct_is_reference(report: DataTableInspection) -> bool {
+    report.row_struct_is_reference
+}
+
+pub fn DataTableInspection.row_struct_is_null(report: DataTableInspection) -> bool {
+    report.row_struct_is_null
+}
+
+pub fn DataTableInspection.rows_framing_valid(report: DataTableInspection) -> bool {
+    report.rows_framing_valid
+}
+
+pub fn DataTableInspection.data_section_preserved(report: DataTableInspection) -> bool {
+    (report.flags & FLAG_DATA_SECTION_PRESENT) != 0
+}
+
+pub fn DataTableInspection.legacy_gate_unresolved(report: DataTableInspection) -> bool {
+    report.legacy_gate_unresolved
+}
+
+/// Returns the exact retained custom Data section bytes including NumRows.
+pub fn DataTableInspection.data_section_bytes(report: DataTableInspection) -> Vec<u8> {
+    report.data_section_bytes.clone()
 }
 
 @derive(Copy, Eq, Show)
@@ -127,25 +233,11 @@ priv struct DataSectionHeader {
     pub data_size: u64 = 0
 }
 
-@derive(Copy, Eq)
-priv struct LazyGuidMarker {
-    pub end_offset: u64 = 0
-    pub has_guid: bool = false
-}
-
 priv fn inspection_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
     -> libuasset.core.error.Error {
     libuasset.core.error.Error.with_offset(
         libuasset.core.error.Error.with_section(
             libuasset.core.error.Error.new(code, message), SECTION), offset)
-}
-
-priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
-    let copied = Vec.with_capacity<u8>(bytes.len())
-    for byte_value in bytes {
-        copied.push(byte_value)
-    }
-    copied
 }
 
 priv fn set_flag(flags: u32, condition: bool, bit: u32) -> u32 {
@@ -154,38 +246,34 @@ priv fn set_flag(flags: u32, condition: bool, bit: u32) -> u32 {
 
 /// Reads the optional 32-bit lazy GUID annotation after the script range.
 priv fn read_lazy_guid_marker(payload: [u8], end_offset: u64, byte_swapped: bool)
-    -> Result<LazyGuidMarker, libuasset.core.error.Error> {
-    try {
-        if end_offset > payload.len() || INT32_WIRE_BYTES > payload.len() - end_offset {
-            fail inspection_error(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(payload)
-        reader.set_byte_swapped(byte_swapped)
-        reader.seek(end_offset)?
-        let marker = reader.read_u32() catch {
-            _ => fail inspection_error(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        if marker != LAZY_GUID_MARKER_FALSE && marker != LAZY_GUID_MARKER_TRUE {
-            fail inspection_error(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        if marker == LAZY_GUID_MARKER_FALSE {
-            return .Ok(LazyGuidMarker { end_offset: reader.position(), has_guid: false })
-        }
-        let guid = reader.read_guid() catch {
-            _ => fail inspection_error(.MalformedProperty,
-                "Truncated UObject lazy GUID annotation", end_offset)
-        }
-        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
-            fail inspection_error(.MalformedProperty,
-                "UObject lazy GUID annotation is zero", end_offset)
-        }
-        .Ok(LazyGuidMarker { end_offset: reader.position(), has_guid: true })
-    } catch {
-        error => .Err(error)
+    -> u64 fails { libuasset.core.error.Error } {
+    if end_offset > payload.len() || INT32_WIRE_BYTES > payload.len() - end_offset {
+        fail inspection_error(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
     }
+    let reader = libuasset.format.binary.Reader.from_bytes(payload)
+    reader.set_byte_swapped(byte_swapped)
+    reader.seek(end_offset)?
+    let marker = reader.read_u32() catch {
+        _ => fail inspection_error(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if marker != LAZY_GUID_MARKER_FALSE && marker != LAZY_GUID_MARKER_TRUE {
+        fail inspection_error(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if marker == LAZY_GUID_MARKER_FALSE {
+        return reader.position()
+    }
+    let guid = reader.read_guid() catch {
+        _ => fail inspection_error(.MalformedProperty,
+            "Truncated UObject lazy GUID annotation", end_offset)
+    }
+    if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+        fail inspection_error(.MalformedProperty,
+            "UObject lazy GUID annotation is zero", end_offset)
+    }
+    reader.position()
 }
 
 /// Decodes NumRows at the native tail offset; data_size is the remaining payload.
@@ -247,7 +335,7 @@ priv fn inspect_property(package: libuasset.package.Package,
                 "DataTable tagged property value exceeds export payload", value_offset)
         }
         let raw_value: Vec<u8> = if tag.has_value_bytes {
-            copy_bytes(payload[value_offset..value_offset + tag.value_size])
+            payload[value_offset..value_offset + tag.value_size].to_vec()
         } else {
             []
         }
@@ -291,16 +379,13 @@ priv fn inspect_property(package: libuasset.package.Package,
             binary_or_native_serialize: tag.has_binary_or_native_serialize,
             has_unknown_flags: (tag.flags & libuasset.property.tags.TAG_FLAG_UNKNOWN_MASK) != 0,
             value_decode_status,
-            has_decoded_value: decoded_tree.is_some(),
             raw_value_bytes: raw_value,
             decoded_value: decoded_tree,
         }
-        if property.role == .RowStruct && !report.has_row_struct {
-            report.has_row_struct = true
+        if property.role == .RowStruct && !DataTableInspection.has_row_struct(report) {
             report.row_struct_property_ordinal = ordinal
             report.flags = set_flag(report.flags, true, FLAG_ROW_STRUCT_PRESENT)
-            if property.has_decoded_value && property.decoded_value is .Some(tree) &&
-                tree.nodes.len() > 0 {
+            if property.decoded_value is .Some(tree) && tree.nodes.len() > 0 {
                 let root = tree.nodes[0]
                 if root.category == .Reference && root.has_package_index {
                     report.row_struct_is_reference = true
@@ -312,14 +397,15 @@ priv fn inspect_property(package: libuasset.package.Package,
                     }
                 }
             }
-        } else if property.role == .RowStructPathName && !report.has_row_struct_path_name {
+        } else if property.role == .RowStructPathName &&
+            !DataTableInspection.has_row_struct_path_name(report) {
             report.has_row_struct_path_name = true
             report.row_struct_path_name_ordinal = ordinal
             report.legacy_gate_unresolved = true
             report.flags = set_flag(report.flags, true,
                 FLAG_ROW_STRUCT_PATH_NAME_PRESENT | FLAG_LEGACY_GATE_UNRESOLVED)
         } else if property.role == .RowStructNameDeprecated &&
-            !report.has_row_struct_name_deprecated {
+            !DataTableInspection.has_row_struct_name_deprecated(report) {
             report.has_row_struct_name_deprecated = true
             report.row_struct_name_deprecated_ordinal = ordinal
             report.legacy_gate_unresolved = true
@@ -344,14 +430,11 @@ priv fn inspect_rows(package: libuasset.package.Package,
         let payload = accessor.payload.view_of()
         let stream_base = accessor.stream_offset
         let stream_slice = payload[stream_base..payload.len()]
-        let frame_flags = libuasset.assets.data_table.DataTableFrameFlags {
-            byte_swapped: package.byte_swapped,
-            has_lazy_guid_marker: !is_cdo,
-        }
-        let parsed_result = libuasset.assets.data_table.parse_data_table_payload(stream_slice,
-            package.names, package.summary.versions.ue4, package.summary.versions.ue5,
-            frame_flags, parse_limits)
-        let rows_data = match parsed_result {
+        let decode_options = libuasset.assets.data_table.DataTableDecodeOptions.new(
+            package.names, package.summary.versions, parse_limits, package.byte_swapped,
+            !is_cdo)
+        let rows_data = match libuasset.assets.data_table.DataTableRows.parse(stream_slice,
+            decode_options) {
             .Ok(value) => value
             .Err(rows_error) => {
                 report.rows_decode_status = .Some(rows_error.code)
@@ -359,7 +442,7 @@ priv fn inspect_rows(package: libuasset.package.Package,
                 return .Ok(())
             }
         }
-        if stream_base + rows_data.header.data_offset != header.data_offset {
+        if stream_base + rows_data.header().data_offset() != header.data_offset {
             fail inspection_error(.MalformedStructure,
                 "DataTable row framing does not match the Data section", header.data_offset)
         }
@@ -398,7 +481,6 @@ priv fn inspect_rows(package: libuasset.package.Package,
         }
         let row_array_count = rows.len().to_u32()
         report.rows = rows
-        report.row_count = row_array_count
         report.rows_framing_valid = true
         report.rows_decode_status = .None
         report.flags = set_flag(report.flags, true, FLAG_ROWS_FRAMING_VALID)
@@ -410,22 +492,22 @@ priv fn inspect_rows(package: libuasset.package.Package,
 }
 
 /// Inspects one /Script/Engine.DataTable export with default budgets.
-pub fn inspect_data_table(package: libuasset.package.Package, export_index: u64)
+pub fn DataTableInspection.inspect(package: libuasset.package.Package, export_index: u64)
     -> Result<DataTableInspection, libuasset.core.error.Error> {
-    inspect_data_table_with_limits(package, export_index,
+    DataTableInspection.inspect_with_limits(package, export_index,
         libuasset.core.parse_limits.ParseLimits.new())
 }
 
-/// Bounded variant of inspect_data_table.
-pub fn inspect_data_table_with_limits(package: libuasset.package.Package, export_index: u64,
-    parse_limits: libuasset.core.parse_limits.ParseLimits)
+/// Bounded variant of DataTableInspection.inspect.
+pub fn DataTableInspection.inspect_with_limits(package: libuasset.package.Package,
+    export_index: u64, parse_limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<DataTableInspection, libuasset.core.error.Error> {
     try {
         if export_index >= package.exports.len() {
             fail inspection_error(.InvalidArgument, "Export index is out of range", 0)
         }
         let entry = package.exports.entries()[export_index]
-        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+        let class_path = package.resolve_object_path(entry.class_index)?
         if class_path != DATA_TABLE_CLASS_PATH {
             fail inspection_error(.UnsupportedOperation,
                 "Export class is not /Script/Engine.DataTable", 0)
@@ -453,29 +535,26 @@ pub fn inspect_data_table_with_limits(package: libuasset.package.Package, export
             let property_ordinal = report.properties.len().to_u32()
             let property = inspect_property(package, accessor, tag, property_ordinal,
                 value_limits, mut report)?
-            if property.role == .Unclassified {
-                report.unclassified_property_count += 1
-            }
             report.properties.push(property)
         }
-        report.property_count = report.properties.len().to_u32()
-        report.flags = set_flag(report.flags, report.unclassified_property_count != 0,
+        report.flags = set_flag(report.flags,
+            DataTableInspection.unclassified_property_count(report) != 0,
             FLAG_UNCLASSIFIED_PROPERTIES_PRESENT)
 
         let stream_end = accessor.stream_offset + accessor.stream_length
         let native_tail_offset = if is_cdo {
             stream_end
         } else {
-            read_lazy_guid_marker(accessor.payload.view_of(), stream_end,
-                package.byte_swapped)?.end_offset
+            read_lazy_guid_marker(accessor.payload.view_of(), stream_end, package.byte_swapped)?
         }
         let header = decode_data_section_header(accessor.payload.view_of(), native_tail_offset,
             package.byte_swapped, parse_limits)?
         report.num_rows = header.num_rows
         report.data_section_offset = header.data_offset
         report.data_section_size = header.data_size
-        report.data_section_bytes = copy_bytes(
-            accessor.payload.view_of()[header.data_offset..header.data_offset + header.data_size])
+        report.data_section_bytes =
+            accessor.payload.view_of()[header.data_offset..header.data_offset + header.data_size]
+            .to_vec()
         report.data_section_preserved = true
         report.flags = set_flag(report.flags, true, FLAG_DATA_SECTION_PRESENT)
         inspect_rows(package, accessor, header, is_cdo, parse_limits, mut report)?
@@ -485,13 +564,8 @@ pub fn inspect_data_table_with_limits(package: libuasset.package.Package, export
     }
 }
 
-/// Number of top-level properties in wire order.
-pub fn property_count(report: DataTableInspection) -> u32 {
-    report.properties.len().to_u32()
-}
-
 /// Returns one top-level property by ordinal.
-pub fn property_at(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.property_at(report: DataTableInspection, ordinal: u32)
     -> Result<InspectedProperty, libuasset.core.error.Error> {
     if ordinal.to_u64() >= report.properties.len() {
         return .Err(inspection_error(.InvalidArgument, "Property ordinal is out of range", 0))
@@ -500,7 +574,7 @@ pub fn property_at(report: DataTableInspection, ordinal: u32)
 }
 
 /// Finds the first top-level property with the exact resolved name.
-pub fn find_property(report: DataTableInspection, name: str)
+pub fn DataTableInspection.find_property(report: DataTableInspection, name: str)
     -> Option<InspectedProperty> {
     for property in report.properties {
         if property.name_text == name {
@@ -511,16 +585,16 @@ pub fn find_property(report: DataTableInspection, name: str)
 }
 
 /// Returns the exact retained raw value bytes of one top-level property.
-pub fn property_raw_value(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.property_raw_value(report: DataTableInspection, ordinal: u32)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
-    let property = property_at(report, ordinal)?
+    let property = DataTableInspection.property_at(report, ordinal)?
     .Ok(property.raw_value_bytes)
 }
 
 /// Returns the canonical decoded value tree recorded for one top-level property.
-pub fn property_value(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.property_value(report: DataTableInspection, ordinal: u32)
     -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
-    let property = property_at(report, ordinal)?
+    let property = DataTableInspection.property_at(report, ordinal)?
     match property.decoded_value {
         .Some(tree) => .Ok(tree)
         .None => match property.value_decode_status {
@@ -532,13 +606,8 @@ pub fn property_value(report: DataTableInspection, ordinal: u32)
     }
 }
 
-/// Number of decoded row framing entries; zero when framing is unavailable.
-pub fn row_count(report: DataTableInspection) -> u32 {
-    report.rows.len().to_u32()
-}
-
 /// Returns one decoded row by ordinal.
-pub fn row_at(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.row_at(report: DataTableInspection, ordinal: u32)
     -> Result<InspectedRow, libuasset.core.error.Error> {
     if !report.rows_framing_valid || ordinal.to_u64() >= report.rows.len() {
         return .Err(inspection_error(.InvalidArgument, "Row ordinal is out of range", 0))
@@ -547,30 +616,23 @@ pub fn row_at(report: DataTableInspection, ordinal: u32)
 }
 
 /// Returns one decoded row's resolved name text.
-pub fn row_name(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.row_name(report: DataTableInspection, ordinal: u32)
     -> Result<str, libuasset.core.error.Error> {
-    let row = row_at(report, ordinal)?
+    let row = DataTableInspection.row_at(report, ordinal)?
     .Ok(row.name_text.clone())
 }
 
 /// Returns the exact 8-byte row name plus row tagged stream bytes.
-pub fn row_raw_bytes(report: DataTableInspection, ordinal: u32)
+pub fn DataTableInspection.row_raw_bytes(report: DataTableInspection, ordinal: u32)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        let row = row_at(report, ordinal)?
+        let row = DataTableInspection.row_at(report, ordinal)?
         if row.raw_offset > report.data_section_bytes.len() ||
             row.raw_size > report.data_section_bytes.len() - row.raw_offset {
             fail inspection_error(.MalformedStructure,
                 "Row raw range exceeds retained Data section", row.raw_offset)
         }
         let start = row.raw_offset
-        .Ok(copy_bytes(report.data_section_bytes[start..start + row.raw_size]))
-    } catch {
-        error => .Err(error)
+        .Ok(report.data_section_bytes[start..start + row.raw_size].to_vec())
     }
-}
-
-/// Returns the exact retained custom Data section bytes including NumRows.
-pub fn data_section_bytes(report: DataTableInspection) -> Vec<u8> {
-    report.data_section_bytes.clone()
 }

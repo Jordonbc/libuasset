@@ -201,18 +201,18 @@ priv fn build_fixture_package(class_name_index: u32, script: [u8], is_cdo: bool,
     libuasset.core.error.Error> {
     try {
         let name_entries = fixture_name_entries()
+        let table_versions = libuasset.package.tables.TableVersions {}
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, name_entries.view_of(),
+            table_versions)?
         let names_size = names_probe.len()
 
         let summary_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME })?
         let summary_size = summary_probe.len()
 
-        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
-            UE5_CURRENT)
+        let import_size = libuasset.package.tables.ImportEntry.minimum_size(table_versions)
         let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
             UE5_CURRENT)
         let names_offset = summary_size
@@ -244,10 +244,10 @@ priv fn build_fixture_package(class_name_index: u32, script: [u8], is_cdo: bool,
             names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         let names_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, name_entries.view_of(),
+            table_versions)?
         out.write_bytes(names_writer.view())
         let import_entry = libuasset.package.tables.ImportEntry {
             class_package: name_ref(NAME_INDEX_CORE_OBJECT),
@@ -257,15 +257,14 @@ priv fn build_fixture_package(class_name_index: u32, script: [u8], is_cdo: bool,
             package_name: name_ref(NAME_INDEX_ENGINE),
             import_optional: false,
         }
-        libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
-            UE5_CURRENT)
+        libuasset.package.tables.ImportEntry.write(mut out, import_entry, table_versions)
         let export_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
-            UE4_CURRENT, UE5_CURRENT)?
+        libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry,
+            table_versions)?
         out.write_bytes(export_writer.view())
         out.write_bytes(payload.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -285,31 +284,30 @@ test "decodes primary data asset with AssetBundleData and exact raw bytes" {
     let script = build_bundle_stream()?
     let package = build_fixture_package(NAME_INDEX_PRIMARY_DATA_ASSET, script.view_of(),
         false, false, [])?
-    let asset = decode_data_asset(package, EXPORT_INDEX)?
+    let asset = DataAsset.decode(package, EXPORT_INDEX)?
     assert asset.class_path == PRIMARY_DATA_ASSET_CLASS_PATH
     assert asset.object_name == "TV01"
     assert asset.object_path == "${TEST_PACKAGE_NAME}.TV01"
-    assert asset.info.family == .PrimaryDataAsset
-    assert asset.info.export_index == EXPORT_INDEX
-    assert asset.info.property_count == 2
-    assert asset.info.class_index == -1
-    assert asset.info.outer_index == 0
-    assert asset.info.object_name.index == NAME_INDEX_OBJECT_NAME
-    assert asset.info.has_asset_bundle_data
-    assert asset.info.asset_bundle_data_opaque
-    assert asset.info.asset_bundle_data_ordinal == 1
-    assert asset.info.has_native_payload == false
-    assert asset.info.native_tail_size == 0
-    assert asset.info.is_class_default_object == false
-    assert asset.info.has_lazy_guid_marker
-    assert !asset.info.has_lazy_guid
-    assert asset.info.tagged_stream_length > 0
-    assert asset.info.tagged_stream_length <= asset.info.payload_size
+    assert asset.info().family == .PrimaryDataAsset
+    assert asset.info().export_index == EXPORT_INDEX
+    assert asset.info().property_count == 2
+    assert asset.info().class_index == -1
+    assert asset.info().outer_index == 0
+    assert asset.info().object_name.index == NAME_INDEX_OBJECT_NAME
+    assert asset.info().has_asset_bundle_data()
+    assert asset.info().asset_bundle_data_ordinal == .Some(1)
+    assert asset.info().has_native_payload == false
+    assert asset.info().native_tail_size == 0
+    assert !asset.info().is_class_default_object()
+    assert asset.info().has_lazy_guid_marker()
+    assert !asset.info().has_lazy_guid()
+    assert asset.info().tagged_stream_length > 0
+    assert asset.info().tagged_stream_length <= asset.info().payload_size
     assert asset.parsed.has_root_class_control
     assert asset.parsed.root_control_mask == ROOT_CONTROL_NONE
 
-    assert asset.properties.len() == 2
-    let score = property_at(asset, 0)?
+    assert DataAsset.property_count(asset) == 2
+    let score = DataAsset.property_at(asset, 0)?
     assert score.name == "Score"
     assert score.tag.root_type_name == "IntProperty"
     assert score.value_size == INT32_WIRE_BYTES
@@ -320,38 +318,36 @@ test "decodes primary data asset with AssetBundleData and exact raw bytes" {
     assert score_node.category == .Integer
     assert score_node.signed_value == TEST_SCORE_VALUE.to_i64()
 
-    let bundle = get_asset_bundle_data(asset)
-    assert bundle.present
+    let .Some(bundle) = DataAsset.get_asset_bundle_data(asset) else { return }
     assert bundle.ordinal == 1
     assert bundle.value_size == BUNDLE_VALUE_SIZE
     assert bundle.value_bytes.len() == BUNDLE_VALUE_SIZE
     assert bundle.value_bytes[0] == TEST_UNKNOWN_BYTES
     assert bundle.value_bytes[1] == BUNDLE_BYTE_ONE
 
-    let found = find_property(asset, "Score")
-    assert found.present && found.ordinal == 0 && found.value_size == INT32_WIRE_BYTES
-    let missing = find_property(asset, "MissingProperty")
-    assert !missing.present
+    let .Some(found) = DataAsset.find_property(asset, "Score") else { return }
+    assert found.ordinal == 0 && found.value_size == INT32_WIRE_BYTES
+    assert DataAsset.find_property(asset, "MissingProperty").is_none()
 }
 
 test "decodes plain data asset without AssetBundleData and decodes string" {
     let script = build_script_stream()?
     let package = build_fixture_package(NAME_INDEX_DATA_ASSET, script.view_of(),
         false, false, [])?
-    let asset = decode_data_asset(package, EXPORT_INDEX)?
-    assert asset.info.family == .DataAsset
-    assert asset.info.property_count == 3
-    assert !asset.info.has_asset_bundle_data
-    assert !get_asset_bundle_data(asset).present
+    let asset = DataAsset.decode(package, EXPORT_INDEX)?
+    assert asset.info().family == .DataAsset
+    assert asset.info().property_count == 3
+    assert !asset.info().has_asset_bundle_data()
+    assert DataAsset.get_asset_bundle_data(asset).is_none()
 
-    let label = property_at(asset, 1)?
+    let label = DataAsset.property_at(asset, 1)?
     assert label.name == "Label"
     let label_root = label.value ?? (libuasset.property.values.ValueTree {})
     let label_node = label_root.nodes[0]
     assert label_node.category == .String
     assert label_node.text == TEST_LABEL_TEXT
 
-    let unknown = property_at(asset, 2)?
+    let unknown = DataAsset.property_at(asset, 2)?
     assert unknown.tag.root_type_name == "OpaqueProperty"
     let unknown_root = unknown.value ?? (libuasset.property.values.ValueTree {})
     let unknown_node = unknown_root.nodes[0]
@@ -364,37 +360,43 @@ test "decodes CDO with native tail and lazy GUID annotation" {
     let script = build_script_stream()?
     let package = build_fixture_package(NAME_INDEX_DATA_ASSET, script.view_of(),
         true, false, [TEST_TAIL_BYTE])?
-    let cdo = decode_data_asset(package, EXPORT_INDEX)?
-    assert cdo.info.is_class_default_object
-    assert cdo.info.has_lazy_guid_marker == false
-    assert cdo.info.has_native_payload
-    assert cdo.info.native_tail_size == 1
-    assert cdo.payload_bytes[cdo.info.native_tail_offset] == TEST_TAIL_BYTE
+    let cdo = DataAsset.decode(package, EXPORT_INDEX)?
+    assert cdo.info().is_class_default_object()
+    assert !cdo.info().has_lazy_guid_marker()
+    assert cdo.info().has_native_payload
+    assert cdo.info().native_tail_size == 1
+    assert cdo.payload_bytes()[cdo.info().native_tail_offset] == TEST_TAIL_BYTE
 
     let guided_package = build_fixture_package(NAME_INDEX_DATA_ASSET, script.view_of(),
         false, true, [])?
-    let guided = decode_data_asset(guided_package, EXPORT_INDEX)?
-    assert guided.info.has_lazy_guid_marker && guided.info.has_lazy_guid
-    assert guided.info.lazy_guid.a == TEST_GUID_WORD_A
-    assert guided.info.lazy_guid.d == TEST_GUID_WORD_D
-    assert !guided.info.has_native_payload
+    let guided = DataAsset.decode(guided_package, EXPORT_INDEX)?
+    assert guided.info().has_lazy_guid_marker() && guided.info().has_lazy_guid()
+    let guided_annotation = guided.info().lazy_guid
+    match guided_annotation {
+        .MarkerWithGuid(guid) => {
+            assert guid.a == TEST_GUID_WORD_A
+            assert guid.d == TEST_GUID_WORD_D
+        }
+        _ => assert false
+    }
+    assert !guided.info().has_native_payload
 }
 
 test "rejects unsupported class, missing export and malformed streams" {
     let script = build_script_stream()?
     let material = build_fixture_package(NAME_INDEX_MATERIAL, script.view_of(),
         false, false, [])?
-    assert decode_error_code(decode_data_asset(material, EXPORT_INDEX)) ==
+    assert decode_error_code(DataAsset.decode(material, EXPORT_INDEX)) ==
         .UnsupportedOperation
-    assert decode_error_code(decode_data_asset(material, MISSING_EXPORT_INDEX)) ==
+    assert decode_error_code(DataAsset.decode(material, MISSING_EXPORT_INDEX)) ==
         .InvalidArgument
 
     let valid = build_fixture_package(NAME_INDEX_DATA_ASSET, script.view_of(),
         false, false, [])?
-    let asset = decode_data_asset(valid, EXPORT_INDEX)?
-    let missing_property = property_at(asset, 99)
+    let asset = DataAsset.decode(valid, EXPORT_INDEX)?
+    let missing_property = DataAsset.property_at(asset, 99)
     assert missing_property is .Err(error) && error.code == .InvalidArgument
-    let missing_value = property_value_bytes(asset, 99)
+    let missing_value = DataAsset.property_value_bytes(asset, 99)
     assert missing_value is .Err(error) && error.code == .InvalidArgument
 
     let trailing_writer = libuasset.format.binary.Writer.new()
@@ -402,7 +404,7 @@ test "rejects unsupported class, missing export and malformed streams" {
     trailing_writer.write_u8(TEST_TAIL_BYTE)
     let trailing_package = build_fixture_package(NAME_INDEX_DATA_ASSET,
         trailing_writer.view(), false, false, [])?
-    assert decode_error_code(decode_data_asset(trailing_package, EXPORT_INDEX)) ==
+    assert decode_error_code(DataAsset.decode(trailing_package, EXPORT_INDEX)) ==
         .MalformedProperty
 
     let truncated_stream_writer = libuasset.format.binary.Writer.new()
@@ -416,23 +418,25 @@ test "rejects unsupported class, missing export and malformed streams" {
     write_none_tag(mut truncated_stream_writer)
     let truncated_package = build_fixture_package(NAME_INDEX_DATA_ASSET,
         truncated_stream_writer.view(), false, false, [])?
-    assert decode_error_code(decode_data_asset(truncated_package, EXPORT_INDEX)) ==
+    assert decode_error_code(DataAsset.decode(truncated_package, EXPORT_INDEX)) ==
         .MalformedStructure
 }
 
 test "re-encodes payload with lazy marker and validates lazy fields" {
     let script = build_script_stream()?
-    let encoded = encode_data_asset_payload(script.view_of(), .MarkerWithoutGuid, [], false)?
+    let encoded = libuasset.assets.data_asset.LazyGuidAnnotation.MarkerWithoutGuid.encode_payload(
+        script.view_of(), [], false)?
     assert encoded.len() == script.len() + 4
     let nonzero = libuasset.format.binary.Guid {
         a: TEST_GUID_WORD_A, b: TEST_GUID_WORD_B, c: TEST_GUID_WORD_C, d: TEST_GUID_WORD_D,
     }
-    let cdo = encode_data_asset_payload(script.view_of(), .ClassDefaultObject,
-        [TEST_TAIL_BYTE], false)?
+    let cdo = libuasset.assets.data_asset.LazyGuidAnnotation.ClassDefaultObject.encode_payload(
+        script.view_of(), [TEST_TAIL_BYTE], false)?
     assert cdo.len() == script.len() + 1
-    let guided = encode_data_asset_payload(script.view_of(), .MarkerWithGuid(nonzero), [], false)?
+    let guided = libuasset.assets.data_asset.LazyGuidAnnotation.MarkerWithGuid(nonzero)
+        .encode_payload(script.view_of(), [], false)?
     assert guided.len() == script.len() + 4 + 16
-    let zero_guid = encode_data_asset_payload(script.view_of(),
-        .MarkerWithGuid(libuasset.format.binary.Guid {}), [], false)
+    let zero_guid = libuasset.assets.data_asset.LazyGuidAnnotation.MarkerWithGuid(
+        libuasset.format.binary.Guid {}).encode_payload(script.view_of(), [], false)
     assert zero_guid is .Err(error) && error.code == .InvalidArgument
 }

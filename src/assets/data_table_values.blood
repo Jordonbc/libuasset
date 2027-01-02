@@ -47,6 +47,25 @@ pub struct DataTableRowValues {
     pub counts: DataTableRowValueCounts = DataTableRowValueCounts {}
 }
 
+/// Package-derived settings for decoding one row's values against a schema.
+pub struct DecodeOptions {
+    schema: libuasset.schema.schema_list.SchemaList =
+        libuasset.schema.schema_list.SchemaList {}
+    names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {}
+    match_options: libuasset.schema.match.MatchOptions =
+        libuasset.schema.match.MatchOptions {}
+    value_limits: libuasset.property.values.ValueDecodeLimits =
+        libuasset.property.values.ValueDecodeLimits {}
+    byte_swapped: bool = false
+}
+
+pub fn DecodeOptions.new(schema: libuasset.schema.schema_list.SchemaList,
+    names: libuasset.package.tables.NameTable, options: libuasset.schema.match.MatchOptions,
+    value_limits: libuasset.property.values.ValueDecodeLimits, byte_swapped: bool)
+    -> DecodeOptions {
+    DecodeOptions { schema, names, match_options: options, value_limits, byte_swapped }
+}
+
 priv fn section_error(code: libuasset.core.error.ErrorCode, message: str)
     -> libuasset.core.error.Error {
     libuasset.core.error.Error.with_section(
@@ -55,9 +74,9 @@ priv fn section_error(code: libuasset.core.error.ErrorCode, message: str)
 
 /// Mirrors DataTable's duplicate static-array identity check in data_table_rows.cpp.
 priv fn validate_row_match(match_report: libuasset.schema.match.MatchReport, property_count: u64)
-    -> Result<(), libuasset.core.error.Error> {
+    -> () fails { libuasset.core.error.Error } {
     if match_report.tags.len() != property_count {
-        return .Err(section_error(.SchemaUnresolved, INCOMPLETE_MESSAGE))
+        fail section_error(.SchemaUnresolved, INCOMPLETE_MESSAGE)
     }
     let seen_fields: Map<u64, bool> = Map.new<u64, bool>()
     for ordinal in 0..property_count {
@@ -66,12 +85,12 @@ priv fn validate_row_match(match_report: libuasset.schema.match.MatchReport, pro
             .Some(value) => value
             .None => {
                 let message = "DataTable row field at ordinal ${ordinal} ${UNMATCHED_MESSAGE}"
-                return .Err(section_error(.SchemaUnresolved, message))
+                fail section_error(.SchemaUnresolved, message)
             }
         }
         if (tag.matched_flags & REQUIRED_ROW_MATCH_FLAGS) != REQUIRED_ROW_MATCH_FLAGS {
             let message = "DataTable row field at ordinal ${ordinal} ${UNMATCHED_MESSAGE}"
-            return .Err(section_error(.SchemaUnresolved, message))
+            fail section_error(.SchemaUnresolved, message)
         }
         let effective_index: i64 = if tag.has_array_index {
             tag.array_index.to_i64()
@@ -79,49 +98,13 @@ priv fn validate_row_match(match_report: libuasset.schema.match.MatchReport, pro
             0
         }
         if effective_index < 0 {
-            return .Err(section_error(.SchemaUnresolved, DUPLICATE_MESSAGE))
+            fail section_error(.SchemaUnresolved, DUPLICATE_MESSAGE)
         }
         let identity = (node_index.to_u64() << U32_BITS) | effective_index.to_u64()
         if seen_fields.contains(identity) {
-            return .Err(section_error(.SchemaUnresolved, DUPLICATE_MESSAGE))
+            fail section_error(.SchemaUnresolved, DUPLICATE_MESSAGE)
         }
         seen_fields.insert(identity, true)
-    }
-    .Ok(())
-}
-
-/// Parses one row's tagged stream over its exact payload slice.
-priv fn parse_row_stream(row_bytes: [u8],
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
-    try {
-        let reader = libuasset.format.binary.Reader.from_bytes(row_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        let stream = match libuasset.property.tags.parse_tagged_property_stream(mut reader,
-            name_table, versions.ue4, versions.ue5, false, limits.max_property_tags) {
-            .Ok(value) => value
-            .Err(parse_error) => {
-                if parse_error.code == .MalformedStructure && parse_error.has_offset &&
-                    parse_error.offset >= row_bytes.len() {
-                    fail section_error(.MalformedProperty,
-                        "DataTable row stream has no None terminator")
-                }
-                fail parse_error
-            }
-        }
-        if stream.properties.len() == 0 ||
-            !stream.properties[stream.properties.len() - 1].terminator {
-            fail section_error(.MalformedProperty, "DataTable row stream has no None terminator")
-        }
-        if stream.consumed_size != row_bytes.len() {
-            fail section_error(.MalformedProperty,
-                "DataTable row stream has trailing bytes after terminator")
-        }
-        .Ok(stream)
-    } catch {
-        error_value => .Err(error_value)
     }
 }
 
@@ -134,54 +117,33 @@ priv fn parse_row_stream(row_bytes: [u8],
 /// fields are not fabricated), and MalformedProperty/Structure on bad stream bytes.
 /// Nested StructProperty values decode as raw nested tagged properties; recursive
 /// schema validation of nested struct fields is not performed here.
-pub fn decode_data_table_row_values(rows: libuasset.assets.data_table.DataTableRows,
-    payload_bytes: [u8], row_index: u64, schema: libuasset.schema.schema_list.SchemaList,
-    name_table: libuasset.package.tables.NameTable, options: libuasset.schema.match.MatchOptions,
-    limits: libuasset.property.values.ValueDecodeLimits, byte_swapped: bool)
+pub fn DataTableRowValues.decode(rows: libuasset.assets.data_table.DataTableRows,
+    payload_bytes: [u8], row_index: u64, options: DecodeOptions)
     -> Result<DataTableRowValues, libuasset.core.error.Error> {
     try {
         if row_index >= rows.rows.len() {
             fail section_error(.InvalidArgument, "Row index is outside the row table")
         }
         let row = rows.rows[row_index]
-        if row.stream_offset > payload_bytes.len() ||
-            row.stream_length > payload_bytes.len() - row.stream_offset {
-            fail section_error(.MalformedStructure,
-                "DataTable row stream exceeds export payload")
+        let versions = libuasset.core.versioning.PackageFileVersion {
+            ue4: options.match_options.ue4_version,
+            ue5: options.match_options.ue5_version,
         }
+        let frame_options = libuasset.assets.data_table.DataTableDecodeOptions.new(
+            options.names, versions, options.match_options.limits, options.byte_swapped, false)
+        let stream = frame_options.parse_row_stream(payload_bytes, row)?
         let row_end = row.stream_offset + row.stream_length
         let row_bytes = payload_bytes[row.stream_offset..row_end]
-        let versions = libuasset.core.versioning.PackageFileVersion {
-            ue4: options.ue4_version,
-            ue5: options.ue5_version,
-        }
-        let stream = parse_row_stream(row_bytes, name_table, versions, byte_swapped,
-            options.limits)?
-        let report = libuasset.schema.match.match_schema_properties(stream, schema, name_table,
-            options, .None, .None)?
+        let report = libuasset.schema.match.match_schema_properties(stream, options.schema,
+            options.names, options.match_options, .None, .None)?
         let property_count = stream.properties.len() - 1
         validate_row_match(report, property_count)?
 
-        let value_limits = if byte_swapped && !limits.byte_swapped {
+        let limits = options.value_limits
+        let value_limits = if options.byte_swapped && !limits.byte_swapped {
             libuasset.property.values.ValueDecodeLimits {
-                max_depth: limits.max_depth,
-                max_nodes: limits.max_nodes,
-                max_value_bytes: limits.max_value_bytes,
-                max_text_bytes: limits.max_text_bytes,
-                max_container_elements: limits.max_container_elements,
-                max_property_tags: limits.max_property_tags,
-                max_string_characters: limits.max_string_characters,
                 byte_swapped: true,
-                ftext_serialize_dev_notes: limits.ftext_serialize_dev_notes,
-                ftext_culture_invariant_marker_serialized:
-                    limits.ftext_culture_invariant_marker_serialized,
-                ftext_allow_invariant: limits.ftext_allow_invariant,
-                soft_path_utf8_subpaths: limits.soft_path_utf8_subpaths,
-                soft_path_trailing_nuls_maintained: limits.soft_path_trailing_nuls_maintained,
-                field_path_owner_serialized: limits.field_path_owner_serialized,
-                delegate_payload_version: limits.delegate_payload_version,
-                export_count: limits.export_count,
-                import_count: limits.import_count,
+                ..limits
             }
         } else {
             limits
@@ -207,11 +169,9 @@ pub fn decode_data_table_row_values(rows: libuasset.assets.data_table.DataTableR
                 empty
             }
             let tree = libuasset.property.values.decode_property_value(tag, value_bytes,
-                name_table, versions.ue4, versions.ue5, value_limits)?
+                options.names, versions.ue4, versions.ue5, value_limits)?
             let raw_bytes: Option<Vec<u8>> = if tag.has_value_bytes {
-                let copied = Vec.with_capacity<u8>(value_bytes.len())
-                for byte_value in value_bytes { copied.push(byte_value) }
-                .Some(copied)
+                .Some(value_bytes.to_vec())
             } else {
                 .None
             }
@@ -234,7 +194,5 @@ pub fn decode_data_table_row_values(rows: libuasset.assets.data_table.DataTableR
                 duplicate_count: report.counts.duplicate_count,
             },
         })
-    } catch {
-        error_value => .Err(error_value)
     }
 }

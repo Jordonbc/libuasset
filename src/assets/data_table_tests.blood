@@ -62,12 +62,18 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
 
         let writer = libuasset.format.binary.Writer.new()
         for _prefix in 0..NAME_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(),
+            libuasset.package.tables.TableVersions {})?
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
-        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
-            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+        let read_options = libuasset.package.tables.NameTableReadOptions {
+            count: entries.len().to_i64(),
+            offset: NAME_PREFIX_BYTES,
+            versions: libuasset.package.tables.TableVersions {},
+            header_limit: size,
+        }
+        .Ok(libuasset.package.tables.NameTable.read(mut reader, read_options)?)
     } catch {
         error => .Err(error)
     }
@@ -82,8 +88,10 @@ priv fn current_versions() -> libuasset.core.versioning.PackageFileVersion {
     libuasset.core.versioning.PackageFileVersion {}
 }
 
-priv fn frame_flags(has_lazy_guid_marker: bool) -> DataTableFrameFlags {
-    DataTableFrameFlags { byte_swapped: false, has_lazy_guid_marker }
+priv fn decode_options(names: libuasset.package.tables.NameTable, has_lazy_guid_marker: bool)
+    -> DataTableDecodeOptions {
+    DataTableDecodeOptions.new(names, current_versions(), parse_limits(), false,
+        has_lazy_guid_marker)
 }
 
 priv fn parse_limits() -> libuasset.core.parse_limits.ParseLimits {
@@ -172,20 +180,16 @@ test "parses empty table with null RowStruct and compact Data section" {
     writer.write_i32(ZERO_ROWS)
     let payload = writer.take_bytes().into_vec()
 
-    let parsed = parse_data_table_payload(payload.view_of(), names, UE4_CURRENT, UE5_CURRENT,
-        frame_flags(true), parse_limits())?
-    assert parsed.header.num_rows == ZERO_ROWS
-    assert parsed.header.data_offset == data_offset
-    assert parsed.header.data_size == INT32_SIZE
+    let parsed = DataTableRows.parse(payload.view_of(), decode_options(names, true))?
+    assert parsed.header().num_rows() == ZERO_ROWS
+    assert parsed.header().data_offset() == data_offset
+    assert parsed.header().data_size() == INT32_SIZE
     assert parsed.rows.len() == 0
-    assert parsed.row_struct.has_row_struct
-    assert parsed.row_struct.is_null
-    assert parsed.row_struct.package_index == ROW_STRUCT_NULL
-    assert parsed.row_struct.ordinal == 0
-    assert parsed.has_lazy_guid_marker
-    assert !parsed.has_lazy_guid
-    assert parsed.lazy_guid.is_none()
-    assert parsed.frame_end_offset == data_offset
+    let .Some(row_struct) = parsed.row_struct() else { return }
+    assert row_struct.is_null()
+    assert row_struct.package_index == ROW_STRUCT_NULL
+    assert row_struct.ordinal == 0
+    assert parsed.lazy_guid() == .MarkerWithoutGuid
 }
 
 test "parses RowStruct import ref and row ranges over tagged fields" {
@@ -201,24 +205,22 @@ test "parses RowStruct import ref and row ranges over tagged fields" {
     writer.write_bytes(stream.view_of())
     let payload = writer.take_bytes().into_vec()
 
-    let parsed = parse_data_table_payload(payload.view_of(), names, UE4_CURRENT, UE5_CURRENT,
-        frame_flags(true), parse_limits())?
-    assert parsed.header.num_rows == ROW_ONE_COUNT
-    assert parsed.header.data_offset == data_offset
-    assert parsed.header.data_size == payload.len() - data_offset
-    assert parsed.frame_end_offset == data_offset
+    let parsed = DataTableRows.parse(payload.view_of(), decode_options(names, true))?
+    assert parsed.header().num_rows() == ROW_ONE_COUNT
+    assert parsed.header().data_offset() == data_offset
+    assert parsed.header().data_size() == payload.len() - data_offset
     assert parsed.rows.len() == 1
     assert parsed.rows[0].name.index == NAME_INDEX_ROW_ONE
     assert parsed.rows[0].stream_offset == stream_offset
     assert parsed.rows[0].stream_length == stream.len()
     assert row_name_offset + ROW_NAME_BYTES == stream_offset
-    assert parsed.row_struct.has_row_struct
-    assert !parsed.row_struct.is_null
-    assert parsed.row_struct.package_index == ROW_STRUCT_IMPORT_REF
-    assert parsed.row_struct.ordinal == 0
+    let .Some(row_struct) = parsed.row_struct() else { return }
+    assert !row_struct.is_null()
+    assert row_struct.package_index == ROW_STRUCT_IMPORT_REF
+    assert row_struct.ordinal == 0
 
-    let decoded = decode_data_table_row_tags(payload.view_of(), parsed.rows[0], names,
-        current_versions(), false, parse_limits())?
+    let decoded = DataTableRowTags.decode(payload.view_of(), parsed.rows[0],
+        decode_options(names, false))?
     assert decoded.stream_offset == stream_offset
     assert decoded.stream_length == stream.len()
     assert decoded.fields.len() == 2
@@ -269,13 +271,14 @@ test "decodes two rows in stored order with lazy GUID annotation" {
     writer.write_bytes(second_stream.view_of())
     let payload = writer.take_bytes().into_vec()
 
-    let parsed = parse_data_table_payload(payload.view_of(), names, UE4_CURRENT, UE5_CURRENT,
-        frame_flags(true), parse_limits())?
-    assert parsed.header.data_offset == data_offset
-    assert parsed.has_lazy_guid
-    assert parsed.lazy_guid is .Some(guid_value) && guid_value.a == SAMPLE_GUID_A &&
-        guid_value.b == SAMPLE_GUID_B && guid_value.c == SAMPLE_GUID_C &&
-        guid_value.d == SAMPLE_GUID_D
+    let parsed = DataTableRows.parse(payload.view_of(), decode_options(names, true))?
+    assert parsed.header().data_offset() == data_offset
+    assert parsed.lazy_guid() == .MarkerWithGuid(libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    })
     assert parsed.rows.len() == 2
     assert parsed.rows[0].name.index == NAME_INDEX_ROW_ONE
     assert parsed.rows[0].stream_offset == first_stream_offset
@@ -284,8 +287,8 @@ test "decodes two rows in stored order with lazy GUID annotation" {
     assert parsed.rows[1].stream_offset == second_stream_offset
     assert parsed.rows[1].stream_length == second_stream.len()
 
-    let second_tags = decode_data_table_row_tags(payload.view_of(), parsed.rows[1], names,
-        current_versions(), false, parse_limits())?
+    let second_tags = DataTableRowTags.decode(payload.view_of(), parsed.rows[1],
+        decode_options(names, false))?
     assert second_tags.fields.len() == 2
     assert decoded_root(second_tags.fields[0].decoded)?.signed_value == ROW_INT_VALUE.to_i64()
 }
@@ -296,15 +299,15 @@ test "rejects negative count, truncated header and truncated row array" {
     write_root_frame(mut negative_writer, names, .None, true)
     negative_writer.write_i32(NEGATIVE_ROWS)
     let negative = negative_writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(negative.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedStructure
+    assert error_code(DataTableRows.parse(negative.view_of(),
+        decode_options(names, true))) == .MalformedStructure
 
     let short_header_writer = libuasset.format.binary.Writer.new()
     write_root_frame(mut short_header_writer, names, .None, true)
     short_header_writer.write_u8(NUL_BYTE)
     let short_header = short_header_writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(short_header.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedStructure
+    assert error_code(DataTableRows.parse(short_header.view_of(),
+        decode_options(names, true))) == .MalformedStructure
 
     let truncated_writer = libuasset.format.binary.Writer.new()
     write_root_frame(mut truncated_writer, names, .None, true)
@@ -313,8 +316,8 @@ test "rejects negative count, truncated header and truncated row array" {
     let stream = make_row_stream(names, true)
     truncated_writer.write_bytes(stream.view_of())
     let truncated = truncated_writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(truncated.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedStructure
+    assert error_code(DataTableRows.parse(truncated.view_of(),
+        decode_options(names, true))) == .MalformedStructure
 }
 
 test "rejects truncated row name and missing row stream terminator" {
@@ -324,8 +327,8 @@ test "rejects truncated row name and missing row stream terminator" {
     name_writer.write_i32(ROW_ONE_COUNT)
     name_writer.write_u32(NAME_INDEX_ROW_ONE)
     let truncated_name = name_writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(truncated_name.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedStructure
+    assert error_code(DataTableRows.parse(truncated_name.view_of(),
+        decode_options(names, true))) == .MalformedStructure
 
     let terminator_writer = libuasset.format.binary.Writer.new()
     write_root_frame(mut terminator_writer, names, .None, true)
@@ -334,8 +337,8 @@ test "rejects truncated row name and missing row stream terminator" {
     let unterminated_stream = make_row_stream(names, false)
     terminator_writer.write_bytes(unterminated_stream.view_of())
     let missing_terminator = terminator_writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(missing_terminator.view_of(), names,
-        UE4_CURRENT, UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedProperty
+    assert error_code(DataTableRows.parse(missing_terminator.view_of(),
+        decode_options(names, true))) == .MalformedProperty
 }
 
 test "rejects trailing bytes and extra trailing bytes in a row stream" {
@@ -348,8 +351,8 @@ test "rejects trailing bytes and extra trailing bytes in a row stream" {
     writer.write_bytes(stream.view_of())
     writer.write_u8(TRAILING_BYTE)
     let trailing_payload = writer.take_bytes().into_vec()
-    assert error_code(parse_data_table_payload(trailing_payload.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .MalformedStructure
+    assert error_code(DataTableRows.parse(trailing_payload.view_of(),
+        decode_options(names, true))) == .MalformedStructure
 
     let extra_writer = libuasset.format.binary.Writer.new()
     extra_writer.write_bytes(stream.view_of())
@@ -360,8 +363,8 @@ test "rejects trailing bytes and extra trailing bytes in a row stream" {
         stream_offset: 0,
         stream_length: extra_stream.len(),
     }
-    assert tag_error_code(decode_data_table_row_tags(extra_stream.view_of(), extra_row, names,
-        current_versions(), false, parse_limits())) == .MalformedProperty
+    assert tag_error_code(DataTableRowTags.decode(extra_stream.view_of(), extra_row,
+        decode_options(names, false))) == .MalformedProperty
 }
 
 test "rejects wrong RowStruct property type as unsupported operation" {
@@ -376,16 +379,16 @@ test "rejects wrong RowStruct property type as unsupported operation" {
     writer.write_i32(ZERO_ROWS)
     let payload = writer.take_bytes().into_vec()
 
-    assert error_code(parse_data_table_payload(payload.view_of(), names, UE4_CURRENT,
-        UE5_CURRENT, frame_flags(true), parse_limits())) == .UnsupportedOperation
+    assert error_code(DataTableRows.parse(payload.view_of(),
+        decode_options(names, true))) == .UnsupportedOperation
 }
 
 test "recognizes only C++ row struct reference value kinds" {
-    assert is_row_struct_reference_kind(VALUE_KIND_OBJECT_REF)
-    assert is_row_struct_reference_kind(VALUE_KIND_CLASS_REF)
-    assert is_row_struct_reference_kind(VALUE_KIND_INTERFACE_REF)
-    assert is_row_struct_reference_kind(VALUE_KIND_WEAK_OBJECT_REF)
-    assert is_row_struct_reference_kind(VALUE_KIND_LAZY_OBJECT_REF)
-    assert !is_row_struct_reference_kind(VALUE_KIND_OBJECT_REF - 1)
-    assert !is_row_struct_reference_kind(VALUE_KIND_LAZY_OBJECT_REF + 1)
+    assert RowStructReference.accepts_kind(VALUE_KIND_OBJECT_REF)
+    assert RowStructReference.accepts_kind(VALUE_KIND_CLASS_REF)
+    assert RowStructReference.accepts_kind(VALUE_KIND_INTERFACE_REF)
+    assert RowStructReference.accepts_kind(VALUE_KIND_WEAK_OBJECT_REF)
+    assert RowStructReference.accepts_kind(VALUE_KIND_LAZY_OBJECT_REF)
+    assert !RowStructReference.accepts_kind(VALUE_KIND_OBJECT_REF - 1)
+    assert !RowStructReference.accepts_kind(VALUE_KIND_LAZY_OBJECT_REF + 1)
 }

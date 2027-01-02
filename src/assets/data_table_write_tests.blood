@@ -54,12 +54,19 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
         entries.push(name_entry("Row2"))
         let writer = libuasset.format.binary.Writer.new()
         for _prefix in 0..NAME_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let table_versions = libuasset.package.tables.TableVersions {}
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(),
+            table_versions)?
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
-        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
-            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+        let read_options = libuasset.package.tables.NameTableReadOptions {
+            count: entries.len().to_i64(),
+            offset: NAME_PREFIX_BYTES,
+            versions: table_versions,
+            header_limit: size,
+        }
+        .Ok(libuasset.package.tables.NameTable.read(mut reader, read_options)?)
     } catch {
         error => .Err(error)
     }
@@ -139,16 +146,19 @@ priv fn write_row_stream_pair(streams: Vec<Vec<u8>>) -> Vec<DataTableRowWrite> {
     let index: u64 = 0
     for stream in streams {
         let row_index = if index == 0 { NAME_INDEX_ROW_ONE } else { NAME_INDEX_ROW_TWO }
-        rows.push(DataTableRowWrite {
-            row_name: name_ref(row_index),
-            encoded_stream: stream.clone(),
-        })
+        rows.push(DataTableRowWrite.new(name_ref(row_index), stream))
         index += 1
     }
     rows
 }
 
-priv fn error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+priv fn write_options(names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.PackageFileVersion, swapped: bool,
+    limits: libuasset.core.parse_limits.ParseLimits) -> DataTableWriteOptions {
+    DataTableWriteOptions.new(names, versions, swapped, limits)
+}
+
+priv fn error_code<T>(result: Result<T, libuasset.core.error.Error>)
     -> libuasset.core.error.ErrorCode {
     match result {
         .Ok(_) => .Internal
@@ -164,67 +174,38 @@ priv fn unit_error_code(result: Result<(), libuasset.core.error.Error>)
     }
 }
 
-priv fn flags(byte_swapped: bool) -> DataTablePayloadFlags {
-    DataTablePayloadFlags { byte_swapped }
-}
-
 test "validates encoded row streams and row names" {
-    let names = sample_names()?
-    let versions = current_versions()
-    let limits = parse_limits()
+    let options = write_options(sample_names()?, current_versions(), false, parse_limits())
     let valid_stream = modern_int_row_stream(false, true)
-    let valid_row = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: valid_stream.clone(),
-    }
-    assert unit_error_code(validate_data_table_row_write(valid_row, names, versions, false,
-        limits)) == .Internal
+    let valid_row = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE), valid_stream.clone())
+    assert unit_error_code(DataTableRowWrite.validate(valid_row, options)) == .Internal
 
-    let empty_row = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: [],
-    }
-    assert unit_error_code(validate_data_table_row_write(empty_row, names, versions, false,
-        limits)) == .InvalidArgument
+    let empty_row = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE), [])
+    assert unit_error_code(DataTableRowWrite.validate(empty_row, options)) == .InvalidArgument
 
-    let no_terminator = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: modern_int_row_stream(false, false),
-    }
-    assert unit_error_code(validate_data_table_row_write(no_terminator, names, versions, false,
-        limits)) == .MalformedProperty
+    let no_terminator = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE),
+        modern_int_row_stream(false, false))
+    assert unit_error_code(DataTableRowWrite.validate(no_terminator, options)) ==
+        .MalformedProperty
 
     let trailing_stream = modern_int_row_stream(false, true)
     trailing_stream.push(TRAILING_BYTE)
-    let trailing_row = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: trailing_stream,
-    }
-    assert unit_error_code(validate_data_table_row_write(trailing_row, names, versions, false,
-        limits)) == .MalformedProperty
+    let trailing_row = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE), trailing_stream)
+    assert unit_error_code(DataTableRowWrite.validate(trailing_row, options)) ==
+        .MalformedProperty
 
     let short_stream: Vec<u8> = []
     for _index in 0..SHORT_BYTE_COUNT { short_stream.push(NUL_BYTE) }
-    let short_row = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: short_stream,
-    }
-    assert unit_error_code(validate_data_table_row_write(short_row, names, versions, false,
-        limits)) == .MalformedProperty
+    let short_row = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE), short_stream)
+    assert unit_error_code(DataTableRowWrite.validate(short_row, options)) == .MalformedProperty
 
-    let bad_name_row = DataTableRowWrite {
-        row_name: name_ref(OUT_OF_RANGE_INDEX),
-        encoded_stream: valid_stream.clone(),
-    }
-    assert unit_error_code(validate_data_table_row_write(bad_name_row, names, versions, false,
-        limits)) == .InvalidArgument
+    let bad_name_row = DataTableRowWrite.new(name_ref(OUT_OF_RANGE_INDEX), valid_stream.clone())
+    assert unit_error_code(DataTableRowWrite.validate(bad_name_row, options)) ==
+        .InvalidArgument
 
-    let negative_index_row = DataTableRowWrite {
-        row_name: name_ref(NEGATIVE_I32_INDEX),
-        encoded_stream: valid_stream,
-    }
-    assert unit_error_code(validate_data_table_row_write(negative_index_row, names, versions,
-        false, limits)) == .InvalidArgument
+    let negative_index_row = DataTableRowWrite.new(name_ref(NEGATIVE_I32_INDEX), valid_stream)
+    assert unit_error_code(DataTableRowWrite.validate(negative_index_row, options)) ==
+        .InvalidArgument
 }
 
 test "encodes row data section bytes and preserves order in both byte orders" {
@@ -232,10 +213,11 @@ test "encodes row data section bytes and preserves order in both byte orders" {
     let versions = current_versions()
     let limits = parse_limits()
     for swapped in [false, true] {
+        let options = write_options(names, versions, swapped, limits)
         let row_stream = modern_int_row_stream(swapped, true)
         let second_stream = none_row_stream(swapped)
         let rows = write_row_stream_pair([row_stream.clone(), second_stream.clone()])
-        let section = encode_data_table_rows(rows.view_of(), names, versions, swapped, limits)?
+        let section = DataTableWriteOptions.encode_rows(options, rows.view_of())?
 
         let expected_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
         expected_writer.write_i32(TWO_ROWS.to_i32())
@@ -248,8 +230,8 @@ test "encodes row data section bytes and preserves order in both byte orders" {
     }
 
     let empty_rows: Vec<DataTableRowWrite> = []
-    let empty_section = encode_data_table_rows(empty_rows.view_of(), names, versions, false,
-        limits)?
+    let empty_section = DataTableWriteOptions.encode_rows(
+        write_options(names, versions, false, limits), empty_rows.view_of())?
     let expected_empty_writer = libuasset.format.binary.Writer.new()
     expected_empty_writer.write_i32(EMPTY_ROWS.to_i32())
     assert empty_section == expected_empty_writer.take_bytes().into_vec()
@@ -262,13 +244,15 @@ test "rejects row counts beyond configured limits" {
     let container_limits = libuasset.core.parse_limits.ParseLimits {
         max_container_elements: MAX_CONTAINER_ONE,
     }
-    assert error_code(encode_data_table_rows(rows.view_of(), names, versions, false,
-        container_limits)) == .InvalidArgument
+    assert error_code(DataTableWriteOptions.encode_rows(
+        write_options(names, versions, false, container_limits), rows.view_of())) ==
+        .InvalidArgument
     let section_limits = libuasset.core.parse_limits.ParseLimits {
         max_section_entries: MAX_CONTAINER_ONE,
     }
-    assert error_code(encode_data_table_rows(rows.view_of(), names, versions, false,
-        section_limits)) == .InvalidArgument
+    assert error_code(DataTableWriteOptions.encode_rows(
+        write_options(names, versions, false, section_limits), rows.view_of())) ==
+        .InvalidArgument
 }
 
 test "assembles payload with CDO and lazy GUID markers in both byte orders" {
@@ -276,13 +260,17 @@ test "assembles payload with CDO and lazy GUID markers in both byte orders" {
     let versions = current_versions()
     let limits = parse_limits()
     let empty_rows: Vec<DataTableRowWrite> = []
-    let rows_section = encode_data_table_rows(empty_rows.view_of(), names, versions, false,
-        limits)?
+    let rows_section = DataTableWriteOptions.encode_rows(
+        write_options(names, versions, false, limits), empty_rows.view_of())?
     for swapped in [false, true] {
+        let options = write_options(names, versions, swapped, limits)
         let stream = class_property_stream(swapped, true, false)
+        let guid_flags = DataTablePayloadFlags.new(false, .Some(sample_guid()))?
+        let plain_flags = DataTablePayloadFlags.new(false, .None)?
+        let cdo_flags = DataTablePayloadFlags.new(true, .None)?
 
-        let with_guid = encode_data_table_payload(stream.view_of(), rows_section.view_of(),
-            DataTablePayloadFlags { lazy_guid: .Some(sample_guid()), byte_swapped: swapped })?
+        let with_guid = DataTableWriteOptions.encode_payload(options, stream.view_of(),
+            rows_section.view_of(), guid_flags)?
         let expected_guid = libuasset.format.binary.Writer.with_byte_swapped(swapped)
         expected_guid.write_bytes(stream.view_of())
         expected_guid.write_u32(1)
@@ -290,19 +278,16 @@ test "assembles payload with CDO and lazy GUID markers in both byte orders" {
         expected_guid.write_bytes(rows_section.view_of())
         assert with_guid == expected_guid.take_bytes().into_vec()
 
-        let without_guid = encode_data_table_payload(stream.view_of(), rows_section.view_of(),
-            flags(swapped))?
+        let without_guid = DataTableWriteOptions.encode_payload(options, stream.view_of(),
+            rows_section.view_of(), plain_flags)?
         let expected_plain = libuasset.format.binary.Writer.with_byte_swapped(swapped)
         expected_plain.write_bytes(stream.view_of())
         expected_plain.write_u32(LAZY_GUID_FALSE)
         expected_plain.write_bytes(rows_section.view_of())
         assert without_guid == expected_plain.take_bytes().into_vec()
 
-        let class_default = encode_data_table_payload(stream.view_of(),
-            rows_section.view_of(), DataTablePayloadFlags {
-                is_class_default_object: true,
-                byte_swapped: swapped,
-            })?
+        let class_default = DataTableWriteOptions.encode_payload(options, stream.view_of(),
+            rows_section.view_of(), cdo_flags)?
         let expected_cdo = libuasset.format.binary.Writer.with_byte_swapped(swapped)
         expected_cdo.write_bytes(stream.view_of())
         expected_cdo.write_bytes(rows_section.view_of())
@@ -312,53 +297,52 @@ test "assembles payload with CDO and lazy GUID markers in both byte orders" {
 
 test "rejects invalid payload flags and shapes" {
     let stream = class_property_stream(false, true, false)
-    let rows_section = encode_data_table_rows([], sample_names()?, current_versions(), false,
-        parse_limits())?
-    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
-        DataTablePayloadFlags { is_class_default_object: true, lazy_guid: .Some(sample_guid()) })) ==
-        .InvalidArgument
-    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
-        DataTablePayloadFlags { is_class_default_object: true, lazy_guid: .Some(
-            libuasset.format.binary.Guid {}) })) == .InvalidArgument
-    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
-        DataTablePayloadFlags { lazy_guid: .Some(libuasset.format.binary.Guid {}) })) ==
-        .InvalidArgument
-    let empty_stream: Vec<u8> = []
-    assert error_code(encode_data_table_payload(empty_stream.view_of(), rows_section.view_of(),
-        flags(false))) == .InvalidArgument
-    assert error_code(encode_data_table_payload(stream.view_of(), empty_stream.view_of(),
-        flags(false))) == .InvalidArgument
-}
-
-test "validates class property streams and rejects malformed framing" {
     let names = sample_names()?
     let versions = current_versions()
     let limits = parse_limits()
+    let rows_section = DataTableWriteOptions.encode_rows(
+        write_options(names, versions, false, limits), [])?
+    assert error_code(DataTablePayloadFlags.new(true, .Some(sample_guid()))) == .InvalidArgument
+    assert error_code(DataTablePayloadFlags.new(true, .Some(
+        libuasset.format.binary.Guid {}))) == .InvalidArgument
+    assert error_code(DataTablePayloadFlags.new(false, .Some(
+        libuasset.format.binary.Guid {}))) == .InvalidArgument
+    let options = write_options(names, versions, false, limits)
+    let plain_flags = DataTablePayloadFlags.new(false, .None)?
+    let empty_stream: Vec<u8> = []
+    assert error_code(DataTableWriteOptions.encode_payload(options, empty_stream.view_of(),
+        rows_section.view_of(), plain_flags)) == .InvalidArgument
+    assert error_code(DataTableWriteOptions.encode_payload(options, stream.view_of(),
+        empty_stream.view_of(), plain_flags)) == .InvalidArgument
+}
+
+test "validates class property streams and rejects malformed framing" {
+    let options = write_options(sample_names()?, current_versions(), false, parse_limits())
     let stream = class_property_stream(false, true, true)
-    assert unit_error_code(validate_data_table_property_stream(stream.view_of(), .ClassStream,
-        names, versions, false, limits)) == .Internal
+    assert unit_error_code(DataTableStreamKind.validate(.ClassStream, stream.view_of(), options)) ==
+        .Internal
 
     let trailing = class_property_stream(false, true, true)
     trailing.push(TRAILING_BYTE)
-    assert unit_error_code(validate_data_table_property_stream(trailing.view_of(),
-        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+    assert unit_error_code(DataTableStreamKind.validate(.ClassStream, trailing.view_of(),
+        options)) == .MalformedProperty
 
     let unterminated_writer = libuasset.format.binary.Writer.new()
     unterminated_writer.write_u8(ROOT_CONTROL_NONE)
     let unterminated = unterminated_writer.take_bytes().into_vec()
-    assert unit_error_code(validate_data_table_property_stream(unterminated.view_of(),
-        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+    assert unit_error_code(DataTableStreamKind.validate(.ClassStream, unterminated.view_of(),
+        options)) == .MalformedProperty
 
     let unknown_control_writer = libuasset.format.binary.Writer.new()
     unknown_control_writer.write_u8(ROOT_CONTROL_UNKNOWN)
     unknown_control_writer.write_fname(name_ref(NAME_INDEX_NONE))
     let unknown_control = unknown_control_writer.take_bytes().into_vec()
-    assert unit_error_code(validate_data_table_property_stream(unknown_control.view_of(),
-        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+    assert unit_error_code(DataTableStreamKind.validate(.ClassStream, unknown_control.view_of(),
+        options)) == .MalformedProperty
 
     let empty_stream: Vec<u8> = []
-    assert unit_error_code(validate_data_table_property_stream(empty_stream.view_of(),
-        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+    assert unit_error_code(DataTableStreamKind.validate(.ClassStream, empty_stream.view_of(),
+        options)) == .MalformedProperty
 }
 
 test "roundtrips export payload through data_table parser" {
@@ -369,25 +353,28 @@ test "roundtrips export payload through data_table parser" {
         let property_stream = class_property_stream(swapped, true, true)
         let row_stream = modern_int_row_stream(swapped, true)
         let rows = write_row_stream_pair([row_stream.clone()])
-        let payload = encode_data_table_export_payload(property_stream.view_of(), rows.view_of(),
-            names, versions, limits, DataTablePayloadFlags { byte_swapped: swapped })?
+        let plain_flags = DataTablePayloadFlags.new(false, .None)?
+        let payload = DataTableWriteOptions.encode_export_payload(
+            write_options(names, versions, swapped, limits), property_stream.view_of(),
+            rows.view_of(), plain_flags)?
 
-        let parsed = libuasset.assets.data_table.parse_data_table_payload(payload.view_of(),
-            names, UE4_CURRENT, UE5_CURRENT, libuasset.assets.data_table.DataTableFrameFlags {
-                byte_swapped: swapped,
-                has_lazy_guid_marker: true,
-            }, limits)?
-        assert parsed.header.num_rows == SINGLE_ROW_COUNT
+        let decode_options = libuasset.assets.data_table.DataTableDecodeOptions.new(names,
+            versions, limits, swapped, true)
+        let parsed = libuasset.assets.data_table.DataTableRows.parse(payload.view_of(),
+            decode_options)?
+        assert parsed.header().num_rows() == SINGLE_ROW_COUNT
         assert parsed.rows.len() == 1
         assert parsed.rows[0].name.index == NAME_INDEX_ROW_ONE
         assert parsed.rows[0].stream_length == row_stream.len()
-        assert parsed.row_struct.has_row_struct
-        // data_table.parse_data_table_payload decodes RowStruct values little-endian only.
-        if !swapped { assert parsed.row_struct.package_index == ROW_STRUCT_IMPORT_REF }
-        assert parsed.has_lazy_guid_marker
-        assert !parsed.has_lazy_guid
-        let tags = libuasset.assets.data_table.decode_data_table_row_tags(payload.view_of(),
-            parsed.rows[0], names, versions, swapped, limits)?
+        assert parsed.row_struct() is .Some(_)
+        // DataTableRows.parse decodes RowStruct values little-endian only.
+        if !swapped {
+            let .Some(row_struct) = parsed.row_struct() else { return }
+            assert row_struct.package_index == ROW_STRUCT_IMPORT_REF
+        }
+        assert parsed.lazy_guid() == .MarkerWithoutGuid
+        let tags = libuasset.assets.data_table.DataTableRowTags.decode(payload.view_of(),
+            parsed.rows[0], decode_options)?
         assert tags.fields.len() == 1
         assert tags.fields[0].name_text == "FieldInt"
         assert tags.fields[0].value_bytes.len() == INT32_SIZE
@@ -401,43 +388,41 @@ test "roundtrips CDO, lazy GUID and legacy version payloads" {
 
     let property_stream = class_property_stream(false, true, false)
     let rows = write_row_stream_pair([none_row_stream(false)])
-    let cdo_payload = encode_data_table_export_payload(property_stream.view_of(),
-        rows.view_of(), names, versions, limits, DataTablePayloadFlags {
-            is_class_default_object: true,
-        })?
-    let cdo_parsed = libuasset.assets.data_table.parse_data_table_payload(cdo_payload.view_of(),
-        names, UE4_CURRENT, UE5_CURRENT, libuasset.assets.data_table.DataTableFrameFlags {
-            byte_swapped: false,
-            has_lazy_guid_marker: false,
-        }, limits)?
-    assert !cdo_parsed.has_lazy_guid_marker
+    let options = write_options(names, versions, false, limits)
+    let cdo_flags = DataTablePayloadFlags.new(true, .None)?
+    let cdo_payload = DataTableWriteOptions.encode_export_payload(options,
+        property_stream.view_of(), rows.view_of(), cdo_flags)?
+    let cdo_parsed = libuasset.assets.data_table.DataTableRows.parse(cdo_payload.view_of(),
+        libuasset.assets.data_table.DataTableDecodeOptions.new(names, versions, limits, false,
+            false))?
+    assert cdo_parsed.lazy_guid() == .Unmarked
     assert cdo_parsed.rows.len() == 1
 
-    let guided_payload = encode_data_table_export_payload(property_stream.view_of(),
-        rows.view_of(), names, versions, limits,
-        DataTablePayloadFlags { lazy_guid: .Some(sample_guid()) })?
-    let guided_parsed = libuasset.assets.data_table.parse_data_table_payload(
-        guided_payload.view_of(), names, UE4_CURRENT, UE5_CURRENT,
-        libuasset.assets.data_table.DataTableFrameFlags {
-            byte_swapped: false,
-            has_lazy_guid_marker: true,
-        }, limits)?
-    assert guided_parsed.has_lazy_guid
-    assert guided_parsed.lazy_guid is .Some(guid_value) && guid_value.a == SAMPLE_GUID_A &&
-        guid_value.b == SAMPLE_GUID_B && guid_value.c == SAMPLE_GUID_C &&
-        guid_value.d == SAMPLE_GUID_D
+    let guided_flags = DataTablePayloadFlags.new(false, .Some(sample_guid()))?
+    let guided_payload = DataTableWriteOptions.encode_export_payload(options,
+        property_stream.view_of(), rows.view_of(), guided_flags)?
+    let guided_parsed = libuasset.assets.data_table.DataTableRows.parse(
+        guided_payload.view_of(),
+        libuasset.assets.data_table.DataTableDecodeOptions.new(names, versions, limits, false,
+            true))?
+    assert guided_parsed.lazy_guid() == .MarkerWithGuid(libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    })
 
     let legacy = legacy_versions()
     let legacy_stream = class_property_stream(false, false, false)
     let legacy_rows = write_row_stream_pair([none_row_stream(false)])
-    let legacy_payload = encode_data_table_export_payload(legacy_stream.view_of(),
-        legacy_rows.view_of(), names, legacy, limits, flags(false))?
-    let legacy_parsed = libuasset.assets.data_table.parse_data_table_payload(
-        legacy_payload.view_of(), names, LEGACY_VERSION, LEGACY_VERSION,
-        libuasset.assets.data_table.DataTableFrameFlags {
-            byte_swapped: false,
-            has_lazy_guid_marker: true,
-        }, limits)?
+    let legacy_plain = DataTablePayloadFlags.new(false, .None)?
+    let legacy_payload = DataTableWriteOptions.encode_export_payload(
+        write_options(names, legacy, false, limits), legacy_stream.view_of(),
+        legacy_rows.view_of(), legacy_plain)?
+    let legacy_parsed = libuasset.assets.data_table.DataTableRows.parse(
+        legacy_payload.view_of(),
+        libuasset.assets.data_table.DataTableDecodeOptions.new(names, legacy, limits, false,
+            true))?
     assert legacy_parsed.rows.len() == 1
     assert legacy_parsed.rows[0].stream_length == none_row_stream(false).len()
 }
@@ -448,21 +433,17 @@ test "rejects malformed property stream and row stream in combined helper" {
     let limits = parse_limits()
     let trailer = class_property_stream(false, true, false)
     trailer.push(TRAILING_BYTE)
-    let row = DataTableRowWrite {
-        row_name: name_ref(NAME_INDEX_ROW_ONE),
-        encoded_stream: none_row_stream(false),
-    }
+    let options = write_options(names, versions, false, limits)
+    let plain_flags = DataTablePayloadFlags.new(false, .None)?
+    let row = DataTableRowWrite.new(name_ref(NAME_INDEX_ROW_ONE), none_row_stream(false))
     let one_row: Vec<DataTableRowWrite> = []
     one_row.push(row)
-    assert error_code(encode_data_table_export_payload(trailer.view_of(),
-        one_row.view_of(), names, versions, limits, flags(false))) == .MalformedProperty
+    assert error_code(DataTableWriteOptions.encode_export_payload(options, trailer.view_of(),
+        one_row.view_of(), plain_flags)) == .MalformedProperty
 
     let stream = class_property_stream(false, true, false)
     let bad_rows: Vec<DataTableRowWrite> = []
-    bad_rows.push(DataTableRowWrite {
-        row_name: name_ref(OUT_OF_RANGE_INDEX),
-        encoded_stream: none_row_stream(false),
-    })
-    assert error_code(encode_data_table_export_payload(stream.view_of(), bad_rows.view_of(),
-        names, versions, limits, flags(false))) == .InvalidArgument
+    bad_rows.push(DataTableRowWrite.new(name_ref(OUT_OF_RANGE_INDEX), none_row_stream(false)))
+    assert error_code(DataTableWriteOptions.encode_export_payload(options, stream.view_of(),
+        bad_rows.view_of(), plain_flags)) == .InvalidArgument
 }

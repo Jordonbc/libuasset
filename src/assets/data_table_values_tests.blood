@@ -80,12 +80,19 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
         }
         let writer = libuasset.format.binary.Writer.new()
         for _prefix_index in 0..NAME_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let table_versions = libuasset.package.tables.TableVersions {}
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(),
+            table_versions)?
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
-        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
-            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+        let read_options = libuasset.package.tables.NameTableReadOptions {
+            count: entries.len().to_i64(),
+            offset: NAME_PREFIX_BYTES,
+            versions: table_versions,
+            header_limit: size,
+        }
+        .Ok(libuasset.package.tables.NameTable.read(mut reader, read_options)?)
     } catch {
         error_value => .Err(error_value)
     }
@@ -236,31 +243,28 @@ priv fn make_payload(move row_stream: Vec<u8>,
     wire_name(mut writer, NAME_INDEX_ROW_ONE, 0)
     writer.write_bytes(row_stream.view_of())
     let bytes = writer.take_bytes().into_vec()
-    let rows = libuasset.assets.data_table.parse_data_table_payload(bytes.view_of(), names,
-        UE4_CURRENT, UE5_CURRENT,
-        libuasset.assets.data_table.DataTableFrameFlags {
-            byte_swapped: false, has_lazy_guid_marker: true,
-        },
-        libuasset.core.parse_limits.ParseLimits.new())?
+    let rows = libuasset.assets.data_table.DataTableRows.parse(bytes.view_of(),
+        libuasset.assets.data_table.DataTableDecodeOptions.new(names,
+            libuasset.core.versioning.PackageFileVersion {}, 
+            libuasset.core.parse_limits.ParseLimits.new(), false, true))?
     .Ok(DataTableRowsPayload { bytes, rows })
 }
 
 struct DataTableRowsPayload {
     pub bytes: Vec<u8> = []
     pub rows: libuasset.assets.data_table.DataTableRows =
-        libuasset.assets.data_table.DataTableRows {}
+        libuasset.assets.data_table.DataTableRows.new()
 }
 
 /// Builds a standalone row table whose single range covers the raw bytes.
-priv fn single_row(bytes: [u8], names: libuasset.package.tables.NameTable)
-    -> libuasset.assets.data_table.DataTableRows {
+priv fn single_row(bytes: [u8]) -> libuasset.assets.data_table.DataTableRows {
     let ranges: Vec<libuasset.assets.data_table.DataTableRowRange> = []
     ranges.push(libuasset.assets.data_table.DataTableRowRange {
         name: libuasset.format.binary.NameRef { index: NAME_INDEX_ROW_ONE, number: 0 },
         stream_offset: 0,
         stream_length: bytes.len(),
     })
-    libuasset.assets.data_table.DataTableRows { rows: ranges }
+    libuasset.assets.data_table.DataTableRows.from_rows(ranges.view_of())
 }
 
 priv fn default_options() -> libuasset.schema.match.MatchOptions {
@@ -271,11 +275,16 @@ priv fn default_options() -> libuasset.schema.match.MatchOptions {
     }
 }
 
+priv fn value_options(names: libuasset.package.tables.NameTable,
+    schema: libuasset.schema.schema_list.SchemaList) -> DecodeOptions {
+    DecodeOptions.new(schema, names, default_options(),
+        libuasset.property.values.ValueDecodeLimits.new(), false)
+}
+
 priv fn decode_default(rows: libuasset.assets.data_table.DataTableRows, payload_bytes: [u8],
     names: libuasset.package.tables.NameTable, schema: libuasset.schema.schema_list.SchemaList)
     -> Result<DataTableRowValues, libuasset.core.error.Error> {
-    decode_data_table_row_values(rows, payload_bytes, 0, schema, names, default_options(),
-        libuasset.property.values.ValueDecodeLimits.new(), false)
+    DataTableRowValues.decode(rows, payload_bytes, 0, value_options(names, schema))
 }
 
 priv fn error_code(result: Result<DataTableRowValues, libuasset.core.error.Error>)
@@ -344,7 +353,7 @@ test "unmatched field name is schema unresolved" {
     wire_int_tag(mut writer, NAME_INDEX_FIELD_UNKNOWN, ROW_INT_VALUE)
     wire_terminator(mut writer)
     let stream = writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     let result = decode_default(rows, stream.view_of(), names, schema)
     match result {
         .Ok(_) => assert false
@@ -368,7 +377,7 @@ test "mismatched type resolves to no field as unresolved" {
     writer.write_i32(ROW_INT_VALUE)
     wire_terminator(mut writer)
     let stream = writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
         .SchemaUnresolved
 }
@@ -390,7 +399,7 @@ test "mismatched array inner type tree is unresolved" {
     writer.write_i32(ARRAY_SECOND_VALUE)
     wire_terminator(mut writer)
     let stream = writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
         .SchemaUnresolved
 }
@@ -403,7 +412,7 @@ test "array index out of range and duplicate static array identity are rejected"
         ARRAY_INDEX_OUT_OF_RANGE, ROW_INT_VALUE)
     wire_terminator(mut out_of_range_writer)
     let out_stream = out_of_range_writer.take_bytes().into_vec()
-    let out_rows = single_row(out_stream.view_of(), names)
+    let out_rows = single_row(out_stream.view_of())
     assert error_code(decode_default(out_rows, out_stream.view_of(), names, schema)) ==
         .MalformedProperty
 
@@ -412,7 +421,7 @@ test "array index out of range and duplicate static array identity are rejected"
     wire_int_tag(mut duplicate_writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
     wire_terminator(mut duplicate_writer)
     let dup_stream = duplicate_writer.take_bytes().into_vec()
-    let dup_rows = single_row(dup_stream.view_of(), names)
+    let dup_rows = single_row(dup_stream.view_of())
     assert error_code(decode_default(dup_rows, dup_stream.view_of(), names, schema)) ==
         .SchemaUnresolved
 }
@@ -433,7 +442,7 @@ test "static array dimension accepts distinct array indices" {
         ROW_INT_VALUE)
     wire_terminator(mut stream_writer)
     let stream = stream_writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     let values = decode_default(rows, stream.view_of(), names, schema)
     match values {
         .Ok(decoded_values) => {
@@ -448,9 +457,8 @@ test "out-of-range row index is invalid argument" {
     let schema = default_schema(names)?
     let stream = make_row_stream(names)
     let payload = make_payload(stream, names)?
-    let result = decode_data_table_row_values(payload.rows, payload.bytes.view_of(), U64_ONE,
-        schema, names, default_options(), libuasset.property.values.ValueDecodeLimits.new(),
-        false)
+    let result = DataTableRowValues.decode(payload.rows, payload.bytes.view_of(), U64_ONE,
+        value_options(names, schema))
     assert error_code(result) == .InvalidArgument
 }
 
@@ -460,7 +468,7 @@ test "malformed row stream missing terminator fails as malformed property" {
     let writer = libuasset.format.binary.Writer.new()
     wire_int_tag(mut writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
     let stream = writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
         .MalformedProperty
 }
@@ -473,7 +481,7 @@ test "row stream with trailing bytes after terminator fails as malformed propert
     wire_terminator(mut writer)
     writer.write_u8(TRAILING_BYTE)
     let stream = writer.take_bytes().into_vec()
-    let rows = single_row(stream.view_of(), names)
+    let rows = single_row(stream.view_of())
     assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
         .MalformedProperty
 }

@@ -35,9 +35,21 @@ pub const VALUE_KIND_LAZY_OBJECT_REF: u32 = 22
 /// Decoded UDataTable custom Data section header.
 @derive(Copy, Eq, Show)
 pub struct DataTableHeader {
-    pub num_rows: i32 = 0
-    pub data_offset: u64 = 0
-    pub data_size: u64 = 0
+    num_rows: i32 = 0
+    data_offset: u64 = 0
+    data_size: u64 = 0
+}
+
+pub fn DataTableHeader.num_rows(header: DataTableHeader) -> i32 {
+    header.num_rows
+}
+
+pub fn DataTableHeader.data_offset(header: DataTableHeader) -> u64 {
+    header.data_offset
+}
+
+pub fn DataTableHeader.data_size(header: DataTableHeader) -> u64 {
+    header.data_size
 }
 
 /// One decoded DataTable row name and its exact tagged stream extent.
@@ -48,39 +60,87 @@ pub struct DataTableRowRange {
     pub stream_length: u64 = 0
 }
 
-/// Optional top-level RowStruct reference with its stored tag ordinal.
+/// Top-level RowStruct reference with its stored tag ordinal; package_index == 0 is null.
 @derive(Copy, Eq, Show)
 pub struct RowStructReference {
-    pub has_row_struct: bool = false
-    pub is_null: bool = false
     pub package_index: i32 = 0
     pub ordinal: u32 = 0
 }
 
-/// Decoded lazy GUID annotation consumed between the property frame and Data.
+pub fn RowStructReference.is_null(reference: RowStructReference) -> bool {
+    reference.package_index == 0
+}
+
+/// Lazy GUID annotation between the property frame and the Data section.
 @derive(Copy, Eq, Show)
-struct LazyGuidAnnotation {
-    pub end_offset: u64 = 0
-    pub present: bool = false
-    pub guid: Option<libuasset.format.binary.Guid> = .None
+pub enum LazyGuidAnnotation {
+    Unmarked
+    MarkerWithoutGuid
+    MarkerWithGuid(libuasset.format.binary.Guid)
 }
 
-/// Frame flags in an export payload: package byte order and lazy GUID marker.
-@derive(Copy, Eq)
-pub struct DataTableFrameFlags {
-    pub byte_swapped: bool = false
-    pub has_lazy_guid_marker: bool = false
+pub fn LazyGuidAnnotation.has_marker(annotation: LazyGuidAnnotation) -> bool {
+    annotation != .Unmarked
 }
 
-/// Decoded DataTable rows plus the optional RowStruct reference.
+pub fn LazyGuidAnnotation.guid(annotation: LazyGuidAnnotation)
+    -> Option<libuasset.format.binary.Guid> {
+    match annotation {
+        .MarkerWithGuid(guid_value) => .Some(guid_value)
+        _ => .None
+    }
+}
+
+/// Shared package-derived settings for decoding DataTable frames and rows.
+pub struct DataTableDecodeOptions {
+    names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {}
+    versions: libuasset.core.versioning.PackageFileVersion =
+        libuasset.core.versioning.PackageFileVersion {}
+    limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
+    byte_swapped: bool = false
+    has_lazy_guid_marker: bool = false
+}
+
+pub fn DataTableDecodeOptions.new(names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.PackageFileVersion,
+    limits: libuasset.core.parse_limits.ParseLimits, byte_swapped: bool,
+    has_lazy_guid_marker: bool) -> DataTableDecodeOptions {
+    DataTableDecodeOptions {
+        names,
+        versions,
+        limits,
+        byte_swapped,
+        has_lazy_guid_marker,
+    }
+}
+
+/// Decoded DataTable rows plus the optional RowStruct reference and lazy GUID state.
 pub struct DataTableRows {
-    pub header: DataTableHeader = DataTableHeader {}
+    header: DataTableHeader = DataTableHeader {}
     pub rows: Vec<DataTableRowRange> = []
-    pub row_struct: RowStructReference = RowStructReference {}
-    pub has_lazy_guid_marker: bool = false
-    pub has_lazy_guid: bool = false
-    pub lazy_guid: Option<libuasset.format.binary.Guid> = .None
-    pub frame_end_offset: u64 = 0
+    row_struct: Option<RowStructReference> = .None
+    lazy_guid: LazyGuidAnnotation = .Unmarked
+}
+
+pub fn DataTableRows.new() -> DataTableRows {
+    DataTableRows {}
+}
+
+pub fn DataTableRows.from_rows(rows: [DataTableRowRange]) -> DataTableRows {
+    DataTableRows { rows: rows.to_vec() }
+}
+
+pub fn DataTableRows.header(rows: DataTableRows) -> DataTableHeader {
+    rows.header
+}
+
+pub fn DataTableRows.row_struct(rows: DataTableRows) -> Option<RowStructReference> {
+    rows.row_struct
+}
+
+pub fn DataTableRows.lazy_guid(rows: DataTableRows) -> LazyGuidAnnotation {
+    rows.lazy_guid
 }
 
 /// One decoded row field in stored tag order; no schema fields are fabricated.
@@ -129,7 +189,7 @@ priv fn unsupported_error(message: str, offset: u64) -> libuasset.core.error.Err
 // --- Value-kind and reference helpers -----------------------------------
 
 /// True for the reference kinds C++ accepts for RowStruct.
-pub fn is_row_struct_reference_kind(kind: u32) -> bool {
+pub fn RowStructReference.accepts_kind(kind: u32) -> bool {
     kind == VALUE_KIND_OBJECT_REF || kind == VALUE_KIND_CLASS_REF ||
         kind == VALUE_KIND_INTERFACE_REF || kind == VALUE_KIND_WEAK_OBJECT_REF ||
         kind == VALUE_KIND_LAZY_OBJECT_REF
@@ -145,150 +205,159 @@ priv fn root_type_reference_kind(root_type_name: str) -> u32 {
     std.u32.MAX
 }
 
-/// Decodes a RowStruct property tag's value bytes into a package index.
-/// Fails with UnsupportedOperation when the value is not an object reference.
-pub fn decode_row_struct_reference(tag: libuasset.property.tags.PropertyTag, value_bytes: [u8],
-    names: libuasset.package.tables.NameTable, ue4: i32, ue5: i32,
-    limits: libuasset.property.values.ValueDecodeLimits)
-    -> Result<RowStructReference, libuasset.core.error.Error> {
-    try {
-        let kind = root_type_reference_kind(tag.root_type_name)
-        if !is_row_struct_reference_kind(kind) {
-            fail unsupported_error("DataTable RowStruct property is not an object reference", 0)
-        }
-        let tree = libuasset.property.values.decode_property_value(tag, value_bytes, names, ue4,
-            ue5, limits)?
-        if tree.nodes.len() == 0 || !tree.nodes[0].has_package_index {
-            fail unsupported_error("DataTable RowStruct property is not an object reference", 0)
-        }
-        let package_index = tree.nodes[0].package_index
-        let reference = RowStructReference {
-            has_row_struct: true,
-            is_null: package_index == 0,
-            package_index,
-            ordinal: 0,
-        }
-        .Ok(reference)
-    } catch {
-        error => .Err(error)
-    }
-}
-
 // --- Tagged property stream helpers ------------------------------------
 
+/// Parses one tagged stream starting at start_offset to the end of payload_bytes.
 priv fn parse_stream_at(payload_bytes: [u8], start_offset: u64, class_stream: bool,
-    names: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
-    try {
-        if start_offset > payload_bytes.len() {
-            fail structure_error("Tagged stream offset exceeds payload", start_offset)
-        }
-        let stream_bytes = payload_bytes[start_offset..payload_bytes.len()]
-        let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader, names,
-            ue4, ue5, class_stream, limits.max_property_tags) {
-            .Ok(value) => value
-            .Err(parse_error) => {
-                // Running out of input before a terminator means the stream is unterminated.
-                if parse_error.code == .MalformedStructure && parse_error.has_offset &&
-                    parse_error.offset >= stream_bytes.len() {
-                    fail property_error("tagged stream is missing its None terminator",
-                        start_offset + parse_error.offset)
-                }
-                fail parse_error
-            }
-        }
-        .Ok(parsed)
-    } catch {
-        error => .Err(error)
+    options: DataTableDecodeOptions)
+    -> libuasset.property.tags.TaggedPropertyStream fails { libuasset.core.error.Error } {
+    if start_offset > payload_bytes.len() {
+        fail structure_error("Tagged stream offset exceeds payload", start_offset)
     }
+    let stream_bytes = payload_bytes[start_offset..payload_bytes.len()]
+    let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
+    reader.set_byte_swapped(options.byte_swapped)
+    parse_tagged_stream(mut reader, stream_bytes, options.names, options.versions.ue4,
+        options.versions.ue5, class_stream, options.limits.max_property_tags, start_offset)
+}
+
+/// Parses one exact row tagged stream, validating terminator and consumed extent.
+pub fn DataTableDecodeOptions.parse_row_stream(options: DataTableDecodeOptions,
+    payload_bytes: [u8], row: DataTableRowRange)
+    -> libuasset.property.tags.TaggedPropertyStream fails { libuasset.core.error.Error } {
+    if row.stream_offset > payload_bytes.len() ||
+        row.stream_length > payload_bytes.len() - row.stream_offset {
+        fail structure_error("DataTable row stream exceeds export payload", row.stream_offset)
+    }
+    let stream_bytes = payload_bytes[row.stream_offset .. row.stream_offset + row.stream_length]
+    let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
+    reader.set_byte_swapped(options.byte_swapped)
+    let stream = parse_tagged_stream(mut reader, stream_bytes, options.names,
+        options.versions.ue4, options.versions.ue5, false, options.limits.max_property_tags,
+        row.stream_offset)?
+    if stream.properties.len() == 0 ||
+        !stream.properties[stream.properties.len() - 1].terminator {
+        fail property_error("DataTable row stream has no None terminator", row.stream_offset)
+    }
+    if stream.consumed_size != row.stream_length {
+        fail property_error("DataTable row stream has trailing bytes after terminator",
+            row.stream_offset + stream.consumed_size)
+    }
+    stream
+}
+
+/// Parses the top-level class property stream starting at offset zero.
+priv fn parse_payload_stream(payload_bytes: [u8], options: DataTableDecodeOptions)
+    -> libuasset.property.tags.TaggedPropertyStream fails { libuasset.core.error.Error } {
+    parse_stream_at(payload_bytes, 0, true, options)
+}
+
+priv fn parse_tagged_stream(mut reader: libuasset.format.binary.Reader, stream_bytes: [u8],
+    names: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, class_stream: bool,
+    max_tags: u32, start_offset: u64)
+    -> libuasset.property.tags.TaggedPropertyStream fails { libuasset.core.error.Error } {
+    let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader, names,
+        ue4, ue5, class_stream, max_tags) {
+        .Ok(value) => value
+        .Err(parse_error) => {
+            // Running out of input before a terminator means the stream is unterminated.
+            if parse_error.code == .MalformedStructure && parse_error.has_offset &&
+                parse_error.offset >= stream_bytes.len() {
+                fail property_error("tagged stream is missing its None terminator",
+                    start_offset + parse_error.offset)
+            }
+            fail parse_error
+        }
+    }
+    parsed
 }
 
 priv fn require_terminator(stream: libuasset.property.tags.TaggedPropertyStream, offset: u64,
-    message: str) -> Result<(), libuasset.core.error.Error> {
+    message: str) -> () fails { libuasset.core.error.Error } {
     if stream.properties.len() == 0 ||
         !stream.properties[stream.properties.len() - 1].terminator {
-        return .Err(property_error(message, offset))
+        fail property_error(message, offset)
     }
-    .Ok(())
 }
 
 // --- Lazy GUID annotation ------------------------------------------------
 
 /// Consumes the optional 32-bit lazy GUID annotation after the script range.
 priv fn read_lazy_guid_annotation(payload_bytes: [u8], end_offset: u64, byte_swapped: bool)
-    -> Result<LazyGuidAnnotation, libuasset.core.error.Error> {
-    try {
-        let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        reader.seek(end_offset)?
-        let raw = reader.read_u32() catch {
-            _ => fail property_error("Missing or invalid 32-bit UObject lazy GUID marker",
-                end_offset)
-        }
-        if raw != BOOL32_FALSE && raw != BOOL32_TRUE {
-            fail property_error("Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        if raw == BOOL32_FALSE {
-            return .Ok(LazyGuidAnnotation { end_offset: reader.position(), present: false,
-                guid: .None })
-        }
-        let guid = reader.read_guid() catch {
-            _ => fail property_error("Truncated UObject lazy GUID annotation", end_offset)
-        }
-        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
-            fail property_error("UObject lazy GUID annotation is zero", end_offset)
-        }
-        .Ok(LazyGuidAnnotation { end_offset: reader.position(), present: true,
-            guid: .Some(guid) })
-    } catch {
-        error => .Err(error)
+    -> (u64, LazyGuidAnnotation) fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+    reader.set_byte_swapped(byte_swapped)
+    reader.seek(end_offset)?
+    let raw = reader.read_u32() catch {
+        _ => fail property_error("Missing or invalid 32-bit UObject lazy GUID marker",
+            end_offset)
     }
+    if raw != BOOL32_FALSE && raw != BOOL32_TRUE {
+        fail property_error("Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if raw == BOOL32_FALSE {
+        return (reader.position(), .MarkerWithoutGuid)
+    }
+    let guid = reader.read_guid() catch {
+        _ => fail property_error("Truncated UObject lazy GUID annotation", end_offset)
+    }
+    if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+        fail property_error("UObject lazy GUID annotation is zero", end_offset)
+    }
+    (reader.position(), .MarkerWithGuid(guid))
 }
 
 // --- RowStruct top-level scan -------------------------------------------
 
+/// Decodes a RowStruct property tag's value bytes into a package index.
+/// Fails with UnsupportedOperation when the value is not an object reference.
+priv fn decode_row_struct_reference(tag: libuasset.property.tags.PropertyTag, value_bytes: [u8],
+    options: DataTableDecodeOptions)
+    -> RowStructReference fails { libuasset.core.error.Error } {
+    let kind = root_type_reference_kind(tag.root_type_name)
+    if !RowStructReference.accepts_kind(kind) {
+        fail unsupported_error("DataTable RowStruct property is not an object reference", 0)
+    }
+    let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
+        options.limits)
+    let tree = libuasset.property.values.decode_property_value(tag, value_bytes, options.names,
+        options.versions.ue4, options.versions.ue5, value_limits)?
+    if tree.nodes.len() == 0 || !tree.nodes[0].has_package_index {
+        fail unsupported_error("DataTable RowStruct property is not an object reference", 0)
+    }
+    RowStructReference { package_index: tree.nodes[0].package_index, ordinal: 0 }
+}
+
 /// Finds the first non-terminating top-level RowStruct tag and decodes it.
 priv fn decode_row_struct_property(stream: libuasset.property.tags.TaggedPropertyStream,
-    payload_bytes: [u8], names: libuasset.package.tables.NameTable, ue4: i32, ue5: i32,
-    limits: libuasset.property.values.ValueDecodeLimits)
-    -> Result<RowStructReference, libuasset.core.error.Error> {
-    try {
-        let tag_count = stream.properties.len()
-        let ordinal: u32 = 0
-        while ordinal.to_u64() < tag_count {
-            let tag = stream.properties[ordinal.to_u64()]
-            let tag_ordinal = ordinal
-            ordinal += 1
-            if tag.terminator { continue }
-            if tag.name_text != ROW_STRUCT_PROPERTY_NAME { continue }
-            if !tag.has_value_bytes {
-                fail unsupported_error("DataTable RowStruct property is not an object reference",
-                    tag.value_offset)
-            }
-            if tag.value_offset > payload_bytes.len() ||
-                tag.value_size > payload_bytes.len() - tag.value_offset {
-                fail property_error("Selected property value exceeds its export payload",
-                    tag.value_offset)
-            }
-            let value_end = tag.value_offset + tag.value_size
-            let value_slice = payload_bytes[tag.value_offset..value_end]
-            let decoded = decode_row_struct_reference(tag, value_slice, names, ue4, ue5,
-                limits)?
-            let result = RowStructReference {
-                has_row_struct: true,
-                is_null: decoded.is_null,
-                package_index: decoded.package_index,
-                ordinal: tag_ordinal,
-            }
-            return .Ok(result)
+    payload_bytes: [u8], options: DataTableDecodeOptions)
+    -> Option<RowStructReference> fails { libuasset.core.error.Error } {
+    let tag_count = stream.properties.len()
+    let ordinal: u32 = 0
+    while ordinal.to_u64() < tag_count {
+        let tag = stream.properties[ordinal.to_u64()]
+        let tag_ordinal = ordinal
+        ordinal += 1
+        if tag.terminator { continue }
+        if tag.name_text != ROW_STRUCT_PROPERTY_NAME { continue }
+        if !tag.has_value_bytes {
+            fail unsupported_error("DataTable RowStruct property is not an object reference",
+                tag.value_offset)
         }
-        .Ok(RowStructReference {})
-    } catch {
-        error => .Err(error)
+        if tag.value_offset > payload_bytes.len() ||
+            tag.value_size > payload_bytes.len() - tag.value_offset {
+            fail property_error("Selected property value exceeds its export payload",
+                tag.value_offset)
+        }
+        let value_end = tag.value_offset + tag.value_size
+        let reference = decode_row_struct_reference(tag,
+            payload_bytes[tag.value_offset..value_end], options)?
+        return .Some(RowStructReference {
+            package_index: reference.package_index,
+            ordinal: tag_ordinal,
+        })
     }
+    .None
 }
 
 // --- Payload framing ----------------------------------------------------
@@ -297,18 +366,13 @@ priv fn decode_row_struct_property(stream: libuasset.property.tags.TaggedPropert
 /// GUID annotation, then the native Data section (NumRows followed by rows).
 ///
 /// The property stream starts at offset zero with class_stream=true. When
-/// flags.has_lazy_guid_marker is false the frame ends exactly at the script
+/// options.has_lazy_guid_marker is false the frame ends exactly at the script
 /// range end; otherwise the lazy GUID annotation follows the stream and the
 /// Data section begins after it.
-pub fn parse_data_table_payload(payload_bytes: [u8],
-    name_table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32,
-    flags: DataTableFrameFlags, limits: libuasset.core.parse_limits.ParseLimits)
+pub fn DataTableRows.parse(payload_bytes: [u8], options: DataTableDecodeOptions)
     -> Result<DataTableRows, libuasset.core.error.Error> {
     try {
-        let byte_swapped = flags.byte_swapped
-        let has_lazy_guid_marker = flags.has_lazy_guid_marker
-        let stream = parse_stream_at(payload_bytes, 0, true, name_table, ue4, ue5,
-            byte_swapped, limits)?
+        let stream = parse_payload_stream(payload_bytes, options)?
         require_terminator(stream, stream.consumed_size,
             "tagged stream is missing its None terminator")?
         if stream.consumed_size > MAX_STREAM_BYTES {
@@ -316,120 +380,91 @@ pub fn parse_data_table_payload(payload_bytes: [u8],
                 stream.consumed_size)
         }
         let script_end = stream.consumed_size
+        let row_struct = decode_row_struct_property(stream, payload_bytes, options)?
 
-        let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits)
-        let row_struct = decode_row_struct_property(stream, payload_bytes, name_table, ue4, ue5,
-            value_limits)?
-
-        let annotation = if has_lazy_guid_marker {
-            read_lazy_guid_annotation(payload_bytes, script_end, byte_swapped)?
-        } else {
-            LazyGuidAnnotation { end_offset: script_end, present: false, guid: .None }
-        }
-        let header = decode_data_table_header_at(payload_bytes, annotation.end_offset,
-            byte_swapped, limits)?
-        let rows = parse_data_table_rows(payload_bytes, header, name_table, ue4, ue5,
-            byte_swapped, limits)?
-        .Ok(DataTableRows {
-            header,
-            rows,
-            row_struct,
-            has_lazy_guid_marker,
-            has_lazy_guid: annotation.present,
-            lazy_guid: annotation.guid,
-            frame_end_offset: annotation.end_offset,
-        })
-    } catch {
-        error => .Err(error)
+        let (data_offset, lazy_guid): (u64, LazyGuidAnnotation) =
+            if options.has_lazy_guid_marker {
+                read_lazy_guid_annotation(payload_bytes, script_end, options.byte_swapped)?
+            } else {
+                (script_end, .Unmarked)
+            }
+        let header = decode_data_table_header_at(payload_bytes, data_offset, options)?
+        let rows = parse_data_table_rows(payload_bytes, header, options)?
+        .Ok(DataTableRows { header, rows, row_struct, lazy_guid })
     }
 }
 
-/// Decodes NumRows at the frame end; Header.data_size is the remaining payload.
+/// Decodes NumRows at the frame end; header.data_size is the remaining payload.
 priv fn decode_data_table_header_at(payload_bytes: [u8], data_offset: u64,
-    byte_swapped: bool, limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<DataTableHeader, libuasset.core.error.Error> {
-    try {
-        if data_offset > payload_bytes.len() ||
-            payload_bytes.len() - data_offset < INT32_WIRE_BYTES {
-            fail structure_error("DataTable Data section header is truncated", data_offset)
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        reader.seek(data_offset)?
-        let num_rows = reader.read_i32() catch {
-            _ => fail structure_error("DataTable NumRows is invalid or truncated", data_offset)
-        }
-        let configured_rows = libuasset.core.parse_limits.effective_max_entries_with_cap(limits,
-            MAX_ROWS.to_u64())
-        if num_rows < 0 || num_rows.to_u64() > configured_rows {
-            fail structure_error("DataTable NumRows is invalid or truncated", data_offset)
-        }
-        .Ok(DataTableHeader {
-            num_rows,
-            data_offset,
-            data_size: payload_bytes.len() - data_offset,
-        })
-    } catch {
-        error => .Err(error)
+    options: DataTableDecodeOptions)
+    -> DataTableHeader fails { libuasset.core.error.Error } {
+    if data_offset > payload_bytes.len() ||
+        payload_bytes.len() - data_offset < INT32_WIRE_BYTES {
+        fail structure_error("DataTable Data section header is truncated", data_offset)
     }
+    let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+    reader.set_byte_swapped(options.byte_swapped)
+    reader.seek(data_offset)?
+    let num_rows = reader.read_i32() catch {
+        _ => fail structure_error("DataTable NumRows is invalid or truncated", data_offset)
+    }
+    let configured_rows = libuasset.core.parse_limits.effective_max_entries_with_cap(options.limits,
+        MAX_ROWS.to_u64())
+    if num_rows < 0 || num_rows.to_u64() > configured_rows {
+        fail structure_error("DataTable NumRows is invalid or truncated", data_offset)
+    }
+    DataTableHeader { num_rows, data_offset, data_size: payload_bytes.len() - data_offset }
 }
 
 // --- Row array parsing --------------------------------------------------
 
 priv fn validate_row_name(names: libuasset.package.tables.NameTable,
     reference: libuasset.format.binary.NameRef)
-    -> Result<(), libuasset.core.error.Error> {
+    -> () fails { libuasset.core.error.Error } {
     if !names.is_valid_index(reference.index.to_i32()) {
-        return .Err(structure_error("FName index is outside name table", 0))
+        fail structure_error("FName index is outside name table", 0)
     }
-    .Ok(())
 }
 
 priv fn parse_data_table_rows(payload_bytes: [u8], header: DataTableHeader,
-    names: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<Vec<DataTableRowRange>, libuasset.core.error.Error> {
-    try {
-        let minimum_row_bytes = header.num_rows.to_u64() * MIN_ROW_BYTES
-        if header.data_size < INT32_WIRE_BYTES ||
-            minimum_row_bytes > header.data_size - INT32_WIRE_BYTES {
-            fail structure_error("DataTable row array is truncated", header.data_offset)
-        }
-        let rows: Vec<DataTableRowRange> = []
-        let offset: u64 = header.data_offset + INT32_WIRE_BYTES
-        let row_index: i32 = 0
-        while row_index < header.num_rows {
-            if payload_bytes.len() - offset < ROW_NAME_BYTES {
-                fail structure_error("DataTable row name is truncated", offset)
-            }
-            let name_reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
-            name_reader.set_byte_swapped(byte_swapped)
-            name_reader.seek(offset)?
-            let row_name = name_reader.read_fname()?
-            validate_row_name(names, row_name)?
-            offset += ROW_NAME_BYTES
-            let row_stream = parse_stream_at(payload_bytes, offset, false, names, ue4, ue5,
-                byte_swapped, limits)?
-            require_terminator(row_stream, offset, "DataTable row stream has no None terminator")?
-            if row_stream.consumed_size == 0 ||
-                row_stream.consumed_size > payload_bytes.len() - offset {
-                fail property_error("DataTable row tagged stream has invalid extent", offset)
-            }
-            rows.push(DataTableRowRange {
-                name: row_name,
-                stream_offset: offset,
-                stream_length: row_stream.consumed_size,
-            })
-            offset += row_stream.consumed_size
-            row_index += 1
-        }
-        if offset != payload_bytes.len() {
-            fail structure_error("DataTable has trailing bytes after the last row", offset)
-        }
-        .Ok(rows)
-    } catch {
-        error => .Err(error)
+    options: DataTableDecodeOptions)
+    -> Vec<DataTableRowRange> fails { libuasset.core.error.Error } {
+    let minimum_row_bytes = header.num_rows.to_u64() * MIN_ROW_BYTES
+    if header.data_size < INT32_WIRE_BYTES ||
+        minimum_row_bytes > header.data_size - INT32_WIRE_BYTES {
+        fail structure_error("DataTable row array is truncated", header.data_offset)
     }
+    let rows: Vec<DataTableRowRange> = []
+    let offset: u64 = header.data_offset + INT32_WIRE_BYTES
+    let row_index: i32 = 0
+    while row_index < header.num_rows {
+        if payload_bytes.len() - offset < ROW_NAME_BYTES {
+            fail structure_error("DataTable row name is truncated", offset)
+        }
+        let name_reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+        name_reader.set_byte_swapped(options.byte_swapped)
+        name_reader.seek(offset)?
+        let row_name = name_reader.read_fname()?
+        validate_row_name(options.names, row_name)?
+        offset += ROW_NAME_BYTES
+        let row_stream = parse_stream_at(payload_bytes, offset, false, options)?
+        require_terminator(row_stream, offset, "DataTable row stream has no None terminator")?
+        if row_stream.consumed_size == 0 ||
+            row_stream.consumed_size > payload_bytes.len() - offset {
+            fail property_error("DataTable row tagged stream has invalid extent", offset)
+        }
+        rows.push(DataTableRowRange {
+            name: row_name,
+            stream_offset: offset,
+            stream_length: row_stream.consumed_size,
+        })
+        offset += row_stream.consumed_size
+        row_index += 1
+    }
+    if offset != payload_bytes.len() {
+        fail structure_error("DataTable has trailing bytes after the last row", offset)
+    }
+    rows
 }
 
 // --- Row field decoding -------------------------------------------------
@@ -437,26 +472,13 @@ priv fn parse_data_table_rows(payload_bytes: [u8], header: DataTableHeader,
 /// Decodes a row's tagged stream into raw fields without matching a schema.
 /// Each stored non-terminating tag gets one field; schema fields that are
 /// absent from the stream are never fabricated.
-pub fn decode_data_table_row_tags(payload_bytes: [u8], row: DataTableRowRange,
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn DataTableRowTags.decode(payload_bytes: [u8], row: DataTableRowRange,
+    options: DataTableDecodeOptions)
     -> Result<DataTableRowTags, libuasset.core.error.Error> {
     try {
-        if row.stream_offset > payload_bytes.len() ||
-            row.stream_length > payload_bytes.len() - row.stream_offset {
-            fail structure_error("DataTable row stream exceeds export payload",
-                row.stream_offset)
-        }
-        let stream = parse_stream_at(payload_bytes, row.stream_offset, false, name_table,
-            versions.ue4, versions.ue5, byte_swapped, limits)?
-        require_terminator(stream, row.stream_offset,
-            "DataTable row stream has no None terminator")?
-        if stream.consumed_size != row.stream_length {
-            fail property_error("DataTable row stream has trailing bytes after terminator",
-                row.stream_offset + stream.consumed_size)
-        }
-        let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits)
+        let stream = options.parse_row_stream(payload_bytes, row)?
+        let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
+            options.limits)
         let row_end = row.stream_offset + row.stream_length
         let row_bytes = payload_bytes[row.stream_offset..row_end]
         let fields: Vec<DataTableRowField> = []
@@ -476,13 +498,11 @@ pub fn decode_data_table_row_tags(payload_bytes: [u8], row: DataTableRowRange,
             let value_slice = row_bytes[tag.value_offset..value_end]
             let decoded_tree: Option<libuasset.property.values.ValueTree> = if tag.has_value_bytes {
                 let decoded = libuasset.property.values.decode_property_value(tag, value_slice,
-                    name_table, versions.ue4, versions.ue5, value_limits)?
+                    options.names, options.versions.ue4, options.versions.ue5, value_limits)?
                 .Some(decoded)
             } else {
                 .None
             }
-            let copied = Vec.with_capacity<u8>(value_slice.len())
-            for byte_value in value_slice { copied.push(byte_value) }
             let has_array_index = if tag.modern {
                 (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
             } else {
@@ -498,7 +518,7 @@ pub fn decode_data_table_row_tags(payload_bytes: [u8], row: DataTableRowRange,
                 size: tag.size,
                 value_offset: tag.value_offset,
                 value_size: tag.value_size,
-                value_bytes: copied,
+                value_bytes: value_slice.to_vec(),
                 decoded: decoded_tree,
             })
         }
@@ -507,7 +527,5 @@ pub fn decode_data_table_row_tags(payload_bytes: [u8], row: DataTableRowRange,
             stream_length: row.stream_length,
             fields,
         })
-    } catch {
-        error => .Err(error)
     }
 }

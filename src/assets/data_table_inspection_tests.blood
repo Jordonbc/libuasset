@@ -264,15 +264,15 @@ priv fn build_fixture(swapped: bool, mode: FixtureMode, class_name_index: u32)
 
         let names = fixture_names()
         let names_probe = writer_for(swapped)
-        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(),
+            libuasset.package.tables.TableVersions {})?
         let names_size = names_probe.len()
         let summary_probe = writer_for(swapped)
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
         let summary_size = summary_probe.len()
-        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
-            UE5_CURRENT)
+        let table_versions = libuasset.package.tables.TableVersions {}
+        let import_size = libuasset.package.tables.ImportEntry.minimum_size(table_versions)
         let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
             UE5_CURRENT)
         let names_offset = summary_size
@@ -313,22 +313,22 @@ priv fn build_fixture(swapped: bool, mode: FixtureMode, class_name_index: u32)
             names_referenced_from_export_data_count: names.len().to_i32(),
         }
         let out = writer_for(swapped)
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         let names_writer = writer_for(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(),
+            table_versions)?
         out.write_bytes(names_writer.view())
         let import_writer = writer_for(swapped)
-        libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
-            UE4_CURRENT, UE5_CURRENT)
+        libuasset.package.tables.ImportEntry.write(mut import_writer, import_entry,
+            table_versions)
         out.write_bytes(import_writer.view())
         let export_writer = writer_for(swapped)
-        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
-            UE4_CURRENT, UE5_CURRENT)?
+        libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry,
+            table_versions)?
         out.write_bytes(export_writer.view())
         out.write_bytes(payload.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        let package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        let package = libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?
         .Ok((package, fixture))
     } catch {
@@ -367,32 +367,32 @@ test "inspects normal DataTable with all recognized properties and one row" {
 
 priv fn test_normal(swapped: bool) -> () fails { libuasset.core.error.Error } {
     let (package, fixture) = build_fixture(swapped, .Normal, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.export_index == 0
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.export_index(report) == 0
     assert report.class_path == DATA_TABLE_CLASS_PATH
-    assert report.property_count == 5
-    assert report.unclassified_property_count == 2
-    assert (report.flags & FLAG_PRESENT_ALL) == FLAG_PRESENT_ALL
-    assert (report.flags & FLAG_ROW_STRUCT_IS_NULL) == 0
-    assert report.has_row_struct
-    assert report.row_struct_is_reference
-    assert !report.row_struct_is_null
-    assert report.row_struct_package_index == ROW_STRUCT_IMPORT_REF
-    assert report.row_struct_property_ordinal == 0
-    assert report.has_row_struct_path_name
-    assert report.row_struct_path_name_ordinal == 1
-    assert report.has_row_struct_name_deprecated
-    assert report.row_struct_name_deprecated_ordinal == 2
-    assert report.legacy_gate_unresolved
-    assert report.num_rows == ONE_ROW
-    assert report.row_count == 1
-    assert report.rows_framing_valid
-    assert report.rows_decode_status is .None
-    assert report.data_section_offset == fixture.data_offset
-    assert report.data_section_size == fixture.data_section.len()
-    assert report.data_section_preserved
-    assert data_section_bytes(report) == fixture.data_section
-    assert property_count(report) == 5
+    assert DataTableInspection.property_count(report) == 5
+    assert DataTableInspection.unclassified_property_count(report) == 2
+    assert (DataTableInspection.flags(report) & FLAG_PRESENT_ALL) == FLAG_PRESENT_ALL
+    assert (DataTableInspection.flags(report) & FLAG_ROW_STRUCT_IS_NULL) == 0
+    assert DataTableInspection.has_row_struct(report)
+    assert DataTableInspection.row_struct_is_reference(report)
+    assert !DataTableInspection.row_struct_is_null(report)
+    assert DataTableInspection.row_struct_package_index(report) == ROW_STRUCT_IMPORT_REF
+    assert DataTableInspection.row_struct_property_ordinal(report) == 0
+    assert DataTableInspection.has_row_struct_path_name(report)
+    assert DataTableInspection.row_struct_path_name_ordinal(report) == 1
+    assert DataTableInspection.has_row_struct_name_deprecated(report)
+    assert DataTableInspection.row_struct_name_deprecated_ordinal(report) == 2
+    assert DataTableInspection.legacy_gate_unresolved(report)
+    assert DataTableInspection.num_rows(report) == ONE_ROW
+    assert DataTableInspection.row_count(report) == 1
+    assert DataTableInspection.rows_framing_valid(report)
+    assert DataTableInspection.rows_decode_status(report) is .None
+    assert DataTableInspection.data_section_offset(report) == fixture.data_offset
+    assert DataTableInspection.data_section_size(report) == fixture.data_section.len()
+    assert DataTableInspection.data_section_preserved(report)
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
+    assert DataTableInspection.property_count(report) == 5
 
     let expected_names: [str; 5] = ["RowStruct", "RowStructPathName",
         "RowStructName_DEPRECATED", "ImportOptions", "CustomRaw"]
@@ -402,59 +402,59 @@ priv fn test_normal(swapped: bool) -> () fails { libuasset.core.error.Error } {
         .RowStructNameDeprecated, .Unclassified, .Unclassified]
     let property_index: u64 = 0
     while property_index < 5 {
-        let property = property_at(report, property_index.to_u32())?
+        let property = DataTableInspection.property_at(report, property_index.to_u32())?
         assert property.ordinal == property_index.to_u32()
         assert property.name_text == expected_names[property_index]
         assert property.root_type_name == expected_types[property_index]
         assert property.role == expected_roles[property_index]
-        assert property.value_decode_status is .None
-        assert property.has_decoded_value
+        assert InspectedProperty.value_decode_status(property) is .None
+        assert InspectedProperty.has_decoded_value(property)
         assert property.modern
         assert property.has_value_bytes
         assert property.declared_size == property.value_size.to_i32()
         property_index += 1
     }
-    let row_struct = property_at(report, 0)?
+    let row_struct = DataTableInspection.property_at(report, 0)?
     assert row_struct.name.index == NAME_ROW_STRUCT
     assert row_struct.root_type.index == NAME_OBJECT_PROPERTY
     assert row_struct.tag_offset == 1
     assert row_struct.value_offset == row_struct.tag_offset + row_struct.tag_size
     assert row_struct.value_size == INT32_BYTES
-    assert property_raw_value(report, 0)? == i32_bytes(swapped, ROW_STRUCT_IMPORT_REF)
-    let row_struct_value = property_value(report, 0)?
+    assert DataTableInspection.property_raw_value(report, 0)? == i32_bytes(swapped, ROW_STRUCT_IMPORT_REF)
+    let row_struct_value = DataTableInspection.property_value(report, 0)?
     assert row_struct_value.nodes[0].category == .Reference
     assert row_struct_value.nodes[0].package_index == ROW_STRUCT_IMPORT_REF
 
-    let path_property = property_at(report, 1)?
-    assert property_raw_value(report, 1)? == fixture.path_value
+    let path_property = DataTableInspection.property_at(report, 1)?
+    assert DataTableInspection.property_raw_value(report, 1)? == fixture.path_value
     assert path_property.value_size == fixture.path_value.len()
-    let path_value = property_value(report, 1)?
+    let path_value = DataTableInspection.property_value(report, 1)?
     assert path_value.nodes[0].category == .String
     assert path_value.nodes[0].text == "row/path"
 
-    let deprecated_property = property_at(report, 2)?
-    assert property_raw_value(report, 2)? == fixture.deprecated_value
-    let deprecated_value = property_value(report, 2)?
+    let deprecated_property = DataTableInspection.property_at(report, 2)?
+    assert DataTableInspection.property_raw_value(report, 2)? == fixture.deprecated_value
+    let deprecated_value = DataTableInspection.property_value(report, 2)?
     assert deprecated_value.nodes[0].category == .Name
     assert deprecated_value.nodes[0].text == "LegacyRowStruct"
     assert deprecated_property.name.index == NAME_ROW_STRUCT_NAME_DEPRECATED
 
-    let options_property = property_at(report, 3)?
+    let options_property = DataTableInspection.property_at(report, 3)?
     assert options_property.role == .Unclassified
-    assert property_raw_value(report, 3)? == fixture.options_value
-    let custom_property = property_at(report, 4)?
+    assert DataTableInspection.property_raw_value(report, 3)? == fixture.options_value
+    let custom_property = DataTableInspection.property_at(report, 4)?
     assert custom_property.root_type.index == NAME_UNKNOWN_PROPERTY
-    assert property_raw_value(report, 4)? == fixture.custom_value
-    let custom_value = property_value(report, 4)?
+    assert DataTableInspection.property_raw_value(report, 4)? == fixture.custom_value
+    let custom_value = DataTableInspection.property_value(report, 4)?
     assert custom_value.nodes[0].category == .Unknown
     assert custom_value.nodes[0].payload_size == CUSTOM_VALUE_BYTES
 
-    let found = find_property(report, "ImportOptions")
+    let found = DataTableInspection.find_property(report, "ImportOptions")
     assert found is .Some(found_property) && found_property.ordinal == 3
-    assert find_property(report, "Missing").is_none()
+    assert DataTableInspection.find_property(report, "Missing").is_none()
 
-    assert row_count(report) == 1
-    let row = row_at(report, 0)?
+    assert DataTableInspection.row_count(report) == 1
+    let row = DataTableInspection.row_at(report, 0)?
     assert row.ordinal == 0
     assert row.name.index == NAME_ROW1
     assert row.name_text == "Row1"
@@ -462,99 +462,98 @@ priv fn test_normal(swapped: bool) -> () fails { libuasset.core.error.Error } {
     assert row.stream_length == fixture.row_stream.len()
     assert row.raw_offset == DATA_HEADER_SIZE
     assert row.raw_size == fixture.row_bytes.len()
-    assert row_name(report, 0)? == "Row1"
-    assert row_raw_bytes(report, 0)? == fixture.row_bytes
+    assert DataTableInspection.row_name(report, 0)? == "Row1"
+    assert DataTableInspection.row_raw_bytes(report, 0)? == fixture.row_bytes
 
-    assert property_error_code(property_at(report, 5)) == .InvalidArgument
-    assert value_error_code(property_raw_value(report, 5)) == .InvalidArgument
-    assert row_raw_bytes(report, 1) is .Err(_)
+    assert property_error_code(DataTableInspection.property_at(report, 5)) == .InvalidArgument
+    assert value_error_code(DataTableInspection.property_raw_value(report, 5)) == .InvalidArgument
+    assert DataTableInspection.row_raw_bytes(report, 1) is .Err(_)
 }
 
 test "reports null RowStruct and empty rows" {
     let (package, fixture) = build_fixture(false, .NullRowStruct, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.property_count == 1
-    assert report.unclassified_property_count == 0
-    assert report.has_row_struct
-    assert report.row_struct_is_reference
-    assert report.row_struct_is_null
-    assert report.row_struct_package_index == 0
-    assert (report.flags & FLAG_ROW_STRUCT_IS_NULL) != 0
-    assert (report.flags & FLAG_ROW_STRUCT_IS_REFERENCE) != 0
-    assert report.num_rows == ZERO_ROWS
-    assert report.row_count == 0
-    assert report.rows_framing_valid
-    assert report.rows_decode_status is .None
-    assert (report.flags & FLAG_ROW_BYTES_PRESERVED) == 0
-    assert report.data_section_bytes == fixture.data_section
-    assert data_section_bytes(report) == fixture.data_section
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.property_count(report) == 1
+    assert DataTableInspection.unclassified_property_count(report) == 0
+    assert DataTableInspection.has_row_struct(report)
+    assert DataTableInspection.row_struct_is_reference(report)
+    assert DataTableInspection.row_struct_is_null(report)
+    assert DataTableInspection.row_struct_package_index(report) == 0
+    assert (DataTableInspection.flags(report) & FLAG_ROW_STRUCT_IS_NULL) != 0
+    assert (DataTableInspection.flags(report) & FLAG_ROW_STRUCT_IS_REFERENCE) != 0
+    assert DataTableInspection.num_rows(report) == ZERO_ROWS
+    assert DataTableInspection.row_count(report) == 0
+    assert DataTableInspection.rows_framing_valid(report)
+    assert DataTableInspection.rows_decode_status(report) is .None
+    assert (DataTableInspection.flags(report) & FLAG_ROW_BYTES_PRESERVED) == 0
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
 }
 
 test "reports empty Data section rows as valid framing" {
     let (package, fixture) = build_fixture(false, .EmptyRows, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.num_rows == ZERO_ROWS
-    assert report.row_count == 0
-    assert report.rows_framing_valid
-    assert report.rows_decode_status is .None
-    assert (report.flags & FLAG_ROWS_FRAMING_VALID) != 0
-    assert (report.flags & FLAG_ROW_BYTES_PRESERVED) == 0
-    assert report.data_section_size == DATA_HEADER_SIZE
-    assert data_section_bytes(report) == fixture.data_section
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.num_rows(report) == ZERO_ROWS
+    assert DataTableInspection.row_count(report) == 0
+    assert DataTableInspection.rows_framing_valid(report)
+    assert DataTableInspection.rows_decode_status(report) is .None
+    assert (DataTableInspection.flags(report) & FLAG_ROWS_FRAMING_VALID) != 0
+    assert (DataTableInspection.flags(report) & FLAG_ROW_BYTES_PRESERVED) == 0
+    assert DataTableInspection.data_section_size(report) == DATA_HEADER_SIZE
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
 }
 
 test "keeps success and Data bytes when row framing is invalid" {
     let (package, fixture) = build_fixture(false, .InvalidRows, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.num_rows == ONE_ROW
-    assert report.row_count == 0
-    assert !report.rows_framing_valid
-    assert report.rows_decode_status is .Some(.MalformedStructure)
-    assert (report.flags & FLAG_ROWS_FRAMING_VALID) == 0
-    assert report.data_section_preserved
-    assert report.data_section_bytes == fixture.data_section
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.num_rows(report) == ONE_ROW
+    assert DataTableInspection.row_count(report) == 0
+    assert !DataTableInspection.rows_framing_valid(report)
+    assert DataTableInspection.rows_decode_status(report) is .Some(.MalformedStructure)
+    assert (DataTableInspection.flags(report) & FLAG_ROWS_FRAMING_VALID) == 0
+    assert DataTableInspection.data_section_preserved(report)
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
     assert report.properties.len() == 5
 }
 
 test "reports non-reference RowStruct and unsupported row decode status" {
     let (package, fixture) = build_fixture(false, .BadRowStruct, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.property_count == 1
-    assert report.has_row_struct
-    assert !report.row_struct_is_reference
-    assert !report.row_struct_is_null
-    assert report.row_struct_package_index == 0
-    assert !report.rows_framing_valid
-    assert report.rows_decode_status is .Some(.UnsupportedOperation)
-    assert report.data_section_preserved
-    assert report.data_section_bytes == fixture.data_section
-    let value = property_value(report, 0)?
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.property_count(report) == 1
+    assert DataTableInspection.has_row_struct(report)
+    assert !DataTableInspection.row_struct_is_reference(report)
+    assert !DataTableInspection.row_struct_is_null(report)
+    assert DataTableInspection.row_struct_package_index(report) == 0
+    assert !DataTableInspection.rows_framing_valid(report)
+    assert DataTableInspection.rows_decode_status(report) is .Some(.UnsupportedOperation)
+    assert DataTableInspection.data_section_preserved(report)
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
+    let value = DataTableInspection.property_value(report, 0)?
     assert value.nodes[0].category == .Integer
     assert value.nodes[0].signed_value == ROW_STRUCT_BAD_INT.to_i64()
 }
 
 test "retains skipped, binary/native and unknown tag flags" {
     let (package, fixture) = build_fixture(false, .Flags, NAME_DATATABLE)?
-    let report = inspect_data_table(package, 0)?
-    assert report.property_count == 3
-    assert report.unclassified_property_count == 3
-    let skipped = property_at(report, 0)?
+    let report = DataTableInspection.inspect(package, 0)?
+    assert DataTableInspection.property_count(report) == 3
+    assert DataTableInspection.unclassified_property_count(report) == 3
+    let skipped = DataTableInspection.property_at(report, 0)?
     assert skipped.skipped_serialize
     assert !skipped.has_value_bytes
     assert skipped.value_offset == 0
     assert skipped.value_size == 0
-    assert skipped.raw_value_bytes.len() == 0
-    let binary_property = property_at(report, 1)?
+    assert InspectedProperty.raw_value_bytes(skipped).len() == 0
+    let binary_property = DataTableInspection.property_at(report, 1)?
     assert binary_property.binary_or_native_serialize
     assert binary_property.has_value_bytes
-    assert binary_property.raw_value_bytes.len() == ROW_UNKNOWN_BYTES_COUNT
-    assert binary_property.value_decode_status is .None
-    let array_property = property_at(report, 2)?
+    assert InspectedProperty.raw_value_bytes(binary_property).len() == ROW_UNKNOWN_BYTES_COUNT
+    assert InspectedProperty.value_decode_status(binary_property) is .None
+    let array_property = DataTableInspection.property_at(report, 2)?
     assert array_property.has_array_index
     assert array_property.array_index == ARRAY_INDEX_VALUE
     assert array_property.has_unknown_flags
     assert (array_property.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
-    assert report.data_section_bytes == fixture.data_section
+    assert DataTableInspection.data_section_bytes(report) == fixture.data_section
 }
 
 test "rejects invalid export index, wrong class and truncated Data header" {
@@ -563,14 +562,14 @@ test "rejects invalid export index, wrong class and truncated Data header" {
     assert normal_package.imports.len() == 1
     assert normal_package.names.len() == 23
     assert normal_package.summary.versions.ue5_at_least(1010)
-    assert inspect_error_code(inspect_data_table(normal_package, 7)) == .InvalidArgument
+    assert inspect_error_code(DataTableInspection.inspect(normal_package, 7)) == .InvalidArgument
     let (wrong_class_package, _wrong_fixture) =
         build_fixture(false, .Normal, NAME_OTHER_CLASS)?
-    assert inspect_error_code(inspect_data_table(wrong_class_package, 0)) ==
+    assert inspect_error_code(DataTableInspection.inspect(wrong_class_package, 0)) ==
         .UnsupportedOperation
     let (truncated_package, _truncated_fixture) =
         build_fixture(false, .TruncatedData, NAME_DATATABLE)?
-    match inspect_data_table(truncated_package, 0) {
+    match DataTableInspection.inspect(truncated_package, 0) {
         .Ok(_) => assert false
         .Err(truncated_error) => {
             assert truncated_error.code == .MalformedStructure

@@ -12,7 +12,6 @@ const ASSET_BUNDLE_DATA_NAME: str = "AssetBundleData"
 const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
 const LAZY_GUID_MARKER_FALSE: u32 = 0
 const LAZY_GUID_MARKER_TRUE: u32 = 1
-const U64_ZERO: u64 = 0
 const MAX_EXPORT_INDEX: u64 = 2_147_483_646
 
 /// Native export class paths accepted for DataAsset payloads.
@@ -26,8 +25,16 @@ pub enum DataAssetFamily {
     PrimaryDataAsset
 }
 
+/// Lazy-object GUID annotation written after a non-CDO DataAsset script body.
+@derive(Copy, Eq, Show)
+pub enum LazyGuidAnnotation {
+    ClassDefaultObject
+    MarkerWithoutGuid
+    MarkerWithGuid(libuasset.format.binary.Guid)
+}
+
 /// Summary of a decoded DataAsset export (mirrors uasset_data_asset_info).
-@derive(Eq, Show)
+@derive(Copy, Eq, Show)
 pub struct DataAssetInfo {
     pub family: DataAssetFamily = .DataAsset
     pub export_index: u64 = 0
@@ -35,19 +42,30 @@ pub struct DataAssetInfo {
     pub class_index: i32 = 0
     pub outer_index: i32 = 0
     pub object_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub has_asset_bundle_data: bool = false
-    pub asset_bundle_data_opaque: bool = false
+    pub asset_bundle_data_ordinal: Option<u64> = .None
+    pub lazy_guid: LazyGuidAnnotation = .ClassDefaultObject
     pub has_native_payload: bool = false
-    pub is_class_default_object: bool = false
-    pub has_lazy_guid_marker: bool = false
-    pub has_lazy_guid: bool = false
-    pub lazy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
     pub payload_size: u64 = 0
     pub tagged_stream_offset: u64 = 0
     pub tagged_stream_length: u64 = 0
     pub native_tail_offset: u64 = 0
     pub native_tail_size: u64 = 0
-    pub asset_bundle_data_ordinal: u64 = 0
+}
+
+pub fn DataAssetInfo.is_class_default_object(info: DataAssetInfo) -> bool {
+    info.lazy_guid == .ClassDefaultObject
+}
+
+pub fn DataAssetInfo.has_lazy_guid_marker(info: DataAssetInfo) -> bool {
+    info.lazy_guid != .ClassDefaultObject
+}
+
+pub fn DataAssetInfo.has_lazy_guid(info: DataAssetInfo) -> bool {
+    info.lazy_guid is .MarkerWithGuid(_)
+}
+
+pub fn DataAssetInfo.has_asset_bundle_data(info: DataAssetInfo) -> bool {
+    info.asset_bundle_data_ordinal.is_some()
 }
 
 /// One top-level tag with export-payload-relative spans and decoded value.
@@ -61,56 +79,48 @@ pub struct DataAssetProperty {
     pub value: Option<libuasset.property.values.ValueTree> = .None
 }
 
-/// Owned snapshot of one decoded DataAsset export and its copied payload.
+/// Owned snapshot of one decoded DataAsset export and its payload.
 pub struct DataAsset {
-    pub info: DataAssetInfo = DataAssetInfo {}
+    info: DataAssetInfo = DataAssetInfo {}
     pub class_path: str = ""
     pub object_name: str = ""
     pub object_path: str = ""
-    pub payload_bytes: Vec<u8> = []
-    pub properties: Vec<DataAssetProperty> = []
+    payload_bytes: Vec<u8> = []
+    properties: Vec<DataAssetProperty> = []
     pub parsed: libuasset.property.tags.TaggedPropertyStream =
         libuasset.property.tags.TaggedPropertyStream {}
-    pub byte_swapped: bool = false
+    byte_swapped: bool = false
 }
 
-/// Result of a top-level property name lookup; present is false when absent.
+pub fn DataAsset.info(asset: DataAsset) -> DataAssetInfo {
+    asset.info
+}
+
+pub fn DataAsset.payload_bytes(asset: DataAsset) -> [u8] {
+    asset.payload_bytes.view_of()
+}
+
+/// Top-level property name lookup; absent properties return .None.
 @derive(Copy, Eq, Show)
 pub struct PropertyLookup {
-    pub present: bool = false
     pub ordinal: u64 = 0
     pub has_value_bytes: bool = false
     pub value_offset: u64 = 0
     pub value_size: u64 = 0
 }
 
-/// Opaque AssetBundleData presence, ordinal and exact raw value bytes.
+/// Opaque AssetBundleData ordinal and exact raw value bytes.
 pub struct AssetBundleDataLookup {
-    pub present: bool = false
     pub ordinal: u64 = 0
     pub value_offset: u64 = 0
     pub value_size: u64 = 0
     pub value_bytes: Vec<u8> = []
 }
 
-/// Limits bounding decoded property values; stream tag count is bounded by
-/// libuasset.property.tags.MAX_PROPERTY_TAGS in open_export_properties.
-@derive(Eq)
-pub struct DecodeLimits {
-    pub value_limits: libuasset.property.values.ValueDecodeLimits =
-        libuasset.property.values.ValueDecodeLimits {}
-}
-
-pub fn DecodeLimits.new() -> DecodeLimits {
-    DecodeLimits {}
-}
-
-/// Adapts package parse limits to the value-decoding budgets.
-pub fn DecodeLimits.from_parse_limits(limits: libuasset.core.parse_limits.ParseLimits)
-    -> DecodeLimits {
-    DecodeLimits {
-        value_limits: libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits),
-    }
+@derive(Copy, Eq)
+struct LazyGuidRead {
+    end_offset: u64 = 0
+    annotation: LazyGuidAnnotation = .ClassDefaultObject
 }
 
 priv fn data_asset_error(code: libuasset.core.error.ErrorCode, message: str)
@@ -125,14 +135,6 @@ priv fn data_asset_error_at(code: libuasset.core.error.ErrorCode, message: str, 
         data_asset_error(code, message), offset)
 }
 
-priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
-    let copied = Vec.with_capacity<u8>(bytes.len())
-    for byte_value in bytes {
-        copied.push(byte_value)
-    }
-    copied
-}
-
 priv fn classify_family(class_path: str) -> Option<DataAssetFamily> {
     if class_path == DATA_ASSET_CLASS_PATH { return .Some(.DataAsset) }
     if class_path == PRIMARY_DATA_ASSET_CLASS_PATH { return .Some(.PrimaryDataAsset) }
@@ -141,53 +143,50 @@ priv fn classify_family(class_path: str) -> Option<DataAssetFamily> {
 
 /// Reads the optional 32-bit lazy GUID annotation at end_offset.
 priv fn read_lazy_guid(payload_bytes: [u8], end_offset: u64, byte_swapped: bool)
-    -> Result<LazyGuidRead, libuasset.core.error.Error> {
-    try {
-        if end_offset > payload_bytes.len() ||
-            payload_bytes.len() - end_offset < libuasset.property.tags.INT32_WIRE_BYTES {
-            fail data_asset_error_at(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        reader.seek(end_offset)?
-        let raw = reader.read_u32() catch {
-            _ => fail data_asset_error_at(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        if raw != LAZY_GUID_MARKER_FALSE && raw != LAZY_GUID_MARKER_TRUE {
-            fail data_asset_error_at(.MalformedProperty,
-                "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        if raw == LAZY_GUID_MARKER_FALSE {
-            return .Ok(LazyGuidRead { end_offset: reader.position(), has_guid: false,
-                guid: libuasset.format.binary.Guid {} })
-        }
-        let guid = reader.read_guid() catch {
-            _ => fail data_asset_error_at(.MalformedProperty,
-                "Truncated UObject lazy GUID annotation", end_offset)
-        }
-        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
-            fail data_asset_error_at(.MalformedProperty,
-                "UObject lazy GUID annotation is zero", end_offset)
-        }
-        .Ok(LazyGuidRead { end_offset: reader.position(), has_guid: true, guid })
-    } catch {
-        error => .Err(error)
+    -> LazyGuidRead fails { libuasset.core.error.Error } {
+    if end_offset > payload_bytes.len() ||
+        payload_bytes.len() - end_offset < libuasset.property.tags.INT32_WIRE_BYTES {
+        fail data_asset_error_at(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
     }
+    let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+    reader.set_byte_swapped(byte_swapped)
+    reader.seek(end_offset)?
+    let raw = reader.read_u32() catch {
+        _ => fail data_asset_error_at(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if raw != LAZY_GUID_MARKER_FALSE && raw != LAZY_GUID_MARKER_TRUE {
+        fail data_asset_error_at(.MalformedProperty,
+            "Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if raw == LAZY_GUID_MARKER_FALSE {
+        return LazyGuidRead { end_offset: reader.position(), annotation: .MarkerWithoutGuid }
+    }
+    let guid = reader.read_guid() catch {
+        _ => fail data_asset_error_at(.MalformedProperty,
+            "Truncated UObject lazy GUID annotation", end_offset)
+    }
+    if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+        fail data_asset_error_at(.MalformedProperty,
+            "UObject lazy GUID annotation is zero", end_offset)
+    }
+    LazyGuidRead { end_offset: reader.position(), annotation: .MarkerWithGuid(guid) }
 }
 
 /// Decodes one package export whose resolved class is DataAsset/PrimaryDataAsset.
 /// Unsupported class paths fail with UnsupportedOperation; malformed frames fail
 /// with MalformedProperty. Values decode best-effort and keep raw bytes.
-pub fn decode_data_asset(package: libuasset.package.Package, export_index: u64)
+pub fn DataAsset.decode(package: libuasset.package.Package, export_index: u64)
     -> Result<DataAsset, libuasset.core.error.Error> {
-    decode_data_asset_with_limits(package, export_index, DecodeLimits.new())
+    DataAsset.decode_with_limits(package, export_index,
+        libuasset.property.values.ValueDecodeLimits.new())
 }
 
-/// Bounded variant of decode_data_asset.
-pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_index: u64,
-    limits: DecodeLimits) -> Result<DataAsset, libuasset.core.error.Error> {
+/// Bounded variant of DataAsset.decode.
+pub fn DataAsset.decode_with_limits(package: libuasset.package.Package, export_index: u64,
+    value_limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<DataAsset, libuasset.core.error.Error> {
     try {
         if export_index >= package.exports.len() {
             fail data_asset_error(.InvalidArgument, "Export index is out of range")
@@ -197,7 +196,7 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
                 "DataAsset export index exceeds package-index range")
         }
         let entry = package.exports.entries()[export_index]
-        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+        let class_path = package.resolve_object_path(entry.class_index)?
         let family = match classify_family(class_path) {
             .Some(classified) => classified
             .None => fail data_asset_error(.UnsupportedOperation,
@@ -205,7 +204,7 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
         }
         let accessor = libuasset.world.property_access.open_export_properties(package,
             export_index)?
-        let payload_bytes = accessor.payload.clone()
+        let payload_bytes = accessor.payload
         let payload_view = payload_bytes.view_of()
         let stream_end = accessor.stream_offset + accessor.stream_length
         if stream_end > payload_bytes.len() {
@@ -213,12 +212,10 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
                 "DataAsset tagged stream exceeds export payload")
         }
         let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
-        let has_lazy_marker = !is_cdo
-        let lazy = if has_lazy_marker {
-            read_lazy_guid(payload_view, stream_end, package.byte_swapped)?
+        let lazy = if is_cdo {
+            LazyGuidRead { end_offset: stream_end, annotation: .ClassDefaultObject }
         } else {
-            LazyGuidRead { end_offset: stream_end, has_guid: false,
-                guid: libuasset.format.binary.Guid {} }
+            read_lazy_guid(payload_view, stream_end, package.byte_swapped)?
         }
         let native_tail_offset = lazy.end_offset
         if native_tail_offset > payload_bytes.len() {
@@ -226,12 +223,10 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
                 "DataAsset native tail offset exceeds export payload")
         }
         let object_name = package.names.resolve_name(entry.object_name)?
-        let object_path = libuasset.package.resolve_export_path(package, export_index)?
+        let object_path = package.resolve_export_path(export_index)?
 
-        let value_limits = limits.value_limits
         let properties: Vec<DataAssetProperty> = []
-        let has_bundle = false
-        let bundle_ordinal: u64 = 0
+        let bundle_ordinal: Option<u64> = .None
         let tag_count = accessor.parsed.properties.len()
         let tag_index: u64 = 0
         while tag_index < tag_count {
@@ -245,17 +240,15 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
                 fail data_asset_error_at(.MalformedProperty,
                     "Stored tag value span exceeds the export payload", value_offset)
             }
-            let value_bytes: Vec<u8> = if tag.has_value_bytes && tag.value_size > U64_ZERO {
-                copy_bytes(payload_view[value_offset..value_offset + tag.value_size])
+            let value_bytes: Vec<u8> = if tag.has_value_bytes && tag.value_size > 0 {
+                payload_view[value_offset..value_offset + tag.value_size].to_vec()
             } else {
                 []
             }
-            let decoded: Option<libuasset.property.values.ValueTree> =
-                decode_property_value_or_unknown(tag, value_bytes.view_of(), package,
-                    value_limits)
-            if !has_bundle && tag.name_text == ASSET_BUNDLE_DATA_NAME {
-                has_bundle = true
-                bundle_ordinal = ordinal
+            let decoded = decode_property_value_or_unknown(tag, value_bytes.view_of(), package,
+                value_limits)
+            if bundle_ordinal.is_none() && tag.name_text == ASSET_BUNDLE_DATA_NAME {
+                bundle_ordinal = .Some(ordinal)
             }
             properties.push(DataAssetProperty {
                 ordinal,
@@ -275,19 +268,14 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
             class_index: entry.class_index,
             outer_index: entry.outer_index,
             object_name: entry.object_name,
-            has_asset_bundle_data: has_bundle,
-            asset_bundle_data_opaque: has_bundle,
+            asset_bundle_data_ordinal: bundle_ordinal,
+            lazy_guid: lazy.annotation,
             has_native_payload: native_tail_offset < payload_bytes.len(),
-            is_class_default_object: is_cdo,
-            has_lazy_guid_marker: has_lazy_marker,
-            has_lazy_guid: lazy.has_guid,
-            lazy_guid: lazy.guid,
             payload_size: payload_bytes.len(),
             tagged_stream_offset: accessor.stream_offset,
             tagged_stream_length: accessor.stream_length,
             native_tail_offset,
             native_tail_size: payload_bytes.len() - native_tail_offset,
-            asset_bundle_data_ordinal: bundle_ordinal,
         }
         .Ok(DataAsset {
             info,
@@ -299,16 +287,7 @@ pub fn decode_data_asset_with_limits(package: libuasset.package.Package, export_
             parsed: accessor.parsed,
             byte_swapped: package.byte_swapped,
         })
-    } catch {
-        error => .Err(error)
     }
-}
-
-@derive(Copy, Eq)
-priv struct LazyGuidRead {
-    pub end_offset: u64 = 0
-    pub has_guid: bool = false
-    pub guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
 }
 
 /// Decodes one tag value; unsupported/opaque or failed values fall back to a
@@ -320,10 +299,8 @@ priv fn decode_property_value_or_unknown(tag: libuasset.property.tags.PropertyTa
     if tag.skipped_serialize {
         return .None
     }
-    let ue4 = package.summary.versions.ue4
-    let ue5 = package.summary.versions.ue5
     let decoded = libuasset.property.values.decode_property_value(tag, value_bytes,
-        package.names, ue4, ue5, limits)
+        package.names, package.summary.versions.ue4, package.summary.versions.ue5, limits)
     match decoded {
         .Ok(tree) => .Some(tree)
         .Err(_) => .Some(unknown_value_tree(tag, value_bytes))
@@ -333,7 +310,7 @@ priv fn decode_property_value_or_unknown(tag: libuasset.property.tags.PropertyTa
 /// Builds a bounded UNKNOWN value tree holding the exact raw value bytes.
 priv fn unknown_value_tree(tag: libuasset.property.tags.PropertyTag, value_bytes: [u8])
     -> libuasset.property.values.ValueTree {
-    let copied = copy_bytes(value_bytes)
+    let copied = value_bytes.to_vec()
     let node = libuasset.property.values.ValueNode {
         category: .Unknown,
         role: .Root,
@@ -349,12 +326,12 @@ priv fn unknown_value_tree(tag: libuasset.property.tags.PropertyTag, value_bytes
 }
 
 /// Number of top-level property tags.
-pub fn property_count(asset: DataAsset) -> u64 {
+pub fn DataAsset.property_count(asset: DataAsset) -> u64 {
     asset.properties.len()
 }
 
 /// Returns one property by ordinal.
-pub fn property_at(asset: DataAsset, ordinal: u64)
+pub fn DataAsset.property_at(asset: DataAsset, ordinal: u64)
     -> Result<DataAssetProperty, libuasset.core.error.Error> {
     if ordinal >= asset.properties.len() {
         return .Err(data_asset_error(.InvalidArgument,
@@ -364,74 +341,57 @@ pub fn property_at(asset: DataAsset, ordinal: u64)
 }
 
 /// Finds the first top-level tag with the exact resolved property name.
-pub fn find_property(asset: DataAsset, name: str) -> PropertyLookup {
-    let lookup = PropertyLookup {}
+pub fn DataAsset.find_property(asset: DataAsset, name: str) -> Option<PropertyLookup> {
     for property in asset.properties {
         if property.name == name {
-            return PropertyLookup {
-                present: true,
+            return .Some(PropertyLookup {
                 ordinal: property.ordinal,
                 has_value_bytes: property.tag.has_value_bytes,
                 value_offset: property.value_offset,
                 value_size: property.value_size,
-            }
+            })
         }
     }
-    lookup
+    .None
 }
 
 /// Returns the exact raw serialized value bytes for one tag ordinal.
-pub fn property_value_bytes(asset: DataAsset, ordinal: u64)
+pub fn DataAsset.property_value_bytes(asset: DataAsset, ordinal: u64)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
-    let property = property_at(asset, ordinal)?
+    let property = DataAsset.property_at(asset, ordinal)?
     .Ok(property.value_bytes)
 }
 
 /// Decodes one tag value through the generic owned property-value path.
-pub fn decode_property_value(asset: DataAsset, package: libuasset.package.Package, ordinal: u64,
-    limits: libuasset.property.values.ValueDecodeLimits)
+pub fn DataAsset.decode_property_value(asset: DataAsset, package: libuasset.package.Package,
+    ordinal: u64, limits: libuasset.property.values.ValueDecodeLimits)
     -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
-    let property = property_at(asset, ordinal)?
-    let ue4 = package.summary.versions.ue4
-    let ue5 = package.summary.versions.ue5
+    let property = DataAsset.property_at(asset, ordinal)?
     libuasset.property.values.decode_property_value(property.tag,
-        property.value_bytes.view_of(), package.names, ue4, ue5, limits)
+        property.value_bytes.view_of(), package.names,
+        package.summary.versions.ue4, package.summary.versions.ue5, limits)
 }
 
 /// Exposes the first tagged AssetBundleData property as opaque value bytes.
-pub fn get_asset_bundle_data(asset: DataAsset) -> AssetBundleDataLookup {
-    if !asset.info.has_asset_bundle_data {
-        return AssetBundleDataLookup {}
-    }
-    let ordinal = asset.info.asset_bundle_data_ordinal
+pub fn DataAsset.get_asset_bundle_data(asset: DataAsset) -> Option<AssetBundleDataLookup> {
+    let ordinal = asset.info.asset_bundle_data_ordinal?
     if ordinal >= asset.properties.len() {
-        return AssetBundleDataLookup {}
+        return .None
     }
     let property = asset.properties[ordinal]
-    AssetBundleDataLookup {
-        present: true,
+    .Some(AssetBundleDataLookup {
         ordinal,
         value_offset: property.value_offset,
         value_size: property.value_size,
         value_bytes: property.value_bytes.clone(),
-    }
-}
-
-/// Lazy-object GUID annotation written after a non-CDO DataAsset script body.
-@derive(Copy, Eq)
-pub enum LazyGuidAnnotation {
-    ClassDefaultObject
-    MarkerWithoutGuid
-    MarkerWithGuid(libuasset.format.binary.Guid)
+    })
 }
 
 /// Writes a DataAsset payload: the exact script bytes, the lazy-object GUID
 /// marker chosen by the annotation, then any tail bytes.
-///
-/// shortcut: write path re-emits the stored script bytes and lazy marker;
-/// semantic stream encoding needs the property-stream encoder from the C API.
-pub fn encode_data_asset_payload(script_bytes: [u8], annotation: LazyGuidAnnotation,
-    tail_bytes: [u8], byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
+pub fn LazyGuidAnnotation.encode_payload(annotation: LazyGuidAnnotation,
+    script_bytes: [u8], tail_bytes: [u8], byte_swapped: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
         writer.write_bytes(script_bytes)
@@ -449,7 +409,5 @@ pub fn encode_data_asset_payload(script_bytes: [u8], annotation: LazyGuidAnnotat
         }
         writer.write_bytes(tail_bytes)
         .Ok(writer.take_bytes().into_vec())
-    } catch {
-        error => .Err(error)
     }
 }

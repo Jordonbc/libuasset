@@ -23,19 +23,64 @@ const ZERO_OFFSET: u64 = 0
 /// One row to serialize into the DataTable Data section.
 /// Row names are validated by NameTable index only, matching C++ validate_reference.
 pub struct DataTableRowWrite {
-    pub row_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub encoded_stream: Vec<u8> = []
+    row_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    encoded_stream: Vec<u8> = []
 }
 
-/// Export payload framing options for a complete DataTable payload.
-/// A non-CDO export emits a bool32 lazy marker, followed by a nonzero GUID when
-/// lazy_guid is present; a CDO omits the marker entirely. byte_swapped selects
-/// the writer byte order for the marker (stream and rows are re-emitted verbatim).
-@derive(Copy, Eq)
+pub fn DataTableRowWrite.new(row_name: libuasset.format.binary.NameRef,
+    move encoded_stream: Vec<u8>) -> DataTableRowWrite {
+    DataTableRowWrite { row_name, encoded_stream }
+}
+
+pub fn DataTableRowWrite.row_name(row: DataTableRowWrite) -> libuasset.format.binary.NameRef {
+    row.row_name
+}
+
+pub fn DataTableRowWrite.encoded_stream(row: DataTableRowWrite) -> [u8] {
+    row.encoded_stream.view_of()
+}
+
+/// Export payload framing: a non-CDO export emits a bool32 lazy marker,
+/// followed by a nonzero GUID when present; a CDO omits the marker entirely.
 pub struct DataTablePayloadFlags {
-    pub is_class_default_object: bool = false
-    pub lazy_guid: Option<libuasset.format.binary.Guid> = .None
-    pub byte_swapped: bool = false
+    is_class_default_object: bool = false
+    lazy_guid: Option<libuasset.format.binary.Guid> = .None
+}
+
+pub fn DataTablePayloadFlags.new(is_class_default_object: bool,
+    lazy_guid: Option<libuasset.format.binary.Guid>)
+    -> Result<DataTablePayloadFlags, libuasset.core.error.Error> {
+    let flags = DataTablePayloadFlags { is_class_default_object, lazy_guid }
+    flags.validate()?
+    .Ok(flags)
+}
+
+pub fn DataTablePayloadFlags.is_class_default_object(flags: DataTablePayloadFlags) -> bool {
+    flags.is_class_default_object
+}
+
+pub fn DataTablePayloadFlags.lazy_guid(flags: DataTablePayloadFlags)
+    -> Option<libuasset.format.binary.Guid> {
+    flags.lazy_guid
+}
+
+/// Validates lazy-object GUID flag combinations, mirroring validate_lazy_marker_fields
+/// and validate_object_payload_frame.
+pub fn DataTablePayloadFlags.validate(flags: DataTablePayloadFlags)
+    -> Result<(), libuasset.core.error.Error> {
+    if flags.is_class_default_object && flags.lazy_guid.is_some() {
+        return .Err(invalid("A class-default-object body cannot carry a lazy GUID",
+            ZERO_OFFSET))
+    }
+    match flags.lazy_guid {
+        .None => {}
+        .Some(guid) => {
+            if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+                return .Err(invalid("A present lazy GUID must be nonzero", ZERO_OFFSET))
+            }
+        }
+    }
+    .Ok(())
 }
 
 /// Tagged property stream framing: top-level class streams may carry a root
@@ -44,6 +89,22 @@ pub struct DataTablePayloadFlags {
 pub enum DataTableStreamKind {
     ClassStream
     RowStream
+}
+
+/// Package-derived settings for validating and encoding DataTable payloads.
+pub struct DataTableWriteOptions {
+    names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {}
+    versions: libuasset.core.versioning.PackageFileVersion =
+        libuasset.core.versioning.PackageFileVersion {}
+    byte_swapped: bool = false
+    limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
+}
+
+pub fn DataTableWriteOptions.new(names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
+    limits: libuasset.core.parse_limits.ParseLimits) -> DataTableWriteOptions {
+    DataTableWriteOptions { names, versions, byte_swapped, limits }
 }
 
 priv fn write_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -63,10 +124,8 @@ priv fn property_error(message: str, offset: u64) -> libuasset.core.error.Error 
 
 /// Validates one encoded tagged stream up to and including its None terminator.
 /// Class streams include root class-control framing when ue5 >= 1011.
-pub fn validate_data_table_property_stream(stream: [u8], kind: DataTableStreamKind,
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn DataTableStreamKind.validate(kind: DataTableStreamKind, stream: [u8],
+    options: DataTableWriteOptions)
     -> Result<(), libuasset.core.error.Error> {
     try {
         if stream.len() == 0 {
@@ -74,9 +133,10 @@ pub fn validate_data_table_property_stream(stream: [u8], kind: DataTableStreamKi
         }
         let class_stream = kind == .ClassStream
         let reader = libuasset.format.binary.Reader.from_bytes(stream)
-        reader.set_byte_swapped(byte_swapped)
+        reader.set_byte_swapped(options.byte_swapped)
         let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader,
-            name_table, versions.ue4, versions.ue5, class_stream, limits.max_property_tags) {
+            options.names, options.versions.ue4, options.versions.ue5, class_stream,
+            options.limits.max_property_tags) {
             .Ok(value) => value
             .Err(parse_error) => {
                 if parse_error.code == .MalformedStructure {
@@ -96,43 +156,31 @@ pub fn validate_data_table_property_stream(stream: [u8], kind: DataTableStreamKi
                 parsed.consumed_size)
         }
         .Ok(())
-    } catch {
-        error => .Err(error)
     }
 }
 
 /// Validates one pre-encoded row: name table index, non-empty exact tagged stream
 /// and None terminator, with no trailing bytes.
-pub fn validate_data_table_row_write(row: DataTableRowWrite,
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn DataTableRowWrite.validate(row: DataTableRowWrite, options: DataTableWriteOptions)
     -> Result<(), libuasset.core.error.Error> {
     try {
         if row.row_name.index > std.i32.MAX.to_u32() ||
-            !name_table.is_valid_index(row.row_name.index.to_i32()) {
+            !options.names.is_valid_index(row.row_name.index.to_i32()) {
             fail invalid("DataTable row name is outside the package name table", ZERO_OFFSET)
         }
         if row.encoded_stream.len() == 0 {
             fail invalid("Encoded DataTable row stream is empty", ZERO_OFFSET)
         }
-        validate_data_table_property_stream(row.encoded_stream.view_of(), .RowStream,
-            name_table, versions, byte_swapped, limits)?
-        .Ok(())
-    } catch {
-        error => .Err(error)
+        DataTableStreamKind.validate(.RowStream, row.encoded_stream.view_of(), options)?
     }
 }
 
 /// Encodes the DataTable custom Data section: int32 NumRows followed by each
 /// row's FName and exact pre-encoded RowStruct tagged stream, in stored order.
-pub fn encode_data_table_rows(rows: [DataTableRowWrite],
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
+pub fn DataTableWriteOptions.encode_rows(options: DataTableWriteOptions,
+    rows: [DataTableRowWrite]) -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        let configured = libuasset.core.parse_limits.effective_max_entries_with_cap(limits,
+        let configured = libuasset.core.parse_limits.effective_max_entries_with_cap(options.limits,
             libuasset.assets.data_table.MAX_ROWS.to_u64())
         let maximum_rows = if configured < std.i32.MAX.to_u64() {
             configured
@@ -142,55 +190,32 @@ pub fn encode_data_table_rows(rows: [DataTableRowWrite],
         if rows.len() > maximum_rows {
             fail invalid("DataTable row count exceeds configured limits", ZERO_OFFSET)
         }
-        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(options.byte_swapped)
         writer.write_i32(rows.len().to_i32())
         for row in rows {
-            validate_data_table_row_write(row, name_table, versions, byte_swapped, limits)?
+            DataTableRowWrite.validate(row, options)?
             writer.write_fname(row.row_name)
             writer.write_bytes(row.encoded_stream.view_of())
         }
         .Ok(writer.take_bytes().into_vec())
-    } catch {
-        error => .Err(error)
     }
-}
-
-/// Validates lazy-object GUID flag combinations, mirroring validate_lazy_marker_fields
-/// and validate_object_payload_frame.
-pub fn validate_data_table_payload_flags(flags: DataTablePayloadFlags)
-    -> Result<(), libuasset.core.error.Error> {
-    if flags.is_class_default_object && flags.lazy_guid.is_some() {
-        return .Err(invalid("A class-default-object body cannot carry a lazy GUID",
-            ZERO_OFFSET))
-    }
-    match flags.lazy_guid {
-        .None => {}
-        .Some(guid) => {
-            if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
-                return .Err(invalid("A present lazy GUID must be nonzero", ZERO_OFFSET))
-            }
-        }
-    }
-    .Ok(())
 }
 
 /// Assembles one complete DataTable export payload from an already-encoded class
 /// property stream and Data section: reflected stream, optional lazy-object GUID
 /// marker for non-CDO exports, then the Data section bytes.
-///
-/// Caller supplies class-stream framing in stream and a validated Data section
-/// in rows_section; use encode_data_table_export_payload for combined validation.
-pub fn encode_data_table_payload(stream: [u8], rows_section: [u8],
-    flags: DataTablePayloadFlags) -> Result<Vec<u8>, libuasset.core.error.Error> {
+pub fn DataTableWriteOptions.encode_payload(options: DataTableWriteOptions,
+    stream: [u8], rows_section: [u8], flags: DataTablePayloadFlags)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        validate_data_table_payload_flags(flags)?
+        flags.validate()?
         if stream.len() == 0 {
             fail invalid("Encoded property stream is empty", ZERO_OFFSET)
         }
         if rows_section.len() < INT32_WIRE_BYTES {
             fail invalid("DataTable Data section is truncated", stream.len())
         }
-        let writer = libuasset.format.binary.Writer.with_byte_swapped(flags.byte_swapped)
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(options.byte_swapped)
         writer.write_bytes(stream)
         if !flags.is_class_default_object {
             match flags.lazy_guid {
@@ -203,22 +228,15 @@ pub fn encode_data_table_payload(stream: [u8], rows_section: [u8],
         }
         writer.write_bytes(rows_section)
         .Ok(writer.take_bytes().into_vec())
-    } catch {
-        error => .Err(error)
     }
 }
 
 /// Encodes and validates a complete DataTable export payload from the reflected
 /// property stream and pre-encoded rows, without Package or export-table mutation.
-pub fn encode_data_table_export_payload(stream: [u8], rows: [DataTableRowWrite],
-    name_table: libuasset.package.tables.NameTable,
-    versions: libuasset.core.versioning.PackageFileVersion,
-    limits: libuasset.core.parse_limits.ParseLimits, flags: DataTablePayloadFlags)
+pub fn DataTableWriteOptions.encode_export_payload(options: DataTableWriteOptions,
+    stream: [u8], rows: [DataTableRowWrite], flags: DataTablePayloadFlags)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
-    validate_data_table_payload_flags(flags)?
-    validate_data_table_property_stream(stream, .ClassStream, name_table, versions,
-        flags.byte_swapped, limits)?
-    let rows_section = encode_data_table_rows(rows, name_table, versions,
-        flags.byte_swapped, limits)?
-    encode_data_table_payload(stream, rows_section.view_of(), flags)
+    DataTableStreamKind.validate(.ClassStream, stream, options)?
+    let rows_section = DataTableWriteOptions.encode_rows(options, rows)?
+    DataTableWriteOptions.encode_payload(options, stream, rows_section.view_of(), flags)
 }
