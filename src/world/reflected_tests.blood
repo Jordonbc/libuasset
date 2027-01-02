@@ -460,7 +460,7 @@ priv fn build_package(exports: [ExportSpec]) -> Result<libuasset.package.Package
         }
         out.write_bytes(payload_bytes.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)

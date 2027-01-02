@@ -161,7 +161,7 @@ priv fn build_partition_package(payload: [u8], script_start: i64, script_end: i6
             ue5_version)?
         out.write_bytes(payload)
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -696,7 +696,7 @@ test "rejects non world partition exports and out of range export indexes" {
     libuasset.package.tables.ExportEntry.write(mut out, export_entry, UE4_CURRENT, UE5_CURRENT)?
     out.write_bytes(payload.view_of())
     out.write_u32(PACKAGE_FILE_TAG)
-    let actor_package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+    let actor_package = libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
         libuasset.package.OpenOptions.new())?
     let bad_class = match decode_world_partition_native_export(actor_package, 0,
         ARCHIVE_MODE_NORMAL, false) {

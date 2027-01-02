@@ -48,6 +48,7 @@ const VALUE_TEXT_FIELD_FIELD_NAME: u32 = 3
 const VALUE_NODE_STRUCT_SIZE: u32 = 64
 
 const NUL_BYTE: u8 = 0
+const UNKNOWN_TABLE_END_OFFSET: u64 = 0
 const BOOL_FALSE: u8 = 0
 const BOOL_TRUE: u8 = 1
 
@@ -289,6 +290,13 @@ priv struct PropertyInfo {
     pub type_text: str = ""
 }
 
+/// Rebuilds a standalone name table from a package's borrowed name entries.
+priv fn package_names_table(package: libuasset.package.Package)
+    -> libuasset.package.tables.NameTable {
+    libuasset.package.tables.NameTable.from_entries(package.names_view().to_vec(),
+        UNKNOWN_TABLE_END_OFFSET)
+}
+
 /// Parses one export's tagged property frame through the shared property access framing.
 priv fn read_export_property_snapshot(package: libuasset.package.Package, export_index: u32)
     -> Result<libuasset.property.snapshot.PropertySnapshot, libuasset.core.error.Error> {
@@ -298,9 +306,10 @@ priv fn read_export_property_snapshot(package: libuasset.package.Package, export
     let stream_end = stream_start + accessor.stream_length
     let stream_bytes = accessor.payload.view_of()[stream_start..stream_end]
     let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let summary = package.summary_view()
     .Ok(libuasset.property.snapshot.read_property_snapshot(stream_bytes, true,
-        package.names, package.summary.versions.ue4, package.summary.versions.ue5,
-        package.byte_swapped, limits)?)
+        package_names_table(package), summary.versions.ue4, summary.versions.ue5,
+        package.is_byte_swapped(), limits)?)
 }
 
 /// Returns one property entry descriptor or none when the ordinal is out of range.

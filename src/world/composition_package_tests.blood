@@ -382,7 +382,7 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
         out.write_u32(if swapped { libuasset.core.versioning.FILE_TAG_SWAPPED } else {
             PACKAGE_FILE_TAG
         })
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)

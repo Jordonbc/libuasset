@@ -332,7 +332,7 @@ priv fn build_fixture_package(stream: [u8], include_actor_import: bool,
         out.write_bytes(export_writer.view())
         out.write_bytes(payload.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -432,15 +432,15 @@ test "opens export property frame and extracts payload and stream bounds" {
     let stream = build_main_stream()?
     let package = build_fixture_package(stream.view_of(), true, true)?
     let accessor = open_export_properties(package, 0)?
-    assert accessor.export_index == 0
-    assert accessor.payload_offset == package.exports.entries()[0].serial_offset.to_u64()
-    assert accessor.payload_size == stream.len() + LAZY_MARKER_BYTES
-    assert accessor.payload.len() == accessor.payload_size
-    assert accessor.stream_offset == 0
-    assert accessor.stream_length == stream.len()
-    assert accessor.parsed.properties.len() == 10
-    assert accessor.parsed.properties[9].terminator
-    assert accessor.parsed.consumed_size == stream.len()
+    assert accessor.export_index() == 0
+    assert accessor.payload_offset() == package.exports_view()[0].serial_offset.to_u64()
+    assert accessor.payload_size() == stream.len() + LAZY_MARKER_BYTES
+    assert accessor.payload().len() == accessor.payload_size()
+    assert accessor.stream_offset() == 0
+    assert accessor.stream_length() == stream.len()
+    assert accessor.parsed().properties.len() == 10
+    assert accessor.parsed().properties[9].terminator
+    assert accessor.parsed().consumed_size == stream.len()
 
     let out_of_range = match open_export_properties(package, OUT_OF_RANGE_EXPORT_INDEX) {
         .Ok(_) => libuasset.core.error.ErrorCode.Internal
@@ -454,18 +454,16 @@ test "finds raw properties by exact name with offsets and rejects duplicates" {
     let package = build_fixture_package(stream.view_of(), true, true)?
     let accessor = open_export_properties(package, 0)?
 
-    let raw = find_raw_property(accessor, package, "IntValue")?
-    assert raw.found
-    assert raw.has_value_bytes
+    let raw_found = find_raw_property(accessor, package, "IntValue")?
+    let .Some(raw) = raw_found else { assert false; RawPropertyLookup {} }
     assert raw.value_size == libuasset.property.tags.INT32_WIRE_BYTES
-    assert raw.value_offset_in_stream == raw.value_offset_in_payload - accessor.stream_offset
-    assert accessor.payload[raw.value_offset_in_payload..raw.value_offset_in_payload +
+    assert raw.value_offset_in_stream == raw.value_offset_in_payload - accessor.stream_offset()
+    assert accessor.payload()[raw.value_offset_in_payload..raw.value_offset_in_payload +
         raw.value_size] == write_i32_value(TEST_INT_VALUE).view_of()
     assert raw.tag.name_text == "IntValue"
 
     let missing = find_raw_property(accessor, package, "Missing")?
-    assert !missing.found
-    assert !missing.has_value_bytes
+    assert missing.is_none()
 
     let bool_raw_code = match find_raw_property(accessor, package, "BoolValue") {
         .Ok(_) => libuasset.core.error.ErrorCode.Internal
@@ -493,49 +491,40 @@ test "decodes scalar string name object bool and struct fields" {
     let accessor = open_export_properties(package, 0)?
     let limits = libuasset.property.values.ValueDecodeLimits.new()
 
-    let int_field = decode_field(accessor, package, "IntValue", limits)?
-    assert int_field.found
+    let int_field = unwrap_field(decode_field(accessor, package, "IntValue", limits)?)?
     assert value_integer(int_field.value)? == TEST_INT_VALUE.to_i64()
     assert value_int(int_field.value)? == TEST_INT_VALUE.to_i64()
     assert value_number(int_field.value)? == TEST_INT_VALUE.to_f64()
 
-    let float_field = decode_field(accessor, package, "FloatValue", limits)?
-    assert float_field.found
+    let float_field = unwrap_field(decode_field(accessor, package, "FloatValue", limits)?)?
     assert value_float(float_field.value)? == TEST_FLOAT_VALUE
     assert value_number(float_field.value)? == TEST_FLOAT_VALUE
 
-    let double_field = decode_field(accessor, package, "DoubleValue", limits)?
-    assert double_field.found
+    let double_field = unwrap_field(decode_field(accessor, package, "DoubleValue", limits)?)?
     assert value_float(double_field.value)? == TEST_DOUBLE_VALUE
 
-    let uint_field = decode_field(accessor, package, "UIntValue", limits)?
-    assert uint_field.found
+    let uint_field = unwrap_field(decode_field(accessor, package, "UIntValue", limits)?)?
     assert value_unsigned(uint_field.value)? == TEST_UINT_VALUE.to_u64()
     assert value_int(uint_field.value)? == TEST_UINT_VALUE.to_i64()
 
-    let string_field = decode_field(accessor, package, "StrValue", limits)?
-    assert string_field.found
+    let string_field = unwrap_field(decode_field(accessor, package, "StrValue", limits)?)?
     let string_root = value_root(string_field.value)?
     assert string_root.category == .String
     assert string_root.text == TEST_STRING_TEXT
 
-    let name_field = decode_field(accessor, package, "NameValue", limits)?
-    assert name_field.found
+    let name_field = unwrap_field(decode_field(accessor, package, "NameValue", limits)?)?
     assert value_name_ref(name_field.value)? == name_ref(NAME_INDEX_ACTOR)
     assert value_name_text(package, name_field.value)? == "Actor"
     assert resolved_name_text(package, name_ref(NAME_INDEX_ACTOR)) == "Actor"
 
-    let object_field = decode_field(accessor, package, "ObjectValue", limits)?
-    assert object_field.found
+    let object_field = unwrap_field(decode_field(accessor, package, "ObjectValue", limits)?)?
     let object_root = value_root(object_field.value)?
     assert value_object_ref(object_root)? == TEST_OBJECT_INDEX
 
-    let bool_field = decode_field(accessor, package, "BoolValue", limits)?
-    assert bool_field.found
+    let bool_field = unwrap_field(decode_field(accessor, package, "BoolValue", limits)?)?
     assert value_bool(bool_field.value)?
 
-    let struct_field = decode_field(accessor, package, "StructValue", limits)?
-    assert struct_field.found
+    let struct_field = unwrap_field(decode_field(accessor, package, "StructValue", limits)?)?
     let struct_root = value_root(struct_field.value)?
     assert struct_root.category == .Struct
     let x_option = find_struct_field(struct_field.value, "X")?
@@ -554,8 +543,7 @@ test "decodes scalar string name object bool and struct fields" {
     assert child_at(struct_field.value, 0, 2)?.is_none()
 
     let missing_field = decode_field(accessor, package, "Missing", limits)?
-    assert !missing_field.found
-    assert missing_field.value.nodes.len() == 0
+    assert missing_field.is_none()
 }
 
 test "reports malformed duplicate unterminated and truncated property streams" {
