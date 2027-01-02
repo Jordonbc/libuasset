@@ -25,25 +25,25 @@ priv fn semantic_warning(message: str, section: str) -> ValidationEntry {
 
 test "default options and report layer summaries match the C++ defaults" {
     let options = ReportOptions.new()
-    assert options.mode == .Lenient
-    assert !options.verify_saved_hash
-    assert !options.suppress_unresolved_external_soft_dependencies
-    assert options.max_diagnostics == UNLIMITED_DIAGNOSTICS
+    assert options.mode() == .Lenient
+    assert !options.verify_saved_hash()
+    assert !options.suppress_unresolved_external_soft_dependencies()
+    assert options.max_diagnostics() == UNLIMITED_DIAGNOSTICS
 
-    let report = ValidationReport.new(options.mode)
-    assert report.mode == .Lenient
+    let report = ValidationReport.new(options.mode())
+    assert report.mode() == .Lenient
     assert report.count() == EXPECTED_ZERO
-    assert report.overflow_count == EXPECTED_ZERO
+    assert report.overflow_count() == EXPECTED_ZERO
     assert !report.has_errors()
     assert !report.has_warnings()
     assert report.layer_infos.len() == LAYER_COUNT
 
     let structural = report.layer_info(.Structural)
-    assert structural.name == "structural"
-    assert structural.outcome == .Pass
+    assert structural.name() == "structural"
+    assert structural.outcome() == .Pass
     assert structural.is_skipped()
-    assert report.layer_info(.SemanticSchema).name == "semantic-schema"
-    assert report.layer_info(.CompatibilityScope).name == "compatibility-scope"
+    assert report.layer_info(.SemanticSchema).name() == "semantic-schema"
+    assert report.layer_info(.CompatibilityScope).name() == "compatibility-scope"
 }
 
 test "adding entries updates counts, outcomes and human-readable summary" {
@@ -63,19 +63,18 @@ test "adding entries updates counts, outcomes and human-readable summary" {
     assert report.has_warnings()
 
     let structural = report.layer_info(.Structural)
-    assert structural.finding_count == EXPECTED_TWO_ENTRIES
-    assert structural.warning_count == EXPECTED_ZERO
-    assert structural.error_count == EXPECTED_ONE_ENTRY
-    assert structural.outcome == .Error
+    assert structural.finding_count() == EXPECTED_TWO_ENTRIES
+    assert structural.warning_count() == EXPECTED_ZERO
+    assert structural.error_count() == EXPECTED_ONE_ENTRY
+    assert structural.outcome() == .Error
 
     let semantic = report.layer_info(.SemanticSchema)
-    assert semantic.finding_count == EXPECTED_ONE_ENTRY
-    assert semantic.warning_count == EXPECTED_ONE_ENTRY
-    assert semantic.outcome == .Warning
+    assert semantic.finding_count() == EXPECTED_ONE_ENTRY
+    assert semantic.warning_count() == EXPECTED_ONE_ENTRY
+    assert semantic.outcome() == .Warning
 
-    assert report.entries[1].layer == .SemanticSchema
-    assert report.entries[2].has_offset
-    assert report.entries[2].offset == SAMPLE_OFFSET_FIRST
+    assert report.entry(1).layer() == .SemanticSchema
+    assert report.entry(2).offset() == .Some(SAMPLE_OFFSET_FIRST)
     report.record_layer_result(.Structural, true)
     report.record_layer_result(.SemanticSchema, true)
     let summary = report.render_summary()
@@ -93,17 +92,17 @@ test "strict mode escalates semantic warnings while lenient and suppress modes d
     lenient.add_diagnostic(warning.clone())
     assert lenient.warning_count() == EXPECTED_ONE_ENTRY
     assert !lenient.has_errors()
-    assert lenient.layer_info(.SemanticSchema).outcome == .Warning
+    assert lenient.layer_info(.SemanticSchema).outcome() == .Warning
 
     let strict = ValidationReport.new(.Strict)
     strict.add_diagnostic(warning.clone())
     assert strict.error_count() == EXPECTED_ONE_ENTRY
     assert strict.warning_count() == EXPECTED_ZERO
-    assert strict.entries[0].severity == .Error
-    assert strict.entries[0].no_output
-    assert strict.entries[0].limit == "strict-semantic"
-    assert strict.entries[0].path == "package-metadata"
-    assert strict.layer_info(.SemanticSchema).outcome == .Error
+    assert strict.entry(0).severity() == .Error
+    assert strict.entry(0).no_output()
+    assert strict.entry(0).context().limit() == "strict-semantic"
+    assert strict.entry(0).context().path() == "package-metadata"
+    assert strict.layer_info(.SemanticSchema).outcome() == .Error
 
     let suppressed = ValidationReport.new(.SuppressWarnings)
     suppressed.add_diagnostic(warning.clone())
@@ -127,23 +126,24 @@ test "diagnostic classification separates structural, semantic and compatibility
         .MalformedStructure, "custom version").with_section("custom-versions"))
 
     assert report.count() == EXPECTED_FOUR_ENTRIES
-    assert report.layer_info(.Structural).finding_count == EXPECTED_ONE_ENTRY
-    assert report.layer_info(.SemanticSchema).finding_count == EXPECTED_ONE_ENTRY
-    assert report.layer_info(.CompatibilityScope).finding_count == EXPECTED_TWO_ENTRIES
+    assert report.layer_info(.Structural).finding_count() == EXPECTED_ONE_ENTRY
+    assert report.layer_info(.SemanticSchema).finding_count() == EXPECTED_ONE_ENTRY
+    assert report.layer_info(.CompatibilityScope).finding_count() == EXPECTED_TWO_ENTRIES
 }
 
 test "max diagnostics truncates retained entries and counts overflow" {
-    let options = ReportOptions { max_diagnostics: SAMPLE_MAX_DIAGNOSTICS }
+    let options = ReportOptions.with_max_diagnostics(ReportOptions.new(),
+        SAMPLE_MAX_DIAGNOSTICS)
     let report = ValidationReport.new_with_options(options)
     report.add_entry(structural_error("first", .MalformedStructure))
     report.add_entry(structural_error("second", .MalformedStructure))
     report.add_entry(structural_error("third", .MalformedStructure))
 
     assert report.count() == SAMPLE_MAX_DIAGNOSTICS
-    assert report.overflow_count == SAMPLE_OVERFLOW_COUNT
-    assert report.layer_info(.Structural).finding_count == SAMPLE_MAX_DIAGNOSTICS
-    assert report.entries[0].message == "first"
-    assert report.entries[1].message == "second"
+    assert report.overflow_count() == SAMPLE_OVERFLOW_COUNT
+    assert report.layer_info(.Structural).finding_count() == SAMPLE_MAX_DIAGNOSTICS
+    assert report.entry(0).message() == "first"
+    assert report.entry(1).message() == "second"
 }
 
 test "layer result recording, clearing and merging preserve layer summaries" {
@@ -164,40 +164,41 @@ test "layer result recording, clearing and merging preserve layer summaries" {
 
     first.clear()
     assert first.count() == EXPECTED_ZERO
-    assert first.overflow_count == EXPECTED_ZERO
+    assert first.overflow_count() == EXPECTED_ZERO
     assert !first.has_errors()
     assert !first.has_warnings()
     assert !first.layer_info(.Structural).is_skipped()
-    assert first.layer_info(.Structural).outcome == .Pass
+    assert first.layer_info(.Structural).outcome() == .Pass
 }
 
 test "orchestration shell builds structural and saved hash findings" {
     let diagnostics: Vec<ValidationEntry> = []
     diagnostics.push(structural_error("bad table", .MalformedStructure))
     diagnostics.push(semantic_warning("stale registry", "asset-registry"))
-    let saved_hash = SavedHashInfo {
-        state: .Mismatch,
-        field_offset: SAMPLE_OFFSET_SECOND,
-        coverage_offset: 0,
-        coverage_size: SAMPLE_OFFSET_SECOND,
-    }
+    let located = SavedHashInfo.with_stored(SavedHashInfo.new(), SAMPLE_OFFSET_SECOND,
+        [0; 20])
+    let covered = SavedHashInfo.with_coverage(located, 0, SAMPLE_OFFSET_SECOND)
+    let saved_hash = SavedHashInfo.with_verification(covered, .Mismatch, [0; 20])
     let report = build_report(ReportOptions.new(), diagnostics.view_of(), saved_hash)
 
     assert report.count() == EXPECTED_THREE_ENTRIES
     assert report.error_count() == EXPECTED_TWO_ENTRIES
     assert report.warning_count() == EXPECTED_ONE_ENTRY
-    assert report.saved_hash.state == .Mismatch
-    assert report.layer_info(.Structural).finding_count == EXPECTED_TWO_ENTRIES
-    assert report.layer_info(.Structural).error_count == EXPECTED_TWO_ENTRIES
-    assert report.layer_info(.SemanticSchema).finding_count == EXPECTED_ONE_ENTRY
-    assert report.entries[2].category == .HashMismatch
-    assert report.entries[2].offset == SAMPLE_OFFSET_SECOND
-    assert report.entries[2].path == "summary.SavedHash"
+    assert report.saved_hash_info().state() == .Mismatch
+    assert report.saved_hash_info().field_offset() == SAMPLE_OFFSET_SECOND
+    assert report.saved_hash_info().coverage_size() == SAMPLE_OFFSET_SECOND
+    assert report.layer_info(.Structural).finding_count() == EXPECTED_TWO_ENTRIES
+    assert report.layer_info(.Structural).error_count() == EXPECTED_ONE_ENTRY
+    assert report.layer_info(.SemanticSchema).finding_count() == EXPECTED_ONE_ENTRY
+    assert report.entry(2).category() == .HashMismatch
+    assert report.entry(2).offset() == .Some(SAMPLE_OFFSET_SECOND)
+    assert report.entry(2).context().path() == "summary.SavedHash"
 
-    let invalid_hash = SavedHashInfo { state: .Invalid, field_offset: SAMPLE_OFFSET_SECOND }
+    let invalid_hash = SavedHashInfo.with_stored(SavedHashInfo.new(),
+        SAMPLE_OFFSET_SECOND, [0; 20]).with_invalid_coverage()
     let no_diagnostics: Vec<ValidationEntry> = []
     let invalid_report = build_report(ReportOptions.new(), no_diagnostics.view_of(), invalid_hash)
     assert invalid_report.count() == EXPECTED_ONE_ENTRY
-    assert invalid_report.entries[0].category == .MalformedStructure
-    assert invalid_report.entries[0].section == "saved-hash"
+    assert invalid_report.entry(0).category() == .MalformedStructure
+    assert invalid_report.entry(0).section() == "saved-hash"
 }

@@ -197,7 +197,8 @@ priv fn write_f1_names(mut out: libuasset.format.binary.Writer)
         name: "Package", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
     entries.push(libuasset.package.tables.NameEntry {
         name: "TV01", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
-    libuasset.package.tables.write_name_table(mut out, entries.view_of(), F1_UE4)?
+    let versions = libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 }
+    libuasset.package.tables.NameTable.write_entries(mut out, entries.view_of(), versions)?
 }
 
 priv fn write_f1_metadata(mut out: libuasset.format.binary.Writer) {
@@ -219,8 +220,9 @@ priv fn write_f1_imports(mut out: libuasset.format.binary.Writer) {
         class_package: core_ref, class_name: class_ref, outer_index: F1_SECOND_IMPORT_OUTER,
         object_name: object_ref, package_name: none_ref, import_optional: false,
     }
-    libuasset.package.tables.write_import_entry(mut out, first, F1_UE4, F1_UE5)
-    libuasset.package.tables.write_import_entry(mut out, second, F1_UE4, F1_UE5)
+    let versions = libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 }
+    libuasset.package.tables.ImportEntry.write(mut out, first, versions)
+    libuasset.package.tables.ImportEntry.write(mut out, second, versions)
 }
 
 priv fn write_f1_export(mut out: libuasset.format.binary.Writer)
@@ -251,7 +253,8 @@ priv fn write_f1_export(mut out: libuasset.format.binary.Writer)
         script_serialization_start_offset: 0,
         script_serialization_end_offset: F1_EXPORT_SCRIPT_END,
     }
-    libuasset.package.tables.write_export_entry(mut out, entry, F1_UE4, F1_UE5)?
+    let versions = libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 }
+    libuasset.package.tables.ExportEntry.write(mut out, entry, versions)?
 }
 
 priv fn write_f1_tail(mut out: libuasset.format.binary.Writer) {
@@ -278,7 +281,7 @@ priv fn write_f1_payload(mut out: libuasset.format.binary.Writer) {
 }
 
 priv fn open_f1() -> libuasset.package.Package fails { libuasset.core.error.Error } {
-    let package = libuasset.package.open_package_memory(f1_package_bytes()?,
+    let package = libuasset.package.Package.open_memory(f1_package_bytes()?,
         libuasset.package.OpenOptions.new())?
     package
 }
@@ -291,178 +294,209 @@ test "valid package yields pass report with structural and compatibility execute
     assert !report.has_errors()
     assert !report.has_warnings()
     let structural = report.layer_info(.Structural)
-    assert structural.executed
+    assert structural.is_executed()
     assert !structural.is_skipped()
-    assert structural.outcome == .Pass
+    assert structural.outcome() == .Pass
     let semantic = report.layer_info(.SemanticSchema)
-    assert !semantic.executed
+    assert !semantic.is_executed()
     assert semantic.is_skipped()
-    assert semantic.outcome == .Pass
+    assert semantic.outcome() == .Pass
     let compatibility = report.layer_info(.CompatibilityScope)
-    assert compatibility.executed
-    assert compatibility.outcome == .Pass
-    assert report.saved_hash.state == .Unverified
-    assert report.saved_hash.coverage_size == F1_FILE_SIZE
+    assert compatibility.is_executed()
+    assert compatibility.outcome() == .Pass
+    let saved_hash = report.saved_hash_info()
+    assert saved_hash.state() == .Unverified
+    assert saved_hash.coverage_size() == F1_FILE_SIZE
 }
 
 test "structural validation failure is reported as one structural error entry" {
     let package = open_f1()?
-    package.file_size = F1_SHORT_IMAGE_BYTES
+    let parts = package.into_parts()
+    parts.file_size = F1_SHORT_IMAGE_BYTES
+    let package = libuasset.package.Package.from_parts(move parts)
     let report = validate_package_layers(package,
         libuasset.validation.report.ReportOptions.new())
     assert report.count() == TEST_ONE_ENTRY
     assert report.has_errors()
-    let entry = report.entries[0]
-    assert entry.layer == .Structural
-    assert entry.severity == .Error
-    assert entry.category == .MalformedStructure
-    assert entry.section == "package-bounds"
-    assert report.layer_info(.Structural).outcome == .Error
-    assert report.layer_info(.Structural).finding_count == TEST_ONE_ENTRY
+    let entry = report.entry(0)
+    assert entry.layer() == .Structural
+    assert entry.severity() == .Error
+    assert entry.category() == .MalformedStructure
+    assert entry.section() == "package-bounds"
+    assert report.layer_info(.Structural).outcome() == .Error
+    assert report.layer_info(.Structural).finding_count() == TEST_ONE_ENTRY
 }
 
 test "export bounds failure is reported in the structural layer" {
     let package = open_f1()?
-    package.end_tag_offset = F1_SHORT_DATA_END
-    package.summary.bulk_data_start_offset = 0
+    let parts = package.into_parts()
+    parts.end_tag_offset = F1_SHORT_DATA_END
+    parts.summary.bulk_data_start_offset = 0
+    let package = libuasset.package.Package.from_parts(move parts)
     let report = validate_package_layers(package,
         libuasset.validation.report.ReportOptions.new())
     assert report.count() == TEST_ONE_ENTRY
-    let entry = report.entries[0]
-    assert entry.layer == .Structural
-    assert entry.category == .MalformedStructure
-    assert entry.section == "export-table"
-    assert entry.message.contains("exceeds package bounds")
+    let entry = report.entry(0)
+    assert entry.layer() == .Structural
+    assert entry.category() == .MalformedStructure
+    assert entry.section() == "export-table"
+    assert entry.message().contains("exceeds package bounds")
 }
 
 test "saved hash verified when requested and unverified by default" {
     let byte_count = F1_FILE_SIZE
     let verified_package = open_f1()?
     let verified_report = validate_package_layers_with_mode(verified_package, .Lenient, true)
-    assert verified_report.saved_hash.state == .Verified
-    assert verified_report.saved_hash.field_offset == F1_SUMMARY_SAVED_HASH_OFFSET
-    assert verified_report.saved_hash.coverage_offset == 0
-    assert verified_report.saved_hash.coverage_size == byte_count
+    let verified_hash = verified_report.saved_hash_info()
+    assert verified_hash.state() == .Verified
+    assert verified_hash.field_offset() == F1_SUMMARY_SAVED_HASH_OFFSET
+    assert verified_hash.coverage_offset() == 0
+    assert verified_hash.coverage_size() == byte_count
+    let computed = verified_hash.computed_hash()
+    let stored = verified_hash.stored_hash()
     for position in 0..F1_SAVED_HASH_LENGTH {
-        assert verified_report.saved_hash.computed_hash[position] ==
-            verified_report.saved_hash.stored_hash[position]
+        assert computed[position] == stored[position]
     }
     assert verified_report.count() == 0
 
     let default_package = open_f1()?
     let default_report = validate_package_layers(default_package,
         libuasset.validation.report.ReportOptions.new())
-    assert default_report.saved_hash.state == .Unverified
-    assert default_report.saved_hash.coverage_size == byte_count
+    let default_hash = default_report.saved_hash_info()
+    assert default_hash.state() == .Unverified
+    assert default_hash.coverage_size() == byte_count
+    let default_computed = default_hash.computed_hash()
     for position in 0..F1_SAVED_HASH_LENGTH {
-        assert default_report.saved_hash.computed_hash[position] == ZERO_U8
+        assert default_computed[position] == ZERO_U8
     }
     assert default_report.count() == 0
 }
 
 test "saved hash mismatch adds structural hash-mismatch finding only when verified" {
     let package = open_f1()?
+    let parts = package.into_parts()
     for position in 0..F1_SAVED_HASH_LENGTH {
-        package.summary.saved_hash[position] = ZERO_U8
+        parts.summary.saved_hash[position] = ZERO_U8
     }
-    let unverified = validate_package_layers(package,
+    let unverified_package = libuasset.package.Package.from_parts(move parts)
+    let unverified = validate_package_layers(unverified_package,
         libuasset.validation.report.ReportOptions.new())
-    assert unverified.saved_hash.state == .Unverified
+    assert unverified.saved_hash_info().state() == .Unverified
     assert unverified.count() == 0
 
-    let verified = validate_package_layers_with_mode(package, .Lenient, true)
-    assert verified.saved_hash.state == .Mismatch
+    let verified_package = open_f1()?
+    let verified_parts = verified_package.into_parts()
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        verified_parts.summary.saved_hash[position] = ZERO_U8
+    }
+    let verified_package = libuasset.package.Package.from_parts(move verified_parts)
+    let verified = validate_package_layers_with_mode(verified_package, .Lenient, true)
+    assert verified.saved_hash_info().state() == .Mismatch
     assert verified.count() == TEST_ONE_ENTRY
-    let entry = verified.entries[0]
-    assert entry.layer == .Structural
-    assert entry.severity == .Error
-    assert entry.category == .HashMismatch
-    assert entry.section == "saved-hash"
-    assert entry.has_offset
-    assert entry.offset == F1_SUMMARY_SAVED_HASH_OFFSET
-    assert entry.path == "summary.SavedHash"
-    assert entry.limit == "blake3-20-match"
-    assert entry.no_output
-    assert verified.layer_info(.Structural).outcome == .Error
+    let entry = verified.entry(0)
+    assert entry.layer() == .Structural
+    assert entry.severity() == .Error
+    assert entry.category() == .HashMismatch
+    assert entry.section() == "saved-hash"
+    assert entry.offset() == .Some(F1_SUMMARY_SAVED_HASH_OFFSET)
+    assert entry.context().path() == "summary.SavedHash"
+    assert entry.context().limit() == "blake3-20-match"
+    assert entry.no_output()
+    assert verified.layer_info(.Structural).outcome() == .Error
 }
 
 test "absent and unsupported saved hash states add no findings" {
     let absent_package = open_f1()?
-    absent_package.summary.has_saved_hash = false
+    let absent_parts = absent_package.into_parts()
+    absent_parts.summary.has_saved_hash = false
     for position in 0..F1_SAVED_HASH_LENGTH {
-        absent_package.summary.saved_hash[position] = ZERO_U8
+        absent_parts.summary.saved_hash[position] = ZERO_U8
     }
+    let absent_package = libuasset.package.Package.from_parts(move absent_parts)
     let absent_report = validate_package_layers_with_mode(absent_package, .Lenient, true)
-    assert absent_report.saved_hash.state == .Absent
-    assert absent_report.saved_hash.field_offset == 0
+    let absent_hash = absent_report.saved_hash_info()
+    assert absent_hash.state() == .Absent
+    assert absent_hash.field_offset() == 0
     assert absent_report.count() == 0
 
     let unsupported_package = open_f1()?
-    unsupported_package.loaded_from_source = false
+    let unsupported_parts = unsupported_package.into_parts()
+    unsupported_parts.loaded_from_source = false
+    let unsupported_package = libuasset.package.Package.from_parts(move unsupported_parts)
     let unsupported_report = validate_package_layers_with_mode(
         unsupported_package, .Lenient, true)
-    assert unsupported_report.saved_hash.state == .Unsupported
-    assert unsupported_report.saved_hash.coverage_size == 0
+    let unsupported_hash = unsupported_report.saved_hash_info()
+    assert unsupported_hash.state() == .Unsupported
+    assert unsupported_hash.coverage_size() == 0
     assert unsupported_report.count() == 0
 }
 
 test "invalid saved hash coverage adds structural malformed finding" {
     let package = open_f1()?
-    package.summary.saved_hash_offset = TEST_INVALID_HASH_OFFSET
+    let parts = package.into_parts()
+    parts.summary.saved_hash_offset = TEST_INVALID_HASH_OFFSET
+    let package = libuasset.package.Package.from_parts(move parts)
     let report = validate_package_layers_with_mode(package, .Lenient, true)
-    assert report.saved_hash.state == .Invalid
-    assert report.saved_hash.field_offset == TEST_INVALID_HASH_OFFSET
-    assert report.saved_hash.coverage_size == 0
+    let saved_hash = report.saved_hash_info()
+    assert saved_hash.state() == .Invalid
+    assert saved_hash.field_offset() == TEST_INVALID_HASH_OFFSET
+    assert saved_hash.coverage_size() == 0
     assert report.count() == TEST_ONE_ENTRY
-    let entry = report.entries[0]
-    assert entry.layer == .Structural
-    assert entry.severity == .Error
-    assert entry.category == .MalformedStructure
-    assert entry.section == "saved-hash"
-    assert entry.has_offset
-    assert entry.offset == TEST_INVALID_HASH_OFFSET
-    assert entry.path == "summary.SavedHash"
-    assert entry.limit == "coverage=[0,PayloadTocOffset)|[0,fileSize)"
+    let entry = report.entry(0)
+    assert entry.layer() == .Structural
+    assert entry.severity() == .Error
+    assert entry.category() == .MalformedStructure
+    assert entry.section() == "saved-hash"
+    assert entry.offset() == .Some(TEST_INVALID_HASH_OFFSET)
+    let context = entry.context()
+    assert context.path() == "summary.SavedHash"
+    assert context.limit() == "coverage=[0,PayloadTocOffset)|[0,fileSize)"
 }
 
 test "compatibility layer classifies versions, flags and data resource" {
     let cooked_package = open_f1()?
-    cooked_package.summary.package_flags = F1_PACKAGE_FLAGS_COOKED
+    let cooked_parts = cooked_package.into_parts()
+    cooked_parts.summary.package_flags = F1_PACKAGE_FLAGS_COOKED
+    let cooked_package = libuasset.package.Package.from_parts(move cooked_parts)
     let cooked_report = validate_package_layers(cooked_package,
         libuasset.validation.report.ReportOptions.new())
     assert cooked_report.count() == TEST_ONE_ENTRY
-    let cooked_entry = cooked_report.entries[0]
-    assert cooked_entry.layer == .CompatibilityScope
-    assert cooked_entry.category == .UnsupportedCooked
-    assert cooked_entry.section == "validation.compatibility"
-    assert cooked_entry.path == "summary.PackageFlags"
-    assert cooked_entry.limit == "cooked-or-filtered-unsupported"
-    assert cooked_report.layer_info(.CompatibilityScope).outcome == .Error
+    let cooked_entry = cooked_report.entry(0)
+    assert cooked_entry.layer() == .CompatibilityScope
+    assert cooked_entry.category() == .UnsupportedCooked
+    assert cooked_entry.section() == "validation.compatibility"
+    assert cooked_entry.context().path() == "summary.PackageFlags"
+    assert cooked_entry.context().limit() == "cooked-or-filtered-unsupported"
+    assert cooked_report.layer_info(.CompatibilityScope).outcome() == .Error
 
     let version_package = open_f1()?
-    version_package.summary.versions.ue4 = TEST_UNSUPPORTED_UE4_LOW
+    let version_parts = version_package.into_parts()
+    version_parts.summary.versions.ue4 = TEST_UNSUPPORTED_UE4_LOW
+    let version_package = libuasset.package.Package.from_parts(move version_parts)
     let version_report = validate_package_layers(version_package,
         libuasset.validation.report.ReportOptions.new())
     assert version_report.count() == TEST_ONE_ENTRY
-    let version_entry = version_report.entries[0]
-    assert version_entry.layer == .CompatibilityScope
-    assert version_entry.category == .UnsupportedVersion
-    assert version_entry.path == "summary.FileVersionUE4"
+    let version_entry = version_report.entry(0)
+    assert version_entry.layer() == .CompatibilityScope
+    assert version_entry.category() == .UnsupportedVersion
+    assert version_entry.context().path() == "summary.FileVersionUE4"
 
     let data_package = open_f1()?
-    data_package.summary.data_resource_offset = TEST_DATA_RESOURCE_PRESENT
-    data_package.summary.summary_end_offset = TEST_SUMMARY_END_OFFSET
+    let data_parts = data_package.into_parts()
+    data_parts.summary.data_resource_offset = TEST_DATA_RESOURCE_PRESENT
+    data_parts.summary.summary_end_offset = TEST_SUMMARY_END_OFFSET
+    let data_package = libuasset.package.Package.from_parts(move data_parts)
     let data_report = validate_package_layers(data_package,
         libuasset.validation.report.ReportOptions.new())
     assert data_report.count() == TEST_ONE_ENTRY
-    let data_entry = data_report.entries[0]
-    assert data_entry.layer == .CompatibilityScope
-    assert data_entry.category == .UnsupportedCooked
-    assert data_entry.section == "summary"
-    assert data_entry.path == "summary.DataResourceOffset"
-    assert data_entry.limit == "absent-sentinel=-1"
-    assert data_entry.has_offset
-    assert data_entry.offset == TEST_SUMMARY_END_OFFSET - TEST_INT32_SIZE
+    let data_entry = data_report.entry(0)
+    assert data_entry.layer() == .CompatibilityScope
+    assert data_entry.category() == .UnsupportedCooked
+    assert data_entry.section() == "summary"
+    assert data_entry.context().path() == "summary.DataResourceOffset"
+    assert data_entry.context().limit() == "absent-sentinel=-1"
+    let expected_offset = TEST_SUMMARY_END_OFFSET - TEST_INT32_SIZE
+    assert data_entry.offset() == .Some(expected_offset)
 }
 
 test "lenient, strict and suppress policies apply to semantic warnings" {
@@ -470,58 +504,67 @@ test "lenient, strict and suppress policies apply to semantic warnings" {
         "Duplicate map key preserved in property 'Map'", "property-values")
 
     let lenient_package = open_f1()?
-    lenient_package.diagnostics.push(warning.clone())
+    let lenient_parts = lenient_package.into_parts()
+    lenient_parts.diagnostics.push(warning.clone())
+    let lenient_package = libuasset.package.Package.from_parts(move lenient_parts)
     let lenient = validate_package_layers_with_mode(lenient_package, .Lenient, false)
     assert lenient.count() == TEST_ONE_ENTRY
     assert lenient.warning_count() == TEST_ONE_ENTRY
-    let lenient_entry = lenient.entries[0]
-    assert lenient_entry.layer == .SemanticSchema
-    assert lenient_entry.severity == .Warning
-    assert lenient_entry.category == .MalformedProperty
-    assert !lenient_entry.no_output
-    assert lenient.layer_info(.SemanticSchema).outcome == .Warning
+    let lenient_entry = lenient.entry(0)
+    assert lenient_entry.layer() == .SemanticSchema
+    assert lenient_entry.severity() == .Warning
+    assert lenient_entry.category() == .MalformedProperty
+    assert !lenient_entry.no_output()
+    assert lenient.layer_info(.SemanticSchema).outcome() == .Warning
     assert lenient.layer_info(.SemanticSchema).is_skipped()
 
     let strict_package = open_f1()?
-    strict_package.diagnostics.push(warning.clone())
+    let strict_parts = strict_package.into_parts()
+    strict_parts.diagnostics.push(warning.clone())
+    let strict_package = libuasset.package.Package.from_parts(move strict_parts)
     let strict = validate_package_layers_with_mode(strict_package, .Strict, false)
     assert strict.count() == TEST_ONE_ENTRY
-    let strict_entry = strict.entries[0]
-    assert strict_entry.layer == .SemanticSchema
-    assert strict_entry.severity == .Error
-    assert strict_entry.no_output
-    assert strict_entry.limit == "strict-semantic"
-    assert strict_entry.path == "property-values"
-    assert strict.layer_info(.SemanticSchema).outcome == .Error
+    let strict_entry = strict.entry(0)
+    assert strict_entry.layer() == .SemanticSchema
+    assert strict_entry.severity() == .Error
+    assert strict_entry.no_output()
+    assert strict_entry.context().limit() == "strict-semantic"
+    assert strict_entry.context().path() == "property-values"
+    assert strict.layer_info(.SemanticSchema).outcome() == .Error
 
     let suppress_package = open_f1()?
-    suppress_package.diagnostics.push(warning.clone())
+    let suppress_parts = suppress_package.into_parts()
+    suppress_parts.diagnostics.push(warning.clone())
+    let suppress_package = libuasset.package.Package.from_parts(move suppress_parts)
     let suppress = validate_package_layers_with_mode(suppress_package, .SuppressWarnings, false)
     assert suppress.count() == 0
-    assert suppress.layer_info(.SemanticSchema).outcome == .Pass
+    assert suppress.layer_info(.SemanticSchema).outcome() == .Pass
 }
 
 test "max diagnostics truncates entries and counts overflow" {
     let package = open_f1()?
-    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "first", "summary"))
-    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "second", "summary"))
-    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "third", "summary"))
-    let options = libuasset.validation.report.ReportOptions {
-        max_diagnostics: TEST_MAX_DIAGNOSTICS }
+    let parts = package.into_parts()
+    parts.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "first", "summary"))
+    parts.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "second", "summary"))
+    parts.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "third", "summary"))
+    let package = libuasset.package.Package.from_parts(move parts)
+    let options = libuasset.validation.report.ReportOptions.with_max_diagnostics(
+        libuasset.validation.report.ReportOptions.new(), TEST_MAX_DIAGNOSTICS)
     let report = validate_package_layers(package, options)
     assert report.count() == TEST_MAX_DIAGNOSTICS
-    assert report.overflow_count == TEST_OVERFLOW_COUNT
-    assert report.entries[0].message == "first"
-    assert report.entries[1].message == "second"
-    assert report.layer_info(.Structural).finding_count == TEST_MAX_DIAGNOSTICS
-    assert report.layer_info(.Structural).outcome == .Warning
+    assert report.overflow_count() == TEST_OVERFLOW_COUNT
+    assert report.entry(0).message() == "first"
+    assert report.entry(1).message() == "second"
+    assert report.layer_info(.Structural).finding_count() == TEST_MAX_DIAGNOSTICS
+    assert report.layer_info(.Structural).outcome() == .Warning
 }
 
 test "fixture exposes expected ranges used by layer tests" {
     let package = open_f1()?
-    assert package.file_size == F1_FILE_SIZE
-    assert package.end_tag_offset == F1_END_TAG_OFFSET
-    assert package.header_limit == F1_TOTAL_HEADER_SIZE.to_u64()
-    assert package.name_range_end == F1_NAME_TABLE_END
-    assert package.summary_end_offset == F1_SUMMARY_END
+    assert package.file_size() == F1_FILE_SIZE
+    assert package.end_tag_offset() == F1_END_TAG_OFFSET
+    assert package.header_size() == F1_TOTAL_HEADER_SIZE.to_u64()
+    let name_range = package.name_range()
+    assert name_range.1 == F1_NAME_TABLE_END
+    assert package.summary_end_offset() == F1_SUMMARY_END
 }

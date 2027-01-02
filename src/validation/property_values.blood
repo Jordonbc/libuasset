@@ -48,20 +48,51 @@ const EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY: i32 = 32
 /// One semantic warning produced by property stream validation.
 @derive(Eq)
 pub struct PropertyValuesFinding {
-    pub severity: libuasset.validation.report.Severity = .Warning
-    pub category: libuasset.core.error.ErrorCode = .MalformedProperty
-    pub section: str = SECTION_PROPERTY_VALUES
-    pub message: str = ""
-    pub has_offset: bool = false
-    pub offset: u64 = 0
-    pub path: str = ""
-    pub limit: str = ""
+    priv severity: libuasset.validation.report.Severity = .Warning
+    priv category: libuasset.core.error.ErrorCode = .MalformedProperty
+    priv section: str = SECTION_PROPERTY_VALUES
+    priv message: str = ""
+    priv offset: u64 = 0
+    priv path: str = ""
+    priv limit: str = ""
 }
+
+pub fn PropertyValuesFinding.severity(finding: PropertyValuesFinding)
+    -> libuasset.validation.report.Severity {
+    finding.severity
+}
+pub fn PropertyValuesFinding.category(finding: PropertyValuesFinding)
+    -> libuasset.core.error.ErrorCode {
+    finding.category
+}
+pub fn PropertyValuesFinding.section(finding: PropertyValuesFinding) -> str { finding.section.clone() }
+pub fn PropertyValuesFinding.message(finding: PropertyValuesFinding) -> str { finding.message.clone() }
+pub fn PropertyValuesFinding.offset(finding: PropertyValuesFinding) -> u64 { finding.offset }
+pub fn PropertyValuesFinding.path(finding: PropertyValuesFinding) -> str { finding.path.clone() }
+pub fn PropertyValuesFinding.limit(finding: PropertyValuesFinding) -> str { finding.limit.clone() }
 
 /// Findings plus deferred check identifiers for one package scan.
 pub struct PropertyValuesResult {
-    pub findings: Vec<PropertyValuesFinding> = []
-    pub skipped: Vec<str> = []
+    priv findings: Vec<PropertyValuesFinding> = []
+    priv skipped: Vec<str> = []
+}
+
+pub fn PropertyValuesResult.new() -> PropertyValuesResult {
+    PropertyValuesResult {}
+}
+
+pub fn PropertyValuesResult.findings(result: PropertyValuesResult)
+    -> [PropertyValuesFinding] {
+    result.findings.view_of()
+}
+
+pub fn PropertyValuesResult.skipped(result: PropertyValuesResult) -> [str] {
+    result.skipped.view_of()
+}
+
+pub fn PropertyValuesResult.push_finding(mut result: PropertyValuesResult,
+    finding: PropertyValuesFinding) {
+    result.findings.push(finding.clone())
 }
 
 priv fn warning(section: str, message: str, offset: u64, path: str, limit: str)
@@ -71,7 +102,6 @@ priv fn warning(section: str, message: str, offset: u64, path: str, limit: str)
         category: .MalformedProperty,
         section: section.clone(),
         message: message.clone(),
-        has_offset: true,
         offset,
         path: path.clone(),
         limit: limit.clone(),
@@ -81,21 +111,22 @@ priv fn warning(section: str, message: str, offset: u64, path: str, limit: str)
 /// Builds package-derived value decode limits mirroring the C++ decode gates.
 priv fn value_decode_limits(package: libuasset.package.Package)
     -> libuasset.property.values.ValueDecodeLimits {
-    let view = libuasset.core.versioning.VersionView.new(package.summary.versions,
-        package.summary.custom_versions.clone())
+    let summary = package.summary_view()
+    let view = libuasset.core.versioning.VersionView.new(summary.versions,
+        summary.custom_versions.clone())
     let limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
         libuasset.core.parse_limits.ParseLimits.new())
-    limits.byte_swapped = package.byte_swapped
+    limits.byte_swapped = package.is_byte_swapped()
     limits.ftext_serialize_dev_notes = view.add_dev_notes_to_ftext() &&
-        !package.summary.is_filter_editor_only()
+        !summary.is_filter_editor_only()
     limits.ftext_culture_invariant_marker_serialized = view.editor_at_least(
         EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY)
     limits.soft_path_utf8_subpaths = view.soft_object_path_utf8_subpaths()
     limits.soft_path_trailing_nuls_maintained = view.soft_object_path_trailing_nuls_maintained()
     limits.field_path_owner_serialized = view.field_path_owner_serialized()
     limits.delegate_payload_version = view.delegate_payload_version()
-    limits.export_count = package.exports.len().to_i64()
-    limits.import_count = package.imports.len().to_i64()
+    limits.export_count = package.export_count().to_i64()
+    limits.import_count = package.import_count().to_i64()
     limits
 }
 
@@ -163,7 +194,7 @@ priv fn value_node_key(tree: libuasset.property.values.ValueTree, node_index: u3
 }
 
 /// Reports duplicate map keys and set elements inside one decoded property value.
-priv fn check_container_duplicates(mut findings: Vec<PropertyValuesFinding>,
+priv fn check_container_duplicates(mut result: PropertyValuesResult,
     tree: libuasset.property.values.ValueTree, tag_name: str, export_index: u64,
     wire_offset: u64) {
     let path = "export[${export_index}].${tag_name}"
@@ -178,7 +209,7 @@ priv fn check_container_duplicates(mut findings: Vec<PropertyValuesFinding>,
                 if element.role == .SetElement {
                     let key = value_node_key(tree, child)
                     if seen.contains(key) {
-                        findings.push(warning(SECTION_PROPERTY_VALUES,
+                        result.push_finding(warning(SECTION_PROPERTY_VALUES,
                             "Duplicate set element preserved in property '${tag_name}'",
                             wire_offset, path, LIMIT_UNIQUE_SET_ELEMENT))
                     } else {
@@ -197,7 +228,7 @@ priv fn check_container_duplicates(mut findings: Vec<PropertyValuesFinding>,
                     pair.first_child != libuasset.property.values.NO_NODE_INDEX {
                     let key = value_node_key(tree, pair.first_child)
                     if seen.contains(key) {
-                        findings.push(warning(SECTION_PROPERTY_VALUES,
+                        result.push_finding(warning(SECTION_PROPERTY_VALUES,
                             "Duplicate map key preserved in property '${tag_name}'",
                             wire_offset, path, LIMIT_UNIQUE_MAP_KEY))
                     } else {
@@ -221,7 +252,7 @@ priv fn guid_key(guid: libuasset.format.binary.Guid) -> str {
 /// Checks the lazy-object GUID marker trailing the export script range.
 /// Invalid marker framing is ignored (matching C++), while repeated non-zero
 /// GUIDs report one warning on the later export.
-priv fn check_lazy_marker(mut findings: Vec<PropertyValuesFinding>, mut seen: Map<str, str>,
+priv fn check_lazy_marker(mut result: PropertyValuesResult, mut seen: Map<str, str>,
     payload: [u8], script_end: u64, export_index: u64, byte_swapped: bool) {
     let path = "export[${export_index}].lazy-guid"
     if payload.len() - script_end < BOOL32_BYTES {
@@ -248,7 +279,7 @@ priv fn check_lazy_marker(mut findings: Vec<PropertyValuesFinding>, mut seen: Ma
     let key = guid_key(guid)
     match seen.lookup(key) {
         .Some(first_path) => {
-            findings.push(warning(SECTION_OBJECT_GRAPH,
+            result.push_finding(warning(SECTION_OBJECT_GRAPH,
                 "Duplicate lazy-object GUID annotation preserved (also used at ${first_path})",
                 script_end, path, LIMIT_UNIQUE_LAZY_GUID))
         }
@@ -263,18 +294,21 @@ priv fn check_lazy_marker(mut findings: Vec<PropertyValuesFinding>, mut seen: Ma
 /// are skipped silently, matching validate_semantic_property_constraints.
 pub fn collect_property_values_findings(package: libuasset.package.Package)
     -> PropertyValuesResult {
-    let result = PropertyValuesResult {}
+    let result = PropertyValuesResult.new()
+    let summary = package.summary_view()
+    let names = libuasset.package.tables.NameTable.from_entries(
+        package.names_view().to_vec(), package.name_range().1)
     let value_limits = value_decode_limits(package)
     let parse_limits = libuasset.core.parse_limits.ParseLimits.new()
     let seen_lazy_guids: Map<str, str> = Map.new<str, str>()
-    let has_script_offsets = package.summary.versions.ue5_at_least(EXPORT_SCRIPT_OFFSETS_GATE)
-    let source_bytes = package.original_bytes.view_of()
+    let has_script_offsets = summary.versions.ue5_at_least(EXPORT_SCRIPT_OFFSETS_GATE)
+    let source_bytes = package.bytes()
     let package_script_bytes: u64 = 0
     let package_decoded_tags: u64 = 0
     let package_decoded_bytes: u64 = 0
 
-    for export_index in 0..package.exports.len() {
-        let entry = package.exports.entries()[export_index]
+    for export_index in 0..package.export_count() {
+        let entry = package.exports_view()[export_index]
         if !has_script_offsets || entry.script_serialization_start_offset < 0 ||
             entry.script_serialization_end_offset <=
                 entry.script_serialization_start_offset {
@@ -304,9 +338,9 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
         package_script_bytes += script_size
 
         let reader = libuasset.format.binary.Reader.from_bytes(script)
-        reader.set_byte_swapped(package.byte_swapped)
+        reader.set_byte_swapped(package.is_byte_swapped())
         let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader,
-            package.names, package.summary.versions.ue4, package.summary.versions.ue5,
+            names, summary.versions.ue4, summary.versions.ue5,
             true, parse_limits.max_property_tags) {
             .Ok(stream) => stream
             .Err(_) => continue
@@ -328,7 +362,7 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
             let slot_key =
                 "${tag.name_ref.index}:${tag.name_ref.number}:${array_index}"
             if seen_slots.contains(slot_key) {
-                result.findings.push(warning(SECTION_PROPERTY_VALUES,
+                result.push_finding(warning(SECTION_PROPERTY_VALUES,
                     "Duplicate serialized property slot preserved for property '${tag.name_text}' array index ${array_index}",
                     start + tag.tag_offset, path, LIMIT_UNIQUE_PROPERTY_SLOT))
             } else {
@@ -354,13 +388,10 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
             package_decoded_bytes += tag.value_size
             let value_slice =
                 script[tag.value_offset..tag.value_offset + tag.value_size]
-            let decoded = libuasset.property.values.decode_property_value(tag,
-                value_slice, package.names, package.summary.versions.ue4,
-                package.summary.versions.ue5, value_limits)
-            match decoded {
+            match libuasset.property.values.decode_property_value(tag, value_slice,
+                names, summary.versions.ue4, summary.versions.ue5, value_limits) {
                 .Ok(tree) => {
-                    check_container_duplicates(mut result.findings, tree,
-                        tag.name_text, export_index,
+                    check_container_duplicates(mut result, tree, tag.name_text, export_index,
                         start + tag.value_offset)
                 }
                 .Err(error) => {
@@ -369,7 +400,7 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
                     let is_property_error = error.code == .MalformedProperty ||
                         error.code == .SchemaUnresolved
                     if is_property_error {
-                        result.findings.push(warning(SECTION_PROPERTY_VALUES,
+                        result.push_finding(warning(SECTION_PROPERTY_VALUES,
                             "Property value semantic decode failed (${error.message}); raw bytes preserved",
                             start + tag.value_offset, path, LIMIT_SEMANTIC_DECODE))
                     }
@@ -379,8 +410,8 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
 
         let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
         if !is_cdo && payload.len() - end >= BOOL32_BYTES {
-            check_lazy_marker(mut result.findings, mut seen_lazy_guids, payload, end,
-                export_index, package.byte_swapped)
+            check_lazy_marker(mut result, mut seen_lazy_guids, payload, end,
+                export_index, package.is_byte_swapped())
         }
     }
 
@@ -390,26 +421,32 @@ pub fn collect_property_values_findings(package: libuasset.package.Package)
 
 priv fn entry_from_finding(finding: PropertyValuesFinding)
     -> libuasset.validation.report.ValidationEntry {
-    let entry = libuasset.validation.report.ValidationEntry.new(.SemanticSchema,
+    libuasset.validation.report.ValidationEntry.new(.SemanticSchema,
         finding.severity, finding.category, finding.message)
         .with_section(finding.section)
         .with_context(finding.path, finding.limit)
-    if finding.has_offset {
-        return entry.with_offset(finding.offset)
-    }
-    entry
+        .with_offset(finding.offset)
 }
 
 priv fn error_from_finding(finding: PropertyValuesFinding)
     -> libuasset.core.error.Error {
     let entry = libuasset.validation.report.escalate_semantic_entry(
         entry_from_finding(finding))
+    let offset_value: u64 = 0
+    let has_offset = false
+    match entry.offset() {
+        .Some(value) => {
+            offset_value = value
+            has_offset = true
+        }
+        .None => {}
+    }
     libuasset.core.error.Error {
-        code: entry.category,
-        message: entry.message,
-        section: entry.section,
-        offset: entry.offset,
-        has_offset: entry.has_offset,
+        code: entry.category(),
+        message: entry.message(),
+        section: entry.section(),
+        offset: offset_value,
+        has_offset,
         no_output: true,
     }
 }
@@ -422,7 +459,7 @@ pub fn validate_property_values(package: libuasset.package.Package,
     -> Result<PropertyValuesResult, libuasset.core.error.Error> {
     let result = collect_property_values_findings(package)
     if mode == .Strict {
-        for finding in result.findings {
+        for finding in result.findings() {
             if finding.severity == .Warning &&
                 libuasset.validation.report.is_semantic_section(finding.section) {
                 return .Err(error_from_finding(finding))
@@ -437,8 +474,9 @@ pub fn merge_property_values_findings(
     mut report: libuasset.validation.report.ValidationReport,
     result: PropertyValuesResult)
     -> libuasset.validation.report.ValidationReport {
-    for finding in result.findings {
-        report.add_diagnostic(entry_from_finding(finding))
+    for finding in result.findings() {
+        let entry = entry_from_finding(finding)
+        report.add_diagnostic(move entry)
     }
     report.record_layer_result(.SemanticSchema, true)
     report.clone()

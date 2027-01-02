@@ -236,10 +236,12 @@ priv fn build_package(streams: [StreamSpec]) -> Result<libuasset.package.Package
     try {
         let names = fixture_names()
         let names_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), UE4_TEST)?
+        let versions = libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST }
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(),
+            versions)?
         let names_size = names_writer.len()
         let summary_probe_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe_writer,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe_writer,
             libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
         let summary_size = summary_probe_writer.len()
         let export_entry_size = libuasset.package.tables.export_entry_minimum_size(UE4_TEST,
@@ -268,7 +270,7 @@ priv fn build_package(streams: [StreamSpec]) -> Result<libuasset.package.Package
             names_referenced_from_export_data_count: names.len().to_i32(),
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         out.write_bytes(names_writer.view())
         for index in 0..streams.len() {
             let spec = streams[index]
@@ -283,13 +285,14 @@ priv fn build_package(streams: [StreamSpec]) -> Result<libuasset.package.Package
                 script_serialization_end_offset: spec.script_size.to_i64(),
             }
             let export_writer = libuasset.format.binary.Writer.new()
-            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_TEST,
-                UE5_TEST)?
+            let versions = libuasset.package.tables.TableVersions {
+                ue4: UE4_TEST, ue5: UE5_TEST }
+            libuasset.package.tables.ExportEntry.write(mut export_writer, entry, versions)?
             out.write_bytes(export_writer.view())
         }
         out.write_bytes(payload_bytes.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -316,24 +319,23 @@ priv fn marker_tail(seed: u32, has_guid: bool) -> Vec<u8> {
 test "valid property stream produces no findings and reports deferred schema check" {
     let package = package_with_stream(build_stream(false, false, false))?
     let result = collect_property_values_findings(package)
-    assert result.findings.len() == EXPECTED_ZERO
-    assert result.skipped.len() == EXPECTED_ONE_WARNING
-    assert result.skipped[0] == DEFERRED_PROPERTY_GUID_SCHEMA
+    assert result.findings().len() == EXPECTED_ZERO
+    assert result.skipped().len() == EXPECTED_ONE_WARNING
+    assert result.skipped()[0] == DEFERRED_PROPERTY_GUID_SCHEMA
 }
 
 test "duplicate property slot reports ordered warning with exact context" {
     let stream = build_stream(true, false, false)
     let package = package_with_stream(stream)?
     let result = collect_property_values_findings(package)
-    assert result.findings.len() == EXPECTED_ONE_WARNING
-    let finding = result.findings[0]
-    assert finding.severity == .Warning
-    assert finding.category == .MalformedProperty
-    assert finding.section == "property-values"
-    assert finding.path == "export[0].Prop"
-    assert finding.limit == "unique-property-slot"
-    assert finding.has_offset
-    assert finding.message ==
+    assert result.findings().len() == EXPECTED_ONE_WARNING
+    let finding = result.findings()[0]
+    assert finding.severity() == .Warning
+    assert finding.category() == .MalformedProperty
+    assert finding.section() == "property-values"
+    assert finding.path() == "export[0].Prop"
+    assert finding.limit() == "unique-property-slot"
+    assert finding.message() ==
         "Duplicate serialized property slot preserved for property 'Prop' array index 0"
 }
 
@@ -341,35 +343,35 @@ test "duplicate map key and set element warnings keep tag order and offsets" {
     let stream = build_stream(false, true, true)
     let package = package_with_stream(stream)?
     let result = collect_property_values_findings(package)
-    assert result.findings.len() == FINDING_TWO
-    let map_finding = result.findings[FINDING_ZERO]
-    assert map_finding.message == "Duplicate map key preserved in property 'Map'"
-    assert map_finding.section == "property-values"
-    assert map_finding.path == "export[0].Map"
-    assert map_finding.limit == "unique-map-key"
-    assert map_finding.offset == MAP_DIAGNOSTIC_OFFSET
-    let set_finding = result.findings[FINDING_ONE]
-    assert set_finding.message == "Duplicate set element preserved in property 'Set'"
-    assert set_finding.section == "property-values"
-    assert set_finding.path == "export[0].Set"
-    assert set_finding.limit == "unique-set-element"
+    assert result.findings().len() == FINDING_TWO
+    let map_finding = result.findings()[FINDING_ZERO]
+    assert map_finding.message() == "Duplicate map key preserved in property 'Map'"
+    assert map_finding.section() == "property-values"
+    assert map_finding.path() == "export[0].Map"
+    assert map_finding.limit() == "unique-map-key"
+    assert map_finding.offset() == MAP_DIAGNOSTIC_OFFSET
+    let set_finding = result.findings()[FINDING_ONE]
+    assert set_finding.message() == "Duplicate set element preserved in property 'Set'"
+    assert set_finding.section() == "property-values"
+    assert set_finding.path() == "export[0].Set"
+    assert set_finding.limit() == "unique-set-element"
 }
 
 test "malformed known value reports semantic decode warning while malformed stream skips" {
     let malformed_value = package_with_stream(write_malformed_value_stream())?
     let result = collect_property_values_findings(malformed_value)
-    assert result.findings.len() == EXPECTED_ONE_WARNING
-    let finding = result.findings[0]
-    assert finding.section == "property-values"
-    assert finding.path == "export[0].Map"
-    assert finding.limit == "semantic-decode"
-    assert finding.message.contains("Property value semantic decode failed")
-    assert finding.message.contains("raw bytes preserved")
+    assert result.findings().len() == EXPECTED_ONE_WARNING
+    let finding = result.findings()[0]
+    assert finding.section() == "property-values"
+    assert finding.path() == "export[0].Map"
+    assert finding.limit() == "semantic-decode"
+    assert finding.message().contains("Property value semantic decode failed")
+    assert finding.message().contains("raw bytes preserved")
 
     let malformed_stream = package_with_stream(write_unterminated_stream())?
     let skipped_result = collect_property_values_findings(malformed_stream)
-    assert skipped_result.findings.len() == EXPECTED_ZERO
-    assert skipped_result.skipped[0] == DEFERRED_PROPERTY_GUID_SCHEMA
+    assert skipped_result.findings().len() == EXPECTED_ZERO
+    assert skipped_result.skipped()[0] == DEFERRED_PROPERTY_GUID_SCHEMA
 }
 
 test "duplicate lazy guid marker reports on later export and ignores cdo" {
@@ -382,14 +384,14 @@ test "duplicate lazy guid marker reports on later export and ignores cdo" {
             tail_bytes: marker.clone() },
     ])?
     let result = collect_property_values_findings(package)
-    assert result.findings.len() == EXPECTED_ONE_WARNING
-    let finding = result.findings[0]
-    assert finding.section == "object-graph"
-    assert finding.category == .MalformedProperty
-    assert finding.path == "export[1].lazy-guid"
-    assert finding.limit == "unique-lazy-guid"
-    assert finding.offset == SCRIPT_END_AFTER_EMPTY
-    assert finding.message ==
+    assert result.findings().len() == EXPECTED_ONE_WARNING
+    let finding = result.findings()[0]
+    assert finding.section() == "object-graph"
+    assert finding.category() == .MalformedProperty
+    assert finding.path() == "export[1].lazy-guid"
+    assert finding.limit() == "unique-lazy-guid"
+    assert finding.offset() == SCRIPT_END_AFTER_EMPTY
+    assert finding.message() ==
         "Duplicate lazy-object GUID annotation preserved (also used at export[0].lazy-guid)"
 
     let cdo_package = build_package([
@@ -399,7 +401,7 @@ test "duplicate lazy guid marker reports on later export and ignores cdo" {
             tail_bytes: marker },
     ])?
     let cdo_result = collect_property_values_findings(cdo_package)
-    assert cdo_result.findings.len() == EXPECTED_ZERO
+    assert cdo_result.findings().len() == EXPECTED_ZERO
 }
 
 test "property guid tags without authoritative schema do not report conflicts" {
@@ -410,7 +412,7 @@ test "property guid tags without authoritative schema do not report conflicts" {
             script_size: write_guid_tag_stream(GUID_SEED_B).len() },
     ])?
     let result = collect_property_values_findings(package)
-    assert result.findings.len() == EXPECTED_ZERO
+    assert result.findings().len() == EXPECTED_ZERO
 }
 
 test "validate_property_values maps strict first warning to no-output error" {
@@ -428,12 +430,12 @@ test "validate_property_values maps strict first warning to no-output error" {
     }
     let package_again = package_with_stream(build_stream(false, true, false))?
     match validate_property_values(package_again, .Lenient) {
-        .Ok(result) => assert result.findings.len() == EXPECTED_ONE_WARNING
+        .Ok(result) => assert result.findings().len() == EXPECTED_ONE_WARNING
         .Err(_) => assert false
     }
     let package_suppress = package_with_stream(build_stream(false, true, false))?
     match validate_property_values(package_suppress, .SuppressWarnings) {
-        .Ok(result) => assert result.findings.len() == EXPECTED_ONE_WARNING
+        .Ok(result) => assert result.findings().len() == EXPECTED_ONE_WARNING
         .Err(_) => assert false
     }
 }
@@ -447,28 +449,28 @@ test "merge_property_values_findings applies lenient strict and suppress modes" 
     assert merged.count() == EXPECTED_ONE_WARNING
     assert merged.warning_count() == EXPECTED_ONE_WARNING
     assert merged.error_count() == EXPECTED_ZERO
-    assert merged.layer_info(.SemanticSchema).finding_count == EXPECTED_ONE_WARNING
+    assert merged.layer_info(.SemanticSchema).finding_count() == EXPECTED_ONE_WARNING
     assert !merged.layer_info(.SemanticSchema).is_skipped()
-    let warning_entry = merged.entries[0]
-    assert warning_entry.layer == .SemanticSchema
-    assert warning_entry.severity == .Warning
-    assert warning_entry.category == .MalformedProperty
-    assert warning_entry.section == "property-values"
-    assert warning_entry.path == "export[0].Map"
-    assert warning_entry.limit == "unique-map-key"
-    assert warning_entry.has_offset
-    assert !warning_entry.no_output
+    let warning_entry = merged.entry(0)
+    assert warning_entry.layer() == .SemanticSchema
+    assert warning_entry.severity() == .Warning
+    assert warning_entry.category() == .MalformedProperty
+    assert warning_entry.section() == "property-values"
+    assert warning_entry.context().path() == "export[0].Map"
+    assert warning_entry.context().limit() == "unique-map-key"
+    assert warning_entry.offset().is_some()
+    assert !warning_entry.no_output()
 
     let strict_report = libuasset.validation.report.ValidationReport.new(.Strict)
     let strict_merged = merge_property_values_findings(mut strict_report, result)
     assert strict_merged.error_count() == EXPECTED_ONE_WARNING
     assert strict_merged.warning_count() == EXPECTED_ZERO
-    let error_entry = strict_merged.entries[0]
-    assert error_entry.severity == .Error
-    assert error_entry.no_output
-    assert error_entry.path == "export[0].Map"
-    assert error_entry.limit == "unique-map-key"
-    assert strict_merged.layer_info(.SemanticSchema).outcome == .Error
+    let error_entry = strict_merged.entry(0)
+    assert error_entry.severity() == .Error
+    assert error_entry.no_output()
+    assert error_entry.context().path() == "export[0].Map"
+    assert error_entry.context().limit() == "unique-map-key"
+    assert strict_merged.layer_info(.SemanticSchema).outcome() == .Error
 
     let suppress_report = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
     let suppress_merged = merge_property_values_findings(mut suppress_report, result)

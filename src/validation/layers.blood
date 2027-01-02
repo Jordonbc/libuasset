@@ -9,9 +9,6 @@ namespace libuasset.validation.layers
 
 const SECTION_COMPATIBILITY: str = "validation.compatibility"
 const SECTION_SUMMARY: str = "summary"
-const SECTION_PROPERTY_VALUES: str = "property-values"
-const SECTION_PROPERTY_CONVERT: str = "property-convert"
-const SECTION_SOFT_DEPENDENCIES: str = "soft-dependencies"
 
 const PATH_LEGACY_VERSION: str = "summary.LegacyFileVersion"
 const PATH_GLOBAL_VERSIONS: str = "summary.global_versions"
@@ -57,13 +54,12 @@ priv fn report_severity(severity: libuasset.package.Severity)
 /// Blood package diagnostics carry no category; derive the category from the
 /// section using the same defaults as C++ strict semantic escalation.
 priv fn diagnostic_category(section: str) -> libuasset.core.error.ErrorCode {
-    if section == SECTION_PROPERTY_VALUES || section == SECTION_PROPERTY_CONVERT {
-        return .MalformedProperty
+    match section {
+        "property-values" => .MalformedProperty
+        "property-convert" => .MalformedProperty
+        "soft-dependencies" => .SchemaUnresolved
+        _ => .MalformedStructure
     }
-    if section == SECTION_SOFT_DEPENDENCIES {
-        return .SchemaUnresolved
-    }
-    .MalformedStructure
 }
 
 /// Converts one recorded package diagnostic into a classified report entry.
@@ -75,25 +71,32 @@ priv fn entry_from_package_diagnostic(diagnostic: libuasset.package.Diagnostic)
         diagnostic_category(diagnostic.section),
         diagnostic.message)
         .with_section(diagnostic.section)
-    if diagnostic.has_offset {
-        return entry.with_offset(diagnostic.offset)
+    match diagnostic.has_offset {
+        true => entry.with_offset(diagnostic.offset)
+        false => entry
     }
-    entry
 }
 
 /// Converts a structural validation error into a report entry.
 priv fn entry_from_error(error: libuasset.core.error.Error)
     -> libuasset.validation.report.ValidationEntry {
-    let entry = libuasset.validation.report.ValidationEntry.new(
+    let base = libuasset.validation.report.ValidationEntry.new(
         .Structural, .Error, error.code, error.message)
-    if !error.section.is_empty() {
-        entry = entry.with_section(error.section)
+    let with_section = if error.section.is_empty() {
+        base
+    } else {
+        base.with_section(error.section)
     }
-    if error.has_offset {
-        entry = entry.with_offset(error.offset)
+    let with_offset = if error.has_offset {
+        with_section.with_offset(error.offset)
+    } else {
+        with_section
     }
-    entry.no_output = error.no_output
-    entry
+    if error.no_output {
+        with_offset.with_no_output()
+    } else {
+        with_offset
+    }
 }
 
 /// Computes the independent SavedHash state, coverage and digest comparison.
@@ -102,55 +105,35 @@ priv fn entry_from_error(error: libuasset.core.error.Error)
 priv fn inspect_saved_hash(package: libuasset.package.Package, verify: bool)
     -> libuasset.validation.report.SavedHashInfo {
     let info = libuasset.validation.report.SavedHashInfo.new()
-    let summary = package.summary.clone()
+    let summary = package.summary_view()
     if !summary.has_saved_hash {
         return info
     }
-    info.field_offset = summary.saved_hash_offset
-    for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
-        info.stored_hash[position] = summary.saved_hash[position]
-    }
-    let file_size = if package.loaded_from_source { package.original_bytes.len() } else { 0 }
+    let field_offset = summary.saved_hash_offset
+    let stored_hash = summary.saved_hash
+    let located = info.with_stored(field_offset, stored_hash)
+    let file_size = if package.loaded_from_source() { package.bytes().len() } else { 0 }
     let coverage = libuasset.format.saved_hash.compute_saved_hash_coverage(
-        true, summary.saved_hash_offset, package.payload_toc_offset, file_size)
-    if coverage.valid {
-        info.coverage_offset = 0
-        info.coverage_size = coverage.coverage_end
+        true, field_offset, package.payload_toc_offset(), file_size)
+    let with_coverage = if coverage.valid {
+        located.with_coverage(0, coverage.coverage_end)
+    } else {
+        located
     }
     if !verify {
-        info.state = .Unverified
-        return info
+        return with_coverage.with_verification(.Unverified, [0; 20])
     }
-    if !package.loaded_from_source {
-        info.state = .Unsupported
-        return info
+    if !package.loaded_from_source() {
+        return with_coverage.with_verification(.Unsupported, [0; 20])
     }
-    let stored_hash: [u8; 20] = summary.saved_hash
     let check = libuasset.format.saved_hash.check_saved_hash(
-        true, summary.saved_hash_offset, package.payload_toc_offset, stored_hash,
-        package.original_bytes.view_of())
+        true, field_offset, package.payload_toc_offset(), stored_hash, package.bytes())
     match check.status {
-        .Verified => {
-            info.state = .Verified
-            for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
-                info.computed_hash[position] = check.computed[position]
-            }
-        }
-        .Mismatch => {
-            info.state = .Mismatch
-            for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
-                info.computed_hash[position] = check.computed[position]
-            }
-        }
-        .InvalidRange => {
-            info.state = .Invalid
-            info.coverage_size = 0
-        }
-        .Absent => {
-            info.state = .Absent
-        }
+        .Verified => with_coverage.with_verification(.Verified, check.computed)
+        .Mismatch => with_coverage.with_verification(.Mismatch, check.computed)
+        .InvalidRange => with_coverage.with_invalid_coverage()
+        .Absent => with_coverage.with_verification(.Absent, [0; 20])
     }
-    info
 }
 
 priv fn append_flag_name(mut names: str, present: bool, flag_name: str) {
@@ -180,8 +163,7 @@ priv fn push_compatibility_error(mut report: libuasset.validation.report.Validat
         .CompatibilityScope, .Error, category, message)
         .with_section(SECTION_COMPATIBILITY)
         .with_context(path, limit)
-    entry.no_output = true
-    report.add_diagnostic(entry)
+    report.add_diagnostic(entry.with_no_output())
 }
 
 /// Classifies stored version, flag, compression, data-resource and cell-table
@@ -189,7 +171,7 @@ priv fn push_compatibility_error(mut report: libuasset.validation.report.Validat
 /// append_compatibility_checks.
 priv fn append_compatibility_checks(mut report: libuasset.validation.report.ValidationReport,
     package: libuasset.package.Package) {
-    let summary = package.summary.clone()
+    let summary = package.summary_view()
     let versions = summary.versions
     if versions.legacy_file_version >= LEGACY_SIGN_BOUNDARY ||
         versions.legacy_file_version < libuasset.core.versioning.OLDEST_SUPPORTED_LEGACY {
@@ -244,13 +226,12 @@ priv fn append_compatibility_checks(mut report: libuasset.validation.report.Vali
             "DataResourceOffset is non-negative (${summary.data_resource_offset}), indicating a cooked-only data resource table; the -1 absent sentinel is required")
             .with_section(SECTION_SUMMARY)
             .with_context(PATH_DATA_RESOURCE, LIMIT_ABSENT_DATA_RESOURCE)
-        entry.no_output = true
-        let final_entry = if summary.summary_end_offset >= INT32_SIZE {
-            entry.with_offset(summary.summary_end_offset - INT32_SIZE)
+        let final_entry = if package.summary_end_offset() >= INT32_SIZE {
+            entry.with_offset(package.summary_end_offset() - INT32_SIZE)
         } else {
             entry
         }
-        report.add_diagnostic(final_entry)
+        report.add_diagnostic(final_entry.with_no_output())
     }
     if summary.cell_export_count != 0 || summary.cell_import_count != 0 {
         push_compatibility_error(mut report, .UnsupportedOperation,
@@ -280,27 +261,27 @@ pub fn validate_package_layers(package: libuasset.package.Package,
 
     let semantic_entries: Vec<libuasset.validation.report.ValidationEntry> = []
     let compatibility_entries: Vec<libuasset.validation.report.ValidationEntry> = []
-    for diagnostic in package.diagnostics {
-        let entry = entry_from_package_diagnostic(diagnostic)
-        let layer = libuasset.validation.report.classify_layer(entry.category, entry.section)
+    for diagnostic in package.diagnostics_view() {
+        let entry = entry_from_package_diagnostic(diagnostic.clone())
+        let layer = libuasset.validation.report.classify_layer(entry.category(), entry.section())
         if layer == .Structural {
-            report.add_diagnostic(entry.clone())
+            report.add_diagnostic(move entry)
         } else if layer == .SemanticSchema {
-            semantic_entries.push(entry.clone())
+            semantic_entries.push(move entry)
         } else {
-            compatibility_entries.push(entry.clone())
+            compatibility_entries.push(move entry)
         }
     }
 
-    match libuasset.package.validate_package(package, false) {
+    match package.validate(false) {
         .Ok(_) => {}
         .Err(error) => {
             report.add_diagnostic(entry_from_error(error))
         }
     }
 
-    let saved_hash = inspect_saved_hash(package, options.verify_saved_hash)
-    libuasset.validation.report.apply_saved_hash_result(mut report, saved_hash)
+    let saved_hash = inspect_saved_hash(package, options.verify_saved_hash())
+    report.apply_saved_hash_result(saved_hash)
 
     for entry in semantic_entries {
         report.add_diagnostic(entry.clone())
@@ -316,9 +297,12 @@ pub fn validate_package_layers(package: libuasset.package.Package,
 pub fn validate_package_layers_with_mode(package: libuasset.package.Package,
     mode: libuasset.validation.report.ValidationMode, verify_saved_hash: bool)
     -> libuasset.validation.report.ValidationReport {
-    let options = libuasset.validation.report.ReportOptions {
-        mode,
-        verify_saved_hash
+    let options = libuasset.validation.report.ReportOptions.with_mode(
+        libuasset.validation.report.ReportOptions.new(), mode)
+    let options = if verify_saved_hash {
+        options.with_saved_hash_verification()
+    } else {
+        options
     }
     validate_package_layers(package, options)
 }

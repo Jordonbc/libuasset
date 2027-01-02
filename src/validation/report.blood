@@ -7,17 +7,17 @@
 
 namespace libuasset.validation.report
 
-/// Validation layer indices mirroring the C++ GStructuralLayer/GSemanticLayer/GCompatibilityLayer constants.
-pub const LAYER_INDEX_STRUCTURAL: u32 = 0
-pub const LAYER_INDEX_SEMANTIC_SCHEMA: u32 = 1
-pub const LAYER_INDEX_COMPATIBILITY_SCOPE: u32 = 2
-pub const LAYER_COUNT: u64 = 3
-
 /// Stored SavedHash digest width in bytes.
 pub const SAVED_HASH_SIZE: u64 = 20
 
 /// Sentinel max_diagnostics value meaning no truncation, matching the C++ report.
 pub const UNLIMITED_DIAGNOSTICS: u64 = 0
+
+/// Validation layer indices mirroring the C++ layer constants.
+pub const LAYER_INDEX_STRUCTURAL: u32 = 0
+pub const LAYER_INDEX_SEMANTIC_SCHEMA: u32 = 1
+pub const LAYER_INDEX_COMPATIBILITY_SCOPE: u32 = 2
+pub const LAYER_COUNT: u64 = 3
 
 /// Section names that place a diagnostic in semantic/schema scope.
 const SEMANTIC_SECTION_PROPERTY_VALUES: str = "property-values"
@@ -32,7 +32,7 @@ const SEMANTIC_SECTION_CONSISTENCY: str = "semantic-consistency"
 const SEMANTIC_SECTION_SOFT_DEPENDENCIES: str = "soft-dependencies"
 
 const SECTION_CUSTOM_VERSIONS: str = "custom-versions"
-const SECTION_SAVED_HASH: str = "saved-hash"
+pub const SECTION_SAVED_HASH: str = "saved-hash"
 const PATH_SAVED_HASH: str = "summary.SavedHash"
 const LIMIT_BLAKE3_MATCH: str = "blake3-20-match"
 const LIMIT_SAVED_HASH_COVERAGE: str = "coverage=[0,PayloadTocOffset)|[0,fileSize)"
@@ -54,6 +54,8 @@ const MODE_NAME_SUPPRESS_WARNINGS: str = "suppress-warnings"
 const OUTCOME_NAME_PASS: str = "pass"
 const OUTCOME_NAME_WARNING: str = "warning"
 const OUTCOME_NAME_ERROR: str = "error"
+
+const OUTCOME_NAME_SKIPPED: str = "skipped"
 
 const SEVERITY_NAME_INFO: str = "info"
 const SEVERITY_NAME_WARNING: str = "warning"
@@ -91,6 +93,13 @@ pub enum ValidationOutcome {
     Error
 }
 
+/// Execution state of one layer; skipped until the layer runs.
+@derive(Copy, Eq, Show)
+pub enum LayerExecution {
+    Skipped
+    Executed
+}
+
 /// Independent SavedHash verification outcome matching uasset_saved_hash_state.
 @derive(Copy, Eq, Show)
 pub enum SavedHashState {
@@ -105,31 +114,97 @@ pub enum SavedHashState {
 /// Summary of SavedHash field location, coverage and verification result.
 @derive(Eq)
 pub struct SavedHashInfo {
-    pub state: SavedHashState = .Absent
-    pub field_offset: u64 = 0
-    pub coverage_offset: u64 = 0
-    pub coverage_size: u64 = 0
-    pub stored_hash: [u8; 20] = [0; 20]
-    pub computed_hash: [u8; 20] = [0; 20]
+    priv state: SavedHashState = .Absent
+    priv field_offset: u64 = 0
+    priv coverage_offset: u64 = 0
+    priv coverage_size: u64 = 0
+    priv stored_hash: [u8; 20] = [0; 20]
+    priv computed_hash: [u8; 20] = [0; 20]
 }
 
 pub fn SavedHashInfo.new() -> SavedHashInfo {
     SavedHashInfo {}
 }
 
+/// Records the stored field location and digest bytes.
+pub fn SavedHashInfo.with_stored(info: SavedHashInfo, field_offset: u64,
+    stored_hash: [u8; 20]) -> SavedHashInfo {
+    SavedHashInfo {
+        state: info.state,
+        field_offset,
+        coverage_offset: info.coverage_offset,
+        coverage_size: info.coverage_size,
+        stored_hash,
+        computed_hash: info.computed_hash,
+    }
+}
+
+/// Records the accepted coverage range.
+pub fn SavedHashInfo.with_coverage(info: SavedHashInfo, coverage_offset: u64,
+    coverage_size: u64) -> SavedHashInfo {
+    SavedHashInfo {
+        state: info.state,
+        field_offset: info.field_offset,
+        coverage_offset,
+        coverage_size,
+        stored_hash: info.stored_hash,
+        computed_hash: info.computed_hash,
+    }
+}
+
+/// Records a verification state and its recomputed digest.
+pub fn SavedHashInfo.with_verification(info: SavedHashInfo, state: SavedHashState,
+    computed_hash: [u8; 20]) -> SavedHashInfo {
+    SavedHashInfo {
+        state,
+        field_offset: info.field_offset,
+        coverage_offset: info.coverage_offset,
+        coverage_size: info.coverage_size,
+        stored_hash: info.stored_hash,
+        computed_hash,
+    }
+}
+
+/// Records an invalid coverage range, clearing the accepted coverage length.
+pub fn SavedHashInfo.with_invalid_coverage(info: SavedHashInfo) -> SavedHashInfo {
+    SavedHashInfo {
+        state: .Invalid,
+        field_offset: info.field_offset,
+        coverage_offset: info.coverage_offset,
+        coverage_size: 0,
+        stored_hash: info.stored_hash,
+        computed_hash: info.computed_hash,
+    }
+}
+
+pub fn SavedHashInfo.state(info: SavedHashInfo) -> SavedHashState { info.state }
+pub fn SavedHashInfo.field_offset(info: SavedHashInfo) -> u64 { info.field_offset }
+pub fn SavedHashInfo.coverage_offset(info: SavedHashInfo) -> u64 { info.coverage_offset }
+pub fn SavedHashInfo.coverage_size(info: SavedHashInfo) -> u64 { info.coverage_size }
+pub fn SavedHashInfo.stored_hash(info: SavedHashInfo) -> [u8; 20] { info.stored_hash }
+pub fn SavedHashInfo.computed_hash(info: SavedHashInfo) -> [u8; 20] { info.computed_hash }
+
+/// Optional path and limit description attached to a finding.
+@derive(Eq)
+pub struct FindingContext {
+    priv path: str = ""
+    priv limit: str = ""
+}
+
+pub fn FindingContext.path(context: FindingContext) -> str { context.path.clone() }
+pub fn FindingContext.limit(context: FindingContext) -> str { context.limit.clone() }
+
 /// One layered validation finding.
 @derive(Eq)
 pub struct ValidationEntry {
-    pub layer: ValidationLayer = .Structural
-    pub severity: Severity = .Info
-    pub category: libuasset.core.error.ErrorCode = .MalformedStructure
-    pub message: str = ""
-    pub section: str = ""
-    pub offset: u64 = 0
-    pub has_offset: bool = false
-    pub path: str = ""
-    pub limit: str = ""
-    pub no_output: bool = false
+    priv layer: ValidationLayer = .Structural
+    priv severity: Severity = .Info
+    priv category: libuasset.core.error.ErrorCode = .MalformedStructure
+    priv message: str = ""
+    priv section: str = ""
+    priv offset: Option<u64> = .None
+    priv context: FindingContext = FindingContext {}
+    priv no_output: bool = false
 }
 
 pub fn ValidationEntry.new(layer: ValidationLayer, severity: Severity,
@@ -139,54 +214,118 @@ pub fn ValidationEntry.new(layer: ValidationLayer, severity: Severity,
         severity,
         category,
         message: message.clone(),
-        section: "",
-        offset: 0,
-        has_offset: false,
-        path: "",
-        limit: "",
-        no_output: false,
     }
 }
 
 /// Returns a copy of the entry with a logical section attached.
 pub fn ValidationEntry.with_section(entry: ValidationEntry, section: str) -> ValidationEntry {
-    let updated = entry.clone()
-    updated.section = section.clone()
-    updated
+    ValidationEntry {
+        layer: entry.layer,
+        severity: entry.severity,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: section.clone(),
+        offset: entry.offset,
+        context: entry.context.clone(),
+        no_output: entry.no_output,
+    }
 }
 
 /// Returns a copy of the entry with a byte offset attached.
 pub fn ValidationEntry.with_offset(entry: ValidationEntry, offset: u64) -> ValidationEntry {
-    let updated = entry.clone()
-    updated.offset = offset
-    updated.has_offset = true
-    updated
+    ValidationEntry {
+        layer: entry.layer,
+        severity: entry.severity,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: entry.section.clone(),
+        offset: .Some(offset),
+        context: entry.context.clone(),
+        no_output: entry.no_output,
+    }
 }
 
 /// Returns a copy of the entry with a path and limit description attached.
 pub fn ValidationEntry.with_context(entry: ValidationEntry, path: str, limit: str)
     -> ValidationEntry {
-    let updated = entry.clone()
-    updated.path = path.clone()
-    updated.limit = limit.clone()
-    updated
+    ValidationEntry {
+        layer: entry.layer,
+        severity: entry.severity,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: entry.section.clone(),
+        offset: entry.offset,
+        context: FindingContext { path: path.clone(), limit: limit.clone() },
+        no_output: entry.no_output,
+    }
 }
+
+/// Returns a copy of the entry flagged as producing no output.
+pub fn ValidationEntry.with_no_output(entry: ValidationEntry) -> ValidationEntry {
+    ValidationEntry {
+        layer: entry.layer,
+        severity: entry.severity,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: entry.section.clone(),
+        offset: entry.offset,
+        context: entry.context.clone(),
+        no_output: true,
+    }
+}
+
+/// Returns a copy of the entry placed in another validation layer.
+pub fn ValidationEntry.with_layer(entry: ValidationEntry, layer: ValidationLayer)
+    -> ValidationEntry {
+    ValidationEntry {
+        layer,
+        severity: entry.severity,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: entry.section.clone(),
+        offset: entry.offset,
+        context: entry.context.clone(),
+        no_output: entry.no_output,
+    }
+}
+
+pub fn ValidationEntry.layer(entry: ValidationEntry) -> ValidationLayer { entry.layer }
+pub fn ValidationEntry.severity(entry: ValidationEntry) -> Severity { entry.severity }
+pub fn ValidationEntry.category(entry: ValidationEntry) -> libuasset.core.error.ErrorCode {
+    entry.category
+}
+pub fn ValidationEntry.message(entry: ValidationEntry) -> str { entry.message.clone() }
+pub fn ValidationEntry.section(entry: ValidationEntry) -> str { entry.section.clone() }
+pub fn ValidationEntry.offset(entry: ValidationEntry) -> Option<u64> { entry.offset }
+pub fn ValidationEntry.context(entry: ValidationEntry) -> FindingContext { entry.context.clone() }
+pub fn ValidationEntry.no_output(entry: ValidationEntry) -> bool { entry.no_output }
 
 /// Summary of findings and execution status for one validation layer.
 @derive(Eq)
 pub struct ValidationLayerInfo {
-    pub layer: ValidationLayer = .Structural
-    pub name: str = ""
-    pub outcome: ValidationOutcome = .Pass
-    pub finding_count: u64 = 0
-    pub warning_count: u64 = 0
-    pub error_count: u64 = 0
-    pub executed: bool = false
+    priv layer: ValidationLayer = .Structural
+    priv name: str = ""
+    priv outcome: ValidationOutcome = .Pass
+    priv finding_count: u64 = 0
+    priv warning_count: u64 = 0
+    priv error_count: u64 = 0
+    priv execution: LayerExecution = .Skipped
 }
 
 pub fn ValidationLayerInfo.is_skipped(info: ValidationLayerInfo) -> bool {
-    !info.executed
+    info.execution == .Skipped
 }
+
+pub fn ValidationLayerInfo.is_executed(info: ValidationLayerInfo) -> bool {
+    info.execution == .Executed
+}
+
+pub fn ValidationLayerInfo.layer(info: ValidationLayerInfo) -> ValidationLayer { info.layer }
+pub fn ValidationLayerInfo.name(info: ValidationLayerInfo) -> str { info.name.clone() }
+pub fn ValidationLayerInfo.outcome(info: ValidationLayerInfo) -> ValidationOutcome { info.outcome }
+pub fn ValidationLayerInfo.finding_count(info: ValidationLayerInfo) -> u64 { info.finding_count }
+pub fn ValidationLayerInfo.warning_count(info: ValidationLayerInfo) -> u64 { info.warning_count }
+pub fn ValidationLayerInfo.error_count(info: ValidationLayerInfo) -> u64 { info.error_count }
 
 /// Options controlling optional validation report checks.
 ///
@@ -195,25 +334,78 @@ pub fn ValidationLayerInfo.is_skipped(info: ValidationLayerInfo) -> bool {
 /// diagnostic cap.
 @derive(Eq)
 pub struct ReportOptions {
-    pub mode: ValidationMode = .Lenient
-    pub verify_saved_hash: bool = false
-    pub suppress_unresolved_external_soft_dependencies: bool = false
-    pub max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
+    priv mode: ValidationMode = .Lenient
+    priv verify_saved_hash: bool = false
+    priv suppress_unresolved_external_soft_dependencies: bool = false
+    priv max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
 }
 
 pub fn ReportOptions.new() -> ReportOptions {
     ReportOptions {}
 }
 
+/// Requests SavedHash coverage validation and digest verification.
+pub fn ReportOptions.with_saved_hash_verification(options: ReportOptions)
+    -> ReportOptions {
+    ReportOptions {
+        mode: options.mode,
+        verify_saved_hash: true,
+        suppress_unresolved_external_soft_dependencies:
+            options.suppress_unresolved_external_soft_dependencies,
+        max_diagnostics: options.max_diagnostics,
+    }
+}
+
+pub fn ReportOptions.with_mode(options: ReportOptions, mode: ValidationMode)
+    -> ReportOptions {
+    ReportOptions {
+        mode,
+        verify_saved_hash: options.verify_saved_hash,
+        suppress_unresolved_external_soft_dependencies:
+            options.suppress_unresolved_external_soft_dependencies,
+        max_diagnostics: options.max_diagnostics,
+    }
+}
+
+pub fn ReportOptions.with_suppressed_unresolved(options: ReportOptions,
+    suppress: bool) -> ReportOptions {
+    ReportOptions {
+        mode: options.mode,
+        verify_saved_hash: options.verify_saved_hash,
+        suppress_unresolved_external_soft_dependencies: suppress,
+        max_diagnostics: options.max_diagnostics,
+    }
+}
+
+/// Sets the maximum number of retained diagnostics.
+pub fn ReportOptions.with_max_diagnostics(options: ReportOptions, max_diagnostics: u64)
+    -> ReportOptions {
+    ReportOptions {
+        mode: options.mode,
+        verify_saved_hash: options.verify_saved_hash,
+        suppress_unresolved_external_soft_dependencies:
+            options.suppress_unresolved_external_soft_dependencies,
+        max_diagnostics,
+    }
+}
+
+pub fn ReportOptions.mode(options: ReportOptions) -> ValidationMode { options.mode }
+pub fn ReportOptions.verify_saved_hash(options: ReportOptions) -> bool { options.verify_saved_hash }
+pub fn ReportOptions.suppress_unresolved_external_soft_dependencies(options: ReportOptions)
+    -> bool {
+    options.suppress_unresolved_external_soft_dependencies
+}
+pub fn ReportOptions.max_diagnostics(options: ReportOptions) -> u64 { options.max_diagnostics }
+
 /// Complete layered validation report.
 @derive(Eq)
 pub struct ValidationReport {
-    pub mode: ValidationMode = .Lenient
-    pub entries: Vec<ValidationEntry> = []
-    pub layer_infos: Vec<ValidationLayerInfo> = []
-    pub saved_hash: SavedHashInfo = SavedHashInfo {}
-    pub max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
-    pub overflow_count: u64 = 0
+    priv mode: ValidationMode = .Lenient
+    priv entries: Vec<ValidationEntry> = []
+    priv layer_infos: Vec<ValidationLayerInfo> = []
+    priv saved_hash: SavedHashInfo = SavedHashInfo {}
+    priv max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
+    priv overflow_count: u64 = 0
 }
 
 /// Builds an empty report with pass-outcome layer summaries for all layers.
@@ -222,32 +414,11 @@ pub fn ValidationReport.new(mode: ValidationMode) -> ValidationReport {
         mode,
         entries: [],
         layer_infos: [
-            ValidationLayerInfo {
-                layer: .Structural,
-                name: LAYER_NAME_STRUCTURAL,
-                outcome: .Pass,
-                finding_count: 0,
-                warning_count: 0,
-                error_count: 0,
-                executed: false,
-            },
-            ValidationLayerInfo {
-                layer: .SemanticSchema,
-                name: LAYER_NAME_SEMANTIC_SCHEMA,
-                outcome: .Pass,
-                finding_count: 0,
-                warning_count: 0,
-                error_count: 0,
-                executed: false,
-            },
+            ValidationLayerInfo { layer: .Structural, name: LAYER_NAME_STRUCTURAL },
+            ValidationLayerInfo { layer: .SemanticSchema, name: LAYER_NAME_SEMANTIC_SCHEMA },
             ValidationLayerInfo {
                 layer: .CompatibilityScope,
                 name: LAYER_NAME_COMPATIBILITY_SCOPE,
-                outcome: .Pass,
-                finding_count: 0,
-                warning_count: 0,
-                error_count: 0,
-                executed: false,
             },
         ],
         saved_hash: SavedHashInfo {},
@@ -263,23 +434,7 @@ pub fn ValidationReport.new_with_options(options: ReportOptions) -> ValidationRe
     report
 }
 
-pub fn layer_index(layer: ValidationLayer) -> u32 {
-    match layer {
-        .Structural => LAYER_INDEX_STRUCTURAL
-        .SemanticSchema => LAYER_INDEX_SEMANTIC_SCHEMA
-        .CompatibilityScope => LAYER_INDEX_COMPATIBILITY_SCOPE
-    }
-}
-
-pub fn layer_name(layer: ValidationLayer) -> str {
-    match layer {
-        .Structural => LAYER_NAME_STRUCTURAL
-        .SemanticSchema => LAYER_NAME_SEMANTIC_SCHEMA
-        .CompatibilityScope => LAYER_NAME_COMPATIBILITY_SCOPE
-    }
-}
-
-pub fn mode_name(mode: ValidationMode) -> str {
+pub fn ValidationMode.name(mode: ValidationMode) -> str {
     match mode {
         .Lenient => MODE_NAME_LENIENT
         .Strict => MODE_NAME_STRICT
@@ -287,7 +442,7 @@ pub fn mode_name(mode: ValidationMode) -> str {
     }
 }
 
-pub fn severity_name(severity: Severity) -> str {
+pub fn Severity.name(severity: Severity) -> str {
     match severity {
         .Info => SEVERITY_NAME_INFO
         .Warning => SEVERITY_NAME_WARNING
@@ -295,11 +450,28 @@ pub fn severity_name(severity: Severity) -> str {
     }
 }
 
-pub fn outcome_name(outcome: ValidationOutcome) -> str {
+pub fn ValidationOutcome.name(outcome: ValidationOutcome) -> str {
     match outcome {
         .Pass => OUTCOME_NAME_PASS
         .Warning => OUTCOME_NAME_WARNING
         .Error => OUTCOME_NAME_ERROR
+    }
+}
+
+pub fn ValidationLayer.name(layer: ValidationLayer) -> str {
+    match layer {
+        .Structural => LAYER_NAME_STRUCTURAL
+        .SemanticSchema => LAYER_NAME_SEMANTIC_SCHEMA
+        .CompatibilityScope => LAYER_NAME_COMPATIBILITY_SCOPE
+    }
+}
+
+/// Returns the layer's index in the fixed layer-info array.
+priv fn layer_index(layer: ValidationLayer) -> u64 {
+    match layer {
+        .Structural => LAYER_INDEX_STRUCTURAL.to_u64()
+        .SemanticSchema => LAYER_INDEX_SEMANTIC_SCHEMA.to_u64()
+        .CompatibilityScope => LAYER_INDEX_COMPATIBILITY_SCOPE.to_u64()
     }
 }
 
@@ -346,16 +518,26 @@ pub fn classify_layer(category: libuasset.core.error.ErrorCode, section: str)
 
 /// Converts a semantic warning into its strict-mode error form.
 pub fn escalate_semantic_entry(entry: ValidationEntry) -> ValidationEntry {
-    let escalated = entry.clone()
-    escalated.severity = .Error
-    escalated.no_output = true
-    if escalated.limit.len() == 0 {
-        escalated.limit = LIMIT_STRICT_SEMANTIC
+    let limit = if entry.context.limit.len() == 0 {
+        LIMIT_STRICT_SEMANTIC
+    } else {
+        entry.context.limit.clone()
     }
-    if escalated.path.len() == 0 {
-        escalated.path = escalated.section.clone()
+    let path = if entry.context.path.len() == 0 {
+        entry.section.clone()
+    } else {
+        entry.context.path.clone()
     }
-    escalated
+    ValidationEntry {
+        layer: entry.layer,
+        severity: .Error,
+        category: entry.category,
+        message: entry.message.clone(),
+        section: entry.section.clone(),
+        offset: entry.offset,
+        context: FindingContext { path, limit },
+        no_output: true,
+    }
 }
 
 /// Applies the shared semantic validation policy to one entry.
@@ -375,31 +557,40 @@ pub fn apply_policy(entry: ValidationEntry, mode: ValidationMode)
     }
 }
 
-priv fn find_layer_info_index(layer: ValidationLayer) -> u64 {
-    layer_index(layer).to_u64()
+/// Records whether a validation layer was executed or skipped.
+pub fn ValidationReport.record_layer_result(mut report: ValidationReport,
+    layer: ValidationLayer, executed: bool) {
+    let info_index = layer_index(layer)
+    let info = report.layer_infos[info_index].clone()
+    info.execution = if executed { .Executed } else { .Skipped }
+    report.layer_infos[info_index] = info
 }
 
+/// Recomputes a layer summary from retained entries, keeping execution state.
 priv fn refresh_layer_info(mut report: ValidationReport, layer: ValidationLayer) {
-    let info_index = find_layer_info_index(layer)
-    let finding_count: u64 = 0
-    let warning_count: u64 = 0
-    let error_count: u64 = 0
+    let info_index = layer_index(layer)
+    let info = report.layer_infos[info_index].clone()
+    info.finding_count = 0
+    info.warning_count = 0
+    info.error_count = 0
     for entry in report.entries {
         if entry.layer != layer {
             continue
         }
-        finding_count += 1
+        info.finding_count += 1
         if entry.severity == .Warning {
-            warning_count += 1
+            info.warning_count += 1
         } else if entry.severity == .Error {
-            error_count += 1
+            info.error_count += 1
         }
     }
-    let info = report.layer_infos[info_index].clone()
-    info.finding_count = finding_count
-    info.warning_count = warning_count
-    info.error_count = error_count
-    info.outcome = if error_count > 0 { .Error } else if warning_count > 0 { .Warning } else { .Pass }
+    info.outcome = if info.error_count > 0 {
+        .Error
+    } else if info.warning_count > 0 {
+        .Warning
+    } else {
+        .Pass
+    }
     report.layer_infos[info_index] = info
 }
 
@@ -421,27 +612,17 @@ pub fn ValidationReport.add_diagnostic(mut report: ValidationReport,
     match apply_policy(entry, report.mode) {
         .None => {}
         .Some(adjusted) => {
-            adjusted.layer = classify_layer(adjusted.category, adjusted.section)
-            report.add_entry(move adjusted)
+            let layer = classify_layer(adjusted.category, adjusted.section)
+            report.add_entry(adjusted.with_layer(layer))
         }
     }
 }
 
-/// Records whether a validation layer was executed or skipped.
-pub fn ValidationReport.record_layer_result(mut report: ValidationReport,
-    layer: ValidationLayer, executed: bool) {
-    let info_index = find_layer_info_index(layer)
-    let info = report.layer_infos[info_index].clone()
-    info.executed = executed
-    report.layer_infos[info_index] = info
-}
-
 /// Marks all layers skipped.
 pub fn ValidationReport.reset_layer_results(mut report: ValidationReport) {
-    for layer in [ValidationLayer.Structural, ValidationLayer.SemanticSchema,
-        ValidationLayer.CompatibilityScope] {
-        report.record_layer_result(layer, false)
-    }
+    report.record_layer_result(.Structural, false)
+    report.record_layer_result(.SemanticSchema, false)
+    report.record_layer_result(.CompatibilityScope, false)
 }
 
 /// Appends another report's entries and layer execution state.
@@ -450,7 +631,7 @@ pub fn ValidationReport.merge(mut report: ValidationReport, other: ValidationRep
         report.add_entry(entry.clone())
     }
     for info in other.layer_infos {
-        if info.executed {
+        if info.is_executed() {
             report.record_layer_result(info.layer, true)
         }
     }
@@ -459,7 +640,7 @@ pub fn ValidationReport.merge(mut report: ValidationReport, other: ValidationRep
 /// Copies aggregate status for one validation layer.
 pub fn ValidationReport.layer_info(report: ValidationReport, layer: ValidationLayer)
     -> ValidationLayerInfo {
-    report.layer_infos[layer_index(layer).to_u64()].clone()
+    report.layer_infos[layer_index(layer)].clone()
 }
 
 /// Borrows layer summaries for all layers.
@@ -467,38 +648,45 @@ pub fn ValidationReport.layer_infos(report: ValidationReport) -> [ValidationLaye
     report.layer_infos.view_of()
 }
 
+/// Returns the total number of retained findings.
 pub fn ValidationReport.count(report: ValidationReport) -> u64 {
     report.entries.len()
 }
 
-pub fn ValidationReport.info_count(report: ValidationReport) -> u64 {
+pub fn ValidationReport.mode(report: ValidationReport) -> ValidationMode { report.mode }
+pub fn ValidationReport.entry(report: ValidationReport, index: u64) -> ValidationEntry {
+    report.entries[index].clone()
+}
+pub fn ValidationReport.entries(report: ValidationReport) -> [ValidationEntry] {
+    report.entries.view_of()
+}
+pub fn ValidationReport.saved_hash_info(report: ValidationReport) -> SavedHashInfo {
+    report.saved_hash.clone()
+}
+pub fn ValidationReport.overflow_count(report: ValidationReport) -> u64 {
+    report.overflow_count
+}
+
+priv fn count_severity(report: ValidationReport, severity: Severity) -> u64 {
     let count: u64 = 0
     for entry in report.entries {
-        if entry.severity == .Info {
+        if entry.severity == severity {
             count += 1
         }
     }
     count
+}
+
+pub fn ValidationReport.info_count(report: ValidationReport) -> u64 {
+    count_severity(report, .Info)
 }
 
 pub fn ValidationReport.warning_count(report: ValidationReport) -> u64 {
-    let count: u64 = 0
-    for entry in report.entries {
-        if entry.severity == .Warning {
-            count += 1
-        }
-    }
-    count
+    count_severity(report, .Warning)
 }
 
 pub fn ValidationReport.error_count(report: ValidationReport) -> u64 {
-    let count: u64 = 0
-    for entry in report.entries {
-        if entry.severity == .Error {
-            count += 1
-        }
-    }
-    count
+    count_severity(report, .Error)
 }
 
 pub fn ValidationReport.has_warnings(report: ValidationReport) -> bool {
@@ -525,7 +713,7 @@ pub fn ValidationReport.clear(mut report: ValidationReport) {
 /// Renders a one-line human-readable report summary.
 pub fn ValidationReport.render_summary(report: ValidationReport) -> str {
     let summary = "mode="
-    summary.push(mode_name(report.mode))
+    summary.push(report.mode.name())
     summary.push(" findings=")
     std.text.push_u64(mut summary, report.count())
     summary.push(" warnings=")
@@ -538,7 +726,11 @@ pub fn ValidationReport.render_summary(report: ValidationReport) -> str {
         summary.push(" ")
         summary.push(info.name)
         summary.push(":")
-        if info.executed { summary.push(outcome_name(info.outcome)) } else { summary.push("skipped") }
+        if info.is_executed() {
+            summary.push(info.outcome.name())
+        } else {
+            summary.push(OUTCOME_NAME_SKIPPED)
+        }
         summary.push("/")
         std.text.push_u64(mut summary, info.finding_count)
     }
@@ -546,24 +738,25 @@ pub fn ValidationReport.render_summary(report: ValidationReport) -> str {
 }
 
 /// Adds structural SavedHash findings and records the verification result.
-pub fn apply_saved_hash_result(mut report: ValidationReport, saved_hash: SavedHashInfo) {
+pub fn ValidationReport.apply_saved_hash_result(mut report: ValidationReport,
+    saved_hash: SavedHashInfo) {
+    let state = saved_hash.state
+    let field_offset = saved_hash.field_offset
     report.saved_hash = saved_hash.clone()
-    if saved_hash.state == .Mismatch {
+    if state == .Mismatch {
         let finding = ValidationEntry.new(.Structural, .Error, .HashMismatch,
             MESSAGE_SAVED_HASH_MISMATCH)
             .with_section(SECTION_SAVED_HASH)
-            .with_offset(saved_hash.field_offset)
+            .with_offset(field_offset)
             .with_context(PATH_SAVED_HASH, LIMIT_BLAKE3_MATCH)
-        finding.no_output = true
-        report.add_entry(finding)
-    } else if saved_hash.state == .Invalid {
+        report.add_entry(finding.with_no_output())
+    } else if state == .Invalid {
         let finding = ValidationEntry.new(.Structural, .Error, .MalformedStructure,
             MESSAGE_SAVED_HASH_INVALID)
             .with_section(SECTION_SAVED_HASH)
-            .with_offset(saved_hash.field_offset)
+            .with_offset(field_offset)
             .with_context(PATH_SAVED_HASH, LIMIT_SAVED_HASH_COVERAGE)
-        finding.no_output = true
-        report.add_entry(finding)
+        report.add_entry(finding.with_no_output())
     }
 }
 
@@ -582,6 +775,10 @@ pub fn build_report(options: ReportOptions, diagnostics: [ValidationEntry],
     for entry in diagnostics {
         report.add_diagnostic(entry.clone())
     }
-    apply_saved_hash_result(mut report, saved_hash)
+    report.apply_saved_hash_result(saved_hash)
     report
+}
+
+pub fn apply_saved_hash_result(mut report: ValidationReport, saved_hash: SavedHashInfo) {
+    report.apply_saved_hash_result(saved_hash)
 }

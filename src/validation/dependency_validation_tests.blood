@@ -168,20 +168,23 @@ priv fn fixture_soft_paths_raw(swapped: bool) -> Vec<u8> {
 priv fn encode_names(entries: [libuasset.package.tables.NameEntry], swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_name_table(mut writer, entries, UE4_522)?
+    let versions = libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 }
+    libuasset.package.tables.NameTable.write_entries(mut writer, entries, versions)?
     writer.take_bytes().into_vec()
 }
 
 priv fn encode_imports(entries: [libuasset.package.tables.ImportEntry], swapped: bool) -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_import_table(mut writer, entries, UE4_522, UE5_1018)
+    let versions = libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 }
+    libuasset.package.tables.ImportTable.write_entries(mut writer, entries, versions)
     writer.take_bytes().into_vec()
 }
 
 priv fn encode_exports(entries: [libuasset.package.tables.ExportEntry], swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_export_table(mut writer, entries, UE4_522, UE5_1018)?
+    let versions = libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 }
+    libuasset.package.tables.ExportTable.write_entries(mut writer, entries, versions)?
     writer.take_bytes().into_vec()
 }
 
@@ -197,7 +200,7 @@ priv fn summary_length(summary: libuasset.package.summary.PackageSummary, swappe
     -> Result<u64, libuasset.core.error.Error> {
     try {
         let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut writer, summary)?
+        libuasset.package.summary.PackageSummary.write(mut writer, summary)?
         .Ok(writer.len())
     } catch {
         error => .Err(error)
@@ -273,7 +276,7 @@ priv fn build_fixture(config: FixtureConfig)
                 libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, ""),
         }
         let writer = libuasset.format.binary.Writer.with_byte_swapped(config.swapped)
-        libuasset.package.summary.write_summary(mut writer, summary)?
+        libuasset.package.summary.PackageSummary.write(mut writer, summary)?
         writer.write_bytes(names_blob.view_of())
         writer.write_bytes(imports_blob.view_of())
         writer.write_bytes(exports_blob.view_of())
@@ -287,20 +290,27 @@ priv fn build_fixture(config: FixtureConfig)
         let bytes = writer.take_bytes().into_vec()
         let file_size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.clone())
-        let parsed_summary = libuasset.package.summary.read_summary(mut reader)?
-        let parsed_names = libuasset.package.tables.read_name_table(mut reader,
-            parsed_summary.name_count.to_i64(), parsed_summary.name_offset.to_u64(),
-            parsed_summary.versions.ue4, header_limit)?
-        let parsed_imports = libuasset.package.tables.read_import_table(mut reader,
-            parsed_summary.import_count.to_i64(), parsed_summary.import_offset.to_u64(),
-            parsed_summary.versions.ue4, parsed_summary.versions.ue5, header_limit,
-            parsed_names, parsed_summary.export_count.to_i64())?
-        let parsed_exports = libuasset.package.tables.read_export_table(mut reader,
-            parsed_summary.export_count.to_i64(), parsed_summary.export_offset.to_u64(),
-            parsed_summary.versions.ue4, parsed_summary.versions.ue5, header_limit,
-            parsed_names, parsed_summary.import_count.to_i64(), file_size)?
+        let parsed_summary = libuasset.package.summary.PackageSummary.read(mut reader)?
+        let table_versions = libuasset.package.tables.TableVersions {
+            ue4: parsed_summary.versions.ue4, ue5: parsed_summary.versions.ue5 }
+        let parsed_names = libuasset.package.tables.NameTable.read(mut reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: parsed_summary.name_count, offset: parsed_summary.name_offset.to_u64(),
+                versions: table_versions, header_limit })?
+        let parsed_imports = libuasset.package.tables.ImportTable.read(mut reader,
+            libuasset.package.tables.ImportTableReadOptions {
+                count: parsed_summary.import_count,
+                offset: parsed_summary.import_offset.to_u64(),
+                versions: table_versions, header_limit, names: parsed_names.clone() })?
+        let parsed_exports = libuasset.package.tables.ExportTable.read(mut reader,
+            libuasset.package.tables.ExportTableReadOptions {
+                count: parsed_summary.export_count,
+                offset: parsed_summary.export_offset.to_u64(),
+                versions: table_versions, header_limit, names: parsed_names,
+                import_count: parsed_summary.import_count.to_i64(), file_size })?
         let byte_swapped = parsed_summary.byte_swapped
-        let package = libuasset.package.Package {
+        let package = libuasset.package.Package.from_parts(
+            libuasset.package.PackageParts {
             original_bytes: bytes,
             summary: parsed_summary,
             names: parsed_names,
@@ -309,7 +319,7 @@ priv fn build_fixture(config: FixtureConfig)
             byte_swapped,
             header_limit,
             file_size,
-        }
+        })
         .Ok(package)
     } catch {
         error => .Err(error)
@@ -346,16 +356,16 @@ priv fn soft_config(swapped: bool) -> FixtureConfig {
 
 priv fn assert_finding(finding: DependencyFinding, kind: u32, source_flags: u32,
     entry_index: u32, package_name: str, message: str) {
-    assert finding.severity == .Warning
-    assert finding.category == .MalformedStructure
-    assert finding.section == SECTION_SOFT_DEPENDENCIES
-    assert finding.path == SECTION_SOFT_DEPENDENCIES
-    assert finding.limit.is_empty()
-    assert finding.kind == kind
-    assert finding.source_flags == source_flags
-    assert finding.entry_index == entry_index
-    assert finding.package_name == package_name
-    assert finding.message == message
+    assert finding.severity() == .Warning
+    assert finding.category() == .MalformedStructure
+    assert finding.section() == SECTION_SOFT_DEPENDENCIES
+    assert finding.path() == SECTION_SOFT_DEPENDENCIES
+    assert finding.limit().is_empty()
+    assert finding.kind() == kind
+    assert finding.source_flags() == source_flags
+    assert finding.entry_index() == entry_index
+    assert finding.package_name() == package_name
+    assert finding.message() == message
 }
 
 test "valid depends map and preload dependencies yield no findings" {
@@ -368,10 +378,11 @@ test "valid depends map and preload dependencies yield no findings" {
             export_counts: [COUNT_ONE, ZERO_WORD, ZERO_WORD, ZERO_WORD],
         })?
         let result = validate_package_dependencies(fixture)?
-        assert result.findings.len() == ZERO_U64
-        assert result.skipped.len() == EXPECTED_TWO_SKIPPED
-        assert result.skipped.contains(SKIPPED_EXTERNAL_PACKAGE_RESOLUTION)
-        assert result.skipped.contains(SKIPPED_DEPENDS_MAP_EFFECTIVE_COUNT)
+        assert result.findings().len() == ZERO_U64
+        assert result.skipped().len() == EXPECTED_TWO_SKIPPED
+        let skipped = result.skipped()
+        assert skipped[0] == SKIPPED_EXTERNAL_PACKAGE_RESOLUTION
+        assert skipped[1] == SKIPPED_DEPENDS_MAP_EFFECTIVE_COUNT
     }
 }
 
@@ -379,43 +390,43 @@ test "soft dependency findings match C++ kinds, messages, categories and order" 
     for swapped in [false, true] {
         let fixture = build_fixture(soft_config(swapped))?
         let result = validate_package_dependencies(fixture)?
-        assert result.findings.len() == EXPECTED_SEVEN_FINDINGS
+        assert result.findings().len() == EXPECTED_SEVEN_FINDINGS
         // Two skipped-only checks are reported alongside findings.
-        assert result.skipped.len() == EXPECTED_TWO_SKIPPED
+        assert result.skipped().len() == EXPECTED_TWO_SKIPPED
 
-        let first = result.findings[0]
+        let first = result.findings()[0]
         assert_finding(first, KIND_EMPTY_DECLARATION, SOURCE_DECLARATION, 1,
             "", DETAIL_EMPTY_DECLARATION)
 
-        let second = result.findings[1]
+        let second = result.findings()[1]
         assert_finding(second, KIND_DUPLICATE_DECLARATION, SOURCE_DECLARATION, 2,
             SOFT_DECL, "${DETAIL_DUPLICATE_DECLARATION} (${SOFT_DECL})")
 
-        let third = result.findings[2]
+        let third = result.findings()[2]
         assert_finding(third, KIND_SELF_REFERENCE, SOURCE_DECLARATION, 3,
             SELF_PACKAGE, "${DETAIL_SELF_REFERENCE} (${SELF_PACKAGE})")
 
-        let fourth = result.findings[3]
+        let fourth = result.findings()[3]
         assert_finding(fourth, KIND_UNDECLARED_PATH_PACKAGE, SOURCE_SOFT_PATH, 0,
             SOFT_PATH_PACKAGE, "${DETAIL_UNDECLARED_PATH_PACKAGE} (${SOFT_PATH_PACKAGE})")
 
-        let fifth = result.findings[4]
+        let fifth = result.findings()[4]
         assert_finding(fifth, KIND_SELF_REFERENCE, SOURCE_SOFT_PATH, 2,
             SELF_PACKAGE, "${DETAIL_SELF_REFERENCE} (${SELF_PACKAGE})")
 
-        let sixth = result.findings[5]
+        let sixth = result.findings()[5]
         assert_finding(sixth, KIND_UNRESOLVED_TARGET, SOURCE_DECLARATION, 0,
             SOFT_DECL, "${DETAIL_UNRESOLVED_TARGET} (${SOFT_DECL})")
 
-        let seventh = result.findings[6]
+        let seventh = result.findings()[6]
         assert_finding(seventh, KIND_UNRESOLVED_TARGET, SOURCE_SOFT_PATH, 1,
             SOFT_PATH_PACKAGE, "${DETAIL_UNRESOLVED_TARGET} (${SOFT_PATH_PACKAGE})")
 
         // Deterministic repeated call.
         let again = validate_package_dependencies(fixture)?
-        assert again.findings.len() == result.findings.len()
-        for index in 0..result.findings.len() {
-            assert again.findings[index] == result.findings[index]
+        assert again.findings().len() == result.findings().len()
+        for index in 0..result.findings().len() {
+            assert again.findings()[index] == result.findings()[index]
         }
     }
 }
@@ -427,50 +438,51 @@ test "depends map null entry is a structural warning and strict error" {
             depends_raw: encode_null_depends(swapped),
         })?
         let result = validate_package_dependencies(fixture)?
-        assert result.findings.len() == EXPECTED_ONE_FINDING
-        let finding = result.findings[0]
-        assert finding.severity == .Warning
-        assert finding.category == .MalformedStructure
-        assert finding.section == SECTION_DEPENDS_MAP
-        assert finding.message == MESSAGE_DEPENDS_NULL
-        assert finding.kind == KIND_DEPENDS_MAP_NULL
-        assert finding.has_offset
-        assert finding.offset == NULL_DEPENDS_OFFSET_WITH_COUNT
+        assert result.findings().len() == EXPECTED_ONE_FINDING
+        let finding = result.findings()[0]
+        assert finding.severity() == .Warning
+        assert finding.category() == .MalformedStructure
+        assert finding.section() == SECTION_DEPENDS_MAP
+        assert finding.message() == MESSAGE_DEPENDS_NULL
+        assert finding.kind() == KIND_DEPENDS_MAP_NULL
+        assert finding.offset() == .Some(NULL_DEPENDS_OFFSET_WITH_COUNT)
 
         let lenient = libuasset.validation.report.ValidationReport.new(.Lenient)
         let merged = merge_dependency_findings(mut lenient, result,
-            libuasset.validation.report.ReportOptions {})
+            libuasset.validation.report.ReportOptions.new())
         assert merged.count() == EXPECTED_ONE_FINDING
         assert merged.warning_count() == EXPECTED_ONE_FINDING
         assert merged.error_count() == ZERO_U64
-        let entry = merged.entries[0]
-        assert entry.layer == .Structural
-        assert entry.severity == .Warning
-        assert entry.section == SECTION_DEPENDS_MAP
-        assert entry.has_offset && entry.offset == NULL_DEPENDS_OFFSET_WITH_COUNT
-        assert merged.layer_info(.Structural).finding_count == EXPECTED_ONE_FINDING
+        let entry = merged.entry(0)
+        assert entry.layer() == .Structural
+        assert entry.severity() == .Warning
+        assert entry.section() == SECTION_DEPENDS_MAP
+        assert entry.offset() == .Some(NULL_DEPENDS_OFFSET_WITH_COUNT)
+        assert merged.layer_info(.Structural).finding_count() == EXPECTED_ONE_FINDING
 
         let strict = libuasset.validation.report.ValidationReport.new(.Strict)
         let strict_report = merge_dependency_findings(mut strict, result,
-            libuasset.validation.report.ReportOptions { mode: .Strict })
+            libuasset.validation.report.ReportOptions.with_mode(
+                libuasset.validation.report.ReportOptions.new(), .Strict))
         assert strict_report.count() == EXPECTED_ONE_FINDING + EXPECTED_ONE_FINDING
         assert strict_report.warning_count() == EXPECTED_ONE_FINDING
         assert strict_report.error_count() == EXPECTED_ONE_FINDING
-        assert strict_report.entries[0].severity == .Warning
-        let error_entry = strict_report.entries[1]
-        assert error_entry.severity == .Error
-        assert error_entry.layer == .Structural
-        assert error_entry.section == SECTION_DEPENDS_MAP
-        assert error_entry.message == MESSAGE_DEPENDS_NULL
-        assert error_entry.no_output
-        assert !error_entry.has_offset
-        assert strict_report.layer_info(.Structural).outcome == .Error
+        assert strict_report.entry(0).severity() == .Warning
+        let error_entry = strict_report.entry(1)
+        assert error_entry.severity() == .Error
+        assert error_entry.layer() == .Structural
+        assert error_entry.section() == SECTION_DEPENDS_MAP
+        assert error_entry.message() == MESSAGE_DEPENDS_NULL
+        assert error_entry.no_output()
+        assert error_entry.offset() == .None
+        assert strict_report.layer_info(.Structural).outcome() == .Error
 
         let suppressed = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
         let suppress_report = merge_dependency_findings(mut suppressed, result,
-            libuasset.validation.report.ReportOptions { mode: .SuppressWarnings })
+            libuasset.validation.report.ReportOptions.with_mode(
+                libuasset.validation.report.ReportOptions.new(), .SuppressWarnings))
         assert suppress_report.count() == EXPECTED_ONE_FINDING
-        assert suppress_report.entries[0].severity == .Warning
+        assert suppress_report.entry(0).severity() == .Warning
     }
 }
 
@@ -516,13 +528,17 @@ test "malformed depends, preload and soft sections propagate errors" {
         "export-table", "FirstExportDependency == -1")
 
     let bad_soft_offset = build_fixture(FixtureConfig {})?
-    bad_soft_offset.summary.soft_package_references_count = COUNT_ONE
-    bad_soft_offset.summary.soft_package_references_offset = 0
+    let parts = bad_soft_offset.into_parts()
+    parts.summary.soft_package_references_count = COUNT_ONE
+    parts.summary.soft_package_references_offset = 0
+    let bad_soft_offset = libuasset.package.Package.from_parts(move parts)
     assert error_matches(validate_package_dependencies(bad_soft_offset),
         "soft-package-references", "zero offset")
 
     let bad_soft_paths = build_fixture(FixtureConfig {})?
-    bad_soft_paths.summary.soft_object_paths_count = NEGATIVE_COUNT
+    let parts = bad_soft_paths.into_parts()
+    parts.summary.soft_object_paths_count = NEGATIVE_COUNT
+    let bad_soft_paths = libuasset.package.Package.from_parts(move parts)
     assert error_matches(validate_package_dependencies(bad_soft_paths),
         "soft-object-path-list", "SoftObjectPathsCount is negative")
 }
@@ -533,57 +549,55 @@ test "merge_dependency_findings applies lenient, strict, suppress and max limits
 
     let lenient = libuasset.validation.report.ValidationReport.new(.Lenient)
     let merged = merge_dependency_findings(mut lenient, result,
-        libuasset.validation.report.ReportOptions {})
+        libuasset.validation.report.ReportOptions.new())
     assert merged.count() == EXPECTED_SEVEN_FINDINGS
     assert merged.warning_count() == EXPECTED_SEVEN_FINDINGS
     assert merged.error_count() == ZERO_U64
-    assert merged.layer_info(.SemanticSchema).finding_count == EXPECTED_SEVEN_FINDINGS
+    assert merged.layer_info(.SemanticSchema).finding_count() == EXPECTED_SEVEN_FINDINGS
     assert !merged.layer_info(.SemanticSchema).is_skipped()
-    assert merged.entries[0].severity == .Warning
-    assert merged.entries[0].category == .MalformedStructure
-    assert merged.entries[0].section == SECTION_SOFT_DEPENDENCIES
-    assert merged.entries[0].path == SECTION_SOFT_DEPENDENCIES
-    assert merged.entries[0].message == DETAIL_EMPTY_DECLARATION
+    let first_entry = merged.entry(0)
+    assert first_entry.severity() == .Warning
+    assert first_entry.category() == .MalformedStructure
+    assert first_entry.section() == SECTION_SOFT_DEPENDENCIES
+    assert first_entry.context().path() == SECTION_SOFT_DEPENDENCIES
+    assert first_entry.message() == DETAIL_EMPTY_DECLARATION
 
     let strict = libuasset.validation.report.ValidationReport.new(.Strict)
     let strict_report = merge_dependency_findings(mut strict, result,
-        libuasset.validation.report.ReportOptions { mode: .Strict })
+        libuasset.validation.report.ReportOptions.with_mode(
+            libuasset.validation.report.ReportOptions.new(), .Strict))
     assert strict_report.error_count() == EXPECTED_SEVEN_FINDINGS
     assert strict_report.warning_count() == ZERO_U64
-    for entry in strict_report.entries {
-        assert entry.no_output
-        assert entry.limit == "strict-semantic"
-        assert entry.section == SECTION_SOFT_DEPENDENCIES
-        assert entry.layer == .SemanticSchema
+    for entry in strict_report.entries() {
+        assert entry.no_output()
+        assert entry.context().limit() == "strict-semantic"
+        assert entry.section() == SECTION_SOFT_DEPENDENCIES
+        assert entry.layer() == .SemanticSchema
     }
 
     let keep = libuasset.validation.report.ValidationReport.new(.Strict)
     let keep_report = merge_dependency_findings(mut keep, result,
-        libuasset.validation.report.ReportOptions {
-            mode: .Strict,
-            suppress_unresolved_external_soft_dependencies: true,
-        })
+        libuasset.validation.report.ReportOptions.with_suppressed_unresolved(
+            libuasset.validation.report.ReportOptions.with_mode(
+                libuasset.validation.report.ReportOptions.new(), .Strict), true))
     assert keep_report.warning_count() == TWO_UNRESOLVED_WARNINGS
     assert keep_report.error_count() == FIVE_ESCALATED_ERRORS
 
     let suppressed = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
     let suppress_report = merge_dependency_findings(mut suppressed, result,
-        libuasset.validation.report.ReportOptions { mode: .SuppressWarnings })
+        libuasset.validation.report.ReportOptions.with_mode(
+            libuasset.validation.report.ReportOptions.new(), .SuppressWarnings))
     assert suppress_report.count() == ZERO_U64
     assert !suppress_report.layer_info(.SemanticSchema).is_skipped()
 
-    let capped = libuasset.validation.report.ValidationReport.new_with_options(
-        libuasset.validation.report.ReportOptions {
-            max_diagnostics: MAX_TWO_DIAGNOSTICS,
-        })
-    let cap_report = merge_dependency_findings(mut capped, result,
-        libuasset.validation.report.ReportOptions {
-            max_diagnostics: MAX_TWO_DIAGNOSTICS,
-        })
+    let capped_options = libuasset.validation.report.ReportOptions.with_max_diagnostics(
+        libuasset.validation.report.ReportOptions.new(), MAX_TWO_DIAGNOSTICS)
+    let capped = libuasset.validation.report.ValidationReport.new_with_options(capped_options)
+    let cap_report = merge_dependency_findings(mut capped, result, capped_options)
     assert cap_report.count() == MAX_TWO_DIAGNOSTICS
-    assert cap_report.overflow_count == OVERFLOW_FIVE
-    assert cap_report.layer_info(.SemanticSchema).finding_count == MAX_TWO_DIAGNOSTICS
-    assert cap_report.entries[0].message == DETAIL_EMPTY_DECLARATION
-    assert cap_report.entries[1].message ==
+    assert cap_report.overflow_count() == OVERFLOW_FIVE
+    assert cap_report.layer_info(.SemanticSchema).finding_count() == MAX_TWO_DIAGNOSTICS
+    assert cap_report.entry(0).message() == DETAIL_EMPTY_DECLARATION
+    assert cap_report.entry(1).message() ==
         "${DETAIL_DUPLICATE_DECLARATION} (${SOFT_DECL})"
 }
