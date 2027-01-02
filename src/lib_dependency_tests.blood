@@ -19,13 +19,13 @@ test "read_dependencies returns projected names matching the dependencies module
     assert snapshot != TEST_OUT_LENGTH_SENTINEL
     assert message[0] == 0
 
-    let reopened = libuasset.package.open_package_bytes(fixture_bytes.view_of(),
+    let reopened = libuasset.package.Package.open_bytes(fixture_bytes.view_of(),
         libuasset.package.OpenOptions {
             verify_saved_hash: false,
             validation_mode: .Lenient,
         })?
-    let dependency_set = libuasset.package.dependencies.collect_package_dependencies(reopened)?
-    let expected = libuasset.package.dependencies.project_package_dependencies(dependency_set)
+    let dependency_set = reopened.dependencies()?
+    let expected = dependency_set.project()
     assert expected.hard == [TEST_DEPENDENCY_FIRST_NAME]
     assert expected.soft == []
 

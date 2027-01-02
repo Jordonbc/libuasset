@@ -10,14 +10,14 @@ pub fn uasset_package_read_dependencies(handle: u64, mut out_snapshot: u64,
         write_bounded(mut message, "Invalid package handle")
         return STATUS_INVALID_ARGUMENT
     }
-    let collected = libuasset.package.dependencies.collect_package_dependencies(package)
+    let collected = package.dependencies()
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
         return STATUS_INTERNAL
     }
     match collected {
         .Ok(set) => {
-            let names = libuasset.package.dependencies.project_package_dependencies(set)
+            let names = set.project()
             match std.hot.try_box_new_shared<libuasset.package.dependencies.PackageDependencyNames>(
                 names) {
                 .Ok(snapshot_handle) => {

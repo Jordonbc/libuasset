@@ -8,8 +8,6 @@ namespace libuasset.blueprint.pins
 const SECTION: str = "blueprint"
 const PIN_SECTION: str = "blueprint-pin"
 
-/// FileVersionUE4 threshold for FEdGraphTerminalType bIsUObjectWrapper.
-pub const UE4_TERMINAL_UOBJECT_WRAPPER: i32 = 505
 /// FileVersionUE4::ADDED_SOFT_OBJECT_PATH legacy category fixup gate.
 pub const UE4_ADDED_SOFT_OBJECT_PATH: i32 = 514
 
@@ -411,13 +409,11 @@ priv fn read_terminal(mut reader: libuasset.format.binary.Reader,
     let sub_category_object = reader.read_i32()?
     let is_const = read_bool32(mut reader, "bTerminalIsConst")?
     let is_weak_pointer = read_bool32(mut reader, "bTerminalIsWeakPointer")?
-    let is_uobject_wrapper =
-        if format.file_version_ue4 >= UE4_TERMINAL_UOBJECT_WRAPPER &&
-            format.pin_type_includes_uobject_wrapper() {
-            read_bool32(mut reader, "bTerminalIsUObjectWrapper")?
-        } else {
-            false
-        }
+    let is_uobject_wrapper = if format.pin_type_includes_uobject_wrapper() {
+        read_bool32(mut reader, "bTerminalIsUObjectWrapper")?
+    } else {
+        false
+    }
     TerminalType {
         category, sub_category, sub_category_object, is_const, is_weak_pointer, is_uobject_wrapper
     }
@@ -426,8 +422,7 @@ priv fn read_terminal(mut reader: libuasset.format.binary.Reader,
 priv fn write_terminal(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, terminal: TerminalType)
     -> () fails { libuasset.core.error.Error } {
-    let terminal_gate = format.file_version_ue4 >= UE4_TERMINAL_UOBJECT_WRAPPER &&
-        format.pin_type_includes_uobject_wrapper()
+    let terminal_gate = format.pin_type_includes_uobject_wrapper()
     if !terminal_gate && terminal.is_uobject_wrapper {
         fail unsupported("bTerminalIsUObjectWrapper is outside the selected format gate")
     }

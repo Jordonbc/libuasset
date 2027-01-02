@@ -386,7 +386,7 @@ priv fn build_package(exports: [ExportSpec]) -> Result<libuasset.package.Package
         }
         out.write_bytes(payload_bytes.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)
@@ -416,18 +416,18 @@ priv fn expect_malformed(move stream: Vec<u8>, expected_code: libuasset.core.err
 
 test "reflected partition empty package opens" {
     let package = world_partition_package(empty_stream_bytes())?
-    let entry = package.exports.entries()[0]
+    let entry = package.exports_view()[0]
     assert entry.class_index == IMPORT_WORLD_PARTITION
-    assert package.imports.len() == 2
-    let path = libuasset.package.resolve_object_path(package, entry.class_index)?
+    assert package.import_count() == 2
+    let path = package.resolve_object_path(entry.class_index)?
     assert path == WORLD_PARTITION_CLASS_PATH
     require_world_partition_export(package, EXPORT_INDEX_ZERO)?
     let accessor = libuasset.world.property_access.open_export_properties(package,
         EXPORT_INDEX_ZERO)?
-    assert accessor.parsed.properties.len() == 1
-    assert accessor.parsed.properties[0].terminator
+    assert accessor.parsed().properties.len() == 1
+    assert accessor.parsed().properties[0].terminator
     let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
-    assert info.unknown_property_count == 0
+    assert info.unknown_property_count() == 0
 }
 
 test "reflected partition single boolean tag decodes" {
@@ -437,8 +437,7 @@ test "reflected partition single boolean tag decodes" {
     finish_stream(mut stream)
     let package = world_partition_package(stream.take_bytes().into_vec())?
     let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
-    assert info.has_enable_streaming
-    assert info.enable_streaming
+    assert info.enable_streaming() is .Some(streaming) && streaming
 }
 
 test "reflected partition single skipped boolean tag decodes" {
@@ -448,7 +447,7 @@ test "reflected partition single skipped boolean tag decodes" {
     finish_stream(mut stream)
     let package = world_partition_package(stream.take_bytes().into_vec())?
     let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
-    assert !info.has_enable_streaming
+    assert info.enable_streaming().is_none()
 }
 
 test "reflected partition decodes skipped documented fields and counters" {
@@ -473,20 +472,19 @@ test "reflected partition decodes skipped documented fields and counters" {
     let package = world_partition_package(stream.take_bytes().into_vec())?
     let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
 
-    assert !info.has_enable_streaming && !info.enable_streaming
-    assert !info.has_runtime_hash && info.runtime_hash_ref == 0
-    assert !info.has_data_layers_logic_operator
-    assert !info.has_data_layers_logic_operator_name
-    assert !info.has_data_layers_logic_operator_numeric
-    assert !info.has_has_standalone_hlod && !info.has_standalone_hlod
-    assert !info.has_runtime_cells_transformer_stack
-    assert !info.has_default_hlod_layer
-    assert info.has_editor_hash
-    assert info.has_disable_content_bundles && info.disable_content_bundles
-    assert info.opaque_property_count == 1
-    assert info.opaque_value_size == OPAQUE_VALUE_BYTES.to_u64()
-    assert info.unknown_property_count == 2
-    assert info.unknown_value_size == (UNKNOWN_VALUE_BYTES * 2).to_u64()
+    assert info.enable_streaming().is_none()
+    assert info.runtime_hash_ref().is_none()
+    assert info.logic_operator_name().is_none()
+    assert info.logic_operator_numeric().is_none()
+    assert info.has_standalone_hlod().is_none()
+    assert !info.has_runtime_cells_transformer_stack()
+    assert !info.has_default_hlod_layer()
+    assert info.has_editor_hash()
+    assert info.disable_content_bundles() is .Some(bundles) && bundles
+    assert info.opaque_property_count() == 1
+    assert info.opaque_value_size() == OPAQUE_VALUE_BYTES.to_u64()
+    assert info.unknown_property_count() == 2
+    assert info.unknown_value_size() == (UNKNOWN_VALUE_BYTES * 2).to_u64()
 }
 
 test "reflected partition rejects wrong root kinds for reference and operator fields" {
@@ -521,11 +519,10 @@ test "reflected partition decodes operator name enum byte and numeric encodings"
     finish_stream(mut name_stream)
     let name_package = world_partition_package(name_stream.take_bytes().into_vec())?
     let named = decode_world_partition_reflected(name_package, EXPORT_INDEX_ZERO, limits())?
-    assert named.has_data_layers_logic_operator
-    assert named.has_data_layers_logic_operator_name
-    assert !named.has_data_layers_logic_operator_numeric
-    assert named.data_layers_logic_operator_name.index == ENUM_VALUE_NAME
-    assert named.data_layers_logic_operator_name.number == LOGIC_OPERATOR_NAME_NUMBER
+    assert !named.logic_operator_numeric().is_some()
+    let .Some(named_operator) = named.logic_operator_name() else { assert false }
+    assert named_operator.index == ENUM_VALUE_NAME
+    assert named_operator.number == LOGIC_OPERATOR_NAME_NUMBER
 
     let enum_stream = start_stream()
     enum_tag(mut enum_stream, LOGIC_OPERATOR_NAME, ENUM_VALUE_B_NAME, TAG_FLAG_NONE,
@@ -533,9 +530,8 @@ test "reflected partition decodes operator name enum byte and numeric encodings"
     finish_stream(mut enum_stream)
     let enum_package = world_partition_package(enum_stream.take_bytes().into_vec())?
     let enum_info = decode_world_partition_reflected(enum_package, EXPORT_INDEX_ZERO, limits())?
-    assert enum_info.has_data_layers_logic_operator
-    assert enum_info.has_data_layers_logic_operator_name
-    assert enum_info.data_layers_logic_operator_name.index == ENUM_VALUE_B_NAME
+    let .Some(enum_operator) = enum_info.logic_operator_name() else { assert false }
+    assert enum_operator.index == ENUM_VALUE_B_NAME
 
     let byte_stream = start_stream()
     byte_tag(mut byte_stream, LOGIC_OPERATOR_NAME, LOGIC_OPERATOR_BYTE_VALUE, TAG_FLAG_NONE,
@@ -543,10 +539,8 @@ test "reflected partition decodes operator name enum byte and numeric encodings"
     finish_stream(mut byte_stream)
     let byte_package = world_partition_package(byte_stream.take_bytes().into_vec())?
     let byte_info = decode_world_partition_reflected(byte_package, EXPORT_INDEX_ZERO, limits())?
-    assert byte_info.has_data_layers_logic_operator
-    assert !byte_info.has_data_layers_logic_operator_name
-    assert byte_info.has_data_layers_logic_operator_numeric
-    assert byte_info.data_layers_logic_operator_numeric == LOGIC_OPERATOR_BYTE_VALUE.to_i64()
+    assert byte_info.logic_operator_name().is_none()
+    assert byte_info.logic_operator_numeric() == .Some(LOGIC_OPERATOR_BYTE_VALUE.to_i64())
 
     let int_stream = start_stream()
     int_tag(mut int_stream, LOGIC_OPERATOR_NAME, INT_PROPERTY_INDEX, LOGIC_OPERATOR_INT_VALUE,
@@ -554,9 +548,7 @@ test "reflected partition decodes operator name enum byte and numeric encodings"
     finish_stream(mut int_stream)
     let int_package = world_partition_package(int_stream.take_bytes().into_vec())?
     let int_info = decode_world_partition_reflected(int_package, EXPORT_INDEX_ZERO, limits())?
-    assert int_info.has_data_layers_logic_operator
-    assert int_info.has_data_layers_logic_operator_numeric
-    assert int_info.data_layers_logic_operator_numeric == LOGIC_OPERATOR_INT_VALUE.to_i64()
+    assert int_info.logic_operator_numeric() == .Some(LOGIC_OPERATOR_INT_VALUE.to_i64())
 }
 
 test "reflected partition validates array index flags" {
@@ -566,8 +558,7 @@ test "reflected partition validates array index flags" {
     finish_stream(mut zero_stream)
     let zero_package = world_partition_package(zero_stream.take_bytes().into_vec())?
     let zero_info = decode_world_partition_reflected(zero_package, EXPORT_INDEX_ZERO, limits())?
-    assert zero_info.has_enable_streaming
-    assert !zero_info.enable_streaming
+    assert zero_info.enable_streaming() == .Some(false)
 
     let positive_stream = start_stream()
     bool_tag(mut positive_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, true,
@@ -591,10 +582,10 @@ test "reflected partition validates array index flags" {
 test "reflected partition validates arguments class and references" {
     let empty_package = world_partition_package(empty_stream_bytes())?
     let empty_info = decode_world_partition_reflected(empty_package, EXPORT_INDEX_ZERO, limits())?
-    assert empty_info.unknown_property_count == 0
-    assert empty_info.opaque_property_count == 0
-    assert empty_info.unknown_value_size == 0
-    assert empty_info.opaque_value_size == 0
+    assert empty_info.unknown_property_count() == 0
+    assert empty_info.opaque_property_count() == 0
+    assert empty_info.unknown_value_size() == 0
+    assert empty_info.opaque_value_size() == 0
 
     match decode_world_partition_reflected(empty_package, OUT_OF_RANGE_EXPORT, limits()) {
         .Ok(_) => assert false
@@ -632,7 +623,7 @@ test "reflected partition validates arguments class and references" {
     finish_stream(mut runtime_null_stream)
     let null_package = world_partition_package(runtime_null_stream.take_bytes().into_vec())?
     let null_info = decode_world_partition_reflected(null_package, EXPORT_INDEX_ZERO, limits())?
-    assert null_info.has_runtime_hash && null_info.runtime_hash_ref == NULL_REF
+    assert null_info.runtime_hash_ref() == .Some(NULL_REF)
 
     let runtime_import_stream = start_stream()
     object_tag(mut runtime_import_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX,
@@ -641,8 +632,7 @@ test "reflected partition validates arguments class and references" {
     let import_package = world_partition_package(runtime_import_stream.take_bytes().into_vec())?
     let import_info = decode_world_partition_reflected(import_package, EXPORT_INDEX_ZERO,
         limits())?
-    assert import_info.has_runtime_hash
-    assert import_info.runtime_hash_ref == IMPORT_WORLD_PARTITION
+    assert import_info.runtime_hash_ref() == .Some(IMPORT_WORLD_PARTITION)
 
     let runtime_export_stream = start_stream()
     object_tag(mut runtime_export_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX,
@@ -656,6 +646,5 @@ test "reflected partition validates arguments class and references" {
     ])?
     let export_info = decode_world_partition_reflected(export_package, EXPORT_INDEX_ZERO,
         limits())?
-    assert export_info.has_runtime_hash
-    assert export_info.runtime_hash_ref == EXPORT_ONE_REF
+    assert export_info.runtime_hash_ref() == .Some(EXPORT_ONE_REF)
 }
