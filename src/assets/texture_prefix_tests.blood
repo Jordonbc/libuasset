@@ -76,18 +76,18 @@ test "little-endian texture base decode preserves raw flags and tail" {
     let fixture = build_texture(false, GLOBAL_EDITOR_BIT | GLOBAL_COOKING_BIT,
         SAMPLE_CLASS_STRIP, [SAMPLE_TAIL_A, SAMPLE_TAIL_B, SAMPLE_TAIL_C])
     assert fixture.len() == STRIP_FLAGS_BYTES + SAMPLE_TAIL_SIZE_3
-    let info = decode_texture_native(false, fixture.view_of())?
+    let info = TextureNativeInfo.decode(false, fixture.view_of())?
     assert info.consumed == STRIP_FLAGS_BYTES
-    assert info.strip_flags.global_strip_flags == (GLOBAL_EDITOR_BIT | GLOBAL_COOKING_BIT)
-    assert info.strip_flags.class_strip_flags == SAMPLE_CLASS_STRIP
-    assert info.strip_flags.editor_only_strip_flag
-    assert !info.strip_flags.audio_visual_strip_flag
-    assert info.strip_flags.needed_for_cooking_strip_flag
-    assert info.strip_flags.unknown_global_bits == SAMPLE_ZERO_BYTE
-    assert !info.strip_flags.has_unknown_global_bits
-    assert info.opaque_tail_offset == STRIP_FLAGS_BYTES
+    assert info.strip_flags.global_strip_flags() == (GLOBAL_EDITOR_BIT | GLOBAL_COOKING_BIT)
+    assert info.strip_flags.class_strip_flags() == SAMPLE_CLASS_STRIP
+    assert info.strip_flags.editor_only_strip_flag()
+    assert !info.strip_flags.audio_visual_strip_flag()
+    assert info.strip_flags.needed_for_cooking_strip_flag()
+    assert info.strip_flags.unknown_global_bits() == SAMPLE_ZERO_BYTE
+    assert !info.strip_flags.has_unknown_global_bits()
+    assert info.opaque_tail_offset() == STRIP_FLAGS_BYTES
     assert info.opaque_tail_size == SAMPLE_TAIL_SIZE_3
-    let encoded = encode_texture_native(info, false,
+    let encoded = info.encode(false,
         fixture.view_of()[STRIP_FLAGS_BYTES..fixture.len()])?
     assert encoded.view_of() == fixture.view_of()
 }
@@ -98,29 +98,29 @@ test "byte-swapped texture base decode preserves unknown global bits" {
     assert fixture[OFFSET_GLOBAL_STRIP] == (GLOBAL_AUDIO_BIT | GLOBAL_UNKNOWN_BIT)
     assert fixture[OFFSET_CLASS_STRIP] == SAMPLE_UNKNOWN_CLASS_STRIP
     assert fixture[STRIP_FLAGS_BYTES] == SAMPLE_TAIL_11
-    let info = decode_texture_native(true, fixture.view_of())?
-    assert !info.strip_flags.editor_only_strip_flag
-    assert info.strip_flags.audio_visual_strip_flag
-    assert !info.strip_flags.needed_for_cooking_strip_flag
-    assert info.strip_flags.unknown_global_bits == GLOBAL_UNKNOWN_BIT
-    assert info.strip_flags.has_unknown_global_bits
+    let info = TextureNativeInfo.decode(true, fixture.view_of())?
+    assert !info.strip_flags.editor_only_strip_flag()
+    assert info.strip_flags.audio_visual_strip_flag()
+    assert !info.strip_flags.needed_for_cooking_strip_flag()
+    assert info.strip_flags.unknown_global_bits() == GLOBAL_UNKNOWN_BIT
+    assert info.strip_flags.has_unknown_global_bits()
     assert info.consumed == STRIP_FLAGS_BYTES
-    assert info.opaque_tail_offset == STRIP_FLAGS_BYTES
+    assert info.opaque_tail_offset() == STRIP_FLAGS_BYTES
     assert info.opaque_tail_size == SAMPLE_TAIL_SIZE_1
-    let encoded = encode_texture_native(info, true,
+    let encoded = info.encode(true,
         fixture.view_of()[STRIP_FLAGS_BYTES..fixture.len()])?
     assert encoded.view_of() == fixture.view_of()
 }
 
 test "texture base truncation fails with malformed structure" {
     let empty: Result<TextureNativeInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_texture_native(false, [])?)
+        Result.Ok(TextureNativeInfo.decode(false, [])?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(empty) == .MalformedStructure
     let truncated: Result<TextureNativeInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_texture_native(true, [GLOBAL_EDITOR_BIT])?)
+        Result.Ok(TextureNativeInfo.decode(true, [GLOBAL_EDITOR_BIT])?)
     } catch {
         error => Result.Err(error)
     }
@@ -132,21 +132,22 @@ test "little-endian uncooked Texture2D decodes, validates and round trips" {
         SAMPLE_CLASS_STRIP, SAMPLE_FALSE, SAMPLE_FALSE, false,
         [SAMPLE_TAIL_55, SAMPLE_TAIL_66])
     assert fixture.len() == TEXTURE2D_UNCOOKED_PREFIX_BYTES + SAMPLE_TAIL_SIZE_2
-    let info = decode_texture2d_native(false, fixture.view_of(), false)?
+    let info = Texture2DNativeInfo.decode(false, fixture.view_of(),
+        Texture2DNativeOptions {})?
     assert info.consumed == TEXTURE2D_UNCOOKED_PREFIX_BYTES
     assert !info.b_cooked
-    assert !info.has_cooked_branch
-    assert !info.has_serialize_mip_data
-    assert !info.serialize_mip_data
-    assert info.strip_flags.editor_only_strip_flag
-    assert info.strip_flags.audio_visual_strip_flag
-    assert !info.strip_flags.needed_for_cooking_strip_flag
-    assert info.cooked_platform_block_offset == SAMPLE_ZERO_BYTE.to_u64()
-    assert info.cooked_platform_block_size == SAMPLE_ZERO_BYTE.to_u64()
-    assert info.opaque_tail_offset == TEXTURE2D_UNCOOKED_PREFIX_BYTES
+    assert !info.has_cooked_branch()
+    assert !info.has_serialize_mip_data()
+    assert !info.serialize_mip_data()
+    assert info.strip_flags.editor_only_strip_flag()
+    assert info.strip_flags.audio_visual_strip_flag()
+    assert !info.strip_flags.needed_for_cooking_strip_flag()
+    assert info.cooked_platform_block_offset() == SAMPLE_ZERO_BYTE.to_u64()
+    assert info.cooked_platform_block_size() == SAMPLE_ZERO_BYTE.to_u64()
+    assert info.opaque_tail_offset() == TEXTURE2D_UNCOOKED_PREFIX_BYTES
     assert info.opaque_tail_size == SAMPLE_TAIL_SIZE_2
-    validate_texture2d_uncooked(info)?
-    let encoded = encode_texture2d_native(info, false,
+    info.validate_uncooked()?
+    let encoded = info.encode(false,
         fixture.view_of()[TEXTURE2D_UNCOOKED_PREFIX_BYTES..fixture.len()])?
     assert encoded.view_of() == fixture.view_of()
 }
@@ -164,25 +165,26 @@ test "big-endian cooked Texture2D decodes platform block and rejects uncooked" {
         fixture[TEXTURE2D_UNCOOKED_PREFIX_BYTES + SAMPLE_TAIL_SIZE_1] == SAMPLE_ZERO_BYTE &&
         fixture[TEXTURE2D_UNCOOKED_PREFIX_BYTES + SAMPLE_TAIL_SIZE_2] == SAMPLE_ZERO_BYTE &&
         fixture[OFFSET_MIP_LAST_BYTE] == SAMPLE_TRUE.to_u8()
-    let info = decode_texture2d_native(true, fixture.view_of(), false)?
+    let info = Texture2DNativeInfo.decode(true, fixture.view_of(),
+        Texture2DNativeOptions {})?
     assert info.consumed == TEXTURE2D_COOKED_PREFIX_BYTES
     assert info.b_cooked
-    assert info.has_cooked_branch
-    assert info.has_serialize_mip_data
-    assert info.serialize_mip_data
-    assert info.cooked_platform_block_offset == TEXTURE2D_COOKED_PREFIX_BYTES
-    assert info.cooked_platform_block_size == SAMPLE_TAIL_SIZE_3
-    assert info.opaque_tail_offset == TEXTURE2D_COOKED_PREFIX_BYTES
+    assert info.has_cooked_branch()
+    assert info.has_serialize_mip_data()
+    assert info.serialize_mip_data()
+    assert info.cooked_platform_block_offset() == TEXTURE2D_COOKED_PREFIX_BYTES
+    assert info.cooked_platform_block_size() == SAMPLE_TAIL_SIZE_3
+    assert info.opaque_tail_offset() == TEXTURE2D_COOKED_PREFIX_BYTES
     assert info.opaque_tail_size == SAMPLE_TAIL_SIZE_3
     let rejected = try {
-        validate_texture2d_uncooked(info)?
+        info.validate_uncooked()?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .UnsupportedCooked
     }
     assert rejected
     let encode_rejected: bool = try {
-        let _encoded = encode_texture2d_native(info, true,
+        let _encoded = info.encode(true,
             [SAMPLE_TAIL_10, SAMPLE_TAIL_20, SAMPLE_TAIL_30])?
         false
     } catch {
@@ -194,18 +196,19 @@ test "big-endian cooked Texture2D decodes platform block and rejects uncooked" {
 test "exposed cooked path with bCooked clear still rejects uncooked" {
     let fixture = build_texture2d(false, SAMPLE_ZERO_BYTE, SAMPLE_CLASS_STRIP, SAMPLE_FALSE,
         SAMPLE_FALSE, true, [SAMPLE_TAIL_77])
-    let info = decode_texture2d_native(false, fixture.view_of(), true)?
+    let info = Texture2DNativeInfo.decode(false, fixture.view_of(),
+        Texture2DNativeOptions { exposed_to_cooked_path: true })?
     assert info.consumed == TEXTURE2D_COOKED_PREFIX_BYTES
     assert !info.b_cooked
-    assert info.has_cooked_branch
-    assert info.has_serialize_mip_data
-    assert !info.serialize_mip_data
-    assert info.cooked_platform_block_offset == TEXTURE2D_COOKED_PREFIX_BYTES
-    assert info.cooked_platform_block_size == SAMPLE_TAIL_SIZE_1
-    assert info.opaque_tail_offset == TEXTURE2D_COOKED_PREFIX_BYTES
+    assert info.has_cooked_branch()
+    assert info.has_serialize_mip_data()
+    assert !info.serialize_mip_data()
+    assert info.cooked_platform_block_offset() == TEXTURE2D_COOKED_PREFIX_BYTES
+    assert info.cooked_platform_block_size() == SAMPLE_TAIL_SIZE_1
+    assert info.opaque_tail_offset() == TEXTURE2D_COOKED_PREFIX_BYTES
     assert info.opaque_tail_size == SAMPLE_TAIL_SIZE_1
     let rejected = try {
-        validate_texture2d_uncooked(info)?
+        info.validate_uncooked()?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .UnsupportedCooked
@@ -218,7 +221,8 @@ test "Texture2D truncations at every field are malformed" {
         SAMPLE_FALSE, false, [SAMPLE_TAIL_55, SAMPLE_TAIL_66])
     for cut in 0..TEXTURE2D_UNCOOKED_PREFIX_BYTES {
         let result: Result<Texture2DNativeInfo, libuasset.core.error.Error> = try {
-            Result.Ok(decode_texture2d_native(false, uncooked.view_of()[0..cut], false)?)
+            Result.Ok(Texture2DNativeInfo.decode(false, uncooked.view_of()[0..cut],
+                Texture2DNativeOptions {})?)
         } catch {
             error => Result.Err(error)
         }
@@ -228,7 +232,8 @@ test "Texture2D truncations at every field are malformed" {
         SAMPLE_TRUE, true, [SAMPLE_TAIL_31, SAMPLE_TAIL_32])
     for cut in TEXTURE2D_UNCOOKED_PREFIX_BYTES..TEXTURE2D_COOKED_PREFIX_BYTES {
         let result: Result<Texture2DNativeInfo, libuasset.core.error.Error> = try {
-            Result.Ok(decode_texture2d_native(false, cooked.view_of()[0..cut], false)?)
+            Result.Ok(Texture2DNativeInfo.decode(false, cooked.view_of()[0..cut],
+                Texture2DNativeOptions {})?)
         } catch {
             error => Result.Err(error)
         }
@@ -238,7 +243,8 @@ test "Texture2D truncations at every field are malformed" {
         SAMPLE_FALSE, true, [SAMPLE_TAIL_77])
     for cut in TEXTURE2D_UNCOOKED_PREFIX_BYTES..TEXTURE2D_COOKED_PREFIX_BYTES {
         let result: Result<Texture2DNativeInfo, libuasset.core.error.Error> = try {
-            Result.Ok(decode_texture2d_native(false, exposed.view_of()[0..cut], true)?)
+            Result.Ok(Texture2DNativeInfo.decode(false, exposed.view_of()[0..cut],
+                Texture2DNativeOptions { exposed_to_cooked_path: true })?)
         } catch {
             error => Result.Err(error)
         }
@@ -251,7 +257,8 @@ test "invalid generic bool32 values are malformed in both byte orders" {
         let bad_cooked = build_texture2d(swapped, SAMPLE_ZERO_BYTE, SAMPLE_CLASS_STRIP,
             SAMPLE_COOKED_INVALID, SAMPLE_FALSE, false, [])
         let cooked_result: Result<Texture2DNativeInfo, libuasset.core.error.Error> = try {
-            Result.Ok(decode_texture2d_native(swapped, bad_cooked.view_of(), false)?)
+            Result.Ok(Texture2DNativeInfo.decode(swapped, bad_cooked.view_of(),
+                Texture2DNativeOptions {})?)
         } catch {
             error => Result.Err(error)
         }
@@ -259,7 +266,8 @@ test "invalid generic bool32 values are malformed in both byte orders" {
         let bad_mip = build_texture2d(swapped, SAMPLE_ZERO_BYTE, SAMPLE_CLASS_STRIP,
             SAMPLE_TRUE, SAMPLE_COOKED_INVALID, true, [])
         let mip_result: Result<Texture2DNativeInfo, libuasset.core.error.Error> = try {
-            Result.Ok(decode_texture2d_native(swapped, bad_mip.view_of(), false)?)
+            Result.Ok(Texture2DNativeInfo.decode(swapped, bad_mip.view_of(),
+                Texture2DNativeOptions {})?)
         } catch {
             error => Result.Err(error)
         }
@@ -270,27 +278,28 @@ test "invalid generic bool32 values are malformed in both byte orders" {
 test "inconsistent Texture2D bounds and encode arguments are rejected" {
     let fixture = build_texture2d(false, GLOBAL_EDITOR_BIT, SAMPLE_CLASS_STRIP, SAMPLE_FALSE,
         SAMPLE_FALSE, false, [SAMPLE_TAIL_55])
-    let info = decode_texture2d_native(false, fixture.view_of(), false)?
+    let info = Texture2DNativeInfo.decode(false, fixture.view_of(),
+        Texture2DNativeOptions {})?
     let bad_tail = info
-    bad_tail.opaque_tail_offset = TEXTURE2D_UNCOOKED_PREFIX_BYTES + SAMPLE_TAIL_SIZE_1
+    bad_tail.consumed = TEXTURE2D_UNCOOKED_PREFIX_BYTES + SAMPLE_TAIL_SIZE_1
     let bounds_rejected = try {
-        validate_texture2d_uncooked(bad_tail)?
+        bad_tail.validate_uncooked()?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .MalformedStructure
     }
     assert bounds_rejected
     let encode_size_rejected: bool = try {
-        let _encoded = encode_texture2d_native(info, false, [])?
+        let _encoded = info.encode(false, [])?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument
     }
     assert encode_size_rejected
-    let bad_texture = decode_texture_native(false, fixture.view_of())?
+    let bad_texture = TextureNativeInfo.decode(false, fixture.view_of())?
     bad_texture.opaque_tail_size = SAMPLE_ZERO_BYTE.to_u64()
     let encode_texture_rejected: bool = try {
-        let _encoded = encode_texture_native(bad_texture, false, [SAMPLE_TAIL_55])?
+        let _encoded = bad_texture.encode(false, [SAMPLE_TAIL_55])?
         false
     } catch {
         libuasset.core.error.Error { code, .. } => code == .InvalidArgument

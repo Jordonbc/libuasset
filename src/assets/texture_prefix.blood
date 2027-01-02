@@ -31,20 +31,54 @@ pub const TEXTURE2D_COOKED_PREFIX_BYTES: u64 = TEXTURE2D_UNCOOKED_PREFIX_BYTES +
 const SECTION: str = "texture-readers"
 const BOOL32_FALSE: u32 = 0
 const BOOL32_TRUE: u32 = 1
-const ZERO_OFFSET: u64 = 0
-const ZERO_SIZE: u64 = 0
 
-/// Decoded FStripDataFlags pair with the documented global-bit classification.
-/// Raw bytes are preserved verbatim; no flag is normalized.
+/// Decoded FStripDataFlags pair; raw bytes are preserved verbatim and the
+/// documented global bits are exposed as derived accessors.
 @derive(Copy, Eq, Show)
 pub struct StripDataFlags {
-    pub global_strip_flags: u8 = 0
-    pub class_strip_flags: u8 = 0
-    pub editor_only_strip_flag: bool = false
-    pub audio_visual_strip_flag: bool = false
-    pub needed_for_cooking_strip_flag: bool = false
-    pub unknown_global_bits: u8 = 0
-    pub has_unknown_global_bits: bool = false
+    global_strip_flags: u8 = 0
+    class_strip_flags: u8 = 0
+}
+
+pub fn StripDataFlags.new(global_strip_flags: u8, class_strip_flags: u8) -> StripDataFlags {
+    StripDataFlags { global_strip_flags, class_strip_flags }
+}
+
+pub fn StripDataFlags.global_strip_flags(flags: StripDataFlags) -> u8 {
+    flags.global_strip_flags
+}
+
+pub fn StripDataFlags.class_strip_flags(flags: StripDataFlags) -> u8 {
+    flags.class_strip_flags
+}
+
+pub fn StripDataFlags.editor_only_strip_flag(flags: StripDataFlags) -> bool {
+    (flags.global_strip_flags & GLOBAL_STRIP_FLAG_EDITOR_ONLY) != 0
+}
+
+pub fn StripDataFlags.audio_visual_strip_flag(flags: StripDataFlags) -> bool {
+    (flags.global_strip_flags & GLOBAL_STRIP_FLAG_AUDIO_VISUAL) != 0
+}
+
+pub fn StripDataFlags.needed_for_cooking_strip_flag(flags: StripDataFlags) -> bool {
+    (flags.global_strip_flags & GLOBAL_STRIP_FLAG_NEEDED_FOR_COOKING) != 0
+}
+
+pub fn StripDataFlags.unknown_global_bits(flags: StripDataFlags) -> u8 {
+    flags.global_strip_flags & GLOBAL_STRIP_FLAG_UNKNOWN_MASK
+}
+
+pub fn StripDataFlags.has_unknown_global_bits(flags: StripDataFlags) -> bool {
+    flags.unknown_global_bits() != 0
+}
+
+/// Reads the two FStripDataFlags bytes in declaration order.
+pub fn StripDataFlags.read(mut reader: libuasset.format.binary.Reader) -> StripDataFlags
+    fails { libuasset.core.error.Error } {
+    require_remaining(reader, STRIP_FLAGS_BYTES, "Texture strip flags are truncated")?
+    let global_strip_flags = reader.read_u8()?
+    let class_strip_flags = reader.read_u8()?
+    StripDataFlags.new(global_strip_flags, class_strip_flags)
 }
 
 /// Decoded UTexture native prefix and opaque-tail span.
@@ -52,8 +86,17 @@ pub struct StripDataFlags {
 pub struct TextureNativeInfo {
     pub strip_flags: StripDataFlags = StripDataFlags {}
     pub consumed: u64 = 0
-    pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
+}
+
+pub fn TextureNativeInfo.opaque_tail_offset(info: TextureNativeInfo) -> u64 {
+    info.consumed
+}
+
+/// Decoded cooked UTexture2D branch fields when the branch is present.
+@derive(Copy, Eq, Show)
+pub struct Texture2DCookedBranch {
+    pub serialize_mip_data: bool = false
 }
 
 /// Decoded UTexture2D native branch and opaque platform-block boundary.
@@ -61,14 +104,42 @@ pub struct TextureNativeInfo {
 pub struct Texture2DNativeInfo {
     pub strip_flags: StripDataFlags = StripDataFlags {}
     pub b_cooked: bool = false
-    pub has_cooked_branch: bool = false
-    pub has_serialize_mip_data: bool = false
-    pub serialize_mip_data: bool = false
-    pub cooked_platform_block_offset: u64 = 0
-    pub cooked_platform_block_size: u64 = 0
-    pub opaque_tail_offset: u64 = 0
-    pub opaque_tail_size: u64 = 0
+    pub cooked_branch: Option<Texture2DCookedBranch> = .None
     pub consumed: u64 = 0
+    pub opaque_tail_size: u64 = 0
+}
+
+/// Decode options for the UTexture2D native prefix.
+@derive(Copy, Eq, Show)
+pub struct Texture2DNativeOptions {
+    pub exposed_to_cooked_path: bool = false
+}
+
+pub fn Texture2DNativeInfo.has_cooked_branch(info: Texture2DNativeInfo) -> bool {
+    info.cooked_branch is .Some
+}
+
+pub fn Texture2DNativeInfo.has_serialize_mip_data(info: Texture2DNativeInfo) -> bool {
+    info.has_cooked_branch()
+}
+
+pub fn Texture2DNativeInfo.serialize_mip_data(info: Texture2DNativeInfo) -> bool {
+    match info.cooked_branch {
+        .Some(branch) => branch.serialize_mip_data
+        .None => false
+    }
+}
+
+pub fn Texture2DNativeInfo.cooked_platform_block_offset(info: Texture2DNativeInfo) -> u64 {
+    if info.has_cooked_branch() { info.consumed } else { 0 }
+}
+
+pub fn Texture2DNativeInfo.cooked_platform_block_size(info: Texture2DNativeInfo) -> u64 {
+    if info.has_cooked_branch() { info.opaque_tail_size } else { 0 }
+}
+
+pub fn Texture2DNativeInfo.opaque_tail_offset(info: Texture2DNativeInfo) -> u64 {
+    info.consumed
 }
 
 priv fn texture_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -85,30 +156,6 @@ priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, me
     }
 }
 
-/// Classifies the stored GlobalStripFlags byte; ClassStripFlags is passed through.
-pub fn classify_strip_flags(global_strip_flags: u8, class_strip_flags: u8) -> StripDataFlags {
-    let unknown_global_bits = global_strip_flags & GLOBAL_STRIP_FLAG_UNKNOWN_MASK
-    StripDataFlags {
-        global_strip_flags: global_strip_flags,
-        class_strip_flags: class_strip_flags,
-        editor_only_strip_flag: (global_strip_flags & GLOBAL_STRIP_FLAG_EDITOR_ONLY) != 0,
-        audio_visual_strip_flag: (global_strip_flags & GLOBAL_STRIP_FLAG_AUDIO_VISUAL) != 0,
-        needed_for_cooking_strip_flag:
-            (global_strip_flags & GLOBAL_STRIP_FLAG_NEEDED_FOR_COOKING) != 0,
-        unknown_global_bits: unknown_global_bits,
-        has_unknown_global_bits: unknown_global_bits != 0,
-    }
-}
-
-/// Reads the two FStripDataFlags bytes in declaration order.
-pub fn read_strip_data_flags(mut reader: libuasset.format.binary.Reader) -> StripDataFlags
-    fails { libuasset.core.error.Error } {
-    require_remaining(reader, STRIP_FLAGS_BYTES, "Texture strip flags are truncated")?
-    let global_strip_flags = reader.read_u8()?
-    let class_strip_flags = reader.read_u8()?
-    classify_strip_flags(global_strip_flags, class_strip_flags)
-}
-
 /// Reads one validated generic bool32 (0 or 1) with byte-swapped support.
 priv fn read_bool32(mut reader: libuasset.format.binary.Reader, message: str) -> bool
     fails { libuasset.core.error.Error } {
@@ -123,86 +170,74 @@ priv fn read_bool32(mut reader: libuasset.format.binary.Reader, message: str) ->
 
 /// Decodes the two-byte UTexture FStripDataFlags prefix and reports its opaque tail.
 /// Swapping is accepted for caller parity but does not affect the two single bytes.
-pub fn decode_texture_native(swapped: bool, data: [u8])
+pub fn TextureNativeInfo.decode(swapped: bool, data: [u8])
     -> TextureNativeInfo fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-    let strip_flags = read_strip_data_flags(mut reader)?
+    let strip_flags = StripDataFlags.read(mut reader)?
     let consumed = reader.position()
     TextureNativeInfo {
-        strip_flags: strip_flags,
-        consumed: consumed,
-        opaque_tail_offset: consumed,
+        strip_flags,
+        consumed,
         opaque_tail_size: data.len() - consumed,
     }
+}
+
+/// Encodes an uncooked UTexture native tail with caller-preserved opaque bytes.
+pub fn TextureNativeInfo.encode(info: TextureNativeInfo, swapped: bool, opaque_tail: [u8])
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if info.consumed != STRIP_FLAGS_BYTES || opaque_tail.len() != info.opaque_tail_size {
+        fail texture_error(.InvalidArgument,
+            "Texture opaque tail bounds do not match the decoded prefix", STRIP_FLAGS_BYTES)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u8(info.strip_flags.global_strip_flags())
+    writer.write_u8(info.strip_flags.class_strip_flags())
+    writer.write_bytes(opaque_tail)
+    writer.take_bytes().into_vec()
 }
 
 /// Decodes UTexture2D strip flags, bCooked and the cooked-path branch.
 /// The cooked platform block, mip data and VT chunk internals stay opaque.
 // shortcut: cooked platform data and VT chunks are not parsed; mirror
 // src/assets/texture_conformance.cpp when cooked-scope decoding is needed.
-pub fn decode_texture2d_native(swapped: bool, data: [u8], exposed_to_cooked_path: bool)
+pub fn Texture2DNativeInfo.decode(swapped: bool, data: [u8], options: Texture2DNativeOptions)
     -> Texture2DNativeInfo fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-    let strip_flags = read_strip_data_flags(mut reader)?
+    let strip_flags = StripDataFlags.read(mut reader)?
     let b_cooked = read_bool32(mut reader,
         "Texture2D bCooked bool is truncated or invalid")?
-    if b_cooked || exposed_to_cooked_path {
+    let has_branch = b_cooked || options.exposed_to_cooked_path
+    let cooked_branch = if has_branch {
         let serialize_mip_data = read_bool32(mut reader,
             "Texture2D bSerializeMipData bool is truncated or invalid")?
-        let consumed = reader.position()
-        let platform_offset = consumed
-        let platform_size = data.len() - platform_offset
-        Texture2DNativeInfo {
-            strip_flags: strip_flags,
-            b_cooked: b_cooked,
-            has_cooked_branch: true,
-            has_serialize_mip_data: true,
-            serialize_mip_data: serialize_mip_data,
-            cooked_platform_block_offset: platform_offset,
-            cooked_platform_block_size: platform_size,
-            opaque_tail_offset: platform_offset,
-            opaque_tail_size: platform_size,
-            consumed: consumed,
-        }
+        .Some(Texture2DCookedBranch { serialize_mip_data })
     } else {
-        let consumed = reader.position()
-        Texture2DNativeInfo {
-            strip_flags: strip_flags,
-            b_cooked: false,
-            has_cooked_branch: false,
-            has_serialize_mip_data: false,
-            serialize_mip_data: false,
-            cooked_platform_block_offset: ZERO_OFFSET,
-            cooked_platform_block_size: ZERO_SIZE,
-            opaque_tail_offset: consumed,
-            opaque_tail_size: data.len() - consumed,
-            consumed: consumed,
-        }
+        .None
+    }
+    let consumed = reader.position()
+    Texture2DNativeInfo {
+        strip_flags,
+        b_cooked,
+        cooked_branch,
+        consumed,
+        opaque_tail_size: data.len() - consumed,
     }
 }
 
 /// Rejects inconsistent prefix/bounds metadata and any cooked UTexture2D branch
 /// for uncooked-scope processing.
-pub fn validate_texture2d_uncooked(info: Texture2DNativeInfo)
+pub fn Texture2DNativeInfo.validate_uncooked(info: Texture2DNativeInfo)
     -> () fails { libuasset.core.error.Error } {
-    let cooked_branch = info.b_cooked || info.has_cooked_branch
+    let has_branch = info.has_cooked_branch()
+    let cooked_branch = info.b_cooked || has_branch
     let expected_consumed = if cooked_branch {
         TEXTURE2D_COOKED_PREFIX_BYTES
     } else {
         TEXTURE2D_UNCOOKED_PREFIX_BYTES
     }
-    if info.consumed != expected_consumed ||
-        info.has_serialize_mip_data != cooked_branch ||
-        (!cooked_branch && info.serialize_mip_data) ||
-        info.opaque_tail_offset != expected_consumed ||
-        (cooked_branch &&
-            (info.cooked_platform_block_offset != expected_consumed ||
-                info.cooked_platform_block_size != info.opaque_tail_size)) ||
-        (!cooked_branch &&
-            (info.cooked_platform_block_offset != ZERO_OFFSET ||
-                info.cooked_platform_block_size != ZERO_SIZE)) {
+    if info.consumed != expected_consumed || (info.b_cooked && !has_branch) {
         fail texture_error(.MalformedStructure,
             "Texture2D opaque tail or platform bounds are inconsistent",
             expected_consumed)
@@ -213,33 +248,18 @@ pub fn validate_texture2d_uncooked(info: Texture2DNativeInfo)
     }
 }
 
-/// Encodes an uncooked UTexture native tail with caller-preserved opaque bytes.
-pub fn encode_texture_native(info: TextureNativeInfo, swapped: bool, opaque_tail: [u8])
-    -> Vec<u8> fails { libuasset.core.error.Error } {
-    if info.consumed != STRIP_FLAGS_BYTES || info.opaque_tail_offset != STRIP_FLAGS_BYTES ||
-        opaque_tail.len() != info.opaque_tail_size {
-        fail texture_error(.InvalidArgument,
-            "Texture opaque tail bounds do not match the decoded prefix", STRIP_FLAGS_BYTES)
-    }
-    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    writer.write_u8(info.strip_flags.global_strip_flags)
-    writer.write_u8(info.strip_flags.class_strip_flags)
-    writer.write_bytes(opaque_tail)
-    writer.take_bytes().into_vec()
-}
-
 /// Encodes an uncooked UTexture2D native tail with caller-preserved opaque bytes.
-/// Cooked branches are rejected by validate_texture2d_uncooked.
-pub fn encode_texture2d_native(info: Texture2DNativeInfo, swapped: bool, opaque_tail: [u8])
+/// Cooked branches are rejected by validate_uncooked.
+pub fn Texture2DNativeInfo.encode(info: Texture2DNativeInfo, swapped: bool, opaque_tail: [u8])
     -> Vec<u8> fails { libuasset.core.error.Error } {
-    validate_texture2d_uncooked(info)?
+    info.validate_uncooked()?
     if opaque_tail.len() != info.opaque_tail_size {
         fail texture_error(.InvalidArgument,
             "Texture2D opaque tail size does not match the decoded prefix", info.consumed)
     }
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    writer.write_u8(info.strip_flags.global_strip_flags)
-    writer.write_u8(info.strip_flags.class_strip_flags)
+    writer.write_u8(info.strip_flags.global_strip_flags())
+    writer.write_u8(info.strip_flags.class_strip_flags())
     writer.write_u32(BOOL32_FALSE)
     writer.write_bytes(opaque_tail)
     writer.take_bytes().into_vec()
