@@ -222,7 +222,7 @@ priv fn build_package(move builder: TestBuilder)
     try {
         let name_writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..TABLE_PREFIX_BYTES { name_writer.write_u8(ZERO_U8) }
-        libuasset.package.tables.write_name_table(mut name_writer, builder.name_entries.view_of(),
+        libuasset.package.tables.NameTable.write_entries(mut name_writer, builder.name_entries.view_of(),
             TEST_UE4)?
         let names_blob = name_writer.take_bytes().into_vec()
         let name_reader = libuasset.format.binary.Reader.from_vec(names_blob.clone())
@@ -232,7 +232,7 @@ priv fn build_package(move builder: TestBuilder)
 
         let import_writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..TABLE_PREFIX_BYTES { import_writer.write_u8(ZERO_U8) }
-        libuasset.package.tables.write_import_table(mut import_writer,
+        libuasset.package.tables.ImportTable.write_entries(mut import_writer,
             builder.import_entries.view_of(), TEST_UE4, TEST_UE5)
         let imports_blob = import_writer.take_bytes().into_vec()
         let import_reader = libuasset.format.binary.Reader.from_vec(imports_blob.clone())
@@ -242,7 +242,7 @@ priv fn build_package(move builder: TestBuilder)
 
         let export_writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..TABLE_PREFIX_BYTES { export_writer.write_u8(ZERO_U8) }
-        libuasset.package.tables.write_export_table(mut export_writer,
+        libuasset.package.tables.ExportTable.write_entries(mut export_writer,
             builder.export_entries.view_of(), TEST_UE4, TEST_UE5)?
         let exports_blob = export_writer.take_bytes().into_vec()
         let export_reader = libuasset.format.binary.Reader.from_vec(exports_blob.clone())
@@ -347,30 +347,21 @@ priv fn pin_type_format() -> libuasset.blueprint.format.BlueprintFormat {
 
 priv fn sample_pin_type(builder: TestBuilder) -> libuasset.blueprint.pins.PinType {
     libuasset.blueprint.pins.PinType {
-        category: libuasset.blueprint.pins.PinNameField {
-            ref: name_ref(builder, find_name_index(builder, "MyVar")),
-            text: "",
-            is_fname: true,
-        },
-        sub_category: libuasset.blueprint.pins.PinNameField {
-            ref: name_ref(builder, find_name_index(builder, "MetaKey")),
-            text: "",
-            is_fname: true,
-        },
-        sub_category_object: 0,
+        category: .FName(name_ref(builder, find_name_index(builder, "MyVar"))),
+        sub_category: .FName(name_ref(builder, find_name_index(builder, "MetaKey"))),
         container_type: .None,
         terminal: .None,
         is_reference: false,
         is_weak_pointer: false,
-        member_parent: 0,
-        member_name: name_ref(builder, find_name_index(builder, "MemberName")),
-        member_guid: libuasset.format.binary.Guid {
-            a: SAMPLE_PIN_GUID_A,
-            b: SAMPLE_PIN_GUID_B,
-            c: SAMPLE_PIN_GUID_C,
-            d: SAMPLE_PIN_GUID_D,
-        },
-        has_member_reference: true,
+        member_reference: .Some(libuasset.blueprint.pins.PinMemberReference {
+            member_name: name_ref(builder, find_name_index(builder, "MemberName")),
+            member_guid: libuasset.format.binary.Guid {
+                a: SAMPLE_PIN_GUID_A,
+                b: SAMPLE_PIN_GUID_B,
+                c: SAMPLE_PIN_GUID_C,
+                d: SAMPLE_PIN_GUID_D,
+            },
+        }),
         is_const: true,
         is_uobject_wrapper: true,
         is_single_precision: false,
@@ -571,41 +562,40 @@ test "decodes Blueprint metadata and preserves reflected entries" {
     let package = build_package(builder)?
     let decoded = decode_blueprint_object(package, 0, sample_format(), ObjectDecodeContext {})?
 
-    assert decoded.kind == .Blueprint
-    assert decoded.class_path == "/Script/Engine.Blueprint"
-    assert decoded.export_index == 0
-    assert decoded.stream_offset == 0
-    assert decoded.stream_length == stream.len()
-    assert decoded.native_tail_offset == stream.len() + LAZY_MARKER_BYTES
-    assert decoded.has_lazy_guid_marker
-    assert !decoded.has_lazy_guid
-    assert decoded.trailing_bytes.len() == 0
+    assert decoded.kind() == .Blueprint
+    assert decoded.class_path() == "/Script/Engine.Blueprint"
+    assert decoded.export_index() == 0
+    assert decoded.stream_offset() == 0
+    assert decoded.stream_length() == stream.len()
+    assert decoded.native_tail_offset() == stream.len() + LAZY_MARKER_BYTES
+    assert decoded.has_lazy_guid_marker()
+    assert decoded.lazy_guid() is .None
+    assert decoded.trailing_bytes().len() == 0
 
-    assert decoded.has_blueprint_guid
-    assert decoded.blueprint_guid == libuasset.format.binary.Guid {
+    assert decoded.blueprint_guid() is .Some(libuasset.format.binary.Guid {
         a: 0x04030201, b: 0x08070605, c: 0x0C0B0A09, d: 0x100F0E0D,
-    }
-    assert !decoded.blueprint_guid_is_zero
-    assert decoded.has_parent_class && decoded.parent_class_ref == refs.normal_parent
-    assert decoded.has_blueprint_type && decoded.blueprint_type == BLUEPRINT_TYPE_VALUE
-    assert decoded.has_b_recompile_on_load && decoded.b_recompile_on_load
-    assert decoded.has_blueprint_system_version &&
-        decoded.blueprint_system_version == SYSTEM_VERSION_VALUE
-    assert decoded.has_status && decoded.status == "OK"
+    })
+    assert decoded.parent_class_ref() == .Some(refs.normal_parent)
+    assert decoded.blueprint_type() == .Some(BLUEPRINT_TYPE_VALUE)
+    assert decoded.recompile_on_load() == .Some(true)
+    assert decoded.blueprint_system_version() == .Some(SYSTEM_VERSION_VALUE)
+    assert decoded.status() == .Some("OK")
 
-    assert decoded.tag_count == 9
-    assert decoded.unknown_field_count == 2
-    assert decoded.opaque_value_count == 2
-    assert decoded.entries.len() == 9
-    assert decoded.entries[0].field == .BlueprintGuid
-    assert decoded.entries[0].state == .OpaqueUnsupported
-    assert decoded.entries[0].tag.value == SAMPLE_GUID_BYTES
-    assert decoded.entries[8].field == .Unknown
-    assert decoded.entries[8].state == .OpaqueUnsupported
-    assert decoded.entries[8].tag.value == CUSTOM_UNKNOWN_VALUE
-    assert decoded.bool_fields.len() == 1
-    assert decoded.bool_fields[0].field == .BRecompileOnLoad
-    assert decoded.bool_fields[0].present && decoded.bool_fields[0].value
+    assert decoded.tag_count() == 9
+    assert decoded.unknown_field_count() == 2
+    assert decoded.opaque_value_count() == 2
+    let entries = decoded.entries()
+    assert entries.len() == 9
+    assert entries[0].field == .BlueprintGuid
+    assert entries[0].state == .OpaqueUnsupported
+    assert entries[0].tag.value == SAMPLE_GUID_BYTES
+    assert entries[8].field == .Unknown
+    assert entries[8].state == .OpaqueUnsupported
+    assert entries[8].tag.value == CUSTOM_UNKNOWN_VALUE
+    let bool_fields = decoded.bool_fields()
+    assert bool_fields.len() == 1
+    assert bool_fields[0].field == .BRecompileOnLoad
+    assert bool_fields[0].value == .Some(true)
 }
 
 test "infers interface and function-library variants and rejects unsupported classes" {
@@ -625,15 +615,13 @@ test "infers interface and function-library variants and rejects unsupported cla
 
     let interface_object = decode_blueprint_object(package, 0, format,
         ObjectDecodeContext {})?
-    assert interface_object.kind == .InterfaceBlueprint
-    assert interface_object.has_parent_class &&
-        interface_object.parent_class_ref == refs.interface_parent
+    assert interface_object.kind() == .InterfaceBlueprint
+    assert interface_object.parent_class_ref() == .Some(refs.interface_parent)
 
     let library_object = decode_blueprint_object(package, 1, format,
         ObjectDecodeContext {})?
-    assert library_object.kind == .FunctionLibrary
-    assert library_object.has_parent_class &&
-        library_object.parent_class_ref == refs.function_library_parent
+    assert library_object.kind() == .FunctionLibrary
+    assert library_object.parent_class_ref() == .Some(refs.function_library_parent)
 
     let unsupported = decode_blueprint_object(package, 2, format, ObjectDecodeContext {})
     assert unsupported.is_err()
@@ -661,32 +649,43 @@ test "UserDefinedStruct Data gate skips unless status and duplicate gates allow 
     let format = sample_format()
 
     let skipped = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})?
-    assert skipped.kind == .UserDefinedStruct
-    assert skipped.has_user_struct_data
-    assert !skipped.user_struct_data_gate_satisfied
-    assert skipped.user_struct_data_skipped
-    assert !skipped.user_struct_data_decoded
-    assert skipped.user_struct_data_size > 0
-    let skipped_index = entry_index(skipped.entries.view_of(), .UserStructData)
+    assert skipped.kind() == .UserDefinedStruct
+    if skipped.user_struct_data() is .Some(state) {
+        assert !state.gate_satisfied
+        assert state.skipped
+        assert !state.decoded
+        assert state.size > 0
+    } else {
+        assert false
+    }
+    let skipped_index = entry_index(skipped.entries(), .UserStructData)
     assert skipped_index is .Some(found) &&
-        skipped.entries[found].state == .Skipped
+        skipped.entries()[found].state == .Skipped
 
     let active_context = ObjectDecodeContext { user_defined_struct_status_up_to_date: true }
     let active = decode_blueprint_object(package, 0, format, active_context)?
-    assert active.user_struct_data_gate_satisfied
-    assert !active.user_struct_data_skipped
-    assert active.user_struct_data_decoded
-    let active_index = entry_index(active.entries.view_of(), .UserStructData)
+    if active.user_struct_data() is .Some(state) {
+        assert state.gate_satisfied
+        assert !state.skipped
+        assert state.decoded
+    } else {
+        assert false
+    }
+    let active_index = entry_index(active.entries(), .UserStructData)
     assert active_index is .Some(found) &&
-        active.entries[found].state == .Decoded
+        active.entries()[found].state == .Decoded
 
     let cdo_context = ObjectDecodeContext {
         user_defined_struct_status_up_to_date: true,
         user_defined_struct_cdo_or_duplicate: true,
     }
     let cdo = decode_blueprint_object(package, 0, format, cdo_context)?
-    assert !cdo.user_struct_data_gate_satisfied
-    assert cdo.user_struct_data_skipped
+    if cdo.user_struct_data() is .Some(state) {
+        assert !state.gate_satisfied
+        assert state.skipped
+    } else {
+        assert false
+    }
 }
 
 test "malformed trailing bytes, malformed values and invalid tail refs are rejected" {
@@ -744,9 +743,8 @@ test "malformed trailing bytes, malformed values and invalid tail refs are rejec
     }
 
     let unresolved = decode_blueprint_object(package, 2, format, ObjectDecodeContext {})?
-    assert unresolved.kind == .Blueprint
-    assert unresolved.has_parent_class &&
-        unresolved.parent_class_ref == INVALID_PACKAGE_INDEX
+    assert unresolved.kind() == .Blueprint
+    assert unresolved.parent_class_ref() == .Some(INVALID_PACKAGE_INDEX)
 
     let legacy_format = blueprint_format(LEGACY_UE4_BELOW_SKELETON_LIMIT,
         LEGACY_FRAMEWORK_BELOW_AUTHORITATIVE)
@@ -790,40 +788,42 @@ test "decodes NewVariables and GeneratedVariables collections" {
     let format = sample_format()
 
     let decoded = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})?
-    assert decoded.has_new_variables
-    assert decoded.new_variables_bytes.view_of() == new_variables_value.view_of()
-    assert decoded.new_variable_entries.len() == 1
-    assert !decoded.has_generated_variables
-    assert decoded.generated_variable_entries.len() == 0
-    let parsed = decoded.new_variable_entries[0]
+    assert decoded.has_new_variables()
+    let new_variables = decoded.new_variables_bytes() ?? return
+    assert new_variables == new_variables_value.view_of()
+    assert decoded.new_variable_entries().len() == 1
+    assert !decoded.has_generated_variables()
+    assert decoded.generated_variable_entries().len() == 0
+    let parsed = decoded.new_variable_entries()[0]
     assert parsed.raw.view_of() == variable.view_of()
-    assert parsed.has_var_name && parsed.var_name_text == "MyVar"
-    assert parsed.has_var_guid
-    assert parsed.var_guid == libuasset.format.binary.Guid {
+    assert parsed.has_var_name() && parsed.var_name() == .Some("MyVar")
+    assert parsed.has_var_guid()
+    assert parsed.var_guid == .Some(libuasset.format.binary.Guid {
         a: SAMPLE_VARIABLE_GUID_A,
         b: SAMPLE_VARIABLE_GUID_B,
         c: SAMPLE_VARIABLE_GUID_C,
         d: SAMPLE_VARIABLE_GUID_D,
-    }
-    assert parsed.has_var_type
-    assert parsed.has_friendly_name && parsed.friendly_name == "Friendly"
-    assert parsed.has_category && parsed.has_category_text &&
-        parsed.category_text == "CategoryText"
-    assert parsed.has_property_flags && parsed.property_flags == SAMPLE_VARIABLE_FLAGS
-    assert parsed.has_rep_notify && parsed.rep_notify_text == "OnRepMyVar"
-    assert parsed.has_replication_condition &&
-        parsed.replication_condition == SAMPLE_REPLICATION_CONDITION
-    assert parsed.has_default_value && parsed.default_value == "42"
+    })
+    assert parsed.has_var_type()
+    assert parsed.has_friendly_name() && parsed.friendly_name == .Some("Friendly")
+    assert parsed.has_category() && parsed.has_category_text() &&
+        parsed.category_text_value() == "CategoryText"
+    assert parsed.has_property_flags() && parsed.property_flags == .Some(SAMPLE_VARIABLE_FLAGS)
+    assert parsed.has_rep_notify() && parsed.rep_notify_text == .Some("OnRepMyVar")
+    assert parsed.has_replication_condition() &&
+        parsed.replication_condition.numeric_value() == SAMPLE_REPLICATION_CONDITION
+    assert parsed.has_default_value() && parsed.default_value == .Some("42")
     assert parsed.metadata.len() == 1
     assert parsed.metadata[0].key_text == "MetaKey" && parsed.metadata[0].value == "ValueA"
     assert parsed.unknown_property_count == 1
 
     let empty_decoded = decode_blueprint_object(package, 1, format, ObjectDecodeContext {})?
-    assert !empty_decoded.has_new_variables
-    assert empty_decoded.new_variable_entries.len() == 0
-    assert empty_decoded.has_generated_variables
-    assert empty_decoded.generated_variables_bytes.view_of() == empty_value.view_of()
-    assert empty_decoded.generated_variable_entries.len() == 0
+    assert !empty_decoded.has_new_variables()
+    assert empty_decoded.new_variable_entries().len() == 0
+    assert empty_decoded.has_generated_variables()
+    let generated_variables = empty_decoded.generated_variables_bytes() ?? return
+    assert generated_variables == empty_value.view_of()
+    assert empty_decoded.generated_variable_entries().len() == 0
 }
 
 test "malformed variable collections propagate errors" {
@@ -907,32 +907,34 @@ test "decodes legacy core tail and BGC CDO sparse tail under gates" {
     let legacy_format = blueprint_format(LEGACY_UE4_BELOW_SKELETON_LIMIT,
         LEGACY_FRAMEWORK_BELOW_AUTHORITATIVE)
     let legacy = decode_blueprint_object(package, 0, legacy_format, ObjectDecodeContext {})?
-    assert legacy.has_legacy_discarded_bool
-    assert !legacy.legacy_discarded_bool
-    assert legacy.has_legacy_skeleton_generated_class &&
-        legacy.legacy_skeleton_generated_class_ref == refs.normal_parent
-    assert legacy.has_legacy_generated_class &&
-        legacy.legacy_generated_class_ref == refs.schema_ref
-    assert legacy.native_tail_consumed == LEGACY_TAIL_BYTES
+    let legacy_tail = legacy.legacy_core_tail()
+    assert legacy_tail.discarded_bool == .Some(false)
+    assert legacy_tail.skeleton_generated_class_ref == .Some(refs.normal_parent)
+    assert legacy_tail.generated_class_ref == .Some(refs.schema_ref)
+    assert legacy.native_tail_consumed() == LEGACY_TAIL_BYTES
 
     let sparse_context = ObjectDecodeContext { sparse_class_data_serializable: true }
     let sparse = decode_blueprint_object(package, 1, sample_format(), sparse_context)?
-    assert sparse.kind == .BlueprintGeneratedClass
-    assert sparse.is_class_default_object
-    assert !sparse.has_lazy_guid_marker
-    assert sparse.has_sparse_class_struct_ref &&
-        sparse.sparse_class_struct_ref == refs.normal_parent
-    assert sparse.has_sparse_class_data
-    assert sparse.sparse_class_data_offset == stream.len() + INT32_WIRE_BYTES
-    assert sparse.sparse_class_data_size == INT32_WIRE_BYTES
-    assert sparse.native_tail_consumed == SPARSE_TAIL_BYTES
+    assert sparse.kind() == .BlueprintGeneratedClass
+    assert sparse.is_class_default_object()
+    assert !sparse.has_lazy_guid_marker()
+    let sparse_data = sparse.sparse_class_data()
+    assert sparse_data.sparse_class_struct_ref == .Some(refs.normal_parent)
+    if sparse_data.data is .Some((offset, size)) {
+        assert offset == stream.len() + INT32_WIRE_BYTES
+        assert size == INT32_WIRE_BYTES
+    } else {
+        assert false
+    }
+    assert sparse.native_tail_consumed() == SPARSE_TAIL_BYTES
 
     let unavailable_context = ObjectDecodeContext {
         sparse_class_data_serializable: true,
         sparse_class_data_struct_unavailable: true,
     }
     let unavailable = decode_blueprint_object(package, 1, sample_format(), unavailable_context)?
-    assert !unavailable.has_sparse_class_data
-    assert unavailable.sparse_class_data_struct_unavailable
-    assert unavailable.sparse_class_data_skipped
+    let unavailable_data = unavailable.sparse_class_data()
+    assert unavailable_data.data is .None
+    assert unavailable_data.struct_unavailable
+    assert unavailable_data.skipped
 }

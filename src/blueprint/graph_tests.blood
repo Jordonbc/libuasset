@@ -502,27 +502,35 @@ test "decode graph metadata extracts reflected fields and node metadata" {
     assert metadata.export_index == EXPORT_GRAPH_INDEX
     assert metadata.class_path == libuasset.blueprint.format.EDGRAPH_PATH
     assert metadata.tag_count > 0
-    assert metadata.has_schema && metadata.schema_ref == OBJECT_SCHEMA_REF
-    assert metadata.has_editable && metadata.editable
-    assert metadata.has_allow_deletion && !metadata.allow_deletion
-    assert metadata.has_allow_renaming && metadata.allow_renaming
-    assert metadata.has_graph_guid
-    assert metadata.graph_guid.a == GRAPH_GUID_A
-    assert metadata.graph_guid.b == GRAPH_GUID_B
-    assert metadata.graph_guid.c == GRAPH_GUID_C
-    assert metadata.graph_guid.d == GRAPH_GUID_D
-    assert metadata.has_interface_guid
-    assert metadata.interface_guid.a == INTERFACE_GUID_A
-    assert metadata.interface_guid.b == INTERFACE_GUID_B
-    assert metadata.interface_guid.c == INTERFACE_GUID_C
-    assert metadata.interface_guid.d == INTERFACE_GUID_D
-    assert metadata.has_subgraphs_property
+    assert metadata.has_schema() && metadata.schema_ref == .Some(OBJECT_SCHEMA_REF)
+    assert metadata.has_editable() && metadata.editable_value()
+    assert metadata.has_allow_deletion() && !metadata.allow_deletion_value()
+    assert metadata.has_allow_renaming() && metadata.allow_renaming_value()
+    assert metadata.has_graph_guid()
+    if metadata.graph_guid is .Some(guid) {
+        assert guid.a == GRAPH_GUID_A
+        assert guid.b == GRAPH_GUID_B
+        assert guid.c == GRAPH_GUID_C
+        assert guid.d == GRAPH_GUID_D
+    } else {
+        assert false
+    }
+    assert metadata.has_interface_guid()
+    if metadata.interface_guid is .Some(guid) {
+        assert guid.a == INTERFACE_GUID_A
+        assert guid.b == INTERFACE_GUID_B
+        assert guid.c == INTERFACE_GUID_C
+        assert guid.d == INTERFACE_GUID_D
+    } else {
+        assert false
+    }
+    assert metadata.has_subgraphs_property()
     assert metadata.subgraph_ref_count() == 1
-    assert metadata.subgraph_refs[0] == EXPORT_GRAPH_RAW_REF
-    assert metadata.has_nodes_property
+    assert metadata.subgraph_refs()[0] == EXPORT_GRAPH_RAW_REF
+    assert metadata.has_nodes_property()
     assert metadata.node_ref_count() == 2
-    assert metadata.node_refs[0] == EXPORT_NODE_RAW_REF
-    assert metadata.node_refs[1] == EMPTY_PACKAGE_REF
+    assert metadata.node_refs()[0] == EXPORT_NODE_RAW_REF
+    assert metadata.node_refs()[1] == EMPTY_PACKAGE_REF
     assert metadata.node_count() == 2
     assert metadata.decoded_node_count() == 1
 
@@ -530,16 +538,20 @@ test "decode graph metadata extracts reflected fields and node metadata" {
     assert first_node.state == .Decoded
     assert first_node.export_index == EXPORT_NODE_INDEX
     assert first_node.class_path == libuasset.blueprint.format.EDGRAPH_NODE_PATH
-    assert first_node.has_node_guid
-    assert first_node.node_guid.a == NODE_GUID_A
-    assert first_node.node_guid.b == NODE_GUID_B
-    assert first_node.node_guid.c == NODE_GUID_C
-    assert first_node.node_guid.d == NODE_GUID_D
+    assert first_node.has_node_guid()
+    if first_node.node_guid is .Some(guid) {
+        assert guid.a == NODE_GUID_A
+        assert guid.b == NODE_GUID_B
+        assert guid.c == NODE_GUID_C
+        assert guid.d == NODE_GUID_D
+    } else {
+        assert false
+    }
 
     let second_node = metadata.nodes[1]
     assert second_node.state == .Malformed
     assert second_node.export_index == 0
-    assert !second_node.has_node_guid
+    assert !second_node.has_node_guid()
 }
 
 test "absent Nodes tag yields empty node list" {
@@ -551,11 +563,11 @@ test "absent Nodes tag yields empty node list" {
     let package = libuasset.package.open_package_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
-    assert !metadata.has_nodes_property
+    assert !metadata.has_nodes_property()
     assert metadata.node_ref_count() == 0
     assert metadata.node_count() == 0
-    assert metadata.has_schema
-    assert metadata.has_graph_guid
+    assert metadata.has_schema()
+    assert metadata.has_graph_guid()
 }
 
 test "present empty Nodes array yields zero references" {
@@ -568,7 +580,7 @@ test "present empty Nodes array yields zero references" {
     let package = libuasset.package.open_package_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
-    assert metadata.has_nodes_property
+    assert metadata.has_nodes_property()
     assert metadata.node_ref_count() == 0
     assert metadata.node_count() == 0
 }
@@ -641,7 +653,7 @@ test "node states distinguish unsupported class, malformed payload and invalid r
     let decoded_without_guid = metadata.nodes[3]
     assert decoded_without_guid.state == .Decoded
     assert decoded_without_guid.export_index == EXPORT_NODE_THREE_INDEX
-    assert !decoded_without_guid.has_node_guid
+    assert !decoded_without_guid.has_node_guid()
     assert metadata.decoded_node_count() == 1
 }
 
@@ -817,7 +829,7 @@ test "derived graph and node classes classify through ancestry and decode" {
     assert metadata.nodes[0].state == .Decoded
     assert metadata.nodes[0].class_path ==
         "/Game/BlueprintGraphFixture.DerivedGraphNode"
-    assert metadata.nodes[0].has_node_guid
+    assert metadata.nodes[0].has_node_guid()
 }
 
 test "documented native K2Node fallback admits only verified BlueprintGraph classes" {

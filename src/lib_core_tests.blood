@@ -56,12 +56,11 @@ test "open_memory succeeds, rejects malformed input and releases handles" {
     assert short_handle == TEST_OUT_LENGTH_SENTINEL
     assert short_message[0] != 0
 
-    let bad_magic = bytes.clone()
-    bad_magic[0] = TEST_BAD_MAGIC_FIRST_BYTE
+    bytes[0] = TEST_BAD_MAGIC_FIRST_BYTE
     let bad_handle: u64 = TEST_OUT_LENGTH_SENTINEL
     let bad_status: u32 = TEST_OUT_FLAG_SENTINEL
     let bad_message: [u8; 256] = [0; 256]
-    let bad_result = uasset_package_open_memory(bad_magic.view_of(), TEST_VERIFY_OFF,
+    let bad_result = uasset_package_open_memory(bytes.view_of(), TEST_VERIFY_OFF,
         TEST_VALIDATION_LENIENT, mut bad_handle, mut bad_status, mut bad_message)
     assert bad_result == TEST_STATUS_UNSUPPORTED_CONTAINER
     assert bad_status == TEST_STATUS_UNSUPPORTED_CONTAINER

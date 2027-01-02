@@ -118,10 +118,13 @@ const UE5_SPECIAL_PROJECT_KEY: libuasset.core.versioning.Guid = libuasset.core.v
 pub struct AudioFlagsInfo {
     pub flags: u32 = 0
     pub unknown_flags: u32 = 0
-    pub has_unknown_flags: bool = false
     pub is_cooked: bool = false
     pub has_owner_loading_behavior: bool = false
     pub loading_behavior: u8 = 0
+}
+
+pub fn AudioFlagsInfo.has_unknown_flags(info: AudioFlagsInfo) -> bool {
+    info.unknown_flags != 0
 }
 
 /// One FSoundWaveCuePoint record.
@@ -140,6 +143,14 @@ pub struct CuePointsInfo {
     pub consumed: u64 = 0
 }
 
+/// Duplicate payload extension of an embedded FBulkData record.
+@derive(Copy, Eq, Show)
+pub struct BulkDuplicate {
+    pub flags: u32 = 0
+    pub size_on_disk: i64 = 0
+    pub offset: i64 = 0
+}
+
 /// Generic FBulkData/FBulkMetaResource metadata record.
 @derive(Copy, Eq, Show)
 pub struct BulkRecord {
@@ -147,13 +158,12 @@ pub struct BulkRecord {
     pub element_count: i64 = 0
     pub size_on_disk: i64 = 0
     pub offset: i64 = 0
-    pub has_bad_data_version: bool = false
-    pub bad_data_version: u16 = 0
-    pub has_duplicate: bool = false
-    pub duplicate_flags: u32 = 0
-    pub duplicate_size_on_disk: i64 = 0
-    pub duplicate_offset: i64 = 0
-    pub has_unknown_flags: bool = false
+    pub bad_data_version: Option<u16> = .None
+    pub duplicate: Option<BulkDuplicate> = .None
+}
+
+pub fn BulkRecord.has_unknown_flags(record: BulkRecord) -> bool {
+    (record.flags & ~BULK_FLAG_KNOWN_MASK) != 0
 }
 
 /// Decoded FStreamedAudioChunk record.
@@ -198,6 +208,13 @@ pub struct SeekTable {
     pub first_time_item: u32 = 0
     pub time_values: Vec<u16> = []
     pub consumed: u64 = 0
+}
+
+/// Decode/encode options for the UCurveTable prefix.
+@derive(Copy, Eq, Show)
+pub struct CurveTableOptions {
+    pub byte_swapped: bool = false
+    pub shrink_curve_table_size_gate: bool = false
 }
 
 /// Decoded UCurveTable prefix; row bytes stay opaque.
@@ -347,12 +364,11 @@ priv fn validate_fstring_utf8(value: str)
 }
 
 /// Classifies a USoundWave Flags word without allocation.
-pub fn classify_audio_flags(flags: u32) -> AudioFlagsInfo {
+pub fn AudioFlagsInfo.classify(flags: u32) -> AudioFlagsInfo {
     let unknown_flags = flags & ~AUDIO_FLAG_KNOWN_MASK
     AudioFlagsInfo {
         flags,
         unknown_flags,
-        has_unknown_flags: unknown_flags != 0,
         is_cooked: (flags & AUDIO_FLAG_COOKED) != 0,
         has_owner_loading_behavior: (flags & AUDIO_FLAG_OWNER_LOADING) != 0,
         loading_behavior: ((flags >> AUDIO_FLAG_LOADING_SHIFT) &
@@ -361,14 +377,14 @@ pub fn classify_audio_flags(flags: u32) -> AudioFlagsInfo {
 }
 
 /// Decodes a count-framed FSoundWaveCuePoint array.
-pub fn decode_cue_points(swapped: bool, data: [u8])
+pub fn CuePointsInfo.decode(swapped: bool, data: [u8])
     -> CuePointsInfo fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let count = read_bounded_count(mut reader, CUE_POINT_MIN_ELEMENT_BYTES,
         "Cue point count is invalid")?
     let points: Vec<CuePoint> = []
-    for index in 0..count {
+    for _ordinal in 0..count {
         let cue_point_id = reader.read_i32()?
         let label = read_fstring(mut reader)?
         let frame_position = reader.read_i64()?
@@ -382,7 +398,7 @@ pub fn decode_cue_points(swapped: bool, data: [u8])
 }
 
 /// Encodes a count-framed FSoundWaveCuePoint array.
-pub fn encode_cue_points(swapped: bool, points: [CuePoint])
+pub fn CuePoint.encode_all(swapped: bool, points: [CuePoint])
     -> Vec<u8> fails { libuasset.core.error.Error } {
     if points.len() > MAX_AUDIO_ENTRIES {
         fail audio_error(.InvalidArgument, "Cue point count exceeds limit", 0)
@@ -402,7 +418,7 @@ pub fn encode_cue_points(swapped: bool, points: [CuePoint])
 }
 
 /// Decodes one embedded FBulkData/FBulkMetaResource metadata record.
-pub fn decode_bulk_record(swapped: bool, data: [u8])
+pub fn BulkRecord.decode(swapped: bool, data: [u8])
     -> (BulkRecord, u64) fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
@@ -411,31 +427,39 @@ pub fn decode_bulk_record(swapped: bool, data: [u8])
     let element_count = if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
     let size_on_disk = if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
     let offset = reader.read_i64()?
-    let has_bad_data_version = (flags & BULK_FLAG_BAD_DATA_VERSION) != 0
-    let bad_data_version = if has_bad_data_version { reader.read_u16()? } else { 0 }
-    let has_duplicate = (flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
-    let duplicate_flags = if has_duplicate { reader.read_u32()? } else { 0 }
-    let duplicate_size_on_disk = if has_duplicate {
-        if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
+    let bad_data_version: Option<u16> = if (flags & BULK_FLAG_BAD_DATA_VERSION) != 0 {
+        Option.Some(reader.read_u16()?)
     } else {
-        0
+        Option.None
     }
-    let duplicate_offset = if has_duplicate { reader.read_i64()? } else { 0 }
+    let duplicate: Option<BulkDuplicate> = if (flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0 {
+        let duplicate_flags = reader.read_u32()?
+        let duplicate_size_on_disk = if size64 {
+            reader.read_i64()?
+        } else {
+            reader.read_i32()?.to_i64()
+        }
+        let duplicate_offset = reader.read_i64()?
+        Option.Some(BulkDuplicate {
+            flags: duplicate_flags,
+            size_on_disk: duplicate_size_on_disk,
+            offset: duplicate_offset,
+        })
+    } else {
+        Option.None
+    }
     if element_count < 0 || size_on_disk < 0 ||
-        (has_duplicate && (duplicate_size_on_disk < 0 || duplicate_offset < 0)) {
+        (duplicate is .Some(ext) && (ext.size_on_disk < 0 || ext.offset < 0)) {
         fail audio_error(.MalformedStructure, "Bulk record has negative sizes or offsets",
             reader.position())
     }
     (BulkRecord {
-        flags, element_count, size_on_disk, offset,
-        has_bad_data_version, bad_data_version,
-        has_duplicate, duplicate_flags, duplicate_size_on_disk, duplicate_offset,
-        has_unknown_flags: (flags & ~BULK_FLAG_KNOWN_MASK) != 0,
+        flags, element_count, size_on_disk, offset, bad_data_version, duplicate,
     }, reader.position())
 }
 
 /// Encodes one embedded FBulkData/FBulkMetaResource metadata record.
-pub fn encode_bulk_record(swapped: bool, record: BulkRecord)
+pub fn BulkRecord.encode(record: BulkRecord, swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     if (record.flags & BULK_FLAG_RUNTIME_ONLY_MASK) != 0 {
         fail audio_error(.MalformedStructure,
@@ -447,21 +471,18 @@ pub fn encode_bulk_record(swapped: bool, record: BulkRecord)
     }
     let has_bad_version = (record.flags & BULK_FLAG_BAD_DATA_VERSION) != 0
     let has_duplicate = (record.flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
-    if has_bad_version != record.has_bad_data_version {
+    if has_bad_version != (record.bad_data_version is .Some) {
         fail audio_error(.InvalidArgument, "BadDataVersion flag and field disagree", 0)
     }
-    if has_duplicate != record.has_duplicate {
+    if has_duplicate != (record.duplicate is .Some) {
         fail audio_error(.InvalidArgument, "Duplicate flag and extension disagree", 0)
     }
-    if has_duplicate && (record.duplicate_size_on_disk < 0 || record.duplicate_offset < 0) {
+    if record.duplicate is .Some(ext) && (ext.size_on_disk < 0 || ext.offset < 0) {
         fail audio_error(.InvalidArgument, "Duplicate size or offset is negative", 0)
-    }
-    if !has_bad_version && record.bad_data_version != 0 {
-        fail audio_error(.InvalidArgument, "BadDataVersion dummy is nonzero without its flag", 0)
     }
     let flags = record.flags
     if record.element_count > I32_MAX_VALUE || record.size_on_disk > I32_MAX_VALUE ||
-        (has_duplicate && record.duplicate_size_on_disk > I32_MAX_VALUE) {
+        (record.duplicate is .Some(ext) && ext.size_on_disk > I32_MAX_VALUE) {
         flags |= BULK_FLAG_SIZE64_BIT
     }
     let size64 = (flags & BULK_FLAG_SIZE64_BIT) != 0
@@ -475,28 +496,28 @@ pub fn encode_bulk_record(swapped: bool, record: BulkRecord)
         writer.write_i32(record.size_on_disk.to_i32())
     }
     writer.write_i64(record.offset)
-    if has_bad_version {
-        writer.write_u16(record.bad_data_version)
+    if record.bad_data_version is .Some(bad_version) {
+        writer.write_u16(bad_version)
     }
-    if has_duplicate {
-        writer.write_u32(record.duplicate_flags)
+    if record.duplicate is .Some(ext) {
+        writer.write_u32(ext.flags)
         if size64 {
-            writer.write_i64(record.duplicate_size_on_disk)
+            writer.write_i64(ext.size_on_disk)
         } else {
-            writer.write_i32(record.duplicate_size_on_disk.to_i32())
+            writer.write_i32(ext.size_on_disk.to_i32())
         }
-        writer.write_i64(record.duplicate_offset)
+        writer.write_i64(ext.offset)
     }
     writer.take_bytes().into_vec()
 }
 
 /// Decodes one FStreamedAudioChunk record; inline payload bytes stay opaque.
-pub fn decode_streamed_chunk(swapped: bool, data: [u8])
+pub fn StreamedChunk.decode(swapped: bool, data: [u8])
     -> StreamedChunk fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let packed_flags = reader.read_u32()?
-    let (bulk, bulk_consumed) = decode_bulk_record(swapped,
+    let (bulk, bulk_consumed) = BulkRecord.decode(swapped,
         data[reader.position()..data.len()])?
     reader.skip(bulk_consumed)?
     let inline_payload = (bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
@@ -536,7 +557,7 @@ pub fn decode_streamed_chunk(swapped: bool, data: [u8])
 }
 
 /// Encodes one FStreamedAudioChunk record.
-pub fn encode_streamed_chunk(swapped: bool, chunk: StreamedChunkWrite)
+pub fn StreamedChunkWrite.encode(swapped: bool, chunk: StreamedChunkWrite)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let cooked = (chunk.packed_flags & CHUNK_FLAG_COOKED) != 0
     let seek_flag = (chunk.packed_flags & CHUNK_FLAG_HAS_SEEK_OFFSET) != 0
@@ -569,7 +590,7 @@ pub fn encode_streamed_chunk(swapped: bool, chunk: StreamedChunkWrite)
     }
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
     writer.write_u32(chunk.packed_flags)
-    writer.write_bytes(encode_bulk_record(swapped, chunk.bulk)?.view_of())
+    writer.write_bytes(chunk.bulk.encode(swapped)?.view_of())
     if inline_payload {
         writer.write_bytes(chunk.inline_payload.view_of())
     }
@@ -634,7 +655,7 @@ priv fn encode_deltas(mut writer: libuasset.format.binary.Writer, values: [u16],
 }
 
 /// Decodes one FStreamedAudioChunkSeekTable; zero bytes means an empty table.
-pub fn decode_seek_table(swapped: bool, data: [u8])
+pub fn SeekTable.decode(swapped: bool, data: [u8])
     -> SeekTable fails { libuasset.core.error.Error } {
     if data.is_empty() {
         return SeekTable {}
@@ -688,7 +709,7 @@ pub fn decode_seek_table(swapped: bool, data: [u8])
 }
 
 /// Encodes one FStreamedAudioChunkSeekTable; an empty table emits zero bytes.
-pub fn encode_seek_table(swapped: bool, table: SeekTable)
+pub fn SeekTable.encode(table: SeekTable, swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     if table.empty {
         if !table.values.is_empty() || !table.offset_values.is_empty() ||
@@ -734,7 +755,7 @@ pub fn encode_seek_table(swapped: bool, table: SeekTable)
 }
 
 /// Constant-mode FindOffset index (integer division, zero when out of range).
-pub fn seek_table_constant_find_offset(table: SeekTable, time: u32) -> u64 {
+pub fn SeekTable.constant_find_offset(table: SeekTable, time: u32) -> u64 {
     if table.mode != SEEK_MODE_CONSTANT || table.audio_frames_per_entry == 0 ||
         time < table.start_time_offset {
         return 0
@@ -743,7 +764,7 @@ pub fn seek_table_constant_find_offset(table: SeekTable, time: u32) -> u64 {
 }
 
 /// Constant-mode GetAt value (omits StartTimeOffset as observed).
-pub fn seek_table_constant_get_at(table: SeekTable, index: u64) -> u32 {
+pub fn SeekTable.constant_get_at(table: SeekTable, index: u64) -> u32 {
     if table.mode != SEEK_MODE_CONSTANT {
         return 0
     }
@@ -751,17 +772,17 @@ pub fn seek_table_constant_get_at(table: SeekTable, index: u64) -> u32 {
 }
 
 /// Decodes the UCurveTable NumRows prefix and optional mode byte.
-pub fn decode_curve_table_prefix(swapped: bool, data: [u8], shrink_curve_table_size_gate: bool)
+pub fn CurveTablePrefix.decode(data: [u8], options: CurveTableOptions)
     -> CurveTablePrefix fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, options.byte_swapped)
     let offset = reader.position()
     let count = read_bounded_count(mut reader, 0, "UCurveTable NumRows is invalid")?
     let num_rows = count.to_i32()
     let mode = CURVE_MODE_EMPTY
     let mode_byte_present = false
     let legacy_mode_inferred = false
-    if shrink_curve_table_size_gate {
+    if options.shrink_curve_table_size_gate {
         require_remaining(reader, U8_BYTES,
             "UCurveTable CurveTableMode byte is truncated")?
         mode = reader.read_u8()?
@@ -782,27 +803,25 @@ pub fn decode_curve_table_prefix(swapped: bool, data: [u8], shrink_curve_table_s
 }
 
 /// Encodes the UCurveTable NumRows prefix and optional mode byte.
-pub fn encode_curve_table_prefix(swapped: bool, prefix: CurveTablePrefix,
-    shrink_curve_table_size_gate: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+pub fn CurveTablePrefix.encode(prefix: CurveTablePrefix, options: CurveTableOptions)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
     if prefix.num_rows < 0 {
         fail audio_error(.InvalidArgument, "UCurveTable NumRows is negative", 0)
     }
     if prefix.mode > CURVE_MODE_RICH {
         fail audio_error(.InvalidArgument, "UCurveTable CurveTableMode is invalid", 0)
     }
-    if !shrink_curve_table_size_gate {
+    if !options.shrink_curve_table_size_gate {
         let inferred = if prefix.num_rows > 0 { CURVE_MODE_RICH } else { CURVE_MODE_EMPTY }
         if prefix.mode != inferred {
             fail audio_error(.InvalidArgument,
                 "Pre-ShrinkCurveTableSize mode requires inferred rich/empty value", 0)
         }
     }
-    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(options.byte_swapped)
     writer.write_i32(prefix.num_rows)
-    if shrink_curve_table_size_gate {
+    if options.shrink_curve_table_size_gate {
         writer.write_u8(prefix.mode)
     }
     writer.take_bytes().into_vec()
 }
-
-

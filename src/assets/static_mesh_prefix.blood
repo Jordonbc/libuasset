@@ -119,12 +119,12 @@ pub fn StaticMeshPrefix.decode(swapped: bool, data: [u8],
     require_remaining(reader, PACKAGE_INDEX_BYTES,
         "StaticMesh BodySetup reference is truncated")?
     let body_setup_ref = reader.read_i32()?
-    let nav_collision_ref = if options.has_nav_collision_ref {
+    let nav_collision_ref: Option<i32> = if options.has_nav_collision_ref {
         require_remaining(reader, PACKAGE_INDEX_BYTES,
             "StaticMesh NavCollision reference is truncated")?
-        .Some(reader.read_i32()?)
+        Option.Some(reader.read_i32()?)
     } else {
-        .None
+        Option.None
     }
     require_remaining(reader, GUID_BYTES, "StaticMesh LightingGuid is truncated")?
     let lighting_guid = reader.read_guid()?

@@ -51,6 +51,8 @@ pub fn Reader.from_vec(move bytes: Vec<u8>) -> Reader {
     Reader { bytes, position: 0, byte_swapped: false }
 }
 
+pub fn Reader.into_bytes(move reader: Reader) -> Vec<u8> { reader.bytes }
+
 pub fn Reader.size(reader: Reader) -> u64 { reader.bytes.len() }
 pub fn Reader.position(reader: Reader) -> u64 { reader.position }
 pub fn Reader.remaining(reader: Reader) -> u64 { reader.bytes.len() - reader.position }

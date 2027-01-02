@@ -36,6 +36,7 @@ const OBJECT_KIND_EXPORT: u8 = 2
 
 const DEPENDENCY_CATEGORY_HARD: u32 = 0
 const DEPENDENCY_CATEGORY_SOFT: u32 = 1
+const DEPENDENCY_COUNT_INVALID_CATEGORY: u32 = 0
 
 const EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY: i32 = 32
 
@@ -175,17 +176,13 @@ priv fn write_resolved(mut buffer: [u8], mut out_length: u64, mut message: [u8],
 /// Reads one decoded value node by index from a boxed tree.
 priv fn value_tree_node_at(handle: u64, node_index: u32)
     -> Option<Option<libuasset.property.values.ValueNode>> {
-    let looked = std.hot.try_with_box<DecodedValueTree,
+    std.hot.try_with_box<DecodedValueTree,
         Option<libuasset.property.values.ValueNode>>(handle, { decoded => {
             if node_index.to_u64() >= decoded.tree.nodes.len() {
                 return .None
             }
             .Some(decoded.tree.nodes[node_index.to_u64()].clone())
         } })
-    match looked {
-        .Some(found) => .Some(found)
-        .None => .None
-    }
 }
 
 /// Copies the structural description of one decoded node into C outputs.
@@ -262,7 +259,7 @@ priv fn dependency_category_count(
     if category == DEPENDENCY_CATEGORY_SOFT {
         return names.soft.len().to_u32()
     }
-    0
+    DEPENDENCY_COUNT_INVALID_CATEGORY
 }
 
 /// Returns one projected dependency name for a valid category and in-range index.
@@ -295,18 +292,15 @@ priv struct PropertyInfo {
 /// Parses one export's tagged property frame through the shared property access framing.
 priv fn read_export_property_snapshot(package: libuasset.package.Package, export_index: u32)
     -> Result<libuasset.property.snapshot.PropertySnapshot, libuasset.core.error.Error> {
-    let accessor = match libuasset.world.property_access.open_export_properties(
-        package, export_index.to_u64()) {
-        .Ok(accessor) => accessor
-        .Err(error) => return .Err(error)
-    }
+    let accessor = libuasset.world.property_access.open_export_properties(
+        package, export_index.to_u64())?
     let stream_start = accessor.stream_offset
     let stream_end = stream_start + accessor.stream_length
     let stream_bytes = accessor.payload.view_of()[stream_start..stream_end]
     let limits = libuasset.property.values.ValueDecodeLimits.new()
-    libuasset.property.snapshot.read_property_snapshot(stream_bytes, true, package.names,
-        package.summary.versions.ue4, package.summary.versions.ue5, package.byte_swapped,
-        limits)
+    .Ok(libuasset.property.snapshot.read_property_snapshot(stream_bytes, true,
+        package.names, package.summary.versions.ue4, package.summary.versions.ue5,
+        package.byte_swapped, limits)?)
 }
 
 /// Returns one property entry descriptor or none when the ordinal is out of range.
@@ -520,10 +514,10 @@ pub fn uasset_package_get_metadata(handle: u64, mut out_flags: u32,
     mut message: [u8]) -> u32 {
     let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
         write_bounded(mut message, "Invalid package handle")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     out_flags = package.summary.package_flags
-    out_effective_flags = libuasset.package.effective_package_flags(package)
+    out_effective_flags = package.summary.effective_flags()
     out_ue4 = package.summary.versions.ue4
     out_ue5 = package.summary.versions.ue5
     out_name_count = libuasset.package.name_count(package).to_u32()
@@ -531,10 +525,10 @@ pub fn uasset_package_get_metadata(handle: u64, mut out_flags: u32,
     out_export_count = libuasset.package.export_count(package).to_u32()
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
-        return 16
+        return STATUS_INTERNAL
     }
     write_bounded(mut message, "")
-    0
+    STATUS_OK
 }
 
 /// Looks up a name table entry by exact UTF-8 name text.
@@ -543,7 +537,7 @@ pub fn uasset_package_find_name(handle: u64, name: std.ffi.CStr, mut out_result:
     mut out_index: u32, mut out_match_count: u32, mut message: [u8]) -> u32 {
     let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
         write_bounded(mut message, "Invalid package handle")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     let match_result = libuasset.package.find_name(package, read_cstr(name))
     out_result = if match_result.match_count == 0 {
@@ -559,10 +553,10 @@ pub fn uasset_package_find_name(handle: u64, name: std.ffi.CStr, mut out_result:
     }
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
-        return 16
+        return STATUS_INTERNAL
     }
     write_bounded(mut message, "")
-    0
+    STATUS_OK
 }
 
 /// Resolves one name table entry into a caller-provided NUL-terminated buffer.
@@ -571,22 +565,22 @@ pub fn uasset_package_name_at(handle: u64, index: u32, mut buffer: [u8],
     mut out_length: u64, mut message: [u8]) -> u32 {
     let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
         write_bounded(mut message, "Invalid package handle")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     let resolved_result = libuasset.package.name_at(package, index.to_u64())
     let .Ok(resolved) = resolved_result else {
         let _ignored = put_package(handle, move package)
         write_bounded(mut message, "Name index is outside name table")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     out_length = resolved.len()
     write_bounded(mut buffer, resolved)
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during query")
-        return 16
+        return STATUS_INTERNAL
     }
     write_bounded(mut message, "")
-    0
+    STATUS_OK
 }
 
 /// Serializes a package into a caller-provided buffer.
@@ -595,19 +589,19 @@ pub fn uasset_package_write_memory(handle: u64, mut buffer: [u8], mut out_size: 
     mut message: [u8]) -> u32 {
     let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
         write_bounded(mut message, "Invalid package handle")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     let written_result = libuasset.package.write_package_memory(package,
         libuasset.package.WriteOptions.new())
     let .Ok(written) = written_result else {
         let _ignored = put_package(handle, move package)
         write_bounded(mut message, "Package serialization failed")
-        return 16
+        return STATUS_INTERNAL
     }
     if written.len() > buffer.len() {
         let _ignored = put_package(handle, move package)
         write_bounded(mut message, "Output buffer is too small")
-        return 1
+        return STATUS_INVALID_ARGUMENT
     }
     out_size = written.len()
     let at = 0
@@ -617,10 +611,10 @@ pub fn uasset_package_write_memory(handle: u64, mut buffer: [u8], mut out_size: 
     }
     if !put_package(handle, move package) {
         write_bounded(mut message, "Package handle changed during write")
-        return 16
+        return STATUS_INTERNAL
     }
     write_bounded(mut message, "")
-    0
+    STATUS_OK
 }
 
 /// Validates an open package, optionally checking its SavedHash.

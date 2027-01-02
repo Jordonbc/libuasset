@@ -18,64 +18,15 @@ const SPARSE_STRUCT_SERIALIZATION_VERSION: i32 = 33
 const USER_STRUCT_DEFAULT_INSTANCE_FRAMEWORK_VERSION: i32 = 32
 
 /// Caller-supplied native-tail and status gates mirroring C++ ObjectGateContext.
-@derive(Copy, Eq, Show)
-pub enum ObjectDecodeContext {
-    Default
-    Gates {
-        legacy_regenerating_on_load: bool,
-        sparse_class_data_serializable: bool,
-        sparse_class_data_cooked: bool,
-        sparse_class_data_skipped: bool,
-        sparse_class_data_struct_unavailable: bool,
-        user_defined_struct_status_up_to_date: bool,
-        user_defined_struct_cdo_or_duplicate: bool,
-    }
-}
-
-pub fn ObjectDecodeContext.legacy_regenerating_on_load(context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { legacy_regenerating_on_load, .. } => legacy_regenerating_on_load
-    }
-}
-pub fn ObjectDecodeContext.sparse_class_data_serializable(context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { sparse_class_data_serializable, .. } => sparse_class_data_serializable
-    }
-}
-pub fn ObjectDecodeContext.sparse_class_data_cooked(context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { sparse_class_data_cooked, .. } => sparse_class_data_cooked
-    }
-}
-pub fn ObjectDecodeContext.sparse_class_data_skipped(context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { sparse_class_data_skipped, .. } => sparse_class_data_skipped
-    }
-}
-pub fn ObjectDecodeContext.sparse_class_data_struct_unavailable(
-    context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { sparse_class_data_struct_unavailable, .. } => sparse_class_data_struct_unavailable
-    }
-}
-pub fn ObjectDecodeContext.user_defined_struct_status_up_to_date(
-    context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { user_defined_struct_status_up_to_date, .. } => user_defined_struct_status_up_to_date
-    }
-}
-pub fn ObjectDecodeContext.user_defined_struct_cdo_or_duplicate(
-    context: ObjectDecodeContext) -> bool {
-    match context {
-        .Default => false
-        .Gates { user_defined_struct_cdo_or_duplicate, .. } => user_defined_struct_cdo_or_duplicate
-    }
+@derive(Copy, Eq)
+pub struct ObjectDecodeContext {
+    pub legacy_regenerating_on_load: bool = false
+    pub sparse_class_data_serializable: bool = false
+    pub sparse_class_data_cooked: bool = false
+    pub sparse_class_data_skipped: bool = false
+    pub sparse_class_data_struct_unavailable: bool = false
+    pub user_defined_struct_status_up_to_date: bool = false
+    pub user_defined_struct_cdo_or_duplicate: bool = false
 }
 
 /// One boolean field discovered in the reflected stream.
@@ -336,6 +287,11 @@ pub fn BlueprintObject.sparse_class_data(object: BlueprintObject) -> SparseClass
 }
 pub fn BlueprintObject.user_struct_data(object: BlueprintObject) -> Option<UserStructData> {
     object.user_struct_data
+}
+
+priv fn entry_index(entries: [libuasset.blueprint.reflected.ReflectedTagEntry],
+    field: libuasset.blueprint.reflected.ReflectedField) -> Option<u64> {
+    libuasset.blueprint.graph.field_entry_index(entries, field)
 }
 
 priv fn blueprint_error(code: libuasset.core.error.ErrorCode, message: str)
@@ -797,7 +753,7 @@ priv fn apply_legacy_core_tail(mut object: BlueprintObject,
         let skeleton_ref = read_tail_reference(package, mut reader, skeleton_offset,
             "Legacy SkeletonGeneratedClass")?
         object.legacy_core_tail.skeleton_generated_class_ref = .Some(skeleton_ref)
-        if skeleton_ref != 0 && !context.legacy_regenerating_on_load() {
+        if skeleton_ref != 0 && !context.legacy_regenerating_on_load {
             let generated_offset = base + reader.position()
             let generated_ref = read_tail_reference(package, mut reader, generated_offset,
                 "Legacy GeneratedClass")?
@@ -814,13 +770,13 @@ priv fn apply_bgc_sparse_tail(mut object: BlueprintObject,
         return
     }
     let base = object.native_tail_offset
-    if context.sparse_class_data_skipped() {
+    if context.sparse_class_data_skipped {
         object.sparse_class_data.skipped = true
         return
     }
     if format.ue5_main_stream_version >= SPARSE_STRUCT_SERIALIZATION_VERSION {
         if object.trailing_bytes.len() == 0 {
-            if context.sparse_class_data_struct_unavailable() {
+            if context.sparse_class_data_struct_unavailable {
                 object.sparse_class_data.struct_unavailable = true
                 object.sparse_class_data.skipped = true
             }
@@ -833,7 +789,7 @@ priv fn apply_bgc_sparse_tail(mut object: BlueprintObject,
             "SparseClassDataStruct")?
         object.sparse_class_data.sparse_class_struct_ref = .Some(struct_ref)
         object.native_tail_consumed = reader.position()
-        if context.sparse_class_data_struct_unavailable() {
+        if context.sparse_class_data_struct_unavailable {
             object.sparse_class_data.struct_unavailable = true
             object.sparse_class_data.skipped = true
             return
@@ -842,8 +798,8 @@ priv fn apply_bgc_sparse_tail(mut object: BlueprintObject,
             object.sparse_class_data.skipped = true
             return
         }
-        let block_condition = context.sparse_class_data_serializable() ||
-            context.sparse_class_data_cooked()
+        let block_condition = context.sparse_class_data_serializable ||
+            context.sparse_class_data_cooked
         if block_condition && reader.remaining() != 0 {
             object.sparse_class_data.data = .Some(
                 (base + object.native_tail_consumed, reader.remaining()))
@@ -851,13 +807,13 @@ priv fn apply_bgc_sparse_tail(mut object: BlueprintObject,
         }
         return
     }
-    if context.sparse_class_data_struct_unavailable() {
+    if context.sparse_class_data_struct_unavailable {
         object.sparse_class_data.struct_unavailable = true
         object.sparse_class_data.skipped = true
         return
     }
-    let block_condition = context.sparse_class_data_serializable() ||
-        context.sparse_class_data_cooked()
+    let block_condition = context.sparse_class_data_serializable ||
+        context.sparse_class_data_cooked
     if block_condition && object.trailing_bytes.len() != 0 {
         object.sparse_class_data.data = .Some((base, object.trailing_bytes.len()))
         object.native_tail_consumed = object.trailing_bytes.len()
@@ -868,14 +824,13 @@ priv fn apply_user_struct_data_gate(mut object: BlueprintObject,
     format: libuasset.blueprint.format.BlueprintFormat, context: ObjectDecodeContext)
     -> () fails { libuasset.core.error.Error } {
     if object.kind != .UserDefinedStruct { return }
-    let index = libuasset.blueprint.graph.field_entry_index(object.entries.view_of(),
-        .UserStructData) ?? return
+    let index = entry_index(object.entries.view_of(), .UserStructData) ?? return
     let entry = object.entries[index]
     let offset = object.stream_offset + entry.tag.value_offset
     let size = entry.tag.value_size
     let gate = format.framework_object_version >= USER_STRUCT_DEFAULT_INSTANCE_FRAMEWORK_VERSION &&
-        context.user_defined_struct_status_up_to_date() &&
-        !context.user_defined_struct_cdo_or_duplicate()
+        context.user_defined_struct_status_up_to_date &&
+        !context.user_defined_struct_cdo_or_duplicate
     let state = UserStructData { offset, size, gate_satisfied: gate, skipped: !gate }
     object.user_struct_data = .Some(state)
     if !gate {

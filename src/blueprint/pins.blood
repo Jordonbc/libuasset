@@ -8,10 +8,8 @@ namespace libuasset.blueprint.pins
 const SECTION: str = "blueprint"
 const PIN_SECTION: str = "blueprint-pin"
 
-/// FileVersionUE4 threshold for FSimpleMemberReference in FEdGraphPinType.
-pub const UE4_MEMBER_REFERENCE_IN_PIN_TYPE: i32 = 355
-/// FileVersionUE4 threshold for bIsConst in FEdGraphPinType.
-pub const UE4_SERIALIZE_PIN_TYPE_CONST: i32 = 456
+/// FileVersionUE4 threshold for FEdGraphTerminalType bIsUObjectWrapper.
+pub const UE4_TERMINAL_UOBJECT_WRAPPER: i32 = 505
 /// FileVersionUE4::ADDED_SOFT_OBJECT_PATH legacy category fixup gate.
 pub const UE4_ADDED_SOFT_OBJECT_PATH: i32 = 514
 
@@ -32,7 +30,6 @@ pub const CONTAINER_NONE: u8 = 0
 pub const CONTAINER_ARRAY: u8 = 1
 pub const CONTAINER_SET: u8 = 2
 pub const CONTAINER_MAP: u8 = 3
-const MAX_CONTAINER_TYPE: u8 = CONTAINER_MAP
 
 /// Persistent editor-only UEdGraphPin Flags bits (transacting bits 8..10 excluded).
 pub const PERSISTENT_PIN_FLAG_MASK: u32 = 0xFF
@@ -119,37 +116,51 @@ pub fn PinFlags.contains(flags: PinFlags, mask: u32) -> bool {
     flags.raw & mask == mask
 }
 
-/// Category/subcategory field: FName reference when the format stores FNames,
-/// otherwise the inline text read from the wire.
-pub struct PinNameField {
-    pub ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub text: str = ""
-    pub is_fname: bool = false
+/// Category/subcategory field: FName reference or inline text, never both.
+@derive(Eq, Show)
+pub enum PinNameField {
+    FName(libuasset.format.binary.NameRef)
+    Text(str)
+}
+
+pub fn PinNameField.text(field: PinNameField) -> str {
+    match field {
+        .FName(_) => ""
+        .Text(value) => value
+    }
+}
+
+pub fn PinNameField.is_fname(field: PinNameField) -> bool {
+    field is .FName(_)
 }
 
 /// FEdGraphTerminalType (PinValueType) inline record.
 pub struct TerminalType {
-    pub category: PinNameField = PinNameField {}
-    pub sub_category: PinNameField = PinNameField {}
+    pub category: PinNameField = .Text("")
+    pub sub_category: PinNameField = .Text("")
     pub sub_category_object: i32 = 0
     pub is_const: bool = false
     pub is_weak_pointer: bool = false
     pub is_uobject_wrapper: bool = false
 }
 
+/// Optional FSimpleMemberReference payload of FEdGraphPinType.
+pub struct PinMemberReference {
+    pub member_parent: i32 = 0
+    pub member_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub member_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+}
+
 /// FEdGraphPinType custom record.
 pub struct PinType {
-    pub category: PinNameField = PinNameField {}
-    pub sub_category: PinNameField = PinNameField {}
+    pub category: PinNameField = .Text("")
+    pub sub_category: PinNameField = .Text("")
     pub sub_category_object: i32 = 0
     pub container_type: PinContainerType = .None
     pub terminal: Option<TerminalType> = .None
     pub is_reference: bool = false
     pub is_weak_pointer: bool = false
-    pub member_parent: i32 = 0
-    pub member_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub member_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
-    pub has_member_reference: bool = false
+    pub member_reference: Option<PinMemberReference> = .None
     pub is_const: bool = false
     pub is_uobject_wrapper: bool = false
     pub is_single_precision: bool = false
@@ -157,16 +168,31 @@ pub struct PinType {
 
 /// Pin reference: null or owning node package index plus pin GUID.
 @derive(Copy, Eq, Show)
-pub struct PinRef {
-    pub is_null: bool = true
-    pub owning_node: i32 = 0
-    pub pin_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+pub enum PinRef {
+    Null
+    Record { owning_node: i32, pin_guid: libuasset.format.binary.Guid }
 }
 
-pub fn PinRef.null() -> PinRef { PinRef {} }
+pub fn PinRef.null() -> PinRef { .Null }
 
 pub fn PinRef.record(owning_node: i32, pin_guid: libuasset.format.binary.Guid) -> PinRef {
-    PinRef { is_null: false, owning_node, pin_guid }
+    .Record { owning_node, pin_guid }
+}
+
+pub fn PinRef.is_null(reference: PinRef) -> bool { reference is .Null }
+
+pub fn PinRef.owning_node(reference: PinRef) -> i32 {
+    match reference {
+        .Null => 0
+        .Record { owning_node, .. } => owning_node
+    }
+}
+
+pub fn PinRef.pin_guid(reference: PinRef) -> libuasset.format.binary.Guid {
+    match reference {
+        .Null => libuasset.format.binary.Guid {}
+        .Record { pin_guid, .. } => pin_guid
+    }
 }
 
 /// Native editor-only FText record (flags, history, Base/None payload).
@@ -180,12 +206,20 @@ pub struct PinText {
         libuasset.property.ftext.FTextNoneFields {}
 }
 
+/// Editor-only fields of UEdGraphPin, grouped by their wire presence gate.
+pub struct PinEditorOnly {
+    pub friendly_name: PinText = PinText {}
+    pub persistent_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub flags: PinFlags = PinFlags {}
+}
+
 /// UEdGraphPin custom-native body.
 pub struct Pin {
     pub owning_node: i32 = 0
     pub pin_id: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
-    pub pin_name: PinNameField = PinNameField {}
-    pub friendly_name: Option<PinText> = .None
+    pub pin_name: PinNameField = .Text("")
+    /// Present when the format carries editor-only data.
+    pub editor_only: Option<PinEditorOnly> = .None
     pub source_index: Option<i32> = .None
     pub tool_tip: str = ""
     pub direction: PinDirection = .Input
@@ -196,22 +230,41 @@ pub struct Pin {
     pub default_text_value: PinText = PinText {}
     pub linked_to: Vec<PinRef> = []
     pub sub_pins: Vec<PinRef> = []
-    pub parent_pin: PinRef = PinRef {}
-    pub reference_pass_through: PinRef = PinRef {}
-    pub persistent_guid: Option<libuasset.format.binary.Guid> = .None
-    pub flags: Option<PinFlags> = .None
+    pub parent_pin: PinRef = .Null
+    pub reference_pass_through: PinRef = .Null
 }
 
 /// One entry of the owning-node optimized Pins array.
-pub struct PinArrayEntry {
-    pub is_null: bool = true
-    pub pin: Pin = Pin {}
+pub enum PinArrayEntry {
+    Null
+    Pin(Pin)
+}
+
+pub fn PinArrayEntry.pin_linked_to(entry: PinArrayEntry) -> [PinRef] {
+    match entry {
+        .Null => []
+        .Pin(pin) => pin.linked_to
+    }
+}
+
+pub fn PinArrayEntry.push_pin_link(mut entry: PinArrayEntry, reference: PinRef) {
+    match entry {
+        .Null => ()
+        .Pin(pin) => pin.linked_to.push(reference)
+    }
+}
+
+pub fn PinArrayEntry.replace_pin_links(mut entry: PinArrayEntry, links: Vec<PinRef>) {
+    match entry {
+        .Null => ()
+        .Pin(pin) => { pin.linked_to = links }
+    }
 }
 
 /// Version gates mirroring blueprint_pin_layout.h.
 pub fn normalized_pin_category(stored: str, format: libuasset.blueprint.format.BlueprintFormat)
     -> str {
-    if !libuasset.blueprint.format.blueprint_pins_use_real_numbers(format) {
+    if !format.blueprint_pins_use_real_numbers() {
         if stored == CATEGORY_DOUBLE { return CATEGORY_REAL }
         if stored == CATEGORY_FLOAT { return CATEGORY_DOUBLE }
     }
@@ -236,29 +289,6 @@ priv fn invalid(message: str) -> libuasset.core.error.Error {
     libuasset.core.error.Error.new(.InvalidArgument, message).with_section(PIN_SECTION)
 }
 
-priv fn check_minimum_ue4(format: libuasset.blueprint.format.BlueprintFormat) -> bool {
-    format.file_version_ue4 >= libuasset.blueprint.format.MIN_SUPPORTED_UE4_VERSION
-}
-
-priv fn ensure_minimum_ue4(format: libuasset.blueprint.format.BlueprintFormat)
-    -> () fails { libuasset.core.error.Error } {
-    if !check_minimum_ue4(format) {
-        fail unsupported("Blueprint pin layout before UE4 324 is unsupported")
-    }
-}
-
-pub fn pin_has_member_reference(format: libuasset.blueprint.format.BlueprintFormat) -> bool {
-    format.file_version_ue4 >= UE4_MEMBER_REFERENCE_IN_PIN_TYPE
-}
-
-pub fn pin_has_const(format: libuasset.blueprint.format.BlueprintFormat) -> bool {
-    format.file_version_ue4 >= UE4_SERIALIZE_PIN_TYPE_CONST
-}
-
-pub fn pin_has_single_precision(format: libuasset.blueprint.format.BlueprintFormat) -> bool {
-    libuasset.blueprint.format.serialize_float_pin_default_values_as_single_precision(format)
-}
-
 priv fn read_bool32(mut reader: libuasset.format.binary.Reader, field: str)
     -> bool fails { libuasset.core.error.Error } {
     let offset = reader.position()
@@ -276,20 +306,21 @@ priv fn write_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
 priv fn read_name_field(mut reader: libuasset.format.binary.Reader,
     format: libuasset.blueprint.format.BlueprintFormat, field: str)
     -> PinNameField fails { libuasset.core.error.Error } {
-    if libuasset.blueprint.format.pins_store_fname(format) {
-        let reference = reader.read_fname()?
-        return PinNameField { ref: reference, text: "", is_fname: true }
+    if format.pins_store_fname() {
+        return .FName(reader.read_fname()?)
     }
     // shortcut: legacy FString pin names only support ASCII/UTF-8, see read_archive_fstring.
-    let text = reader.read_fstring()?
-    PinNameField { text, is_fname: false }
+    .Text(reader.read_fstring()?)
 }
 
 priv fn write_name_field(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, field: PinNameField, name: str)
     -> () fails { libuasset.core.error.Error } {
-    if libuasset.blueprint.format.pins_store_fname(format) {
-        writer.write_fname(field.ref)
+    if format.pins_store_fname() {
+        match field {
+            .FName(reference) => writer.write_fname(reference)
+            .Text(text) => writer.write_fname(libuasset.format.binary.NameRef {})
+        }
         return
     }
     writer.write_fstring(name)?
@@ -380,11 +411,13 @@ priv fn read_terminal(mut reader: libuasset.format.binary.Reader,
     let sub_category_object = reader.read_i32()?
     let is_const = read_bool32(mut reader, "bTerminalIsConst")?
     let is_weak_pointer = read_bool32(mut reader, "bTerminalIsWeakPointer")?
-    let is_uobject_wrapper = if libuasset.blueprint.format.pin_type_includes_uobject_wrapper(format) {
-        read_bool32(mut reader, "bTerminalIsUObjectWrapper")?
-    } else {
-        false
-    }
+    let is_uobject_wrapper =
+        if format.file_version_ue4 >= UE4_TERMINAL_UOBJECT_WRAPPER &&
+            format.pin_type_includes_uobject_wrapper() {
+            read_bool32(mut reader, "bTerminalIsUObjectWrapper")?
+        } else {
+            false
+        }
     TerminalType {
         category, sub_category, sub_category_object, is_const, is_weak_pointer, is_uobject_wrapper
     }
@@ -393,12 +426,13 @@ priv fn read_terminal(mut reader: libuasset.format.binary.Reader,
 priv fn write_terminal(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, terminal: TerminalType)
     -> () fails { libuasset.core.error.Error } {
-    let terminal_gate = libuasset.blueprint.format.pin_type_includes_uobject_wrapper(format)
+    let terminal_gate = format.file_version_ue4 >= UE4_TERMINAL_UOBJECT_WRAPPER &&
+        format.pin_type_includes_uobject_wrapper()
     if !terminal_gate && terminal.is_uobject_wrapper {
         fail unsupported("bTerminalIsUObjectWrapper is outside the selected format gate")
     }
-    write_name_field(mut writer, format, terminal.category, terminal.category.text)?
-    write_name_field(mut writer, format, terminal.sub_category, terminal.sub_category.text)?
+    write_name_field(mut writer, format, terminal.category, terminal.category.text())?
+    write_name_field(mut writer, format, terminal.sub_category, terminal.sub_category.text())?
     writer.write_i32(terminal.sub_category_object)
     write_bool32(mut writer, terminal.is_const)
     write_bool32(mut writer, terminal.is_weak_pointer)
@@ -412,7 +446,7 @@ pub fn read_terminal_type(mut reader: libuasset.format.binary.Reader,
     format: libuasset.blueprint.format.BlueprintFormat)
     -> Result<TerminalType, libuasset.core.error.Error> {
     try {
-        ensure_minimum_ue4(format)?
+        format.ensure_minimum_ue4()?
         .Ok(read_terminal(mut reader, format)?)
     } catch {
         error => .Err(error)
@@ -423,7 +457,7 @@ pub fn read_terminal_type(mut reader: libuasset.format.binary.Reader,
 pub fn write_terminal_type(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, terminal: TerminalType)
     -> () fails { libuasset.core.error.Error } {
-    ensure_minimum_ue4(format)?
+    format.ensure_minimum_ue4()?
     write_terminal(mut writer, format, terminal)?
 }
 
@@ -432,12 +466,12 @@ pub fn read_pin_type(mut reader: libuasset.format.binary.Reader,
     format: libuasset.blueprint.format.BlueprintFormat)
     -> Result<PinType, libuasset.core.error.Error> {
     try {
-        ensure_minimum_ue4(format)?
+        format.ensure_minimum_ue4()?
         let category = read_name_field(mut reader, format, "PinCategory")?
         let sub_category = read_name_field(mut reader, format, "PinSubCategory")?
         let sub_category_object = reader.read_i32()?
         let output = PinType { category, sub_category, sub_category_object }
-        if libuasset.blueprint.format.pin_container_type(format) {
+        if format.pin_container_type() {
             let offset = reader.position()
             let raw_container = reader.read_u8()?
             let container = match container_from_wire(raw_container) {
@@ -448,7 +482,7 @@ pub fn read_pin_type(mut reader: libuasset.format.binary.Reader,
             if container == .Map {
                 output.terminal = .Some(read_terminal(mut reader, format)?)
             }
-        } else if libuasset.blueprint.format.advanced_container_support(format) {
+        } else if format.advanced_container_support() {
             let is_map = read_bool32(mut reader, "bIsMap")?
             if is_map {
                 output.terminal = .Some(read_terminal(mut reader, format)?)
@@ -470,19 +504,20 @@ pub fn read_pin_type(mut reader: libuasset.format.binary.Reader,
         }
         output.is_reference = read_bool32(mut reader, "bIsReference")?
         output.is_weak_pointer = read_bool32(mut reader, "bIsWeakPointer")?
-        if pin_has_member_reference(format) {
-            output.has_member_reference = true
-            output.member_parent = reader.read_i32()?
-            output.member_name = reader.read_fname()?
-            output.member_guid = reader.read_guid()?
+        if format.pin_has_member_reference() {
+            output.member_reference = .Some(PinMemberReference {
+                member_parent: reader.read_i32()?,
+                member_name: reader.read_fname()?,
+                member_guid: reader.read_guid()?,
+            })
         }
-        if pin_has_const(format) {
+        if format.pin_has_const() {
             output.is_const = read_bool32(mut reader, "bIsConst")?
         }
-        if libuasset.blueprint.format.pin_type_includes_uobject_wrapper(format) {
+        if format.pin_type_includes_uobject_wrapper() {
             output.is_uobject_wrapper = read_bool32(mut reader, "bIsUObjectWrapper")?
         }
-        if pin_has_single_precision(format) {
+        if format.pin_has_single_precision() {
             output.is_single_precision = read_bool32(mut reader, "bSerializeAsSinglePrecisionFloat")?
         }
         .Ok(output)
@@ -495,34 +530,33 @@ pub fn read_pin_type(mut reader: libuasset.format.binary.Reader,
 pub fn write_pin_type(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, pin_type: PinType)
     -> () fails { libuasset.core.error.Error } {
-    ensure_minimum_ue4(format)?
-    if pin_type.terminal is .Some(terminal) && pin_type.container_type != .Map {
+    format.ensure_minimum_ue4()?
+    if pin_type.terminal is .Some(_) && pin_type.container_type != .Map {
         fail invalid("PinType terminal type requires a Map container")
     }
-    if !pin_has_const(format) && pin_type.is_const {
+    if !format.pin_has_const() && pin_type.is_const {
         fail unsupported("bIsConst is outside the selected format gate")
     }
-    if !libuasset.blueprint.format.pin_type_includes_uobject_wrapper(format) &&
-        pin_type.is_uobject_wrapper {
+    if !format.pin_type_includes_uobject_wrapper() && pin_type.is_uobject_wrapper {
         fail unsupported("bIsUObjectWrapper is outside the selected format gate")
     }
-    if !pin_has_single_precision(format) && pin_type.is_single_precision {
+    if !format.pin_has_single_precision() && pin_type.is_single_precision {
         fail unsupported("bSerializeAsSinglePrecisionFloat is outside the selected format gate")
     }
-    if !libuasset.blueprint.format.pin_container_type(format) &&
-        !libuasset.blueprint.format.advanced_container_support(format) &&
+    if !format.pin_container_type() &&
+        !format.advanced_container_support() &&
         pin_type.container_type != .None && pin_type.container_type != .Array {
         fail unsupported("Pre-AdvancedContainerSupport formats cannot encode Set/Map container types")
     }
-    write_name_field(mut writer, format, pin_type.category, pin_type.category.text)?
-    write_name_field(mut writer, format, pin_type.sub_category, pin_type.sub_category.text)?
+    write_name_field(mut writer, format, pin_type.category, pin_type.category.text())?
+    write_name_field(mut writer, format, pin_type.sub_category, pin_type.sub_category.text())?
     writer.write_i32(pin_type.sub_category_object)
-    if libuasset.blueprint.format.pin_container_type(format) {
+    if format.pin_container_type() {
         writer.write_u8(container_to_wire(pin_type.container_type))
         if pin_type.container_type == .Map {
             write_terminal(mut writer, format, pin_type.terminal ?? TerminalType {})?
         }
-    } else if libuasset.blueprint.format.advanced_container_support(format) {
+    } else if format.advanced_container_support() {
         let is_map = pin_type.container_type == .Map
         write_bool32(mut writer, is_map)
         if is_map {
@@ -535,32 +569,31 @@ pub fn write_pin_type(mut writer: libuasset.format.binary.Writer,
     }
     write_bool32(mut writer, pin_type.is_reference)
     write_bool32(mut writer, pin_type.is_weak_pointer)
-    if pin_has_member_reference(format) {
-        writer.write_i32(pin_type.member_parent)
-        writer.write_fname(pin_type.member_name)
-        writer.write_guid(pin_type.member_guid)
+    if format.pin_has_member_reference() {
+        let member = pin_type.member_reference ?? PinMemberReference {}
+        writer.write_i32(member.member_parent)
+        writer.write_fname(member.member_name)
+        writer.write_guid(member.member_guid)
     }
-    if pin_has_const(format) {
+    if format.pin_has_const() {
         write_bool32(mut writer, pin_type.is_const)
     }
-    if libuasset.blueprint.format.pin_type_includes_uobject_wrapper(format) {
+    if format.pin_type_includes_uobject_wrapper() {
         write_bool32(mut writer, pin_type.is_uobject_wrapper)
     }
-    if pin_has_single_precision(format) {
+    if format.pin_has_single_precision() {
         write_bool32(mut writer, pin_type.is_single_precision)
     }
 }
 
-priv fn read_pin_ref_body(mut reader: libuasset.format.binary.Reader)
-    -> PinRef fails { libuasset.core.error.Error } {
-    let owning_node = reader.read_i32()?
-    let pin_guid = reader.read_guid()?
-    PinRef { is_null: false, owning_node, pin_guid }
-}
-
 priv fn write_pin_ref_body(mut writer: libuasset.format.binary.Writer, reference: PinRef) {
-    writer.write_i32(reference.owning_node)
-    writer.write_guid(reference.pin_guid)
+    match reference {
+        .Null => ()
+        .Record { owning_node, pin_guid } => {
+            writer.write_i32(owning_node)
+            writer.write_guid(pin_guid)
+        }
+    }
 }
 
 // shortcut: package indices and FName refs are kept raw; table validation belongs
@@ -571,9 +604,11 @@ pub fn read_pin_ref(mut reader: libuasset.format.binary.Reader)
     try {
         let is_null = read_bool32(mut reader, "bNullPtr")?
         if is_null {
-            return .Ok(PinRef.null())
+            return .Ok(.Null)
         }
-        .Ok(read_pin_ref_body(mut reader)?)
+        let owning_node = reader.read_i32()?
+        let pin_guid = reader.read_guid()?
+        .Ok(.Record { owning_node, pin_guid })
     } catch {
         error => .Err(error)
     }
@@ -581,12 +616,13 @@ pub fn read_pin_ref(mut reader: libuasset.format.binary.Reader)
 
 /// Writes one pin reference.
 pub fn write_pin_ref(mut writer: libuasset.format.binary.Writer, reference: PinRef) {
-    if reference.is_null {
-        writer.write_u32(BOOL32_TRUE)
-        return
+    match reference {
+        .Null => writer.write_u32(BOOL32_TRUE)
+        .Record { .. } => {
+            writer.write_u32(BOOL32_FALSE)
+            write_pin_ref_body(mut writer, reference)
+        }
     }
-    writer.write_u32(BOOL32_FALSE)
-    write_pin_ref_body(mut writer, reference)
 }
 
 /// Reads a pin reference array bounded by MAX_PIN_REF_ENTRIES.
@@ -632,17 +668,20 @@ pub fn read_pin(mut reader: libuasset.format.binary.Reader,
     format: libuasset.blueprint.format.BlueprintFormat)
     -> Result<Pin, libuasset.core.error.Error> {
     try {
-        ensure_minimum_ue4(format)?
+        format.ensure_minimum_ue4()?
         let owning_node = reader.read_i32()?
         let pin_id = reader.read_guid()?
         let pin_name = read_name_field(mut reader, format, "PinName")?
-        let editor_only = libuasset.blueprint.format.pin_has_editor_only_data(format)
-        let friendly_name: Option<PinText> = if editor_only {
-            .Some(read_pin_text(mut reader)?)
+        let editor_only = if format.pin_has_editor_only_data() {
+            .Some(PinEditorOnly {
+                friendly_name: read_pin_text(mut reader)?,
+                persistent_guid: reader.read_guid()?,
+                flags: PinFlags { raw: reader.read_u32()? },
+            })
         } else {
             .None
         }
-        let source_index: Option<i32> = if libuasset.blueprint.format.edgraph_pin_source_index(format) {
+        let source_index = if format.edgraph_pin_source_index() {
             .Some(reader.read_i32()?)
         } else {
             .None
@@ -658,21 +697,10 @@ pub fn read_pin(mut reader: libuasset.format.binary.Reader,
         let sub_pins = read_pin_ref_list(mut reader)?
         let parent_pin = read_pin_ref(mut reader)?
         let reference_pass_through = read_pin_ref(mut reader)?
-        let persistent_guid: Option<libuasset.format.binary.Guid> = if editor_only {
-            .Some(reader.read_guid()?)
-        } else {
-            .None
-        }
-        let flags: Option<PinFlags> = if editor_only {
-            .Some(PinFlags { raw: reader.read_u32()? })
-        } else {
-            .None
-        }
         .Ok(Pin {
-            owning_node, pin_id, pin_name, friendly_name, source_index, tool_tip, direction,
+            owning_node, pin_id, pin_name, editor_only, source_index, tool_tip, direction,
             pin_type, default_value, autogenerated_default_value, default_object,
             default_text_value, linked_to, sub_pins, parent_pin, reference_pass_through,
-            persistent_guid, flags,
         })
     } catch {
         error => .Err(error)
@@ -683,36 +711,38 @@ pub fn read_pin(mut reader: libuasset.format.binary.Reader,
 pub fn write_pin(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, pin: Pin)
     -> () fails { libuasset.core.error.Error } {
-    ensure_minimum_ue4(format)?
-    let use_fname = libuasset.blueprint.format.pins_store_fname(format)
-    let editor_only = libuasset.blueprint.format.pin_has_editor_only_data(format)
+    format.ensure_minimum_ue4()?
+    let use_fname = format.pins_store_fname()
+    let editor_only = format.pin_has_editor_only_data()
     if editor_only {
-        if pin.flags is .Some(existing_flags) &&
-            existing_flags.raw & ~PERSISTENT_PIN_FLAG_MASK != 0 {
+        if pin.editor_only is .Some(existing) &&
+            existing.flags.raw & ~PERSISTENT_PIN_FLAG_MASK != 0 {
             fail invalid("Pin Flags contain transacting-only or unknown bits")
         }
-        if pin.friendly_name is .Some(friendly) {
-            validate_pin_text(friendly, "PinFriendlyName")?
+        if pin.editor_only is .Some(existing) {
+            validate_pin_text(existing.friendly_name, "PinFriendlyName")?
         }
-    } else if pin.flags is .Some(existing_flags) && existing_flags.raw != 0 {
+    } else if pin.editor_only is .Some(existing) && existing.flags.raw != 0 {
         fail unsupported("Pin Flags require the format editor-only data gate")
     }
     validate_pin_text(pin.default_text_value, "DefaultTextValue")?
     writer.write_i32(pin.owning_node)
     writer.write_guid(pin.pin_id)
     if use_fname {
-        writer.write_fname(pin.pin_name.ref)
+        match pin.pin_name {
+            .FName(reference) => writer.write_fname(reference)
+            .Text(_) => writer.write_fname(libuasset.format.binary.NameRef {})
+        }
     } else {
-        writer.write_fstring(pin.pin_name.text)?
+        writer.write_fstring(pin.pin_name.text())?
     }
     if editor_only {
-        if pin.friendly_name is .Some(friendly) {
-            write_pin_text(mut writer, friendly)?
-        } else {
-            write_pin_text(mut writer, PinText {})?
-        }
+        let existing = pin.editor_only ?? PinEditorOnly {}
+        write_pin_text(mut writer, existing.friendly_name)?
+        writer.write_guid(existing.persistent_guid)
+        writer.write_u32(existing.flags.raw)
     }
-    if libuasset.blueprint.format.edgraph_pin_source_index(format) {
+    if format.edgraph_pin_source_index() {
         writer.write_i32(pin.source_index ?? DEFAULT_SOURCE_INDEX)
     }
     writer.write_fstring(pin.tool_tip)?
@@ -726,14 +756,6 @@ pub fn write_pin(mut writer: libuasset.format.binary.Writer,
     write_pin_ref_list(mut writer, pin.sub_pins)?
     write_pin_ref(mut writer, pin.parent_pin)
     write_pin_ref(mut writer, pin.reference_pass_through)
-    if editor_only {
-        writer.write_guid(pin.persistent_guid ?? libuasset.format.binary.Guid {})
-        if pin.flags is .Some(existing_flags) {
-            writer.write_u32(existing_flags.raw)
-        } else {
-            writer.write_u32(DEFAULT_PIN_FLAGS)
-        }
-    }
 }
 
 /// Reads the owning-node optimized Pins array.
@@ -741,10 +763,10 @@ pub fn read_pin_array(mut reader: libuasset.format.binary.Reader,
     format: libuasset.blueprint.format.BlueprintFormat)
     -> Result<Vec<PinArrayEntry>, libuasset.core.error.Error> {
     try {
-        if !libuasset.blueprint.format.pins_optimized(format) {
+        if !format.pins_optimized() {
             fail unsupported("UEdGraphNode Pins array before EdGraphPinOptimized is unsupported")
         }
-        ensure_minimum_ue4(format)?
+        format.ensure_minimum_ue4()?
         let count_offset = reader.position()
         let count = reader.read_i32()?
         if count < 0 {
@@ -762,7 +784,7 @@ pub fn read_pin_array(mut reader: libuasset.format.binary.Reader,
             let header_offset = reader.position()
             let is_null = read_bool32(mut reader, "bNullPtr")?
             if is_null {
-                entries.push(PinArrayEntry { is_null: true })
+                entries.push(.Null)
                 continue
             }
             let owning_node = reader.read_i32()?
@@ -772,7 +794,7 @@ pub fn read_pin_array(mut reader: libuasset.format.binary.Reader,
                 fail malformed("Pin array reference header does not match its pin body",
                     header_offset)
             }
-            entries.push(PinArrayEntry { is_null: false, pin: body })
+            entries.push(.Pin(body))
         }
         .Ok(entries)
     } catch {
@@ -784,22 +806,23 @@ pub fn read_pin_array(mut reader: libuasset.format.binary.Reader,
 pub fn write_pin_array(mut writer: libuasset.format.binary.Writer,
     format: libuasset.blueprint.format.BlueprintFormat, entries: [PinArrayEntry])
     -> () fails { libuasset.core.error.Error } {
-    if !libuasset.blueprint.format.pins_optimized(format) {
+    if !format.pins_optimized() {
         fail unsupported("UEdGraphNode Pins array before EdGraphPinOptimized is unsupported")
     }
-    ensure_minimum_ue4(format)?
+    format.ensure_minimum_ue4()?
     if entries.len() > MAX_PIN_ENTRIES {
         fail unsupported("Pin array exceeds the 65536-entry cap")
     }
     writer.write_i32(entries.len().to_i32())
     for entry in entries {
-        if entry.is_null {
-            writer.write_u32(BOOL32_TRUE)
-            continue
+        match entry {
+            .Null => writer.write_u32(BOOL32_TRUE)
+            .Pin(pin) => {
+                writer.write_u32(BOOL32_FALSE)
+                writer.write_i32(pin.owning_node)
+                writer.write_guid(pin.pin_id)
+                write_pin(mut writer, format, pin)?
+            }
         }
-        writer.write_u32(BOOL32_FALSE)
-        writer.write_i32(entry.pin.owning_node)
-        writer.write_guid(entry.pin.pin_id)
-        write_pin(mut writer, format, entry.pin)?
     }
 }

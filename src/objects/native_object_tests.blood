@@ -216,10 +216,14 @@ priv fn build_package(move config: FixtureConfig)
     -> Result<libuasset.package.Package, libuasset.core.error.Error> {
     try {
         let swapped = config.byte_swapped
+        let table_versions = libuasset.package.tables.TableVersions {
+            ue4: UE4_CURRENT,
+            ue5: UE5_CURRENT,
+        }
         let name_entries = fixture_names()
         let names_probe = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe,
+            name_entries.view_of(), table_versions)?
         let names_size = names_probe.len()
 
         let summary_probe_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
@@ -227,19 +231,20 @@ priv fn build_package(move config: FixtureConfig)
             ue4: config.ue4,
             ue5: config.ue5,
         }
-        let probe_custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
-        probe_custom_versions.set(libuasset.core.versioning.CORE_OBJECT_VERSION_KEY,
-            config.core_version)
-        libuasset.package.summary.write_summary(mut summary_probe_writer,
-            libuasset.package.summary.PackageSummary {
-                versions: versions.clone(), custom_versions: probe_custom_versions,
-            })?
         let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
         custom_versions.set(libuasset.core.versioning.CORE_OBJECT_VERSION_KEY, config.core_version)
+        libuasset.package.summary.PackageSummary.write(mut summary_probe_writer,
+            libuasset.package.summary.PackageSummary {
+                versions: versions.clone(),
+                custom_versions: custom_versions.clone(),
+                package_name: "/Game/NativeTest",
+            })?
         let summary_size = summary_probe_writer.len()
 
-        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT, UE5_CURRENT) * 2
-        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT, UE5_CURRENT)
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT) * 2
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
         let names_offset = summary_size
         let import_offset = names_offset + names_size
         let export_offset = import_offset + import_size
@@ -269,7 +274,7 @@ priv fn build_package(move config: FixtureConfig)
         }
 
         let out = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut out,
+        libuasset.package.summary.PackageSummary.write(mut out,
             libuasset.package.summary.PackageSummary {
                 versions,
                 custom_versions,
@@ -284,8 +289,8 @@ priv fn build_package(move config: FixtureConfig)
                 names_referenced_from_export_data_count: name_entries.len().to_i32(),
             })?
         let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer,
+            name_entries.view_of(), table_versions)?
         out.write_bytes(names_writer.view())
 
         let root_import = libuasset.package.tables.ImportEntry {
@@ -296,7 +301,7 @@ priv fn build_package(move config: FixtureConfig)
             package_name: name_ref(NAME_NONE),
             import_optional: false,
         }
-        libuasset.package.tables.write_import_entry(mut out, root_import, UE4_CURRENT, UE5_CURRENT)
+        root_import.write(mut out, table_versions)
 
         let class_import = libuasset.package.tables.ImportEntry {
             class_package: name_ref(NAME_CORE),
@@ -306,11 +311,10 @@ priv fn build_package(move config: FixtureConfig)
             package_name: name_ref(NAME_NONE),
             import_optional: false,
         }
-        libuasset.package.tables.write_import_entry(mut out, class_import, UE4_CURRENT, UE5_CURRENT)
+        class_import.write(mut out, table_versions)
 
         let export_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
-            UE5_CURRENT)?
+        entry.write(mut export_writer, table_versions)?
         out.write_bytes(export_writer.view())
         out.write_bytes(config.payload.view_of())
         out.write_u32(PACKAGE_FILE_TAG)
@@ -453,11 +457,19 @@ test "classification gates legacy property classes and rejects them on decode" {
     let classification = classify_native_export(legacy, 0)?
     assert classification.kind == .Property && classification.legacy_property
     assert classification.class_path == INT_PROPERTY_PATH_TEXT
-    assert expect_error(decode_native_object_header(legacy, 0, false), .UnsupportedOperation,
-        "Legacy UProperty native layout is unsupported")
+    let legacy_decode = decode_native_object_header(legacy, 0, false)
+    match legacy_decode {
+        .Ok(_) => assert false
+        .Err(error) => {
+            assert error.code == .UnsupportedOperation
+            assert error.message == "Legacy UProperty native layout is unsupported"
+        }
+    }
 
-    config.core_version = CORE_FPROPERTIES_VERSION
-    let modern = build_package(config)?
+    let modern_config = default_fixture([])
+    modern_config.class_name = NAME_INT_PROPERTY
+    modern_config.core_version = CORE_FPROPERTIES_VERSION
+    let modern = build_package(modern_config)?
     assert expect_classification_error(classify_native_export(modern, 0),
         .UnsupportedOperation, UNSUPPORTED_CLASS_MESSAGE)
 }
@@ -466,76 +478,104 @@ test "non-exact struct header decodes script, marker, schema and bytecode" {
     let result = struct_payload(false)
     let payload = result.0
     let script_end = result.1
-    let payload_size = payload.len().to_u64()
+    let payload_size = payload.len()
     let config = default_fixture(payload)
     config.class_name = NAME_SCRIPT_STRUCT
     config.script_end = script_end.to_i64()
     let package = build_package(config)?
     let info = decode_native_object_header(package, 0, false)?
-    assert info.kind == .StructType && !info.exact_uclass && !info.has_lazy_guid
+    let struct_fields = match info.struct_fields {
+        .Some(fields) => fields
+        .None => fail malformed_property("missing struct fields", 0)
+    }
+    let schema = match struct_fields.schema {
+        .Some(list) => list
+        .None => fail malformed_property("missing schema", 0)
+    }
+    let bytecode = match struct_fields.script_bytecode {
+        .Some(section) => section
+        .None => fail malformed_property("missing script section", 0)
+    }
+    assert info.kind == .StructType && !info.exact_uclass && info.lazy_guid is .None
     assert info.native_tail_offset == script_end + LAZY_MARKER_FALSE_BYTES
     assert info.trailing_offset == payload_size && info.trailing_size == 0
-    assert info.super_struct == NULL_REF && info.child_count == 1
-    assert info.has_schema_list && info.property_count == 1 && info.schema.len() == 2
-    assert info.has_script_bytecode && info.script_bytecode_size == SCRIPT_BYTECODE_SIZE_SAMPLE.to_u32()
-    assert info.serialized_script_size == 3
-    assert info.has_struct_flags && info.struct_flags == STRUCT_FLAGS_SAMPLE
-    assert child_at(info, 0)? == CHILD_REF_SAMPLE
-    assert child_at(info, 1).is_err()
+    assert struct_fields.super_struct == NULL_REF && struct_fields.children.len() == 1
+    assert schema.len() == 2 && schema.root().property_count == 1
+    assert bytecode.bytecode_size == SCRIPT_BYTECODE_SIZE_SAMPLE.to_u32() &&
+        bytecode.serialized_size == 3
+    assert struct_fields.struct_flags is .Some(STRUCT_FLAGS_SAMPLE)
+    assert child_at(struct_fields, 0)? == CHILD_REF_SAMPLE
+    assert child_at(struct_fields, 1).is_err()
 }
 
 test "exact UClass decodes lazy GUID, class fields, interfaces and trailing bytes" {
     let payload = class_payload(true, true, true, true, false)
-    let payload_size = payload.len().to_u64()
+    let payload_size = payload.len()
     let config = default_fixture(payload)
     config.class_name = NAME_CLASS
     config.exact_uclass = true
-    config.script_start = 0
-    config.script_end = 0
     let package = build_package(config)?
     let info = decode_native_object_header(package, 0, false)?
     assert info.kind == .ClassType && info.exact_uclass
     assert info.native_tail_offset == LAZY_MARKER_GUID_BYTES
-    assert info.has_lazy_guid && info.lazy_guid_words[0] == GUID_WORD_A &&
-        info.lazy_guid_words[3] == GUID_WORD_D
-    assert info.func_map_count == 1 && info.class_flags == CLASS_FLAGS_SAMPLE
-    assert info.class_config_name.index == NAME_CONFIG_NAME && info.interface_count == 1
-    assert info.has_class_generated_by && info.class_generated_by == NULL_REF
-    assert info.has_deprecated_force_script_order && info.deprecated_force_script_order
-    assert info.has_is_cooked && info.is_cooked && info.has_class_default_object
-    assert info.class_default_object == CHILD_REF_SAMPLE && info.has_cdo_body
+    match info.lazy_guid {
+        .Some(guid) => assert guid.a == GUID_WORD_A && guid.d == GUID_WORD_D
+        .None => fail malformed_property("missing lazy GUID", 0)
+    }
     assert info.trailing_offset + info.trailing_size == payload_size
     assert info.trailing_offset == payload_size - 3 && info.trailing_size == 3
-    let func_entry = func_map_entry_at(info, 0)?
-    assert func_entry.name.index == NAME_FUNC_NAME && func_entry.function_ref == FUNC_MAP_REF
-    let interface_entry = interface_entry_at(info, 0)?
-    assert interface_entry.interface_class_ref == INTERFACE_REF &&
-        interface_entry.pointer_offset == INTERFACE_POINTER_OFFSET &&
-        interface_entry.implemented_by_k2
-    assert interface_entry_at(info, 1).is_err()
+    match info.class_fields {
+        .Some(class_fields) => {
+            assert class_fields.func_map.len() == 1 && class_fields.class_flags == CLASS_FLAGS_SAMPLE
+            assert class_fields.class_config_name.index == NAME_CONFIG_NAME &&
+                class_fields.interfaces.len() == 1
+            assert class_fields.deprecated_force_script_order &&
+                class_fields.is_cooked is .Some(true)
+            assert class_fields.default_object == CHILD_REF_SAMPLE
+            let func_entry = func_map_entry_at(class_fields, 0)?
+            assert func_entry.name.index == NAME_FUNC_NAME &&
+                func_entry.function_ref == FUNC_MAP_REF
+            let interface_entry = interface_entry_at(class_fields, 0)?
+            assert interface_entry.interface_class_ref == INTERFACE_REF &&
+                interface_entry.pointer_offset == INTERFACE_POINTER_OFFSET &&
+                interface_entry.implemented_by_k2
+            assert interface_entry_at(class_fields, 1).is_err()
+        }
+        .None => fail malformed_property("missing class fields", 0)
+    }
 }
 
-test "class interfaces and cooked flag follow UE4 version gates" {
-    let payload = class_payload(false, false, false, false, false)
+test "class interface and cooked flag decoding" {
+    let payload = class_payload(true, true, false, false, false)
     let config = default_fixture(payload)
     config.class_name = NAME_CLASS
     config.exact_uclass = true
-    config.ue4 = UE4_BEFORE_INTERFACES
-    let before_gate = build_package(config)?
-    let before_info = decode_native_object_header(before_gate, 0, false)?
-    assert before_info.interface_count == 0 && !before_info.has_is_cooked
-    assert before_info.class_flags == CLASS_FLAGS_SAMPLE &&
-        before_info.class_default_object == CHILD_REF_SAMPLE
-
-    let payload_again = class_payload(true, true, false, false, false)
-    config = default_fixture(payload_again)
-    config.class_name = NAME_CLASS
-    config.exact_uclass = true
-    config.ue4 = UE4_AT_INTERFACES
     let at_gate = build_package(config)?
+    at_gate.summary.versions.ue4 = UE4_AT_INTERFACES
     let at_info = decode_native_object_header(at_gate, 0, false)?
-    assert at_info.interface_count == 1 && at_info.has_is_cooked
-    assert !at_info.has_lazy_guid && !at_info.has_cdo_body && at_info.trailing_size == 0
+    match at_info.class_fields {
+        .Some(class_fields) => {
+            assert class_fields.interfaces.len() == 1 && class_fields.is_cooked is .Some(true)
+            assert class_fields.class_flags == CLASS_FLAGS_SAMPLE &&
+                class_fields.default_object == CHILD_REF_SAMPLE
+        }
+        .None => fail malformed_property("missing class fields", 0)
+    }
+    assert at_info.lazy_guid is .None && at_info.trailing_size == 0
+
+    let skipped_payload = class_payload(false, false, false, false, false)
+    let skipped_config = default_fixture(skipped_payload)
+    skipped_config.class_name = NAME_CLASS
+    skipped_config.exact_uclass = true
+    let skipped_package = build_package(skipped_config)?
+    skipped_package.summary.versions.ue4 = UE4_BEFORE_INTERFACES
+    let skipped_info = decode_native_object_header(skipped_package, 0, false)?
+    match skipped_info.class_fields {
+        .Some(class_fields) => {
+            assert class_fields.interfaces.len() == 0 && class_fields.is_cooked is .None
+        }
+        .None => fail malformed_property("missing class fields", 0)
+    }
 }
 
 test "function header decodes net offset, event graph and duplication fields" {
@@ -547,12 +587,20 @@ test "function header decodes net offset, event graph and duplication fields" {
     config.script_end = script_end.to_i64()
     let package = build_package(config)?
     let info = decode_native_object_header(package, 0, false)?
-    assert info.kind == .Function && info.has_function_flags
-    assert info.function_flags == TEST_FUNCTION_FLAG_NET && info.has_rep_offset &&
-        info.rep_offset == REP_OFFSET_SAMPLE
-    assert info.has_event_graph && info.event_graph_function == EVENT_GRAPH_FUNCTION_REF &&
-        info.event_graph_call_offset == EVENT_GRAPH_CALL_OFFSET
-    assert !info.has_duplicate_fields && info.trailing_size == 0
+    match info.function_fields {
+        .Some(function_fields) => {
+            assert function_fields.function_flags == TEST_FUNCTION_FLAG_NET &&
+                function_fields.rep_offset is .Some(REP_OFFSET_SAMPLE)
+            match function_fields.event_graph {
+                .Some(event_graph) => assert event_graph.function_ref ==
+                    EVENT_GRAPH_FUNCTION_REF && event_graph.call_offset == EVENT_GRAPH_CALL_OFFSET
+                .None => fail malformed_property("missing event graph", 0)
+            }
+            assert function_fields.duplicate_fields is .None
+        }
+        .None => fail malformed_property("missing function fields", 0)
+    }
+    assert info.trailing_size == 0
 
     let duplicate_result = function_payload(true, false)
     let duplicate_payload = duplicate_result.0
@@ -562,9 +610,17 @@ test "function header decodes net offset, event graph and duplication fields" {
     config.script_end = duplicate_script_end.to_i64()
     let duplicate_package = build_package(config)?
     let duplicate_info = decode_native_object_header(duplicate_package, 0, true)?
-    assert duplicate_info.has_duplicate_fields && duplicate_info.num_parms == 2 &&
-        duplicate_info.parms_size == 16 && duplicate_info.return_value_offset == 8
-    assert duplicate_info.first_property_to_init == CHILD_REF_SAMPLE
+    match duplicate_info.function_fields {
+        .Some(function_fields) => match function_fields.duplicate_fields {
+            .Some(duplicate_fields) => {
+                assert duplicate_fields.num_parms == 2 && duplicate_fields.parms_size == 16
+                assert duplicate_fields.return_value_offset == 8
+                assert duplicate_fields.first_property_to_init == CHILD_REF_SAMPLE
+            }
+            .None => fail malformed_property("missing duplicate fields", 0)
+        }
+        .None => fail malformed_property("missing function fields", 0)
+    }
     assert duplicate_info.trailing_size == 0
 }
 
@@ -574,13 +630,14 @@ test "field header decodes with and without trailing bytes" {
     let script_end = writer.len()
     write_lazy_marker(mut writer, false)
     let payload = writer.take_bytes().into_vec()
-    let payload_size = payload.len().to_u64()
-    let config = default_fixture(payload.clone())
+    let payload_size = payload.len()
+    let config = default_fixture(payload)
     config.class_name = NAME_FIELD
     config.script_end = script_end.to_i64()
     let package = build_package(config)?
     let info = decode_native_object_header(package, 0, false)?
-    assert info.kind == .Field && !info.has_schema_list && !info.has_script_bytecode
+    assert info.kind == .Field && info.struct_fields is .None && info.class_fields is .None &&
+        info.function_fields is .None
     assert info.native_tail_offset == payload_size && info.trailing_offset == payload_size &&
         info.trailing_size == 0
     assert info.trailing_offset == script_end + LAZY_MARKER_FALSE_BYTES
@@ -609,10 +666,22 @@ test "byte swapped payload decodes identically" {
     let package = build_package(config)?
     assert package.byte_swapped
     let info = decode_native_object_header(package, 0, false)?
-    assert info.kind == .StructType && info.struct_flags == STRUCT_FLAGS_SAMPLE
-    assert info.child_count == 1 && info.has_schema_list && info.property_count == 1
-    assert info.has_script_bytecode && info.serialized_script_size == 3
-    assert info.trailing_size == 0
+    assert info.kind == .StructType && info.trailing_size == 0
+    match info.struct_fields {
+        .Some(struct_fields) => {
+            assert struct_fields.struct_flags is .Some(STRUCT_FLAGS_SAMPLE)
+            assert struct_fields.children.len() == 1
+            match struct_fields.schema {
+                .Some(schema) => assert schema.root().property_count == 1
+                .None => fail malformed_property("missing schema", 0)
+            }
+            match struct_fields.script_bytecode {
+                .Some(bytecode) => assert bytecode.serialized_size == 3
+                .None => fail malformed_property("missing script section", 0)
+            }
+        }
+        .None => fail malformed_property("missing struct fields", 0)
+    }
 }
 
 priv fn single_config(move payload: Vec<u8>, class_name: u32, script_end: u64)
@@ -625,7 +694,7 @@ priv fn single_config(move payload: Vec<u8>, class_name: u32, script_end: u64)
 
 test "rejects CDO, missing version gates and malformed framing" {
     let (payload, script_end) = struct_payload(false)
-    let payload_size = payload.len().to_u64()
+    let payload_size = payload.len()
     let config = single_config(payload.clone(), NAME_SCRIPT_STRUCT, script_end)
     config.object_flags = CDO_FLAG
     let cdo_package = build_package(config)?
@@ -650,7 +719,8 @@ test "rejects CDO, missing version gates and malformed framing" {
     let unvalidated = decode_native_object_header(unvalidated_package, 0, false)?
     assert unvalidated.kind == .StructType
 
-    config = single_config(payload, NAME_SCRIPT_STRUCT, payload_size)
+    config = single_config(payload, NAME_SCRIPT_STRUCT, (payload_size + 1).to_i64())
+    config.ue5 = UE5_SCRIPT_OFFSETS_UNVALIDATED
     let bad_bounds_package = build_package(config)?
     assert expect_error(decode_native_object_header(bad_bounds_package, 0, false),
         .MalformedProperty, SCRIPT_BOUNDS_MESSAGE)
@@ -762,6 +832,7 @@ test "malformed native fields report malformed property" {
     write_struct_base(mut bad_name_writer, [], false, 0, [])
     bad_name_writer.write_i32(1)
     bad_name_writer.write_fname(name_ref(INVALID_NAME_INDEX))
+    bad_name_writer.write_i32(FUNC_MAP_REF)
     let bad_name_package = build_package({
         let config = default_fixture(bad_name_writer.take_bytes().into_vec())
         config.class_name = NAME_CLASS

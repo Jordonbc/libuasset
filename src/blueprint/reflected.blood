@@ -157,17 +157,36 @@ pub struct FieldSpec {
 }
 
 /// One reflected tag with resolved names, field identity, state and preserved bytes.
+/// Stored and effective names coincide because PropertyGuids redirection is not
+/// applied yet; upgrade when GUID-map redirection is required.
 pub struct ReflectedTagEntry {
     pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
-    pub stored_name: str = ""
-    pub effective_name: str = ""
-    pub root_type_name: str = ""
     pub field: ReflectedField = .Unknown
     pub state: ReflectedTagState = .Decoded
-    pub has_value_bytes: bool = false
-    pub skipped_serialize: bool = false
-    pub modern: bool = false
     pub value: Option<libuasset.property.values.ValueTree> = .None
+}
+
+pub fn ReflectedTagEntry.stored_name(entry: ReflectedTagEntry) -> str { entry.tag.name_text }
+pub fn ReflectedTagEntry.effective_name(entry: ReflectedTagEntry) -> str { entry.tag.name_text }
+pub fn ReflectedTagEntry.root_type_name(entry: ReflectedTagEntry) -> str {
+    entry.tag.root_type_name
+}
+pub fn ReflectedTagEntry.has_value_bytes(entry: ReflectedTagEntry) -> bool {
+    entry.tag.has_value_bytes
+}
+pub fn ReflectedTagEntry.skipped_serialize(entry: ReflectedTagEntry) -> bool {
+    entry.tag.skipped_serialize
+}
+pub fn ReflectedTagEntry.modern(entry: ReflectedTagEntry) -> bool { entry.tag.modern }
+
+/// Decoded value tree of an entry whose state is Decoded.
+pub fn ReflectedTagEntry.decoded_root(entry: ReflectedTagEntry)
+    -> Option<libuasset.property.values.ValueTree> {
+    if entry.state != .Decoded { return .None }
+    match entry.value.clone() {
+        .Some(tree) => if tree.nodes.len() == 0 { .None } else { .Some(tree) }
+        .None => .None
+    }
 }
 
 /// One parsed package-independent reflected object frame.
@@ -177,8 +196,6 @@ pub struct ReflectedObject {
     pub stream_length: u64 = 0
     pub trailing_bytes: Vec<u8> = []
     pub terminator_offset: u64 = 0
-    pub tag_count: u64 = 0
-    pub opaque_count: u64 = 0
 }
 
 /// Reflected field identity table matching src/blueprint/blueprint_reflected.cpp.
@@ -384,87 +401,91 @@ priv fn reflected_error(message: str, offset: u64) -> libuasset.core.error.Error
         offset)
 }
 
+/// One reflected tagged stream and the version/gate context used to decode it.
+pub struct ReflectedDecodeContext {
+    pub class_stream: bool = false
+    pub name_table: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable.new()
+    pub ue4: i32 = 0
+    pub ue5: i32 = 0
+    pub byte_swapped: bool = false
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits.new()
+}
+
+/// Counts the field-matched tag entries and opaque values of one reflected object.
+pub fn ReflectedObject.tag_count(object: ReflectedObject) -> u64 { object.entries.len() }
+
+pub fn ReflectedObject.opaque_count(object: ReflectedObject) -> u64 {
+    let count: u64 = 0
+    for entry in object.entries.view_of() {
+        if entry.state == .OpaqueUnsupported { count += 1 }
+    }
+    count
+}
+
 /// Parses one reflected tagged stream from raw bytes into field-matched tag entries.
 /// The stream must terminate exactly at the None terminator with no trailing bytes.
-pub fn parse_reflected_object(stream_bytes: [u8], class_stream: bool,
-    name_table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn parse_reflected_object(stream_bytes: [u8], context: ReflectedDecodeContext)
     -> Result<ReflectedObject, libuasset.core.error.Error> {
     try {
         let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
-        reader.set_byte_swapped(byte_swapped)
-        let stream = libuasset.property.tags.parse_tagged_property_stream(mut reader, name_table,
-            ue4, ue5, class_stream, limits.max_property_tags)?
+        reader.set_byte_swapped(context.byte_swapped)
+        let stream = libuasset.property.tags.parse_tagged_property_stream(mut reader,
+            context.name_table, context.ue4, context.ue5, context.class_stream,
+            context.limits.max_property_tags)?
         if stream.consumed_size != stream_bytes.len() {
             fail reflected_error("Reflected stream does not end exactly at None",
                 stream.consumed_size)
         }
-        let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits)
-        let result = ReflectedObject {
-            stream_offset: 0,
-            stream_length: stream.consumed_size,
-            trailing_bytes: [],
-            terminator_offset: stream.terminator_offset,
-        }
+        let value_limits =
+            libuasset.property.values.ValueDecodeLimits.from_parse_limits(context.limits)
         let entries: Vec<ReflectedTagEntry> = []
         for property in stream.properties {
             if property.terminator { continue }
-            let stored_name = property.name_text.clone()
-            let root_type_name = property.root_type_name.clone()
-            let value_offset = property.value_offset
-            let value_size = property.value_size
-            let has_value_bytes = property.has_value_bytes
-            let skipped_serialize = property.skipped_serialize
-            let modern = property.modern
-            let entry_state: ReflectedTagState = .Decoded
-            let entry_value: Option<libuasset.property.values.ValueTree> = .None
-            if is_variable_array_tag(property, name_table) {
-                entry_state = .Custom
+            let state: ReflectedTagState = .Decoded
+            let value: Option<libuasset.property.values.ValueTree> = .None
+            if is_variable_array_tag(property, context.name_table) {
+                state = .Custom
             } else {
-                let value_end = value_offset + value_size
+                let value_offset = property.value_offset
+                let value_end = value_offset + property.value_size
                 if value_end > stream_bytes.len() || value_offset > value_end {
                     fail reflected_error("Reflected tag value exceeds the stream", value_offset)
                 }
                 let value_bytes = stream_bytes[value_offset..value_end]
                 let decoded = libuasset.property.values.decode_property_value(property,
-                    value_bytes, name_table, ue4, ue5, value_limits)
+                    value_bytes, context.name_table, context.ue4, context.ue5, value_limits)
                 match decoded {
                     .Ok(tree) => {
                         let unknown_root = tree.nodes.len() > 0 &&
                             tree.nodes[0].category == .Unknown
-                        entry_state = if unknown_root { .OpaqueUnsupported } else { .Decoded }
-                        entry_value = .Some(tree)
+                        state = if unknown_root { .OpaqueUnsupported } else { .Decoded }
+                        value = .Some(tree)
                     }
                     .Err(decode_error) => {
                         if decode_error.code == .MalformedProperty ||
                             decode_error.code == .MalformedStructure {
                             fail decode_error
                         }
-                        entry_state = .OpaqueUnsupported
+                        state = .OpaqueUnsupported
                     }
                 }
             }
             entries.push(ReflectedTagEntry {
-                tag: property.clone(),
-                stored_name: stored_name.clone(),
-                effective_name: stored_name,
-                root_type_name: root_type_name,
-                field: .Unknown,
-                state: entry_state,
-                has_value_bytes: has_value_bytes,
-                skipped_serialize: skipped_serialize,
-                modern: modern,
-                value: entry_value,
+                tag: property,
+                field: match_field_identity(property.name_text, property.root_type_name,
+                    property.array_index),
+                state,
+                value,
             })
         }
-        for entry in mut entries {
-            entry.field = match_field_identity(entry.effective_name, entry.root_type_name,
-                entry.tag.array_index)
-            if entry.state == .OpaqueUnsupported { result.opaque_count += 1 }
-        }
-        result.tag_count = entries.len()
-        result.entries = entries
-        .Ok(result)
+        .Ok(ReflectedObject {
+            entries,
+            stream_offset: 0,
+            stream_length: stream.consumed_size,
+            trailing_bytes: [],
+            terminator_offset: stream.terminator_offset,
+        })
     } catch {
         error => .Err(error)
     }

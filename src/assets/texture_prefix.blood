@@ -209,12 +209,12 @@ pub fn Texture2DNativeInfo.decode(swapped: bool, data: [u8], options: Texture2DN
     let b_cooked = read_bool32(mut reader,
         "Texture2D bCooked bool is truncated or invalid")?
     let has_branch = b_cooked || options.exposed_to_cooked_path
-    let cooked_branch = if has_branch {
+    let cooked_branch: Option<Texture2DCookedBranch> = if has_branch {
         let serialize_mip_data = read_bool32(mut reader,
             "Texture2D bSerializeMipData bool is truncated or invalid")?
-        .Some(Texture2DCookedBranch { serialize_mip_data })
+        Option.Some(Texture2DCookedBranch { serialize_mip_data })
     } else {
-        .None
+        Option.None
     }
     let consumed = reader.position()
     Texture2DNativeInfo {

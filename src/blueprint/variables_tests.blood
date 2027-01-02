@@ -52,7 +52,7 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
         }
         let writer = libuasset.format.binary.Writer.new()
         for _prefix_byte in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_VERSION)?
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(), UE4_VERSION)?
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
@@ -170,30 +170,21 @@ priv fn write_base_ftext_bytes(namespace_text: str, key_text: str, source_text: 
 priv fn sample_pin_type(names: libuasset.package.tables.NameTable)
     -> libuasset.blueprint.pins.PinType {
     libuasset.blueprint.pins.PinType {
-        category: libuasset.blueprint.pins.PinNameField {
-            ref: find_name_ref(names, "PinCategory"),
-            text: "",
-            is_fname: true,
-        },
-        sub_category: libuasset.blueprint.pins.PinNameField {
-            ref: find_name_ref(names, "PinSubCategory"),
-            text: "",
-            is_fname: true,
-        },
-        sub_category_object: 0,
+        category: .FName(find_name_ref(names, "PinCategory")),
+        sub_category: .FName(find_name_ref(names, "PinSubCategory")),
         container_type: .None,
         terminal: .None,
         is_reference: false,
         is_weak_pointer: false,
-        member_parent: 0,
-        member_name: find_name_ref(names, "MemberName"),
-        member_guid: libuasset.format.binary.Guid {
-            a: SAMPLE_PIN_GUID_A,
-            b: SAMPLE_PIN_GUID_B,
-            c: SAMPLE_PIN_GUID_C,
-            d: SAMPLE_PIN_GUID_D,
-        },
-        has_member_reference: true,
+        member_reference: .Some(libuasset.blueprint.pins.PinMemberReference {
+            member_name: find_name_ref(names, "MemberName"),
+            member_guid: libuasset.format.binary.Guid {
+                a: SAMPLE_PIN_GUID_A,
+                b: SAMPLE_PIN_GUID_B,
+                c: SAMPLE_PIN_GUID_C,
+                d: SAMPLE_PIN_GUID_D,
+            },
+        }),
         is_const: true,
         is_uobject_wrapper: true,
         is_single_precision: false,
@@ -317,44 +308,52 @@ test "full variable array decodes every field and preserves raw stream" {
             assert VariableArray.entries(array).len() == 1
             let parsed = array.entries[0]
             assert parsed.raw.view_of() == variable.view_of()
-            assert parsed.has_var_name
-            assert parsed.var_name_text == "MyVar"
-            assert parsed.var_name_ref == find_name_ref(names, "MyVar")
-            assert parsed.has_var_guid
-            assert parsed.var_guid == libuasset.format.binary.Guid {
+            assert parsed.has_var_name()
+            assert parsed.var_name() == .Some("MyVar")
+            assert parsed.var_name_ref == .Some(find_name_ref(names, "MyVar"))
+            assert parsed.has_var_guid()
+            assert parsed.var_guid == .Some(libuasset.format.binary.Guid {
                 a: SAMPLE_GUID_A, b: SAMPLE_GUID_B, c: SAMPLE_GUID_C, d: SAMPLE_GUID_D
+            })
+            assert parsed.has_var_type()
+            if parsed.var_type is .Some(var_type) {
+                assert var_type.member_reference is .Some(_)
+                assert var_type.container_type == .None
+                assert var_type.is_const
+                assert var_type.is_uobject_wrapper
+                assert var_type.category == .FName(find_name_ref(names, "PinCategory"))
+                assert var_type.sub_category == .FName(find_name_ref(names, "PinSubCategory"))
+                if var_type.member_reference is .Some(member) {
+                    assert member.member_name == find_name_ref(names, "MemberName")
+                    assert member.member_guid == libuasset.format.binary.Guid {
+                        a: SAMPLE_PIN_GUID_A, b: SAMPLE_PIN_GUID_B,
+                        c: SAMPLE_PIN_GUID_C, d: SAMPLE_PIN_GUID_D
+                    }
+                } else {
+                    assert false
+                }
+            } else {
+                assert false
             }
-            assert parsed.has_var_type
-            assert parsed.var_type.has_member_reference
-            assert parsed.var_type.container_type == .None
-            assert parsed.var_type.is_const
-            assert parsed.var_type.is_uobject_wrapper
-            assert parsed.var_type.category.ref == find_name_ref(names, "PinCategory")
-            assert parsed.var_type.sub_category.ref == find_name_ref(names, "PinSubCategory")
-            assert parsed.var_type.member_name == find_name_ref(names, "MemberName")
-            assert parsed.var_type.member_guid == libuasset.format.binary.Guid {
-                a: SAMPLE_PIN_GUID_A, b: SAMPLE_PIN_GUID_B,
-                c: SAMPLE_PIN_GUID_C, d: SAMPLE_PIN_GUID_D
-            }
-            assert parsed.has_friendly_name
-            assert parsed.friendly_name == "Friendly"
-            assert parsed.has_category
-            assert parsed.has_category_text
-            assert parsed.category_text == "CategoryText"
-            assert parsed.has_property_flags
-            assert parsed.property_flags == SAMPLE_PROPERTY_FLAGS
-            assert parsed.has_rep_notify
-            assert parsed.rep_notify_text == "OnRepMyVar"
-            assert parsed.rep_notify_ref == find_name_ref(names, "OnRepMyVar")
-            assert parsed.has_replication_condition
-            assert !parsed.has_replication_condition_name
-            assert parsed.replication_condition == SAMPLE_REPLICATION_CONDITION
+            assert parsed.has_friendly_name()
+            assert parsed.friendly_name == .Some("Friendly")
+            assert parsed.has_category()
+            assert parsed.has_category_text()
+            assert parsed.category_text_value() == "CategoryText"
+            assert parsed.has_property_flags()
+            assert parsed.property_flags == .Some(SAMPLE_PROPERTY_FLAGS)
+            assert parsed.has_rep_notify()
+            assert parsed.rep_notify_text == .Some("OnRepMyVar")
+            assert parsed.rep_notify_ref == .Some(find_name_ref(names, "OnRepMyVar"))
+            assert parsed.has_replication_condition()
+            assert !parsed.has_replication_condition_name()
+            assert parsed.replication_condition.numeric_value() == SAMPLE_REPLICATION_CONDITION
             assert parsed.metadata.len() == 1
             assert parsed.metadata[0].key_text == "MetaKey"
             assert parsed.metadata[0].key_ref == find_name_ref(names, "MetaKey")
             assert parsed.metadata[0].value == "ValueA"
-            assert parsed.has_default_value
-            assert parsed.default_value == "42"
+            assert parsed.has_default_value()
+            assert parsed.default_value == .Some("42")
             assert parsed.unknown_property_count == 1
         }
     }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Native UStruct-family object header and classification slice, mirroring
-// src/objects/native_object.{h,cpp} and native_object_wire.h for uncooked
-// editor packages.
+// Native UStruct-family object header and classification slice for uncooked
+// editor packages, mirroring src/objects/native_object.cpp and
+// native_object_wire.h wire layouts.
 
 namespace libuasset.objects.native_object
 
@@ -26,7 +26,6 @@ const PROPERTY_SUFFIX: str = "Property"
 const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
 const FUNCTION_FLAG_NET: u32 = 0x00000040
 const BOOL32_TRUE: u32 = 1
-const GUID_WORD_COUNT: u64 = 4
 const NAME_REF_BYTES: u64 = 8
 const U32_BYTES: u64 = 4
 const BOOL32_BYTES: u64 = 4
@@ -71,6 +70,63 @@ pub struct NativeInterfaceEntry {
     pub implemented_by_k2: bool = false
 }
 
+/// UStruct script section size fields.
+@derive(Copy, Eq, Show)
+pub struct NativeScriptSection {
+    pub bytecode_size: u32 = 0
+    pub serialized_size: u32 = 0
+}
+
+/// Decoded UStruct base fields for struct, class and function exports.
+pub struct NativeStructInfo {
+    pub super_struct: i32 = 0
+    pub children: Vec<i32> = []
+    pub legacy_field_next: Option<i32> = .None
+    pub legacy_children_head: Option<i32> = .None
+    pub schema: Option<libuasset.schema.schema_list.SchemaList> = .None
+    pub struct_flags: Option<u32> = .None
+    pub script_bytecode: Option<NativeScriptSection> = .None
+}
+
+/// Decoded UFunction event-graph fields.
+@derive(Copy, Eq, Show)
+pub struct NativeEventGraph {
+    pub function_ref: i32 = 0
+    pub call_offset: i32 = 0
+}
+
+/// Decoded UFunction duplication-only fields.
+@derive(Copy, Eq, Show)
+pub struct NativeDuplicateFields {
+    pub num_parms: i32 = 0
+    pub parms_size: i32 = 0
+    pub return_value_offset: i32 = 0
+    pub first_property_to_init: i32 = 0
+}
+
+/// Decoded UFunction-specific fields.
+pub struct NativeFunctionInfo {
+    pub function_flags: u32 = 0
+    pub rep_offset: Option<i16> = .None
+    pub event_graph: Option<NativeEventGraph> = .None
+    pub duplicate_fields: Option<NativeDuplicateFields> = .None
+}
+
+/// Decoded UClass-specific fields.
+pub struct NativeClassInfo {
+    pub func_map: Vec<NativeFuncMapEntry> = []
+    pub class_flags: u32 = 0
+    pub class_within: i32 = 0
+    pub class_config_name: libuasset.format.binary.NameRef =
+        libuasset.format.binary.NameRef {}
+    pub interfaces: Vec<NativeInterfaceEntry> = []
+    pub class_generated_by: i32 = 0
+    pub deprecated_force_script_order: bool = false
+    pub dummy_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub is_cooked: Option<bool> = .None
+    pub default_object: i32 = 0
+}
+
 /// Class identity and family determined from the export class index.
 pub struct NativeExportClassification {
     pub kind: NativeObjectKind = .Unknown
@@ -88,53 +144,10 @@ pub struct NativeObjectInfo {
     pub native_tail_offset: u64 = 0
     pub trailing_offset: u64 = 0
     pub trailing_size: u64 = 0
-    pub has_lazy_guid: bool = false
-    pub lazy_guid_words: [u32; 4] = [0; 4]
-    pub super_struct: i32 = 0
-    pub child_count: u32 = 0
-    pub children: Vec<i32> = []
-    pub has_schema_list: bool = false
-    pub property_count: u32 = 0
-    pub schema: libuasset.schema.schema_list.SchemaList =
-        libuasset.schema.schema_list.SchemaList {}
-    pub has_struct_flags: bool = false
-    pub struct_flags: u32 = 0
-    pub has_script_bytecode: bool = false
-    pub script_bytecode_size: u32 = 0
-    pub serialized_script_size: u32 = 0
-    pub has_function_flags: bool = false
-    pub function_flags: u32 = 0
-    pub has_rep_offset: bool = false
-    pub rep_offset: i16 = 0
-    pub has_event_graph: bool = false
-    pub event_graph_function: i32 = 0
-    pub event_graph_call_offset: i32 = 0
-    pub has_duplicate_fields: bool = false
-    pub num_parms: i32 = 0
-    pub parms_size: i32 = 0
-    pub return_value_offset: i32 = 0
-    pub first_property_to_init: i32 = 0
-    pub func_map_count: u32 = 0
-    pub func_map: Vec<NativeFuncMapEntry> = []
-    pub class_flags: u32 = 0
-    pub class_within: i32 = 0
-    pub class_config_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub interface_count: u32 = 0
-    pub interfaces: Vec<NativeInterfaceEntry> = []
-    pub has_class_generated_by: bool = false
-    pub class_generated_by: i32 = 0
-    pub has_deprecated_force_script_order: bool = false
-    pub deprecated_force_script_order: bool = false
-    pub uclass_dummy_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub has_is_cooked: bool = false
-    pub is_cooked: bool = false
-    pub has_class_default_object: bool = false
-    pub class_default_object: i32 = 0
-    pub has_cdo_body: bool = false
-    pub has_legacy_field_next: bool = false
-    pub legacy_field_next: i32 = 0
-    pub has_legacy_children_head: bool = false
-    pub legacy_children_head: i32 = 0
+    pub lazy_guid: Option<libuasset.format.binary.Guid> = .None
+    pub struct_fields: Option<NativeStructInfo> = .None
+    pub class_fields: Option<NativeClassInfo> = .None
+    pub function_fields: Option<NativeFunctionInfo> = .None
 }
 
 priv fn malformed_property(message: str, offset: u64) -> libuasset.core.error.Error {
@@ -164,14 +177,16 @@ priv fn is_exact_native_class(package: libuasset.package.Package, class_index: i
     let offset = (-(class_index.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
     if offset >= package.imports.len() { return false }
     let type_import = package.imports.entries()[offset]
-    if type_import.import_optional || !reference_matches(package, type_import.object_name, class_name) ||
+    if type_import.import_optional ||
+        !reference_matches(package, type_import.object_name, class_name) ||
         !reference_matches(package, type_import.class_package, CORE_UOBJECT_PACKAGE) ||
         !reference_matches(package, type_import.class_name, CLASS_NAME) ||
         !package_name_agrees(package, type_import, module_path) {
         return false
     }
-    let explicit_package = !package.names.is_none(type_import.package_name)
-    if explicit_package && type_import.outer_index == 0 { return true }
+    if !package.names.is_none(type_import.package_name) && type_import.outer_index == 0 {
+        return true
+    }
     if type_import.outer_index >= 0 { return false }
     let outer_offset = (-(type_import.outer_index.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
     if outer_offset >= package.imports.len() { return false }
@@ -194,12 +209,12 @@ priv fn reference_matches(package: libuasset.package.Package,
 
 priv fn package_name_agrees(package: libuasset.package.Package,
     entry: libuasset.package.tables.ImportEntry, expected_package: str) -> bool {
-    if package.names.is_none(entry.package_name) { return true }
-    reference_matches(package, entry.package_name, expected_package)
+    package.names.is_none(entry.package_name) ||
+        reference_matches(package, entry.package_name, expected_package)
 }
 
-priv fn custom_version_below(package: libuasset.package.Package, key: libuasset.core.versioning.Guid,
-    threshold: i32) -> bool {
+priv fn custom_version_below(package: libuasset.package.Package,
+    key: libuasset.core.versioning.Guid, threshold: i32) -> bool {
     match package.summary.custom_versions.version(key) {
         .Some(version) => version < threshold
         .None => false
@@ -238,133 +253,111 @@ pub fn classify_native_export(package: libuasset.package.Package, export_index: 
             }
             result.exact_uclass = true
             result.kind = .ClassType
-            return .Ok(result)
-        }
-        if libuasset.package.paths.object_paths_equal(class_path, FIELD_PATH) {
+        } else if libuasset.package.paths.object_paths_equal(class_path, FIELD_PATH) {
             if !is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE, FIELD_NAME) {
                 fail unsupported_class()
             }
             result.kind = .Field
-            return .Ok(result)
-        }
-        if libuasset.package.paths.object_paths_equal(class_path, SCRIPT_STRUCT_PATH) {
+        } else if libuasset.package.paths.object_paths_equal(class_path, SCRIPT_STRUCT_PATH) {
             if !is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE,
                 SCRIPT_STRUCT_NAME) {
                 fail unsupported_class()
             }
             result.kind = .StructType
-            return .Ok(result)
-        }
-        if libuasset.package.paths.object_paths_equal(class_path, FUNCTION_PATH) {
-            if !is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE, FUNCTION_NAME) {
+        } else if libuasset.package.paths.object_paths_equal(class_path, FUNCTION_PATH) {
+            if !is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE,
+                FUNCTION_NAME) {
                 fail unsupported_class()
             }
             result.kind = .Function
-            return .Ok(result)
-        }
-        if libuasset.package.paths.object_paths_equal(class_path, BLUEPRINT_GENERATED_CLASS_PATH) {
+        } else if libuasset.package.paths.object_paths_equal(class_path,
+            BLUEPRINT_GENERATED_CLASS_PATH) {
             if !is_exact_native_class(package, entry.class_index, ENGINE_PACKAGE,
                 BLUEPRINT_GENERATED_CLASS_NAME) {
                 fail unsupported_class()
             }
             result.kind = .ClassType
-            return .Ok(result)
-        }
-        if legacy_property_schema_gate(package) && class_path.starts_with(CORE_UOBJECT_PREFIX) {
+        } else if legacy_property_schema_gate(package) &&
+            class_path.starts_with(CORE_UOBJECT_PREFIX) {
             let suffix = class_path[CORE_UOBJECT_PREFIX.len()..class_path.len()]
             if suffix.ends_with(PROPERTY_SUFFIX) && !suffix.contains(".") &&
                 is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE, suffix) {
                 result.kind = .Property
                 result.legacy_property = true
-                return .Ok(result)
+            } else {
+                fail unsupported_class()
             }
+        } else {
+            fail unsupported_class()
         }
-        fail unsupported_class()
+        .Ok(result)
     } catch {
         error => .Err(error)
     }
 }
 
-/// Returns one validated child reference or an InvalidArgument error.
-pub fn child_at(info: NativeObjectInfo, child_index: u64)
-    -> Result<i32, libuasset.core.error.Error> {
-    if child_index >= info.children.len() {
-        return .Err(invalid_argument("Native child index is out of range"))
-    }
-    .Ok(info.children[child_index])
+/// Cursor cloning and byte-order setup at the start of header decoding.
+struct NativeCursor {
+    reader: libuasset.format.binary.Reader
 }
 
-/// Returns one decoded FuncMap entry or an InvalidArgument error.
-pub fn func_map_entry_at(info: NativeObjectInfo, entry_index: u64)
-    -> Result<NativeFuncMapEntry, libuasset.core.error.Error> {
-    if entry_index >= info.func_map.len() {
-        return .Err(invalid_argument("Native FuncMap entry index is out of range"))
-    }
-    .Ok(info.func_map[entry_index])
+fn NativeCursor.from_vec(move bytes: Vec<u8>, byte_swapped: bool) -> NativeCursor {
+    let reader = libuasset.format.binary.Reader.from_vec(move bytes)
+    reader.set_byte_swapped(byte_swapped)
+    NativeCursor { reader }
 }
 
-/// Returns one decoded interface entry or an InvalidArgument error.
-pub fn interface_entry_at(info: NativeObjectInfo, entry_index: u64)
-    -> Result<NativeInterfaceEntry, libuasset.core.error.Error> {
-    if entry_index >= info.interfaces.len() {
-        return .Err(invalid_argument("Native interface entry index is out of range"))
+/// Copies an export payload range into a byte-order-configured cursor.
+fn NativeCursor.copy_range(source: libuasset.format.binary.Reader, offset: u64, length: u64,
+    byte_swapped: bool) -> Result<NativeCursor, libuasset.core.error.Error> {
+    try {
+        let copied = libuasset.format.binary.Reader.copy_at(source, offset, length)?
+        let reader = libuasset.format.binary.Reader.from_vec(copied)
+        reader.set_byte_swapped(byte_swapped)
+        .Ok(NativeCursor { reader })
+    } catch {
+        error => .Err(error)
     }
-    .Ok(info.interfaces[entry_index])
 }
 
-priv fn read_i32_field(mut reader: libuasset.format.binary.Reader, message: str, offset: u64)
+fn NativeCursor.position(cursor: NativeCursor) -> u64 { cursor.reader.position() }
+fn NativeCursor.remaining(cursor: NativeCursor) -> u64 { cursor.reader.remaining() }
+
+fn NativeCursor.read_i32(mut cursor: NativeCursor, message: str, offset: u64)
     -> i32 fails { libuasset.core.error.Error } {
-    reader.read_i32() catch {
+    cursor.reader.read_i32() catch {
         _ => fail malformed_property(message, offset)
     }
 }
 
-priv fn read_u32_field(mut reader: libuasset.format.binary.Reader, message: str, offset: u64)
+fn NativeCursor.read_u32(mut cursor: NativeCursor, message: str, offset: u64)
     -> u32 fails { libuasset.core.error.Error } {
-    reader.read_u32() catch {
+    cursor.reader.read_u32() catch {
         _ => fail malformed_property(message, offset)
     }
 }
 
-priv fn read_i16_field(mut reader: libuasset.format.binary.Reader, message: str, offset: u64)
+fn NativeCursor.read_i16(mut cursor: NativeCursor, message: str, offset: u64)
     -> i16 fails { libuasset.core.error.Error } {
-    reader.read_i16() catch {
+    cursor.reader.read_i16() catch {
         _ => fail malformed_property(message, offset)
     }
 }
 
-priv fn read_bool_field(mut reader: libuasset.format.binary.Reader, field: str)
+fn NativeCursor.read_bool(mut cursor: NativeCursor, field: str)
     -> bool fails { libuasset.core.error.Error } {
-    let offset = reader.position()
-    let raw = reader.read_u32() catch {
-        _ => fail malformed_property("${field} is malformed", offset)
-    }
+    let offset = cursor.position()
+    let raw = cursor.read_u32("${field} is malformed", offset)?
     if raw > BOOL32_TRUE {
         fail malformed_property("${field} is malformed", offset)
     }
     raw == BOOL32_TRUE
 }
 
-priv fn read_package_ref(mut reader: libuasset.format.binary.Reader,
-    package: libuasset.package.Package, field: str)
-    -> i32 fails { libuasset.core.error.Error } {
-    let offset = reader.position()
-    let raw = reader.read_i32() catch {
-        _ => fail malformed_property("${field} is truncated", offset)
-    }
-    let classified = libuasset.package.paths.classify_reference(raw,
-        package.exports.len().to_i64(), package.imports.len().to_i64())
-    if !classified.valid {
-        fail malformed_property("${field} package index is out of range", offset)
-    }
-    raw
-}
-
-priv fn read_name_field(mut reader: libuasset.format.binary.Reader,
-    package: libuasset.package.Package, field: str)
+fn NativeCursor.read_name(mut cursor: NativeCursor, package: libuasset.package.Package, field: str)
     -> libuasset.format.binary.NameRef fails { libuasset.core.error.Error } {
-    let offset = reader.position()
-    let reference = reader.read_fname() catch {
+    let offset = cursor.position()
+    let reference = cursor.reader.read_fname() catch {
         _ => fail malformed_property("${field} is truncated", offset)
     }
     if !package.names.is_valid_index(reference.index.to_i32()) {
@@ -373,13 +366,11 @@ priv fn read_name_field(mut reader: libuasset.format.binary.Reader,
     reference
 }
 
-priv fn read_count(mut reader: libuasset.format.binary.Reader, min_bytes: u64, field: str,
+fn NativeCursor.read_count(mut cursor: NativeCursor, min_bytes: u64, field: str,
     limits: libuasset.core.parse_limits.ParseLimits)
     -> u32 fails { libuasset.core.error.Error } {
-    let offset = reader.position()
-    let raw = reader.read_i32() catch {
-        _ => fail malformed_property("${field} is truncated", offset)
-    }
+    let offset = cursor.position()
+    let raw = cursor.read_i32("${field} is truncated", offset)?
     if raw < 0 {
         fail malformed_property("${field} is negative", offset)
     }
@@ -387,22 +378,47 @@ priv fn read_count(mut reader: libuasset.format.binary.Reader, min_bytes: u64, f
     if count > limits.max_section_entries {
         fail malformed_property("${field} exceeds configured limits", offset)
     }
-    if min_bytes != 0 && count > reader.remaining() / min_bytes {
+    if min_bytes != 0 && count > cursor.remaining() / min_bytes {
         fail malformed_property("${field} exceeds remaining bytes", offset)
     }
     count.to_u32()
 }
 
+/// Tracks export table counts so package indices validate in one place.
+@derive(Copy)
+struct NativeReferences {
+    export_count: i64 = 0
+    import_count: i64 = 0
+}
+
+fn NativeReferences.of(package: libuasset.package.Package) -> NativeReferences {
+    NativeReferences {
+        export_count: package.exports.len().to_i64(),
+        import_count: package.imports.len().to_i64(),
+    }
+}
+
+fn NativeCursor.read_ref(mut cursor: NativeCursor, references: NativeReferences, field: str)
+    -> i32 fails { libuasset.core.error.Error } {
+    let offset = cursor.position()
+    let raw = cursor.read_i32("${field} is truncated", offset)?
+    let classified = libuasset.package.paths.classify_reference(raw, references.export_count,
+        references.import_count)
+    if !classified.valid {
+        fail malformed_property("${field} package index is out of range", offset)
+    }
+    raw
+}
+
 /// Reads the lazy GUID marker at an explicit payload offset and returns its GUID.
-/// A zero GUID indicates the marker was absent.
-priv fn decode_lazy_marker(mut reader: libuasset.format.binary.Reader, offset: u64)
+fn decode_lazy_marker(mut cursor: NativeCursor, offset: u64)
     -> Result<libuasset.format.binary.Guid, libuasset.core.error.Error> {
     try {
-        reader.seek(offset) catch {
+        cursor.reader.seek(offset) catch {
             _ => fail malformed_property("Lazy GUID marker starts beyond payload", offset)
         }
-        let bool_offset = reader.position()
-        let present = reader.read_u32() catch {
+        let bool_offset = cursor.position()
+        let present = cursor.reader.read_u32() catch {
             _ => fail malformed_property("Missing or malformed lazy GUID marker", bool_offset)
         }
         if present > BOOL32_TRUE {
@@ -411,8 +427,8 @@ priv fn decode_lazy_marker(mut reader: libuasset.format.binary.Reader, offset: u
         if present == 0 {
             return .Ok(libuasset.format.binary.Guid {})
         }
-        let guid_offset = reader.position()
-        let guid = reader.read_guid() catch {
+        let guid_offset = cursor.position()
+        let guid = cursor.reader.read_guid() catch {
             _ => fail malformed_property("Truncated lazy GUID annotation", guid_offset)
         }
         if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
@@ -425,181 +441,159 @@ priv fn decode_lazy_marker(mut reader: libuasset.format.binary.Reader, offset: u
 }
 
 /// Reads the UStruct super/children/schema/script-section base fields.
-priv fn decode_struct_base(mut reader: libuasset.format.binary.Reader,
-    package: libuasset.package.Package, mut info: NativeObjectInfo,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> () fails { libuasset.core.error.Error } {
+fn decode_struct_base(mut cursor: NativeCursor, package: libuasset.package.Package,
+    references: NativeReferences, limits: libuasset.core.parse_limits.ParseLimits)
+    -> NativeStructInfo fails { libuasset.core.error.Error } {
+    let info = NativeStructInfo {}
     if legacy_u_field_next_gate(package) {
-        let next = read_package_ref(mut reader, package, "UField Next")?
-        info.has_legacy_field_next = true
-        info.legacy_field_next = next
+        info.legacy_field_next = .Some(cursor.read_ref(references, "UField Next")?)
     }
-    let super_struct = read_package_ref(mut reader, package, "UStruct SuperStruct")?
-    info.super_struct = super_struct
+    info.super_struct = cursor.read_ref(references, "UStruct SuperStruct")?
 
     if legacy_u_field_next_gate(package) {
-        let head = read_package_ref(mut reader, package, "UStruct Children head")?
-        info.has_legacy_children_head = true
-        info.legacy_children_head = head
+        let head = cursor.read_ref(references, "UStruct Children head")?
+        info.legacy_children_head = .Some(head)
         if head != 0 {
             info.children.push(head)
         }
-        info.child_count = info.children.len().to_u32()
     } else {
-        let child_count = read_count(mut reader, COUNT_MIN_BYTES, "UStruct Children count", limits)?
+        let child_count = cursor.read_count(COUNT_MIN_BYTES, "UStruct Children count", limits)?
         let child_index: u64 = 0
         while child_index < child_count.to_u64() {
-            let reference = read_package_ref(mut reader, package, "UStruct Children reference")?
-            info.children.push(reference)
+            info.children.push(cursor.read_ref(references, "UStruct Children reference")?)
             child_index += 1
         }
-        info.child_count = info.children.len().to_u32()
     }
 
     if legacy_property_schema_gate(package) {
-        // shortcut: legacy UProperty child-export schema synthesis is unsupported;
-        // add it when pre-FProperties packages need full coverage.
         fail unsupported("Legacy pre-FProperties UStruct schema layout is unsupported")
     }
     let gate = libuasset.schema.schema_list.SchemaListGate {
         editor_metadata: true,
         core_fproperties_supported: true,
         filtered_package: package.summary.is_filter_editor_only(),
-        export_count: package.exports.len().to_i64(),
-        import_count: package.imports.len().to_i64(),
+        export_count: references.export_count,
+        import_count: references.import_count,
     }
-    let schema = match libuasset.schema.schema_list.parse_schema_list(reader, package.names, limits,
-        gate) {
-        .Ok(found) => found
-        .Err(error) => fail error
+    let schema_start = cursor.position()
+    let schema = libuasset.schema.schema_list.parse_schema_list(cursor.reader, package.names,
+        limits, gate)?
+    let consumed = schema.consumed - schema_start
+    if consumed > cursor.remaining() {
+        fail malformed_property("Schema list exceeds payload", schema_start)
     }
-    let consumed = schema.consumed
-    reader.skip(consumed) catch {
-        _ => fail malformed_property("Schema list exceeds payload", reader.position())
+    cursor.reader.skip(consumed) catch {
+        _ => fail malformed_property("Schema list exceeds payload", schema_start)
     }
-    info.has_schema_list = true
-    info.property_count = if schema.nodes.len() > 0 { schema.nodes[0].property_count } else { 0 }
-    info.schema = schema
+    info.schema = .Some(schema)
 
-    let sizes_offset = reader.position()
-    let bytecode_size = reader.read_i32() catch {
+    let sizes_offset = cursor.position()
+    let bytecode_size = cursor.reader.read_i32() catch {
         _ => fail malformed_property("Truncated UStruct script size fields", sizes_offset)
     }
-    let serialized_size = reader.read_i32() catch {
+    let serialized_size = cursor.reader.read_i32() catch {
         _ => fail malformed_property("Truncated UStruct script size fields", sizes_offset)
     }
     if bytecode_size < 0 || serialized_size < 0 {
         fail malformed_property("UStruct script size field is negative", sizes_offset)
     }
     let byte_count = serialized_size.to_u64()
-    if byte_count > reader.remaining() {
-        fail malformed_property("UStruct script bytecode exceeds payload", reader.position())
+    if byte_count > cursor.remaining() {
+        fail malformed_property("UStruct script bytecode exceeds payload", cursor.position())
     }
-    reader.skip(byte_count) catch {
-        _ => fail malformed_property("Truncated UStruct script bytecode", reader.position())
+    cursor.reader.skip(byte_count) catch {
+        _ => fail malformed_property("Truncated UStruct script bytecode", cursor.position())
     }
-    info.has_script_bytecode = true
-    info.script_bytecode_size = bytecode_size.to_u32()
-    info.serialized_script_size = serialized_size.to_u32()
+    info.script_bytecode = .Some(NativeScriptSection {
+        bytecode_size: bytecode_size.to_u32(),
+        serialized_size: serialized_size.to_u32(),
+    })
+    info
 }
 
-priv fn decode_class_fields(mut reader: libuasset.format.binary.Reader,
-    package: libuasset.package.Package, mut info: NativeObjectInfo,
-    limits: libuasset.core.parse_limits.ParseLimits)
-    -> () fails { libuasset.core.error.Error } {
-    let func_count = read_count(mut reader, FUNC_MAP_ENTRY_MIN_BYTES, "UClass FuncMap count", limits)?
+fn decode_class_fields(mut cursor: NativeCursor, package: libuasset.package.Package,
+    references: NativeReferences, limits: libuasset.core.parse_limits.ParseLimits)
+    -> NativeClassInfo fails { libuasset.core.error.Error } {
+    let info = NativeClassInfo {}
+    let func_count = cursor.read_count(FUNC_MAP_ENTRY_MIN_BYTES, "UClass FuncMap count", limits)?
     let func_index: u64 = 0
     while func_index < func_count.to_u64() {
-        let name = read_name_field(mut reader, package, "UClass FuncMap name")?
-        let function_ref = read_package_ref(mut reader, package,
-            "UClass FuncMap function reference")?
+        let name = cursor.read_name(package, "UClass FuncMap name")?
+        let function_ref = cursor.read_ref(references, "UClass FuncMap function reference")?
         info.func_map.push(NativeFuncMapEntry { name, function_ref })
         func_index += 1
     }
-    info.func_map_count = info.func_map.len().to_u32()
 
-    let flags_offset = reader.position()
-    info.class_flags = read_u32_field(mut reader, "UClass ClassFlags is truncated", flags_offset)?
-    info.class_within = read_package_ref(mut reader, package, "UClass ClassWithin")?
-    info.class_config_name = read_name_field(mut reader, package, "UClass ClassConfigName")?
+    let flags_offset = cursor.position()
+    info.class_flags = cursor.read_u32("UClass ClassFlags is truncated", flags_offset)?
+    info.class_within = cursor.read_ref(references, "UClass ClassWithin")?
+    info.class_config_name = cursor.read_name(package, "UClass ClassConfigName")?
 
     if package.summary.versions.ue4_at_least(UE4_SERIALIZE_INTERFACES_AFTER_LINKING) {
-        let interface_count = read_count(mut reader, INTERFACE_ENTRY_MIN_BYTES,
+        let interface_count = cursor.read_count(INTERFACE_ENTRY_MIN_BYTES,
             "UClass Interfaces count", limits)?
         let interface_index: u64 = 0
         while interface_index < interface_count.to_u64() {
-            let interface_class_ref = read_package_ref(mut reader, package, "UClass interface class")?
-            let pointer_offset_position = reader.position()
-            let pointer_offset = read_i32_field(mut reader,
-                "UClass interface pointer offset is truncated", pointer_offset_position)?
-            let implemented_by_k2 = read_bool_field(mut reader,
-                "UClass interface bImplementedByK2")?
+            let interface_class_ref = cursor.read_ref(references, "UClass interface class")?
+            let pointer_offset = cursor.read_i32("UClass interface pointer offset is truncated",
+                cursor.position())?
+            let implemented_by_k2 = cursor.read_bool("UClass interface bImplementedByK2")?
             info.interfaces.push(NativeInterfaceEntry {
                 interface_class_ref, pointer_offset, implemented_by_k2,
             })
             interface_index += 1
         }
     }
-    info.interface_count = info.interfaces.len().to_u32()
 
-    info.class_generated_by = read_package_ref(mut reader, package, "UClass ClassGeneratedBy")?
-    info.has_class_generated_by = true
-    info.deprecated_force_script_order = read_bool_field(mut reader,
-        "UClass bDeprecatedForceScriptOrder")?
-    info.has_deprecated_force_script_order = true
-    info.uclass_dummy_name = read_name_field(mut reader, package, "UClass dummy FName")?
-
+    info.class_generated_by = cursor.read_ref(references, "UClass ClassGeneratedBy")?
+    info.deprecated_force_script_order = cursor.read_bool("UClass bDeprecatedForceScriptOrder")?
+    info.dummy_name = cursor.read_name(package, "UClass dummy FName")?
     if package.summary.versions.ue4_at_least(UE4_ADD_COOKED_TO_UCLASS) {
-        info.is_cooked = read_bool_field(mut reader, "UClass bCooked")?
-        info.has_is_cooked = true
+        info.is_cooked = .Some(cursor.read_bool("UClass bCooked")?)
     }
-    info.class_default_object = read_package_ref(mut reader, package, "UClass ClassDefaultObject")?
-    info.has_class_default_object = true
-    info.has_cdo_body = reader.remaining() != 0
+    info.default_object = cursor.read_ref(references, "UClass ClassDefaultObject")?
+    info
 }
 
-priv fn decode_function_fields(mut reader: libuasset.format.binary.Reader,
-    package: libuasset.package.Package, mut info: NativeObjectInfo, duplicate_archive: bool)
-    -> () fails { libuasset.core.error.Error } {
-    let flags_offset = reader.position()
-    info.function_flags = read_u32_field(mut reader, "UFunction FunctionFlags is truncated",
-        flags_offset)?
-    info.has_function_flags = true
+fn decode_function_fields(mut cursor: NativeCursor, package: libuasset.package.Package,
+    references: NativeReferences, duplicate_archive: bool)
+    -> NativeFunctionInfo fails { libuasset.core.error.Error } {
+    let info = NativeFunctionInfo {}
+    let flags_offset = cursor.position()
+    info.function_flags = cursor.read_u32("UFunction FunctionFlags is truncated", flags_offset)?
     if (info.function_flags & FUNCTION_FLAG_NET) != 0 {
-        let rep_offset = reader.position()
-        info.rep_offset = read_i16_field(mut reader, "UFunction RepOffset is truncated", rep_offset)?
-        info.has_rep_offset = true
+        info.rep_offset = .Some(cursor.read_i16("UFunction RepOffset is truncated",
+            cursor.position())?)
     }
     if package.summary.versions.ue4_at_least(
         UE4_SERIALIZE_BLUEPRINT_EVENTGRAPH_FASTCALLS_IN_UFUNCTION) {
-        info.event_graph_function = read_package_ref(mut reader, package,
-            "UFunction EventGraphFunction")?
-        let call_offset = reader.position()
-        info.event_graph_call_offset = read_i32_field(mut reader,
-            "UFunction EventGraphCallOffset is truncated", call_offset)?
-        info.has_event_graph = true
+        let event_function = cursor.read_ref(references, "UFunction EventGraphFunction")?
+        let call_offset = cursor.read_i32("UFunction EventGraphCallOffset is truncated",
+            cursor.position())?
+        info.event_graph = .Some(NativeEventGraph {
+            function_ref: event_function, call_offset,
+        })
     }
     if duplicate_archive {
-        let group_offset = reader.position()
-        let num_parms = reader.read_i32() catch {
-            _ => fail malformed_property("UFunction duplication-only integer fields are truncated",
-                group_offset)
+        let group_offset = cursor.position()
+        let num_parms = cursor.reader.read_i32() catch {
+            _ => fail malformed_property(
+                "UFunction duplication-only integer fields are truncated", group_offset)
         }
-        let parms_size = reader.read_i32() catch {
-            _ => fail malformed_property("UFunction duplication-only integer fields are truncated",
-                group_offset)
+        let parms_size = cursor.reader.read_i32() catch {
+            _ => fail malformed_property(
+                "UFunction duplication-only integer fields are truncated", group_offset)
         }
-        let return_value_offset = reader.read_i32() catch {
-            _ => fail malformed_property("UFunction duplication-only integer fields are truncated",
-                group_offset)
+        let return_value_offset = cursor.reader.read_i32() catch {
+            _ => fail malformed_property(
+                "UFunction duplication-only integer fields are truncated", group_offset)
         }
-        info.num_parms = num_parms
-        info.parms_size = parms_size
-        info.return_value_offset = return_value_offset
-        info.first_property_to_init = read_package_ref(mut reader, package,
-            "UFunction FirstPropertyToInit")?
-        info.has_duplicate_fields = true
+        let first_property = cursor.read_ref(references, "UFunction FirstPropertyToInit")?
+        info.duplicate_fields = .Some(NativeDuplicateFields {
+            num_parms, parms_size, return_value_offset, first_property_to_init: first_property,
+        })
     }
+    info
 }
 
 priv fn export_payload(package: libuasset.package.Package, export_index: u64)
@@ -643,8 +637,8 @@ pub fn decode_native_object_header(package: libuasset.package.Package, export_in
         if !package.summary.versions.ue5_at_least(UE5_INITIAL) {
             fail unsupported("Native UStruct-family decoding requires a supported UE5 package")
         }
-        let reader = libuasset.format.binary.Reader.from_vec(payload)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        let references = NativeReferences.of(package)
+        let cursor = NativeCursor.from_vec(move payload, package.byte_swapped)
         let info = NativeObjectInfo {
             kind: classification.kind,
             exact_uclass: classification.exact_uclass,
@@ -656,9 +650,7 @@ pub fn decode_native_object_header(package: libuasset.package.Package, export_in
                 entry.script_serialization_end_offset != 0 {
                 fail malformed_property("Exact UClass export has unexpected script bounds", 0)
             }
-            let guid = decode_lazy_marker(mut reader, 0)?
-            info.has_lazy_guid = !(guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0)
-            info.lazy_guid_words = [guid.a, guid.b, guid.c, guid.d]
+            info.lazy_guid = present_guid(decode_lazy_marker(mut cursor, 0)?)
         } else {
             if !package.summary.versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET) {
                 fail unsupported("Native object decoding requires authoritative UE5 script offsets")
@@ -666,50 +658,89 @@ pub fn decode_native_object_header(package: libuasset.package.Package, export_in
             let script_start = entry.script_serialization_start_offset
             let script_end = entry.script_serialization_end_offset
             if script_start < 0 || script_end <= script_start ||
-                script_end.to_u64() > reader.size() {
+                script_end.to_u64() > cursor.reader.size() {
                 fail malformed_property("Export script offsets are out of range", 0)
             }
             let start = script_start.to_u64()
             let end = script_end.to_u64()
             let script_length = end - start
-            let script_bytes = libuasset.format.binary.Reader.copy_at(reader, start, script_length) catch {
-                _ => fail malformed_property("Export script offsets are out of range", start)
+            let script_cursor = match NativeCursor.copy_range(cursor.reader, start, script_length,
+                package.byte_swapped) {
+                .Ok(found) => found
+                .Err(_) => fail malformed_property("Export script offsets are out of range", start)
             }
-            let script_reader = libuasset.format.binary.Reader.from_vec(script_bytes)
-            libuasset.format.binary.Reader.set_byte_swapped(mut script_reader, package.byte_swapped)
-            let stream = libuasset.property.tags.parse_tagged_property_stream(mut script_reader,
-                package.names, package.summary.versions.ue4, package.summary.versions.ue5, true,
-                limits.max_property_tags)?
+            let stream = libuasset.property.tags.parse_tagged_property_stream(
+                mut script_cursor.reader, package.names, package.summary.versions.ue4,
+                package.summary.versions.ue5, true, limits.max_property_tags)?
             if stream.consumed_size != script_length {
                 fail malformed_property("Export script stream does not end at None", start)
             }
-            let guid = decode_lazy_marker(mut reader, end)?
-            info.has_lazy_guid = !(guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0)
-            info.lazy_guid_words = [guid.a, guid.b, guid.c, guid.d]
+            info.lazy_guid = present_guid(decode_lazy_marker(mut cursor, end)?)
         }
-        info.native_tail_offset = reader.position()
+        info.native_tail_offset = cursor.position()
         if classification.kind == .StructType || classification.kind == .ClassType ||
             classification.kind == .Function {
-            decode_struct_base(mut reader, package, mut info, limits)?
+            info.struct_fields = .Some(decode_struct_base(mut cursor, package, references, limits)?)
         }
         match classification.kind {
             .Unknown => fail unsupported_class()
             .Property => fail unsupported("Legacy UProperty native layout is unsupported")
             .Field => {}
             .StructType => {
-                let flags_offset = reader.position()
-                info.struct_flags = read_u32_field(mut reader,
-                    "UScriptStruct StructFlags is truncated", flags_offset)?
-                info.has_struct_flags = true
+                let flags_offset = cursor.position()
+                let flags = cursor.read_u32("UScriptStruct StructFlags is truncated", flags_offset)?
+                let struct_fields = match move info.struct_fields {
+                    .Some(fields) => fields
+                    .None => NativeStructInfo {}
+                }
+                struct_fields.struct_flags = .Some(flags)
+                info.struct_fields = .Some(move struct_fields)
             }
-            .ClassType => decode_class_fields(mut reader, package, mut info, limits)?
-            .Function => decode_function_fields(mut reader, package, mut info,
-                duplicate_archive)?
+            .ClassType => info.class_fields = .Some(
+                decode_class_fields(mut cursor, package, references, limits)?)
+            .Function => info.function_fields = .Some(
+                decode_function_fields(mut cursor, package, references, duplicate_archive)?)
         }
-        info.trailing_offset = reader.position()
-        info.trailing_size = reader.remaining()
+        info.trailing_offset = cursor.position()
+        info.trailing_size = cursor.remaining()
         .Ok(info)
     } catch {
         error => .Err(error)
     }
+}
+
+priv fn present_guid(guid: libuasset.format.binary.Guid)
+    -> Option<libuasset.format.binary.Guid> {
+    if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+        .None
+    } else {
+        .Some(guid)
+    }
+}
+
+/// Returns one validated child reference or an InvalidArgument error.
+pub fn child_at(struct_fields: NativeStructInfo, child_index: u64)
+    -> Result<i32, libuasset.core.error.Error> {
+    if child_index >= struct_fields.children.len() {
+        return .Err(invalid_argument("Native child index is out of range"))
+    }
+    .Ok(struct_fields.children[child_index])
+}
+
+/// Returns one decoded FuncMap entry or an InvalidArgument error.
+pub fn func_map_entry_at(class_fields: NativeClassInfo, entry_index: u64)
+    -> Result<NativeFuncMapEntry, libuasset.core.error.Error> {
+    if entry_index >= class_fields.func_map.len() {
+        return .Err(invalid_argument("Native FuncMap entry index is out of range"))
+    }
+    .Ok(class_fields.func_map[entry_index])
+}
+
+/// Returns one decoded interface entry or an InvalidArgument error.
+pub fn interface_entry_at(class_fields: NativeClassInfo, entry_index: u64)
+    -> Result<NativeInterfaceEntry, libuasset.core.error.Error> {
+    if entry_index >= class_fields.interfaces.len() {
+        return .Err(invalid_argument("Native interface entry index is out of range"))
+    }
+    .Ok(class_fields.interfaces[entry_index])
 }

@@ -13,18 +13,12 @@ const REPRESENTATIVE_CLASS_PATH_COUNT: u64 = 12
 fn complete_context() -> BlueprintFormatContext {
     BlueprintFormatContext {
         byte_swapped: false
-        has_file_version_ue4: true
-        file_version_ue4: SAMPLE_UE4_VERSION
-        has_blueprints_object_version: true
-        blueprints_object_version: SAMPLE_BLUEPRINTS_VERSION
-        has_framework_object_version: true
-        framework_object_version: SAMPLE_FRAMEWORK_VERSION
-        has_release_object_version: true
-        release_object_version: SAMPLE_RELEASE_VERSION
-        has_ue5_main_stream_version: true
-        ue5_main_stream_version: SAMPLE_UE5_MAIN_VERSION
-        has_ue5_release_stream_version: true
-        ue5_release_stream_version: SAMPLE_UE5_RELEASE_VERSION
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION)
+        blueprints_object_version: .Some(SAMPLE_BLUEPRINTS_VERSION)
+        framework_object_version: .Some(SAMPLE_FRAMEWORK_VERSION)
+        release_object_version: .Some(SAMPLE_RELEASE_VERSION)
+        ue5_main_stream_version: .Some(SAMPLE_UE5_MAIN_VERSION)
+        ue5_release_stream_version: .Some(SAMPLE_UE5_RELEASE_VERSION)
         has_editor_only_data: false
     }
 }
@@ -39,15 +33,15 @@ test "defaults are zeroed and all gates are inactive" {
     assert format.ue5_main_stream_version == 0
     assert format.ue5_release_stream_version == 0
     assert !format.has_editor_only_data
-    assert !pins_optimized(format)
-    assert !advanced_container_support(format)
-    assert !pin_container_type(format)
-    assert !pins_store_fname(format)
-    assert !pin_type_includes_uobject_wrapper(format)
-    assert !edgraph_pin_source_index(format)
-    assert !blueprint_pins_use_real_numbers(format)
-    assert !serialize_float_pin_default_values_as_single_precision(format)
-    assert !pin_has_editor_only_data(format)
+    assert !format.pins_optimized()
+    assert !format.advanced_container_support()
+    assert !format.pin_container_type()
+    assert !format.pins_store_fname()
+    assert !format.pin_type_includes_uobject_wrapper()
+    assert !format.edgraph_pin_source_index()
+    assert !format.blueprint_pins_use_real_numbers()
+    assert !format.serialize_float_pin_default_values_as_single_precision()
+    assert !format.pin_has_editor_only_data()
 }
 
 test "exact native class paths map to Blueprint object kinds" {
@@ -127,8 +121,8 @@ test "parent class paths infer interface and function library variants" {
 test "each version gate activates exactly at its threshold" {
     let optimized_off = BlueprintFormat { blueprints_object_version: EDGRAPH_PIN_OPTIMIZED - 1 }
     let optimized_on = BlueprintFormat { blueprints_object_version: EDGRAPH_PIN_OPTIMIZED }
-    assert !pins_optimized(optimized_off)
-    assert pins_optimized(optimized_on)
+    assert !optimized_off.pins_optimized()
+    assert optimized_on.pins_optimized()
 
     let container_off = BlueprintFormat {
         blueprints_object_version: ADVANCED_CONTAINER_SUPPORT - 1
@@ -136,8 +130,8 @@ test "each version gate activates exactly at its threshold" {
     let container_on = BlueprintFormat {
         blueprints_object_version: ADVANCED_CONTAINER_SUPPORT
     }
-    assert !advanced_container_support(container_off)
-    assert advanced_container_support(container_on)
+    assert !container_off.advanced_container_support()
+    assert container_on.advanced_container_support()
 
     let container_type_off = BlueprintFormat {
         framework_object_version: EDGRAPH_PIN_CONTAINER_TYPE - 1
@@ -145,13 +139,13 @@ test "each version gate activates exactly at its threshold" {
     let container_type_on = BlueprintFormat {
         framework_object_version: EDGRAPH_PIN_CONTAINER_TYPE
     }
-    assert !pin_container_type(container_type_off)
-    assert pin_container_type(container_type_on)
+    assert !container_type_off.pin_container_type()
+    assert container_type_on.pin_container_type()
 
     let fname_off = BlueprintFormat { framework_object_version: PINS_STORE_FNAME - 1 }
     let fname_on = BlueprintFormat { framework_object_version: PINS_STORE_FNAME }
-    assert !pins_store_fname(fname_off)
-    assert pins_store_fname(fname_on)
+    assert !fname_off.pins_store_fname()
+    assert fname_on.pins_store_fname()
 
     let wrapper_off = BlueprintFormat {
         release_object_version: PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG - 1
@@ -159,8 +153,8 @@ test "each version gate activates exactly at its threshold" {
     let wrapper_on = BlueprintFormat {
         release_object_version: PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG
     }
-    assert !pin_type_includes_uobject_wrapper(wrapper_off)
-    assert pin_type_includes_uobject_wrapper(wrapper_on)
+    assert !wrapper_off.pin_type_includes_uobject_wrapper()
+    assert wrapper_on.pin_type_includes_uobject_wrapper()
 
     let source_index_off = BlueprintFormat {
         ue5_main_stream_version: EDGRAPH_PIN_SOURCE_INDEX - 1
@@ -168,8 +162,8 @@ test "each version gate activates exactly at its threshold" {
     let source_index_on = BlueprintFormat {
         ue5_main_stream_version: EDGRAPH_PIN_SOURCE_INDEX
     }
-    assert !edgraph_pin_source_index(source_index_off)
-    assert edgraph_pin_source_index(source_index_on)
+    assert !source_index_off.edgraph_pin_source_index()
+    assert source_index_on.edgraph_pin_source_index()
 
     let real_numbers_off = BlueprintFormat {
         ue5_release_stream_version: BLUEPRINT_PINS_USE_REAL_NUMBERS - 1
@@ -177,8 +171,8 @@ test "each version gate activates exactly at its threshold" {
     let real_numbers_on = BlueprintFormat {
         ue5_release_stream_version: BLUEPRINT_PINS_USE_REAL_NUMBERS
     }
-    assert !blueprint_pins_use_real_numbers(real_numbers_off)
-    assert blueprint_pins_use_real_numbers(real_numbers_on)
+    assert !real_numbers_off.blueprint_pins_use_real_numbers()
+    assert real_numbers_on.blueprint_pins_use_real_numbers()
 
     let single_precision_off = BlueprintFormat {
         ue5_release_stream_version:
@@ -187,29 +181,28 @@ test "each version gate activates exactly at its threshold" {
     let single_precision_on = BlueprintFormat {
         ue5_release_stream_version: SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION
     }
-    assert !serialize_float_pin_default_values_as_single_precision(single_precision_off)
-    assert serialize_float_pin_default_values_as_single_precision(single_precision_on)
+    assert !single_precision_off.serialize_float_pin_default_values_as_single_precision()
+    assert single_precision_on.serialize_float_pin_default_values_as_single_precision()
 }
 
 test "editor-only flag is carried through and drives its predicate" {
     let format = BlueprintFormat { has_editor_only_data: true }
     assert format.has_editor_only_data
-    assert pin_has_editor_only_data(format)
+    assert format.pin_has_editor_only_data()
     let context = BlueprintFormatContext {
-        has_file_version_ue4: true
-        file_version_ue4: SAMPLE_UE4_VERSION
-        has_blueprints_object_version: true
-        has_framework_object_version: true
-        has_release_object_version: true
-        has_ue5_main_stream_version: true
-        has_ue5_release_stream_version: true
-        has_editor_only_data: true
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION),
+        blueprints_object_version: .Some(0),
+        framework_object_version: .Some(0),
+        release_object_version: .Some(0),
+        ue5_main_stream_version: .Some(0),
+        ue5_release_stream_version: .Some(0),
+        has_editor_only_data: true,
     }
-    match build_blueprint_format(context) {
+    match context.build() {
         .Ok(built) => {
             assert built.has_editor_only_data
             assert built.file_version_ue4 == SAMPLE_UE4_VERSION
-            assert pin_has_editor_only_data(built)
+            assert built.pin_has_editor_only_data()
         }
         .Err(_) => assert false
     }
@@ -219,7 +212,7 @@ test "missing required streams are rejected in fixed order" {
     let empty = BlueprintFormatContext {}
     assert !empty.has_required_streams()
     assert empty.first_missing_stream() == .Some("file_version_ue4")
-    match build_blueprint_format(empty) {
+    match empty.build() {
         .Ok(_) => assert false
         .Err(error) => {
             assert error.code == .SchemaUnresolved
@@ -227,32 +220,34 @@ test "missing required streams are rejected in fixed order" {
             assert error.message.contains("file_version_ue4")
         }
     }
-    let missing_blueprints = BlueprintFormatContext { has_file_version_ue4: true }
+    let missing_blueprints = BlueprintFormatContext {
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION)
+    }
     assert missing_blueprints.first_missing_stream() == .Some("blueprints_object_version")
     let missing_framework = BlueprintFormatContext {
-        has_file_version_ue4: true
-        has_blueprints_object_version: true
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION),
+        blueprints_object_version: .Some(0),
     }
     assert missing_framework.first_missing_stream() == .Some("framework_object_version")
     let missing_release = BlueprintFormatContext {
-        has_file_version_ue4: true
-        has_blueprints_object_version: true
-        has_framework_object_version: true
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION),
+        blueprints_object_version: .Some(0),
+        framework_object_version: .Some(0),
     }
     assert missing_release.first_missing_stream() == .Some("release_object_version")
     let missing_ue5_main = BlueprintFormatContext {
-        has_file_version_ue4: true
-        has_blueprints_object_version: true
-        has_framework_object_version: true
-        has_release_object_version: true
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION),
+        blueprints_object_version: .Some(0),
+        framework_object_version: .Some(0),
+        release_object_version: .Some(0),
     }
     assert missing_ue5_main.first_missing_stream() == .Some("ue5_main_stream_version")
     let missing_ue5_release = BlueprintFormatContext {
-        has_file_version_ue4: true
-        has_blueprints_object_version: true
-        has_framework_object_version: true
-        has_release_object_version: true
-        has_ue5_main_stream_version: true
+        file_version_ue4: .Some(SAMPLE_UE4_VERSION),
+        blueprints_object_version: .Some(0),
+        framework_object_version: .Some(0),
+        release_object_version: .Some(0),
+        ue5_main_stream_version: .Some(0),
     }
     assert missing_ue5_release.first_missing_stream() == .Some("ue5_release_stream_version")
 }
@@ -261,7 +256,7 @@ test "complete context builds a format with all fields copied" {
     let context = complete_context()
     assert context.has_required_streams()
     assert context.first_missing_stream() is .None
-    match build_blueprint_format(context) {
+    match context.build() {
         .Ok(format) => {
             assert !format.byte_swapped
             assert format.file_version_ue4 == SAMPLE_UE4_VERSION
@@ -280,7 +275,7 @@ test "unsupported UE4 versions are rejected by validation and build" {
     let below_minimum = BlueprintFormat {
         file_version_ue4: MIN_SUPPORTED_UE4_VERSION - 1
     }
-    match validate_blueprint_format(below_minimum) {
+    match below_minimum.validate() {
         .Ok(_) => assert false
         .Err(error) => {
             assert error.code == .UnsupportedVersion
@@ -288,20 +283,19 @@ test "unsupported UE4 versions are rejected by validation and build" {
         }
     }
     let at_minimum = BlueprintFormat { file_version_ue4: MIN_SUPPORTED_UE4_VERSION }
-    match validate_blueprint_format(at_minimum) {
+    match at_minimum.validate() {
         .Ok(_) => assert true
         .Err(_) => assert false
     }
     let context = BlueprintFormatContext {
-        has_file_version_ue4: true
-        file_version_ue4: MIN_SUPPORTED_UE4_VERSION - 1
-        has_blueprints_object_version: true
-        has_framework_object_version: true
-        has_release_object_version: true
-        has_ue5_main_stream_version: true
-        has_ue5_release_stream_version: true
+        file_version_ue4: .Some(MIN_SUPPORTED_UE4_VERSION - 1),
+        blueprints_object_version: .Some(0),
+        framework_object_version: .Some(0),
+        release_object_version: .Some(0),
+        ue5_main_stream_version: .Some(0),
+        ue5_release_stream_version: .Some(0),
     }
-    match build_blueprint_format(context) {
+    match context.build() {
         .Ok(_) => assert false
         .Err(error) => assert error.code == .UnsupportedVersion
     }

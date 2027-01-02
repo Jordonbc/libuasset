@@ -235,7 +235,7 @@ priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
     let names = fixture_names(duplicate_last_name)
     let name_count = names.len().to_i32()
     let name_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut name_writer, names.view_of(), TEST_UE4)?
+    libuasset.package.tables.NameTable.write_entries(mut name_writer, names.view_of(), TEST_UE4)?
     let names_blob = name_writer.take_bytes().into_vec()
 
     let none_ref = libuasset.format.binary.NameRef { index: TEST_NAME_NONE, number: 0 }
@@ -255,7 +255,7 @@ priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
         package_name: none_ref, import_optional: false,
     })
     let import_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_import_table(mut import_writer, imports.view_of(),
+    libuasset.package.tables.ImportTable.write_entries(mut import_writer, imports.view_of(),
         TEST_UE4, TEST_UE5)
     let imports_blob = import_writer.take_bytes().into_vec()
 
@@ -267,7 +267,7 @@ priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
         first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
     })
     let measure_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut measure_writer,
+    libuasset.package.tables.ExportTable.write_entries(mut measure_writer,
         placeholder_exports.view_of(), TEST_UE4, TEST_UE5)?
     let exports_length = measure_writer.len()
 
@@ -321,7 +321,7 @@ priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
         first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
     })
     let export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut export_writer, exports.view_of(),
+    libuasset.package.tables.ExportTable.write_entries(mut export_writer, exports.view_of(),
         TEST_UE4, TEST_UE5)?
     assert export_writer.len() == exports_length
     let exports_blob = export_writer.take_bytes().into_vec()
@@ -347,7 +347,7 @@ priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
     let bytes = out.take_bytes().into_vec()
 
     let header_reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut header_reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut header_reader)?
     let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
         bytes.view_of(), parsed.saved_hash_offset, bytes.len())
     for position in 0..TEST_SAVED_HASH_SIZE {
@@ -414,15 +414,24 @@ priv fn property_fixture_stream() -> Vec<u8> {
 
 /// Builds a minimal UE 5.9 package with one export containing tagged properties.
 priv fn property_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        .Ok(build_property_fixture_package_bytes()?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn build_property_fixture_package_bytes() -> Vec<u8>
+    fails { libuasset.core.error.Error } {
     let names = property_fixture_names()
     let name_count = names.len().to_i32()
     let names_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut names_writer, names.view_of(),
+    libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(),
         TEST_UE4)?
     let names_blob = names_writer.take_bytes().into_vec()
 
     let summary_probe = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut summary_probe,
+    libuasset.package.summary.PackageSummary.write(mut summary_probe,
         libuasset.package.summary.PackageSummary {
             package_name: PROPERTY_PACKAGE_NAME,
         })?
@@ -442,7 +451,7 @@ priv fn property_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error
         script_serialization_end_offset: payload.len().to_i64(),
     }
     let export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+    libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry,
         TEST_UE4, TEST_UE5)?
     assert export_writer.len() == export_size
     let exports_blob = export_writer.take_bytes().into_vec()
@@ -459,12 +468,12 @@ priv fn property_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error
         names_referenced_from_export_data_count: name_count,
     }
     let out = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut out, summary)?
+    libuasset.package.summary.PackageSummary.write(mut out, summary)?
     out.write_bytes(names_blob)
     out.write_bytes(exports_blob)
     out.write_bytes(payload.view_of())
     out.write_u32(libuasset.core.versioning.FILE_TAG)
-    .Ok(out.take_bytes().into_vec())
+    out.take_bytes().into_vec()
 }
 
 priv fn buffer_equals_text(buffer: [u8], text: str) -> bool {
@@ -578,15 +587,24 @@ priv fn value_fixture_stream() -> Vec<u8> {
 
 /// Builds a minimal UE 5.9 package whose single export carries value-tree fixtures.
 priv fn value_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        .Ok(build_value_fixture_package_bytes()?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn build_value_fixture_package_bytes() -> Vec<u8>
+    fails { libuasset.core.error.Error } {
     let names = value_fixture_names()
     let name_count = names.len().to_i32()
     let names_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut names_writer, names.view_of(),
+    libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(),
         TEST_UE4)?
     let names_blob = names_writer.take_bytes().into_vec()
 
     let summary_probe = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut summary_probe,
+    libuasset.package.summary.PackageSummary.write(mut summary_probe,
         libuasset.package.summary.PackageSummary {
             package_name: PROPERTY_PACKAGE_NAME,
         })?
@@ -606,7 +624,7 @@ priv fn value_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error.Er
         script_serialization_end_offset: payload.len().to_i64(),
     }
     let export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+    libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry,
         TEST_UE4, VALUE_UE5)?
     assert export_writer.len() == export_size
     let exports_blob = export_writer.take_bytes().into_vec()
@@ -623,10 +641,10 @@ priv fn value_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error.Er
         names_referenced_from_export_data_count: name_count,
     }
     let out = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut out, summary)?
+    libuasset.package.summary.PackageSummary.write(mut out, summary)?
     out.write_bytes(names_blob)
     out.write_bytes(exports_blob)
     out.write_bytes(payload.view_of())
     out.write_u32(libuasset.core.versioning.FILE_TAG)
-    .Ok(out.take_bytes().into_vec())
+    out.take_bytes().into_vec()
 }

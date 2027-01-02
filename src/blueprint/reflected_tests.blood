@@ -55,7 +55,7 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
         entries.push(name_entry("CustomUnknownProperty"))
         let writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(), UE4_CURRENT)?
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
@@ -133,6 +133,17 @@ priv fn write_guid_tag(mut writer: libuasset.format.binary.Writer,
         libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE, 0, value)
 }
 
+priv fn sample_context(names: libuasset.package.tables.NameTable,
+    limits: libuasset.core.parse_limits.ParseLimits) -> ReflectedDecodeContext {
+    ReflectedDecodeContext {
+        class_stream: true,
+        name_table: names,
+        ue4: UE4_CURRENT,
+        ue5: UE5_CURRENT,
+        limits,
+    }
+}
+
 priv fn write_terminator(mut writer: libuasset.format.binary.Writer,
     names: libuasset.package.tables.NameTable) {
     writer.write_fname(find_name_ref(names, "None"))
@@ -188,31 +199,31 @@ test "field specs table covers all reflected fields and duplicate names" {
 test "representative Blueprint fields match, decode and count states" {
     let names = sample_names()?
     let stream = build_sample_stream(names)
-    let parsed = parse_reflected_object(stream.view_of(), true, names, UE4_CURRENT,
-        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    let context = sample_context(names, libuasset.core.parse_limits.ParseLimits.new())
+    let parsed = parse_reflected_object(stream.view_of(), context)?
     assert parsed.stream_offset == 0
     assert parsed.stream_length == stream.len()
     assert parsed.trailing_bytes.len() == 0
     assert parsed.terminator_offset == stream.len() - NAME_REF_WIRE_BYTES
-    assert parsed.tag_count == 8
-    assert parsed.opaque_count == 2
+    assert parsed.tag_count() == 8
+    assert parsed.opaque_count() == 2
     assert parsed.entries.len() == 8
 
     let guid_entry = parsed.entries[0]
-    assert guid_entry.stored_name == "BlueprintGuid"
-    assert guid_entry.effective_name == "BlueprintGuid"
-    assert guid_entry.root_type_name == "StructProperty"
+    assert guid_entry.stored_name() == "BlueprintGuid"
+    assert guid_entry.effective_name() == "BlueprintGuid"
+    assert guid_entry.root_type_name() == "StructProperty"
     assert guid_entry.field == .BlueprintGuid
     assert guid_entry.state == .OpaqueUnsupported
-    assert guid_entry.has_value_bytes
-    assert guid_entry.modern
+    assert guid_entry.has_value_bytes()
+    assert guid_entry.modern()
     assert guid_entry.tag.value == SAMPLE_GUID_VALUE
     assert guid_entry.tag.raw_tag.len() > 0
 
     let parent_entry = parsed.entries[1]
     assert parent_entry.field == .ParentClass
     assert parent_entry.state == .Decoded
-    assert parent_entry.value is .Some(parent_tree) &&
+    assert parent_entry.decoded_root() is .Some(parent_tree) &&
         parent_tree.nodes[0].category == .Reference &&
         parent_tree.nodes[0].package_index == NULL_PARENT_REF
 
@@ -220,19 +231,19 @@ test "representative Blueprint fields match, decode and count states" {
     assert recompile_entry.field == .BRecompileOnLoad
     assert recompile_entry.state == .Decoded
     assert recompile_entry.tag.bool_true
-    assert recompile_entry.value is .Some(bool_tree) &&
+    assert recompile_entry.decoded_root() is .Some(bool_tree) &&
         bool_tree.nodes[0].category == .Bool && bool_tree.nodes[0].bool_value
 
     let type_entry = parsed.entries[3]
     assert type_entry.field == .BlueprintType
     assert type_entry.state == .Decoded
-    assert type_entry.value is .Some(byte_tree) &&
+    assert type_entry.decoded_root() is .Some(byte_tree) &&
         byte_tree.nodes[0].category == .Unsigned && byte_tree.nodes[0].unsigned_value == 1
 
     let graphs_entry = parsed.entries[4]
     assert graphs_entry.field == .UbergraphPages
     assert graphs_entry.state == .Decoded
-    assert graphs_entry.value is .Some(array_tree) &&
+    assert graphs_entry.decoded_root() is .Some(array_tree) &&
         array_tree.nodes[0].category == .Array && array_tree.nodes[0].element_count == 1
 
     let variables_entry = parsed.entries[5]
@@ -242,15 +253,15 @@ test "representative Blueprint fields match, decode and count states" {
     assert variables_entry.tag.value == NEW_VARIABLES_VALUE
 
     let unknown_property_entry = parsed.entries[6]
-    assert unknown_property_entry.stored_name == "SomeOtherInt"
+    assert unknown_property_entry.stored_name() == "SomeOtherInt"
     assert unknown_property_entry.field == .Unknown
     assert unknown_property_entry.state == .Decoded
-    assert unknown_property_entry.value is .Some(int_tree) &&
+    assert unknown_property_entry.decoded_root() is .Some(int_tree) &&
         int_tree.nodes[0].category == .Integer &&
         int_tree.nodes[0].signed_value == SAMPLE_INT_VALUE
 
     let unknown_type_entry = parsed.entries[7]
-    assert unknown_type_entry.root_type_name == "CustomUnknownProperty"
+    assert unknown_type_entry.root_type_name() == "CustomUnknownProperty"
     assert unknown_type_entry.field == .Unknown
     assert unknown_type_entry.state == .OpaqueUnsupported
     assert unknown_type_entry.tag.value == CUSTOM_UNKNOWN_VALUE
@@ -264,8 +275,8 @@ test "field identity rejects a type mismatch" {
         SAMPLE_INT_VALUE_BYTES)
     write_terminator(mut writer, names)
     let bytes = writer.take_bytes().into_vec()
-    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
-        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    let parsed = parse_reflected_object(bytes.view_of(),
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))?
     assert parsed.entries.len() == 1
     assert parsed.entries[0].field == .Unknown
     assert parsed.entries[0].state == .Decoded
@@ -286,14 +297,14 @@ test "field identity matches only array index zero" {
         typed_counts.view_of(), array_flag, 1, PARENT_REF_VALUE)
     write_terminator(mut writer, names)
     let bytes = writer.take_bytes().into_vec()
-    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
-        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    let parsed = parse_reflected_object(bytes.view_of(),
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))?
     assert parsed.entries.len() == 3
     assert parsed.entries[0].field == .ParentClass
     assert parsed.entries[1].field == .ParentClass
     assert parsed.entries[2].field == .Unknown
     assert parsed.entries[2].tag.array_index == 1
-    assert parsed.tag_count == 3
+    assert parsed.tag_count() == 3
 }
 
 test "trailing bytes after the None terminator are rejected" {
@@ -305,8 +316,8 @@ test "trailing bytes after the None terminator are rejected" {
     write_terminator(mut writer, names)
     writer.write_u8(0)
     let bytes = writer.take_bytes().into_vec()
-    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
-        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())
+    let parsed = parse_reflected_object(bytes.view_of(),
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))
     assert parsed.is_err()
     match parsed {
         .Ok(_) => assert false
@@ -318,13 +329,13 @@ test "truncated streams are rejected" {
     let names = sample_names()?
     let stream = build_sample_stream(names)
     let truncated = stream.view_of()[0..stream.len() - 1]
-    let parsed = parse_reflected_object(truncated, true, names, UE4_CURRENT, UE5_CURRENT,
-        false, libuasset.core.parse_limits.ParseLimits.new())
+    let parsed = parse_reflected_object(truncated,
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))
     assert parsed.is_err()
 
     let empty = stream.view_of()[0..0]
-    let empty_result = parse_reflected_object(empty, true, names, UE4_CURRENT, UE5_CURRENT,
-        false, libuasset.core.parse_limits.ParseLimits.new())
+    let empty_result = parse_reflected_object(empty,
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))
     assert empty_result.is_err()
 }
 
@@ -336,7 +347,7 @@ test "malformed known value errors propagate" {
         SHORT_INT_VALUE)
     write_terminator(mut writer, names)
     let bytes = writer.take_bytes().into_vec()
-    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
-        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())
+    let parsed = parse_reflected_object(bytes.view_of(),
+        sample_context(names, libuasset.core.parse_limits.ParseLimits.new()))
     assert parsed.is_err()
 }

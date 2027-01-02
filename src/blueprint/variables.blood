@@ -53,38 +53,105 @@ pub struct VariableMetadataEntry {
     pub value: str = ""
 }
 
+/// ReplicationCondition value: numeric byte or name-resolved enum form.
+pub enum ReplicationCondition {
+    Absent
+    Number(u8)
+    Name { reference: libuasset.format.binary.NameRef, text: str }
+}
+
+pub fn ReplicationCondition.present(condition: ReplicationCondition) -> bool {
+    condition is .Number(_) | .Name(_)
+}
+
+pub fn ReplicationCondition.numeric_value(condition: ReplicationCondition) -> u8 {
+    match condition {
+        .Number(value) => value
+        _ => 0
+    }
+}
+
+pub fn ReplicationCondition.name_reference(condition: ReplicationCondition)
+    -> libuasset.format.binary.NameRef {
+    match condition {
+        .Name { reference, .. } => reference
+        _ => libuasset.format.binary.NameRef {}
+    }
+}
+
+pub fn ReplicationCondition.name_text(condition: ReplicationCondition) -> str {
+    match condition {
+        .Name { text, .. } => text
+        _ => ""
+    }
+}
+
 /// One decoded FBPVariableDescription fields record.
 pub struct BlueprintVariable {
     /// Exact bytes of the nested tagged struct stream (unknown fields preserved raw).
     pub raw: Vec<u8> = Vec.new<u8>()
-    pub var_name_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub var_name_text: str = ""
-    pub var_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
-    pub var_type: libuasset.blueprint.pins.PinType = libuasset.blueprint.pins.PinType {}
-    pub friendly_name: str = ""
-    pub category_text: str = ""
-    pub property_flags: u64 = 0
-    pub rep_notify_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
-    pub rep_notify_text: str = ""
-    pub replication_condition: u8 = 0
-    pub replication_condition_ref: libuasset.format.binary.NameRef =
-        libuasset.format.binary.NameRef {}
-    pub replication_condition_text: str = ""
-    pub default_value: str = ""
+    pub var_name_ref: Option<libuasset.format.binary.NameRef> = .None
+    pub var_name_text: Option<str> = .None
+    pub var_guid: Option<libuasset.format.binary.Guid> = .None
+    pub var_type: Option<libuasset.blueprint.pins.PinType> = .None
+    pub friendly_name: Option<str> = .None
+    /// Present when a Category tag was decoded; None records an unsupported history.
+    pub category_text: Option<Option<str>> = .None
+    pub property_flags: Option<u64> = .None
+    pub rep_notify_ref: Option<libuasset.format.binary.NameRef> = .None
+    pub rep_notify_text: Option<str> = .None
+    pub replication_condition: ReplicationCondition = .Absent
+    pub default_value: Option<str> = .None
     pub metadata: Vec<VariableMetadataEntry> = Vec.new<VariableMetadataEntry>()
     /// Number of unmatched or duplicate nested tags.
     pub unknown_property_count: u32 = 0
-    pub has_var_name: bool = false
-    pub has_var_guid: bool = false
-    pub has_var_type: bool = false
-    pub has_friendly_name: bool = false
-    pub has_category: bool = false
-    pub has_category_text: bool = false
-    pub has_property_flags: bool = false
-    pub has_rep_notify: bool = false
-    pub has_replication_condition: bool = false
-    pub has_replication_condition_name: bool = false
-    pub has_default_value: bool = false
+}
+
+pub fn BlueprintVariable.has_var_name(variable: BlueprintVariable) -> bool {
+    variable.var_name_ref is .Some(_)
+}
+pub fn BlueprintVariable.var_name(variable: BlueprintVariable) -> Option<str> {
+    variable.var_name_text
+}
+pub fn BlueprintVariable.has_var_guid(variable: BlueprintVariable) -> bool {
+    variable.var_guid is .Some(_)
+}
+pub fn BlueprintVariable.has_var_type(variable: BlueprintVariable) -> bool {
+    variable.var_type is .Some(_)
+}
+pub fn BlueprintVariable.has_friendly_name(variable: BlueprintVariable) -> bool {
+    variable.friendly_name is .Some(_)
+}
+pub fn BlueprintVariable.has_category(variable: BlueprintVariable) -> bool {
+    variable.category_text is .Some(_)
+}
+pub fn BlueprintVariable.has_category_text(variable: BlueprintVariable) -> bool {
+    match variable.category_text {
+        .Some(.Some(_)) => true
+        _ => false
+    }
+}
+pub fn BlueprintVariable.category_text_value(variable: BlueprintVariable) -> str {
+    match variable.category_text {
+        .Some(.Some(text)) => text
+        .Some(.None) => ""
+        .None => ""
+    }
+}
+pub fn BlueprintVariable.has_property_flags(variable: BlueprintVariable) -> bool {
+    variable.property_flags is .Some(_)
+}
+pub fn BlueprintVariable.has_rep_notify(variable: BlueprintVariable) -> bool {
+    variable.rep_notify_ref is .Some(_)
+}
+pub fn BlueprintVariable.has_replication_condition(variable: BlueprintVariable) -> bool {
+    variable.replication_condition is .Number(_)
+}
+pub fn BlueprintVariable.has_replication_condition_name(variable: BlueprintVariable) -> bool {
+    variable.replication_condition is .Name(_)
+}
+pub fn BlueprintVariable.has_default_value(variable: BlueprintVariable) -> bool {
+    variable.default_value is .Some(_)
 }
 
 /// Decoded ArrayProperty<StructProperty BPVariableDescription> value.
@@ -156,18 +223,10 @@ priv fn field_error(error: libuasset.core.error.Error, field: str)
     }
 }
 
-priv fn copy_slice(bytes: [u8]) -> Vec<u8> {
-    let copied = Vec.with_capacity<u8>(bytes.len())
-    for byte_value in bytes {
-        copied.push(byte_value)
-    }
-    copied
-}
-
 priv fn parse_name_value(bytes: [u8], name_table: libuasset.package.tables.NameTable,
     byte_swapped: bool, field: str) -> ParsedName fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(bytes)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
+    reader.set_byte_swapped(byte_swapped)
     let reference = reader.read_fname() catch {
         _ => fail field_error(libuasset.core.error.Error.new(.MalformedStructure,
             "read past end of input"), field)
@@ -178,9 +237,8 @@ priv fn parse_name_value(bytes: [u8], name_table: libuasset.package.tables.NameT
     if !name_table.is_valid_index(reference.index.to_i32()) {
         fail malformed("$field FName index is outside name table")
     }
-    let text = match name_table.resolve_name(reference) {
-        .Ok(value) => value
-        .Err(error) => fail field_error(error, field)
+    let text = name_table.resolve_name(reference) catch {
+        error => fail field_error(error, field)
     }
     ParsedName { reference, text }
 }
@@ -189,7 +247,7 @@ priv fn parse_fstring_value(bytes: [u8], byte_swapped: bool,
     limits: libuasset.core.parse_limits.ParseLimits, field: str)
     -> str fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(bytes)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
+    reader.set_byte_swapped(byte_swapped)
     let parsed = libuasset.property.fstring.read_fstring(mut reader,
         limits.max_string_characters) catch {
         error => fail field_error(error, field)
@@ -213,6 +271,14 @@ priv fn tag_struct_name_matches(tag: libuasset.property.tags.PropertyTag,
     }
 }
 
+priv fn type_spec_child_count(tag: libuasset.property.tags.PropertyTag,
+    name_table: libuasset.package.tables.NameTable) -> u64 {
+    let spec = libuasset.property.values.type_spec_from_tag(tag, name_table) catch {
+        _ => return 0
+    }
+    spec.children.len()
+}
+
 /// Builds the FText gates available from package file versions.
 /// shortcut: custom-version gates for DevNotes and the None invariant marker are
 /// treated as absent; upgrade with custom versions when those layouts are required.
@@ -232,35 +298,25 @@ priv fn category_ftext_gates(versions: libuasset.core.versioning.PackageFileVers
 priv fn decode_category_value(bytes: [u8], versions: libuasset.core.versioning.PackageFileVersion)
     -> Result<Option<str>, libuasset.core.error.Error> {
     let gates = category_ftext_gates(versions)
-    let decoded_result: Result<libuasset.property.ftext.FTextWire,
-        libuasset.core.error.Error> = try {
-        .Ok(libuasset.property.ftext.decode_text_wire(bytes, gates)?)
-    } catch {
-        error => .Err(error)
-    }
-    match decoded_result {
-        .Ok(wire) => {
-            if wire.history == libuasset.property.ftext.HISTORY_NONE {
-                let invariant = if wire.none.has_invariant_marker {
-                    wire.none.invariant_string.text.clone()
-                } else {
-                    ""
-                }
-                .Ok(.Some(invariant))
-            } else if wire.history == libuasset.property.ftext.HISTORY_BASE {
-                .Ok(.Some(wire.base.source.text.clone()))
-            } else {
-                .Ok(.None)
-            }
-        }
-        .Err(error) => {
+    let wire = libuasset.property.ftext.decode_text_wire(bytes, gates) catch {
+        error => {
             if error.code == .UnsupportedOperation || error.code == .UnsupportedVersion ||
                 error.code == .SchemaUnresolved {
                 return .Ok(.None)
             }
-            .Err(normalize_stream_error(error))
+            return .Err(normalize_stream_error(error))
         }
     }
+    if wire.history == libuasset.property.ftext.HISTORY_NONE {
+        if wire.none.has_invariant_marker {
+            return .Ok(.Some(wire.none.invariant_string.text))
+        }
+        return .Ok(.Some(""))
+    }
+    if wire.history == libuasset.property.ftext.HISTORY_BASE {
+        return .Ok(.Some(wire.base.source.text))
+    }
+    .Ok(.None)
 }
 
 /// Decodes one MetaDataArray ArrayProperty value into metadata entries.
@@ -269,7 +325,7 @@ priv fn decode_metadata_array(bytes: [u8], name_table: libuasset.package.tables.
     limits: libuasset.core.parse_limits.ParseLimits, mut out_entries: Vec<VariableMetadataEntry>)
     -> () fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(bytes)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
+    reader.set_byte_swapped(byte_swapped)
     let count = reader.read_i32() catch {
         error => fail field_error(error, METADATA_ARRAY)
     }
@@ -289,7 +345,7 @@ priv fn decode_metadata_array(bytes: [u8], name_table: libuasset.package.tables.
         let element_start = reader.position()
         let remaining = bytes[element_start..]
         let element_reader = libuasset.format.binary.Reader.from_bytes(remaining)
-        libuasset.format.binary.Reader.set_byte_swapped(mut element_reader, byte_swapped)
+        element_reader.set_byte_swapped(byte_swapped)
         let element_stream = libuasset.property.tags.parse_tagged_property_stream(
             mut element_reader, name_table, versions.ue4, versions.ue5, false,
             limits.max_property_tags) catch {
@@ -354,18 +410,17 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
         return
     }
     if field_name == VAR_NAME {
-        if root_type != NAME_PROPERTY || out.has_var_name {
+        if root_type != NAME_PROPERTY || out.var_name_ref is .Some(_) {
             out.unknown_property_count += 1
             return
         }
         let parsed = parse_name_value(field_bytes, name_table, byte_swapped, VAR_NAME)?
-        out.var_name_ref = parsed.reference
-        out.var_name_text = parsed.text
-        out.has_var_name = true
+        out.var_name_ref = .Some(parsed.reference)
+        out.var_name_text = .Some(parsed.text)
         return
     }
     if field_name == VAR_GUID {
-        if out.has_var_guid {
+        if out.var_guid is .Some(_) {
             out.unknown_property_count += 1
             return
         }
@@ -377,15 +432,15 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             fail malformed_at("VarGuid value is not sixteen bytes", value_offset)
         }
         let reader = libuasset.format.binary.Reader.from_bytes(field_bytes)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
-        out.var_guid = reader.read_guid() catch {
+        reader.set_byte_swapped(byte_swapped)
+        let guid = reader.read_guid() catch {
             _ => fail malformed_at("VarGuid value is truncated", value_offset)
         }
-        out.has_var_guid = true
+        out.var_guid = .Some(guid)
         return
     }
     if field_name == VAR_TYPE {
-        if out.has_var_type {
+        if out.var_type is .Some(_) {
             out.unknown_property_count += 1
             return
         }
@@ -394,16 +449,12 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             return
         }
         let reader = libuasset.format.binary.Reader.from_bytes(field_bytes)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
-        let parsed_pin = match libuasset.blueprint.pins.read_pin_type(mut reader, format) {
-            .Ok(pin_value) => pin_value
-            .Err(error) => fail error
-        }
+        reader.set_byte_swapped(byte_swapped)
+        let parsed_pin = libuasset.blueprint.pins.read_pin_type(mut reader, format)?
         if !reader.at_end() {
             fail malformed_at("VarType custom record did not consume its tag Size", value_offset)
         }
-        out.var_type = parsed_pin
-        out.has_var_type = true
+        out.var_type = .Some(parsed_pin)
         return
     }
     if field_name == FRIENDLY_NAME {
@@ -411,9 +462,8 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             out.unknown_property_count += 1
             return
         }
-        out.friendly_name = parse_fstring_value(field_bytes, byte_swapped, limits,
-            FRIENDLY_NAME)?
-        out.has_friendly_name = true
+        out.friendly_name = .Some(parse_fstring_value(field_bytes, byte_swapped, limits,
+            FRIENDLY_NAME)?)
         return
     }
     if field_name == CATEGORY {
@@ -421,16 +471,7 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             out.unknown_property_count += 1
             return
         }
-        match decode_category_value(field_bytes, versions) {
-            .Ok(materialized) => {
-                out.has_category = true
-                if materialized is .Some(text) {
-                    out.has_category_text = true
-                    out.category_text = text
-                }
-            }
-            .Err(error) => fail error
-        }
+        out.category_text = .Some(decode_category_value(field_bytes, versions)?)
         return
     }
     if field_name == PROPERTY_FLAGS {
@@ -442,11 +483,11 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             fail malformed_at("PropertyFlags value is not eight bytes", value_offset)
         }
         let reader = libuasset.format.binary.Reader.from_bytes(field_bytes)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
-        out.property_flags = reader.read_u64() catch {
+        reader.set_byte_swapped(byte_swapped)
+        let flags = reader.read_u64() catch {
             _ => fail malformed_at("PropertyFlags value is malformed", value_offset)
         }
-        out.has_property_flags = true
+        out.property_flags = .Some(flags)
         return
     }
     if field_name == REP_NOTIFY_FUNC {
@@ -455,32 +496,28 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             return
         }
         let parsed = parse_name_value(field_bytes, name_table, byte_swapped, REP_NOTIFY_FUNC)?
-        out.rep_notify_ref = parsed.reference
-        out.rep_notify_text = parsed.text
-        out.has_rep_notify = true
+        out.rep_notify_ref = .Some(parsed.reference)
+        out.rep_notify_text = .Some(parsed.text)
         return
     }
     if field_name == REPLICATION_CONDITION {
         if root_type == BYTE_PROPERTY || root_type == ENUM_PROPERTY {
-            let spec_result = libuasset.property.values.type_spec_from_tag(field_tag, name_table)
-            let enum_form = match spec_result {
-                .Ok(spec) => root_type == ENUM_PROPERTY ||
-                    (root_type == BYTE_PROPERTY && spec.children.len() > 0),
-                .Err(_error) => root_type == ENUM_PROPERTY
-            }
+            let enum_form = root_type == ENUM_PROPERTY ||
+                (root_type == BYTE_PROPERTY &&
+                    type_spec_child_count(field_tag, name_table) > 0)
             if enum_form {
                 let parsed = parse_name_value(field_bytes, name_table, byte_swapped,
                     REPLICATION_CONDITION)?
-                out.replication_condition_ref = parsed.reference
-                out.replication_condition_text = parsed.text
-                out.has_replication_condition_name = true
+                out.replication_condition = .Name {
+                    reference: parsed.reference,
+                    text: parsed.text,
+                }
                 return
             }
             if field_bytes.len() != REPLICATION_CONDITION_VALUE_BYTES {
                 fail malformed_at("ReplicationCondition byte is not one byte", value_offset)
             }
-            out.replication_condition = field_bytes[0]
-            out.has_replication_condition = true
+            out.replication_condition = .Number(field_bytes[0])
             return
         }
         out.unknown_property_count += 1
@@ -500,9 +537,8 @@ priv fn decode_variable_field(field_tag: libuasset.property.tags.PropertyTag,
             out.unknown_property_count += 1
             return
         }
-        out.default_value = parse_fstring_value(field_bytes, byte_swapped, limits,
-            DEFAULT_VALUE)?
-        out.has_default_value = true
+        out.default_value = .Some(parse_fstring_value(field_bytes, byte_swapped, limits,
+            DEFAULT_VALUE)?)
         return
     }
     out.unknown_property_count += 1
@@ -515,7 +551,7 @@ priv fn decode_one_variable(remaining: [u8], name_table: libuasset.package.table
     limits: libuasset.core.parse_limits.ParseLimits)
     -> VariableSlice fails { libuasset.core.error.Error } {
     let nested_reader = libuasset.format.binary.Reader.from_bytes(remaining)
-    libuasset.format.binary.Reader.set_byte_swapped(mut nested_reader, byte_swapped)
+    nested_reader.set_byte_swapped(byte_swapped)
     let stream = libuasset.property.tags.parse_tagged_property_stream(mut nested_reader,
         name_table, versions.ue4, versions.ue5, false, limits.max_property_tags) catch {
         error => fail normalize_stream_error(error)
@@ -525,7 +561,9 @@ priv fn decode_one_variable(remaining: [u8], name_table: libuasset.package.table
         fail malformed("Variable struct stream exceeds input")
     }
     let variable = BlueprintVariable {}
-    variable.raw = copy_slice(remaining[0..consumed])
+    let raw: Vec<u8> = []
+    for byte_value in remaining[0..consumed] { raw.push(byte_value) }
+    variable.raw = raw
     for field_tag in stream.properties {
         if field_tag.terminator { continue }
         decode_variable_field(field_tag, name_table, format, versions, byte_swapped, limits,
@@ -544,7 +582,7 @@ pub fn decode_variable_array(value_bytes: [u8], name_table: libuasset.package.ta
     -> Result<VariableArray, libuasset.core.error.Error> {
     try {
         let reader = libuasset.format.binary.Reader.from_bytes(value_bytes)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
+        reader.set_byte_swapped(byte_swapped)
         let count = reader.read_i32() catch {
             _ => fail malformed("Variable array count is truncated")
         }

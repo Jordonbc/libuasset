@@ -20,6 +20,9 @@ pub const BLUEPRINT_PINS_USE_REAL_NUMBERS: i32 = 29
 pub const SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION: i32 = 36
 /// FileVersionUE4::EDGRAPHPINTYPE_SERIALIZATION: older pin layouts are unspecified.
 pub const MIN_SUPPORTED_UE4_VERSION: i32 = 324
+/// FileVersionUE4 thresholds for FEdGraphPinType member reference and const.
+pub const UE4_MEMBER_REFERENCE_IN_PIN_TYPE: i32 = 355
+pub const UE4_SERIALIZE_PIN_TYPE_CONST: i32 = 456
 /// Exact native class paths classified by classify_object_path.
 pub const BLUEPRINT_PATH: str = "/Script/Engine.Blueprint"
 pub const BLUEPRINT_CORE_PATH: str = "/Script/Engine.BlueprintCore"
@@ -71,33 +74,28 @@ pub struct BlueprintFormat {
     pub has_editor_only_data: bool = false
 }
 
-/// Version inputs and presence flags required by the Blueprint wire decoder.
+/// Version inputs required by the Blueprint wire decoder; absent streams are None.
 @derive(Copy, Eq)
 pub struct BlueprintFormatContext {
     pub byte_swapped: bool = false
-    pub has_file_version_ue4: bool = false
-    pub file_version_ue4: i32 = 0
-    pub has_blueprints_object_version: bool = false
-    pub blueprints_object_version: i32 = 0
-    pub has_framework_object_version: bool = false
-    pub framework_object_version: i32 = 0
-    pub has_release_object_version: bool = false
-    pub release_object_version: i32 = 0
-    pub has_ue5_main_stream_version: bool = false
-    pub ue5_main_stream_version: i32 = 0
-    pub has_ue5_release_stream_version: bool = false
-    pub ue5_release_stream_version: i32 = 0
+    pub file_version_ue4: Option<i32> = .None
+    pub blueprints_object_version: Option<i32> = .None
+    pub framework_object_version: Option<i32> = .None
+    pub release_object_version: Option<i32> = .None
+    pub ue5_main_stream_version: Option<i32> = .None
+    pub ue5_release_stream_version: Option<i32> = .None
     pub has_editor_only_data: bool = false
 }
 
 /// First required stream missing from the context, in fixed decode order.
-pub fn BlueprintFormatContext.first_missing_stream(context: BlueprintFormatContext) -> Option<str> {
-    if !context.has_file_version_ue4 { return .Some("file_version_ue4") }
-    if !context.has_blueprints_object_version { return .Some("blueprints_object_version") }
-    if !context.has_framework_object_version { return .Some("framework_object_version") }
-    if !context.has_release_object_version { return .Some("release_object_version") }
-    if !context.has_ue5_main_stream_version { return .Some("ue5_main_stream_version") }
-    if !context.has_ue5_release_stream_version { return .Some("ue5_release_stream_version") }
+pub fn BlueprintFormatContext.first_missing_stream(context: BlueprintFormatContext)
+    -> Option<str> {
+    if context.file_version_ue4 is .None { return .Some("file_version_ue4") }
+    if context.blueprints_object_version is .None { return .Some("blueprints_object_version") }
+    if context.framework_object_version is .None { return .Some("framework_object_version") }
+    if context.release_object_version is .None { return .Some("release_object_version") }
+    if context.ue5_main_stream_version is .None { return .Some("ue5_main_stream_version") }
+    if context.ue5_release_stream_version is .None { return .Some("ue5_release_stream_version") }
     .None
 }
 
@@ -106,40 +104,66 @@ pub fn BlueprintFormatContext.has_required_streams(context: BlueprintFormatConte
     context.first_missing_stream() is .None
 }
 
-pub fn pins_optimized(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.pins_optimized(format: BlueprintFormat) -> bool {
     format.blueprints_object_version >= EDGRAPH_PIN_OPTIMIZED
 }
 
-pub fn advanced_container_support(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.advanced_container_support(format: BlueprintFormat) -> bool {
     format.blueprints_object_version >= ADVANCED_CONTAINER_SUPPORT
 }
 
-pub fn pin_container_type(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.pin_container_type(format: BlueprintFormat) -> bool {
     format.framework_object_version >= EDGRAPH_PIN_CONTAINER_TYPE
 }
 
-pub fn pins_store_fname(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.pins_store_fname(format: BlueprintFormat) -> bool {
     format.framework_object_version >= PINS_STORE_FNAME
 }
 
-pub fn pin_type_includes_uobject_wrapper(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.pin_type_includes_uobject_wrapper(format: BlueprintFormat) -> bool {
     format.release_object_version >= PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG
 }
 
-pub fn edgraph_pin_source_index(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.edgraph_pin_source_index(format: BlueprintFormat) -> bool {
     format.ue5_main_stream_version >= EDGRAPH_PIN_SOURCE_INDEX
 }
 
-pub fn blueprint_pins_use_real_numbers(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.blueprint_pins_use_real_numbers(format: BlueprintFormat) -> bool {
     format.ue5_release_stream_version >= BLUEPRINT_PINS_USE_REAL_NUMBERS
 }
 
-pub fn serialize_float_pin_default_values_as_single_precision(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.serialize_float_pin_default_values_as_single_precision(
+    format: BlueprintFormat) -> bool {
     format.ue5_release_stream_version >= SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION
 }
 
-pub fn pin_has_editor_only_data(format: BlueprintFormat) -> bool {
+pub fn BlueprintFormat.pin_has_editor_only_data(format: BlueprintFormat) -> bool {
     format.has_editor_only_data
+}
+
+/// True when the format stores pin names as FNames instead of inline text.
+pub fn BlueprintFormat.pin_names_use_fname(format: BlueprintFormat) -> bool {
+    format.pins_store_fname()
+}
+
+pub fn BlueprintFormat.pin_has_member_reference(format: BlueprintFormat) -> bool {
+    format.file_version_ue4 >= UE4_MEMBER_REFERENCE_IN_PIN_TYPE
+}
+
+pub fn BlueprintFormat.pin_has_const(format: BlueprintFormat) -> bool {
+    format.file_version_ue4 >= UE4_SERIALIZE_PIN_TYPE_CONST
+}
+
+pub fn BlueprintFormat.pin_has_single_precision(format: BlueprintFormat) -> bool {
+    format.serialize_float_pin_default_values_as_single_precision()
+}
+
+pub fn BlueprintFormat.ensure_minimum_ue4(format: BlueprintFormat)
+    -> () fails { libuasset.core.error.Error } {
+    if format.file_version_ue4 < MIN_SUPPORTED_UE4_VERSION {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Blueprint pin layout before UE4 324 is unsupported").with_section("blueprint-pin")
+    }
 }
 
 const ASCII_CASE_OFFSET: u8 = 32
@@ -195,7 +219,7 @@ pub fn infer_blueprint_variant(base_kind: BlueprintObjectKind, parent_class_path
 }
 
 /// Rejects Blueprint file versions whose pin layout is unspecified.
-pub fn validate_blueprint_format(format: BlueprintFormat)
+pub fn BlueprintFormat.validate(format: BlueprintFormat)
     -> Result<(), libuasset.core.error.Error> {
     if format.file_version_ue4 < MIN_SUPPORTED_UE4_VERSION {
         return .Err(libuasset.core.error.Error.new(.UnsupportedVersion,
@@ -205,7 +229,7 @@ pub fn validate_blueprint_format(format: BlueprintFormat)
 }
 
 /// Builds a Blueprint format, failing closed on any missing required stream.
-pub fn build_blueprint_format(context: BlueprintFormatContext)
+pub fn BlueprintFormatContext.build(context: BlueprintFormatContext)
     -> Result<BlueprintFormat, libuasset.core.error.Error> {
     if context.first_missing_stream() is .Some(missing_field) {
         return .Err(libuasset.core.error.Error.new(.SchemaUnresolved,
@@ -213,16 +237,14 @@ pub fn build_blueprint_format(context: BlueprintFormatContext)
     }
     let format = BlueprintFormat {
         byte_swapped: context.byte_swapped,
-        file_version_ue4: context.file_version_ue4,
-        blueprints_object_version: context.blueprints_object_version,
-        framework_object_version: context.framework_object_version,
-        release_object_version: context.release_object_version,
-        ue5_main_stream_version: context.ue5_main_stream_version,
-        ue5_release_stream_version: context.ue5_release_stream_version,
+        file_version_ue4: context.file_version_ue4 ?? 0,
+        blueprints_object_version: context.blueprints_object_version ?? 0,
+        framework_object_version: context.framework_object_version ?? 0,
+        release_object_version: context.release_object_version ?? 0,
+        ue5_main_stream_version: context.ue5_main_stream_version ?? 0,
+        ue5_release_stream_version: context.ue5_release_stream_version ?? 0,
         has_editor_only_data: context.has_editor_only_data,
     }
-    match validate_blueprint_format(format) {
-        .Ok(_) => .Ok(format)
-        .Err(error) => .Err(error)
-    }
+    format.validate()?
+    .Ok(format)
 }

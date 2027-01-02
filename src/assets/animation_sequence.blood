@@ -273,23 +273,25 @@ priv fn open_export_tail(package: libuasset.package.Package, export_index: u64)
 pub fn AnimationSequenceCompressed.decode(package: libuasset.package.Package,
     export_index: u64, options: SequenceDecodeOptions)
     -> Result<AnimationSequenceCompressed, libuasset.core.error.Error> {
-    let (payload, tail) = open_export_tail(package, export_index)?
-    let info = SequenceCompressedState {
-        has_compressed_data_flag: true,
-        has_compressed_data: tail.compressed_flag,
-        flag_offset: tail.native_tail_offset,
+    try {
+        let (payload, tail) = open_export_tail(package, export_index)?
+        let info = SequenceCompressedState {
+            has_compressed_data_flag: true,
+            has_compressed_data: tail.compressed_flag,
+            flag_offset: tail.native_tail_offset,
+        }
+        if !tail.compressed_flag {
+            return .Ok(AnimationSequenceCompressed { info })
+        }
+        let data_offset = tail.native_tail_offset + BOOL32_WIRE_BYTES
+        let block = payload.view_of()[data_offset..payload.len()]
+        let data = libuasset.assets.animation_data.AnimationCompressedData.decode(block,
+            libuasset.assets.animation_header.FramingOptions.new(options.byte_swapped,
+                options.ddc_curve_names, options.has_bulk_flag_gate))?
+        info.compressed_data_offset = data_offset
+        info.header = data.header()
+        .Ok(AnimationSequenceCompressed { info, data: .Some(data) })
     }
-    if !tail.compressed_flag {
-        return .Ok(AnimationSequenceCompressed { info })
-    }
-    let data_offset = tail.native_tail_offset + BOOL32_WIRE_BYTES
-    let block = payload.view_of()[data_offset..payload.len()]
-    let data = libuasset.assets.animation_data.AnimationCompressedData.decode(block,
-        libuasset.assets.animation_header.FramingOptions.new(options.byte_swapped,
-            options.ddc_curve_names, options.has_bulk_flag_gate))?
-    info.compressed_data_offset = data_offset
-    info.header = data.header()
-    .Ok(AnimationSequenceCompressed { info, data: .Some(data) })
 }
 
 /// Computes explicit inline stream and opaque-tail boundaries for a block

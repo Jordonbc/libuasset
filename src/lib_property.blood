@@ -203,21 +203,21 @@ pub fn uasset_value_tree_get_text(handle: u64, node_index: u32, field: u32,
             write_bounded(mut message, "Decoded node is not a string node")
             return STATUS_UNSUPPORTED_OPERATION
         }
-        node.text.clone()
+        node.text
     } else if field == VALUE_TEXT_FIELD_NAME {
         if !value_node_has_name_text(node.category) {
             write_bounded(mut message, "Decoded node has no name text")
             return STATUS_UNSUPPORTED_OPERATION
         }
-        node.text.clone()
+        node.text
     } else if field == VALUE_TEXT_FIELD_REFERENCE {
         if node.category != libuasset.property.values.ValueCategory.Reference {
             write_bounded(mut message, "Decoded node is not a reference node")
             return STATUS_UNSUPPORTED_OPERATION
         }
-        node.text.clone()
+        node.text
     } else if field == VALUE_TEXT_FIELD_FIELD_NAME {
-        node.property_name.clone()
+        node.property_name
     } else {
         write_bounded(mut message, "Decoded text field selector is invalid")
         return STATUS_INVALID_ARGUMENT
