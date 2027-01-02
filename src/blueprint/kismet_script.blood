@@ -217,53 +217,110 @@ pub struct ContextSkip {
     pub length: u32 = 0
 }
 
-/// One operand of a decoded expression: either a nested expression node or a
-/// stored FFieldPath (segments plus optional owner).
+/// One stored FFieldPath operand: path segments plus optional owner index.
 @derive(Copy, Eq)
-pub enum Operand {
-    Expr { index: u32 }
-    FieldRef { segments: Vec<libuasset.format.binary.NameRef>, owner: FieldOwner }
+pub struct FieldRef {
+    segments: Vec<libuasset.format.binary.NameRef>
+    owner: FieldOwner
 }
 
 /// One decoded expression node in a flat arena; children are node indices.
 pub struct ExprNode {
-    pub token: u8 = TOKEN_NOTHING
-    pub script_offset: u32 = 0
-    pub archive_offset: u32 = 0
-    pub script_size: u32 = 0
-    pub archive_size: u32 = 0
-    operands: Vec<Operand> = []
-    pub object_refs: Vec<i32> = []
-    pub name_refs: Vec<libuasset.format.binary.NameRef> = []
-    pub code_offsets: Vec<u32> = []
-    pub scalar32: Vec<u32> = []
-    pub scalar64: Vec<u64> = []
-    pub string_bytes: Vec<u8> = []
-    pub string_is_wide: bool = false
-    pub text_kind: u8 = 0
-    pub cast_kind: u8 = 0
-    pub byte_value: u8 = 0
-    pub second_byte: u8 = 0
-    pub context_skips: Vec<ContextSkip> = []
-    pub has_inline_script_name: bool = false
-    pub has_suspend_skip: bool = false
-}
-
-/// Child expression indices of one node, in operand order.
-priv fn collect_child_indices(node: ExprNode) -> Vec<u32> {
-    let indices = Vec.with_capacity<u32>(node.operands.len())
-    for operand in node.operands {
-        if operand is .Expr { index } { indices.push(index) }
-    }
-    indices
+    token: u8 = TOKEN_NOTHING
+    script_offset: u32 = 0
+    archive_offset: u32 = 0
+    script_size: u32 = 0
+    archive_size: u32 = 0
+    children: Vec<u32> = []
+    field_refs: Vec<FieldRef> = []
+    object_refs: Vec<i32> = []
+    name_refs: Vec<libuasset.format.binary.NameRef> = []
+    code_offsets: Vec<u32> = []
+    scalar32: Vec<u32> = []
+    scalar64: Vec<u64> = []
+    string_bytes: Vec<u8> = []
+    string_is_wide: bool = false
+    text_kind: u8 = 0
+    cast_kind: u8 = 0
+    byte_value: u8 = 0
+    second_byte: u8 = 0
+    context_skips: Vec<ContextSkip> = []
+    has_inline_script_name: bool = false
+    has_suspend_skip: bool = false
 }
 
 /// Complete decoded expression stream: all nodes plus root node indices.
 pub struct DecodedScript {
-    pub nodes: Vec<ExprNode> = []
-    pub roots: Vec<u32> = []
-    pub walked_script_bytes: u32 = 0
-    pub walked_archive_bytes: u32 = 0
+    nodes: Vec<ExprNode> = []
+    roots: Vec<u32> = []
+    walked_script_bytes: u32 = 0
+    walked_archive_bytes: u32 = 0
+}
+
+/// Creates a field-ref operand from stored segments and optional owner.
+pub fn FieldRef.new(move segments: Vec<libuasset.format.binary.NameRef>,
+    owner: FieldOwner) -> FieldRef {
+    FieldRef { segments: move segments, owner }
+}
+
+/// Stored FName segments of one field-ref operand.
+pub fn FieldRef.segments(field_ref: FieldRef)
+    -> [libuasset.format.binary.NameRef] {
+    field_ref.segments.view_of()
+}
+
+/// Stored owner package index, or zero when no owner was serialized.
+pub fn FieldRef.owner(field_ref: FieldRef) -> i32 {
+    match field_ref.owner {
+        .Absent => 0
+        .Present { index } => index
+    }
+}
+
+/// Child expression indices in serialized order.
+pub fn ExprNode.children(node: ExprNode) -> [u32] { node.children.view_of() }
+
+/// Stored field-ref operands in serialized order.
+pub fn ExprNode.field_refs(node: ExprNode) -> [FieldRef] { node.field_refs.view_of() }
+
+/// Appends one child expression index.
+pub fn ExprNode.push_child(mut node: ExprNode, child_index: u32) -> () {
+    node.children.push(child_index)
+}
+
+/// Appends one field-ref operand.
+pub fn ExprNode.push_field_ref(mut node: ExprNode, move field_ref: FieldRef) -> () {
+    node.field_refs.push(move field_ref)
+}
+
+pub fn ExprNode.token(node: ExprNode) -> u8 { node.token }
+pub fn ExprNode.script_offset(node: ExprNode) -> u32 { node.script_offset }
+pub fn ExprNode.archive_offset(node: ExprNode) -> u32 { node.archive_offset }
+pub fn ExprNode.script_size(node: ExprNode) -> u32 { node.script_size }
+pub fn ExprNode.archive_size(node: ExprNode) -> u32 { node.archive_size }
+pub fn ExprNode.object_refs(node: ExprNode) -> [i32] { node.object_refs.view_of() }
+pub fn ExprNode.name_refs(node: ExprNode)
+    -> [libuasset.format.binary.NameRef] { node.name_refs.view_of() }
+pub fn ExprNode.code_offsets(node: ExprNode) -> [u32] { node.code_offsets.view_of() }
+pub fn ExprNode.scalar32(node: ExprNode) -> [u32] { node.scalar32.view_of() }
+pub fn ExprNode.scalar64(node: ExprNode) -> [u64] { node.scalar64.view_of() }
+pub fn ExprNode.string_bytes(node: ExprNode) -> [u8] { node.string_bytes.view_of() }
+pub fn ExprNode.string_is_wide(node: ExprNode) -> bool { node.string_is_wide }
+pub fn ExprNode.text_kind(node: ExprNode) -> u8 { node.text_kind }
+pub fn ExprNode.cast_kind(node: ExprNode) -> u8 { node.cast_kind }
+pub fn ExprNode.byte_value(node: ExprNode) -> u8 { node.byte_value }
+pub fn ExprNode.second_byte(node: ExprNode) -> u8 { node.second_byte }
+pub fn ExprNode.context_skips(node: ExprNode) -> [ContextSkip] { node.context_skips.view_of() }
+pub fn ExprNode.has_inline_script_name(node: ExprNode) -> bool { node.has_inline_script_name }
+pub fn ExprNode.has_suspend_skip(node: ExprNode) -> bool { node.has_suspend_skip }
+
+pub fn DecodedScript.nodes(script: DecodedScript) -> [ExprNode] { script.nodes.view_of() }
+pub fn DecodedScript.roots(script: DecodedScript) -> [u32] { script.roots.view_of() }
+pub fn DecodedScript.walked_script_bytes(script: DecodedScript) -> u32 {
+    script.walked_script_bytes
+}
+pub fn DecodedScript.walked_archive_bytes(script: DecodedScript) -> u32 {
+    script.walked_archive_bytes
 }
 
 /// Mirrors the C++ CodecResult for callers wanting an explicit ok flag.

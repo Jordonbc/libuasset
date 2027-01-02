@@ -53,18 +53,42 @@ pub struct MaterialInstanceCachedStreamOptions {
     pub has_saved_cached_data: bool = false
 }
 
+/// Gated cached-data bool state; None when the caller gate is clear.
+@derive(Copy, Eq, Show)
+pub enum CachedDataState {
+    GatedOff
+    Saved(bool)
+}
+
+/// Decoded cached-data stream bound at its own input offset.
 /// Raw gated cached-data bool and optional nested tagged struct stream bounds.
 pub struct MaterialCachedStream {
-    pub has_saved_cached_data: bool = false
-    pub saved_cached_data: bool = false
-    pub has_cached_stream: bool = false
-    pub cached_stream_offset: u64 = 0
+    pub state: CachedDataState = .GatedOff
+    pub cached_stream_offset: Option<u64> = .None
     pub cached_stream_length: u64 = 0
     pub consumed: u64 = 0
-    pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
     pub parsed: libuasset.property.tags.TaggedPropertyStream =
         libuasset.property.tags.TaggedPropertyStream {}
+}
+
+pub fn MaterialCachedStream.has_saved_cached_data(stream: MaterialCachedStream) -> bool {
+    stream.state != .GatedOff
+}
+
+pub fn MaterialCachedStream.saved_cached_data(stream: MaterialCachedStream) -> bool {
+    match stream.state {
+        .Saved(value) => value
+        .GatedOff => false
+    }
+}
+
+pub fn MaterialCachedStream.has_cached_stream(stream: MaterialCachedStream) -> bool {
+    stream.cached_stream_offset is .Some
+}
+
+pub fn MaterialCachedStream.opaque_tail_offset(stream: MaterialCachedStream) -> u64 {
+    stream.consumed
 }
 
 /// Export-payload-relative bounds of one MaterialInterface/Material/MaterialFunction
@@ -72,16 +96,40 @@ pub struct MaterialCachedStream {
 @derive(Eq, Show)
 pub struct MaterialInterfaceCachedStreamExport {
     pub export_index: u64 = 0
-    pub has_saved_cached_data: bool = false
-    pub saved_cached_data: bool = false
-    pub has_cached_stream: bool = false
+    pub state: CachedDataState = .GatedOff
     pub native_tail_offset: u64 = 0
     pub native_tail_size: u64 = 0
-    pub cached_stream_offset: u64 = 0
+    pub cached_stream_offset: Option<u64> = .None
     pub cached_stream_length: u64 = 0
     pub consumed_size: u64 = 0
     pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
+}
+
+pub fn MaterialInterfaceCachedStreamExport.has_saved_cached_data(
+    value: MaterialInterfaceCachedStreamExport) -> bool {
+    value.state != .GatedOff
+}
+
+pub fn MaterialInterfaceCachedStreamExport.saved_cached_data(
+    value: MaterialInterfaceCachedStreamExport) -> bool {
+    match value.state {
+        .Saved(saved) => saved
+        .GatedOff => false
+    }
+}
+
+pub fn MaterialInterfaceCachedStreamExport.has_cached_stream(
+    value: MaterialInterfaceCachedStreamExport) -> bool {
+    value.cached_stream_offset is .Some
+}
+
+pub fn MaterialInterfaceCachedStreamExport.cached_offset(
+    value: MaterialInterfaceCachedStreamExport) -> u64 {
+    match value.cached_stream_offset {
+        .Some(offset) => offset
+        .None => 0
+    }
 }
 
 /// Export-payload-relative bounds of a MaterialInstance Super and instance
@@ -89,21 +137,70 @@ pub struct MaterialInterfaceCachedStreamExport {
 @derive(Eq, Show)
 pub struct MaterialInstanceCachedStreamExport {
     pub export_index: u64 = 0
-    pub has_interface_saved_cached_data: bool = false
-    pub interface_saved_cached_data: bool = false
-    pub has_interface_cached_stream: bool = false
-    pub has_saved_cached_data: bool = false
-    pub saved_cached_data: bool = false
-    pub has_cached_stream: bool = false
+    pub interface_state: CachedDataState = .GatedOff
+    pub interface_cached_stream_offset: Option<u64> = .None
+    pub interface_cached_stream_length: u64 = 0
+    pub interface_consumed_size: u64 = 0
+    pub instance_state: CachedDataState = .GatedOff
+    pub cached_stream_offset: Option<u64> = .None
+    pub cached_stream_length: u64 = 0
     pub native_tail_offset: u64 = 0
     pub native_tail_size: u64 = 0
-    pub interface_cached_stream_offset: u64 = 0
-    pub interface_cached_stream_length: u64 = 0
-    pub cached_stream_offset: u64 = 0
-    pub cached_stream_length: u64 = 0
     pub consumed_size: u64 = 0
     pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
+}
+
+pub fn MaterialInstanceCachedStreamExport.has_interface_saved_cached_data(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    value.interface_state != .GatedOff
+}
+
+pub fn MaterialInstanceCachedStreamExport.interface_saved_cached_data(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    match value.interface_state {
+        .Saved(saved) => saved
+        .GatedOff => false
+    }
+}
+
+pub fn MaterialInstanceCachedStreamExport.has_interface_cached_stream(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    value.interface_cached_stream_offset is .Some
+}
+
+pub fn MaterialInstanceCachedStreamExport.interface_cached_offset(
+    value: MaterialInstanceCachedStreamExport) -> u64 {
+    match value.interface_cached_stream_offset {
+        .Some(offset) => offset
+        .None => 0
+    }
+}
+
+pub fn MaterialInstanceCachedStreamExport.has_saved_cached_data(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    value.instance_state != .GatedOff
+}
+
+pub fn MaterialInstanceCachedStreamExport.saved_cached_data(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    match value.instance_state {
+        .Saved(saved) => saved
+        .GatedOff => false
+    }
+}
+
+pub fn MaterialInstanceCachedStreamExport.has_cached_stream(
+    value: MaterialInstanceCachedStreamExport) -> bool {
+    value.cached_stream_offset is .Some
+}
+
+pub fn MaterialInstanceCachedStreamExport.cached_offset(
+    value: MaterialInstanceCachedStreamExport) -> u64 {
+    match value.cached_stream_offset {
+        .Some(offset) => offset
+        .None => 0
+    }
 }
 
 /// Direct material subobject count summary.
@@ -127,13 +224,17 @@ pub struct MaterialInterfaceSubobject {
 /// Result of locating a direct `<OwnerName>EditorOnlyData` child export.
 @derive(Copy, Eq, Show)
 pub struct EditorOnlyDataLookup {
-    pub present: bool = false
-    pub export_index: u64 = 0
+    pub export_index: Option<u64> = .None
+}
+
+pub fn EditorOnlyDataLookup.present(lookup: EditorOnlyDataLookup) -> bool {
+    lookup.export_index is .Some
 }
 
 /// Located native tail of one export's property frame.
 priv struct ExportFrame {
-    pub payload: Vec<u8> = Vec.new<u8>()
+    pub payload_offset: u64 = 0
+    pub payload_size: u64 = 0
     pub native_tail_offset: u64 = 0
 }
 
@@ -159,16 +260,8 @@ priv fn malformed_property(message: str, offset: u64) -> libuasset.core.error.Er
         offset)
 }
 
-priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
-    let copied = Vec.with_capacity<u8>(bytes.len())
-    for byte_value in bytes {
-        copied.push(byte_value)
-    }
-    copied
-}
-
 /// Classifies a resolved class path by exact engine class path.
-pub fn classify_material_class_path(class_path: str) -> MaterialFamily {
+pub fn MaterialFamily.classify(class_path: str) -> MaterialFamily {
     let paths = [
         MATERIAL_INTERFACE_CLASS_PATH,
         MATERIAL_CLASS_PATH,
@@ -177,215 +270,197 @@ pub fn classify_material_class_path(class_path: str) -> MaterialFamily {
         MATERIAL_INSTANCE_CONSTANT_CLASS_PATH,
     ]
     let families = [
-        MaterialFamily.MaterialInterface,
-        MaterialFamily.Material,
-        MaterialFamily.MaterialFunction,
-        MaterialFamily.MaterialInstance,
-        MaterialFamily.MaterialInstance,
+        .MaterialInterface,
+        .Material,
+        .MaterialFunction,
+        .MaterialInstance,
+        .MaterialInstance,
     ]
-    let position: u64 = 0
-    while position < paths.len() {
+    for position in 0..paths.len() {
         if libuasset.package.paths.object_paths_equal(class_path, paths[position]) {
             return families[position]
         }
-        position += 1
     }
     .Other
 }
 
-/// True when the class family supports Material cached streams and EditorOnlyData.
-pub fn material_family_supports_cached_streams(family: MaterialFamily) -> bool {
-    family == .MaterialInterface || family == .Material || family == .MaterialFunction
+impl MaterialFamily {
+    /// True when the class family supports Material cached streams and EditorOnlyData.
+    pub fn supports_cached_streams(family: MaterialFamily) -> bool {
+        family == .MaterialInterface || family == .Material || family == .MaterialFunction
+    }
 }
 
 /// Resolves one export's class path and family; null class index yields Other.
-pub fn export_material_family(package: libuasset.package.Package, export_index: u64)
-    -> Result<MaterialFamily, libuasset.core.error.Error> {
-    try {
-        if export_index >= package.exports.len() {
-            fail invalid_argument("Material export index is out of range")
-        }
-        let entry = package.exports.entries()[export_index]
-        if entry.class_index == 0 {
-            return .Ok(.Other)
-        }
-        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
-        .Ok(classify_material_class_path(class_path))
-    } catch {
-        error => .Err(error)
+pub fn MaterialFamily.for_export(package: libuasset.package.Package, export_index: u64)
+    -> MaterialFamily fails { libuasset.core.error.Error } {
+    if export_index >= package.exports.len() {
+        fail invalid_argument("Material export index is out of range")
+    }
+    let entry = package.exports.entries()[export_index]
+    if entry.class_index == 0 {
+        return .Other
+    }
+    let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+    MaterialFamily.classify(class_path)
+}
+
+/// Requires a cached-stream-capable material family for the export.
+priv fn require_cached_stream_family(package: libuasset.package.Package, export_index: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let family = MaterialFamily.for_export(package, export_index)?
+    if !family.supports_cached_streams() {
+        fail unsupported_operation(
+            "Export is not a MaterialInterface, Material or MaterialFunction")
     }
 }
 
 /// Resolves an FName reference to text with number suffix; errors on bad index.
 priv fn resolve_name_text(package: libuasset.package.Package, reference: libuasset.format.binary.NameRef)
-    -> Result<str, libuasset.core.error.Error> {
-    try {
-        let table = package.names
-        if reference.index < 0 || reference.index.to_u64() >= table.len() {
-            fail malformed_structure("FName index is out of range")
-        }
-        let text = table.entries()[reference.index.to_u64()].name.clone()
-        if reference.number != 0 {
-            text.push(NUMBER_SEPARATOR)
-            std.text.push_u64(mut text, reference.number.to_u64())
-        }
-        .Ok(text)
-    } catch {
-        error => .Err(error)
+    -> str fails { libuasset.core.error.Error } {
+    let table = package.names
+    if reference.index < 0 || reference.index.to_u64() >= table.len() {
+        fail malformed_structure("FName index is out of range")
     }
+    let text = table.entries()[reference.index.to_u64()].name.clone()
+    if reference.number != 0 {
+        text.push(NUMBER_SEPARATOR)
+        std.text.push_u64(mut text, reference.number.to_u64())
+    }
+    text
 }
 
-/// Copies an export's payload bytes and validates its serial range.
-priv fn copy_export_payload(package: libuasset.package.Package, export_index: u64)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    try {
-        let entry = package.exports.entries()[export_index]
-        if entry.serial_offset < 0 || entry.serial_size < 0 {
-            fail malformed_structure("Export serial offset or size is negative")
-        }
-        let payload_offset = entry.serial_offset.to_u64()
-        let payload_size = entry.serial_size.to_u64()
-        let source = package.original_bytes.view_of()
-        if payload_offset > source.len() || payload_size > source.len() - payload_offset {
-            fail malformed_structure("Export payload is unavailable")
-        }
-        .Ok(copy_bytes(source[payload_offset..payload_offset + payload_size]))
-    } catch {
-        error => .Err(error)
+/// Validates one export's serial range and borrows its payload bytes.
+priv fn export_payload(package: libuasset.package.Package, export_index: u64)
+    -> [u8] fails { libuasset.core.error.Error } {
+    let entry = package.exports.entries()[export_index]
+    if entry.serial_offset < 0 || entry.serial_size < 0 {
+        fail malformed_structure("Export serial offset or size is negative")
     }
+    let payload_offset = entry.serial_offset.to_u64()
+    let payload_size = entry.serial_size.to_u64()
+    let source = package.original_bytes.view_of()
+    if payload_offset > source.len() || payload_size > source.len() - payload_offset {
+        fail malformed_structure("Export payload is unavailable")
+    }
+    source[payload_offset..payload_offset + payload_size]
 }
 
 /// Reads the 32-bit lazy GUID marker at end_offset; returns the native tail offset.
 priv fn read_lazy_guid_marker(payload: [u8], swapped: bool, end_offset: u64)
-    -> Result<u64, libuasset.core.error.Error> {
-    try {
-        if end_offset > payload.len() ||
-            BOOL32_FIELD_BYTES > payload.len() - end_offset {
-            fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(
-            payload[end_offset..end_offset + BOOL32_FIELD_BYTES])
-        reader.set_byte_swapped(swapped)
-        let present = reader.read_u32() catch {
-            _ => fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker",
-                end_offset)
-        }
-        let marker_bytes = BOOL32_FIELD_BYTES
-        if present != BOOL32_FALSE {
-            if present != BOOL32_TRUE {
-                fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker",
-                    end_offset)
-            }
-            if GUID_WIRE_BYTES > payload.len() - end_offset - BOOL32_FIELD_BYTES {
-                fail malformed_property("Truncated UObject lazy GUID annotation", end_offset)
-            }
-            let guid_start = end_offset + BOOL32_FIELD_BYTES
-            let guid_reader = libuasset.format.binary.Reader.from_bytes(
-                payload[guid_start..guid_start + GUID_WIRE_BYTES])
-            guid_reader.set_byte_swapped(swapped)
-            let guid = guid_reader.read_guid() catch {
-                _ => fail malformed_property("Truncated UObject lazy GUID annotation", end_offset)
-            }
-            if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
-                fail malformed_property("UObject lazy GUID annotation is zero", guid_start)
-            }
-            marker_bytes = BOOL32_FIELD_BYTES + GUID_WIRE_BYTES
-        }
-        .Ok(end_offset + marker_bytes)
-    } catch {
-        error => .Err(error)
+    -> u64 fails { libuasset.core.error.Error } {
+    if end_offset > payload.len() ||
+        BOOL32_FIELD_BYTES > payload.len() - end_offset {
+        fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
     }
+    let reader = libuasset.format.binary.Reader.from_bytes(
+        payload[end_offset..end_offset + BOOL32_FIELD_BYTES])
+    reader.set_byte_swapped(swapped)
+    let present = reader.read_u32() catch {
+        _ => fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker",
+            end_offset)
+    }
+    if present == BOOL32_FALSE {
+        return end_offset + BOOL32_FIELD_BYTES
+    }
+    if present != BOOL32_TRUE {
+        fail malformed_property("Missing or invalid 32-bit UObject lazy GUID marker", end_offset)
+    }
+    if GUID_WIRE_BYTES > payload.len() - end_offset - BOOL32_FIELD_BYTES {
+        fail malformed_property("Truncated UObject lazy GUID annotation", end_offset)
+    }
+    let guid_start = end_offset + BOOL32_FIELD_BYTES
+    let guid_reader = libuasset.format.binary.Reader.from_bytes(
+        payload[guid_start..guid_start + GUID_WIRE_BYTES])
+    guid_reader.set_byte_swapped(swapped)
+    let guid = guid_reader.read_guid() catch {
+        _ => fail malformed_property("Truncated UObject lazy GUID annotation", end_offset)
+    }
+    if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+        fail malformed_property("UObject lazy GUID annotation is zero", guid_start)
+    }
+    guid_start + GUID_WIRE_BYTES
 }
 
 /// True when the export class is provable reflected UObject framing.
 ///
 /// shortcut: local-export class frames are not classified; add local class
 /// resolution when material packages with local class exports are needed.
-priv fn export_uses_reflected_frame(package: libuasset.package.Package, entry: libuasset.package.tables.ExportEntry)
-    -> bool {
+priv fn export_uses_reflected_frame(package: libuasset.package.Package,
+    entry: libuasset.package.tables.ExportEntry) -> bool {
     if entry.class_index == 0 {
         return false
     }
     let classification = libuasset.package.classify_reference(package, entry.class_index)
-    if classification.kind == .Import {
-        let selected_path = match libuasset.package.resolve_object_path(package, entry.class_index) {
-            .Ok(path) => path
-            .Err(resolution_error) => {
-                let _ignored = resolution_error
-                return false
-            }
-        }
-        // An import whose object name is None marks an exact UClass export.
-        if package.names.is_none(package.imports.entries()[entry.class_index.abs().to_u64() -
-            1].object_name) {
-            return false
-        }
-        return selected_path.starts_with("/")
+    if classification.kind != .Import {
+        return false
     }
-    false
+    let selected_path = match libuasset.package.resolve_object_path(package, entry.class_index) {
+        .Ok(path) => path
+        .Err(_) => return false
+    }
+    // An import whose object name is None marks an exact UClass export.
+    if package.names.is_none(
+        package.imports.entries()[entry.class_index.abs().to_u64() - 1].object_name) {
+        return false
+    }
+    selected_path.starts_with("/")
 }
 
 /// Parses the exact script slice as a class tagged stream ending at None.
 priv fn parse_exact_script_stream(bytes: [u8], package: libuasset.package.Package,
-    class_stream: bool, script_offset: u64)
-    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
-    try {
-        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
-        reader.set_byte_swapped(package.byte_swapped)
-        let version = package.summary.versions
-        let parsed = libuasset.property.tags.parse_tagged_property_stream(mut reader,
-            package.names, version.ue4, version.ue5, class_stream,
-            libuasset.property.tags.MAX_PROPERTY_TAGS)?
-        if parsed.properties.len() == 0 ||
-            !parsed.properties[parsed.properties.len() - 1].terminator {
-            fail malformed_property("tagged stream is missing its None terminator", script_offset)
-        }
-        if parsed.consumed_size != bytes.len() {
-            fail malformed_property("Tagged stream length does not end at None", script_offset)
-        }
-        .Ok(parsed)
-    } catch {
-        error => .Err(error)
+    script_offset: u64) -> () fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    reader.set_byte_swapped(package.byte_swapped)
+    let version = package.summary.versions
+    let parsed = libuasset.property.tags.parse_tagged_property_stream(mut reader,
+        package.names, version.ue4, version.ue5, true,
+        libuasset.property.tags.MAX_PROPERTY_TAGS)?
+    if parsed.properties.len() == 0 ||
+        !parsed.properties[parsed.properties.len() - 1].terminator {
+        fail malformed_property("tagged stream is missing its None terminator", script_offset)
+    }
+    if parsed.consumed_size != bytes.len() {
+        fail malformed_property("Tagged stream length does not end at None", script_offset)
     }
 }
 
 /// Locates the native tail of one export using the reflected UObject frame.
 priv fn open_export_frame(package: libuasset.package.Package, export_index: u64)
-    -> Result<ExportFrame, libuasset.core.error.Error> {
-    try {
-        let entry = package.exports.entries()[export_index]
-        let payload = copy_export_payload(package, export_index)?
-        let has_script_offset_gate =
-            package.summary.versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET)
-        if !has_script_offset_gate {
-            fail unsupported_operation("Package has no authoritative export script offsets")
-        }
-        let start = entry.script_serialization_start_offset
-        let end = entry.script_serialization_end_offset
-        if start == 0 && end == 0 {
-            fail unsupported_operation("Export has no authoritative tagged script range")
-        }
-        if start < 0 || end <= start || end.to_u64() > payload.len() {
-            fail malformed_property(
-                "Export script bounds do not define a nonempty payload range", 0)
-        }
-        if !export_uses_reflected_frame(package, entry) {
-            fail unsupported_operation(
-                "The export class cannot be proven to use reflected UObject framing")
-        }
-        let stream_offset = start.to_u64()
-        let stream_length = (end - start).to_u64()
-        let stream_bytes = payload[stream_offset..stream_offset + stream_length]
-        parse_exact_script_stream(stream_bytes, package, true, stream_offset)?
-        let native_tail_offset = end.to_u64()
-        let is_class_default_object = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
-        if !is_class_default_object {
-            native_tail_offset = read_lazy_guid_marker(payload.view_of(), package.byte_swapped,
-                native_tail_offset)?
-        }
-        .Ok(ExportFrame { payload, native_tail_offset })
-    } catch {
-        error => .Err(error)
+    -> ExportFrame fails { libuasset.core.error.Error } {
+    let entry = package.exports.entries()[export_index]
+    let payload = export_payload(package, export_index)?
+    let has_script_offset_gate =
+        package.summary.versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET)
+    if !has_script_offset_gate {
+        fail unsupported_operation("Package has no authoritative export script offsets")
+    }
+    let start = entry.script_serialization_start_offset
+    let end = entry.script_serialization_end_offset
+    if start == 0 && end == 0 {
+        fail unsupported_operation("Export has no authoritative tagged script range")
+    }
+    if start < 0 || end <= start || end.to_u64() > payload.len() {
+        fail malformed_property(
+            "Export script bounds do not define a nonempty payload range", 0)
+    }
+    if !export_uses_reflected_frame(package, entry) {
+        fail unsupported_operation(
+            "The export class cannot be proven to use reflected UObject framing")
+    }
+    let stream_offset = start.to_u64()
+    let stream_length = (end - start).to_u64()
+    let stream_bytes = payload[stream_offset..stream_offset + stream_length]
+    parse_exact_script_stream(stream_bytes, package, stream_offset)?
+    let native_tail_offset = if (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0 {
+        end.to_u64()
+    } else {
+        read_lazy_guid_marker(payload, package.byte_swapped, end.to_u64())?
+    }
+    ExportFrame {
+        payload_offset = entry.serial_offset.to_u64(),
+        payload_size = entry.serial_size.to_u64(),
+        native_tail_offset,
     }
 }
 
@@ -395,153 +470,133 @@ priv fn open_export_frame(package: libuasset.package.Package, export_index: u64)
 /// consumed is zero. Otherwise the stream starts with a 32-bit saved bool; when
 /// true a non-root tagged property stream follows, whose exact extent is its
 /// None terminator. Remaining bytes are the opaque tail.
-pub fn decode_material_cached_stream(package: libuasset.package.Package, bytes: [u8],
+pub fn MaterialCachedStream.decode(package: libuasset.package.Package, bytes: [u8],
     has_saved_cached_data_gate: bool)
-    -> Result<MaterialCachedStream, libuasset.core.error.Error> {
-    try {
-        let result = MaterialCachedStream {}
-        if !has_saved_cached_data_gate {
-            return .Ok(result)
-        }
-        if bytes.len() < BOOL32_FIELD_BYTES {
-            fail malformed_structure("Material cached-data bool is truncated or invalid")
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(
-            bytes[0..BOOL32_FIELD_BYTES])
-        reader.set_byte_swapped(package.byte_swapped)
-        let saved_word = reader.read_u32() catch {
-            _ => fail malformed_structure(
-                "Material cached-data bool is truncated or invalid")
-        }
-        if saved_word != BOOL32_FALSE && saved_word != BOOL32_TRUE {
-            fail malformed_structure("Material cached-data bool is truncated or invalid")
-        }
-        result.has_saved_cached_data = true
-        result.saved_cached_data = saved_word == BOOL32_TRUE
-        let consumed: u64 = BOOL32_FIELD_BYTES
-        if result.saved_cached_data {
-            let stream_reader = libuasset.format.binary.Reader.from_bytes(bytes[consumed..])
-            stream_reader.set_byte_swapped(package.byte_swapped)
-            let version = package.summary.versions
-            let parsed = libuasset.property.tags.parse_tagged_property_stream(mut stream_reader,
-                package.names, version.ue4, version.ue5, false,
-                libuasset.property.tags.MAX_PROPERTY_TAGS)?
-            if parsed.consumed_size == 0 ||
-                parsed.consumed_size > bytes.len() - consumed {
-                fail malformed_property(
-                    "Material cached tagged struct stream has invalid extent", consumed)
-            }
-            if parsed.properties.len() == 0 ||
-                !parsed.properties[parsed.properties.len() - 1].terminator {
-                fail malformed_property(
-                    "Material cached tagged struct stream is missing its None terminator",
-                    consumed)
-            }
-            result.has_cached_stream = true
-            result.cached_stream_offset = consumed
-            result.cached_stream_length = parsed.consumed_size
-            result.parsed = parsed
-            let consumed_total = consumed + result.parsed.consumed_size
-            result.consumed = consumed_total
-        } else {
-            result.consumed = consumed
-        }
-        result.opaque_tail_offset = result.consumed
-        result.opaque_tail_size = bytes.len() - result.consumed
-        .Ok(result)
-    } catch {
-        error => .Err(error)
+    -> MaterialCachedStream fails { libuasset.core.error.Error } {
+    let result = MaterialCachedStream {}
+    if !has_saved_cached_data_gate {
+        return result
     }
+    if bytes.len() < BOOL32_FIELD_BYTES {
+        fail malformed_structure("Material cached-data bool is truncated or invalid")
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(
+        bytes[0..BOOL32_FIELD_BYTES])
+    reader.set_byte_swapped(package.byte_swapped)
+    let saved_word = reader.read_u32() catch {
+        _ => fail malformed_structure(
+            "Material cached-data bool is truncated or invalid")
+    }
+    if saved_word != BOOL32_FALSE && saved_word != BOOL32_TRUE {
+        fail malformed_structure("Material cached-data bool is truncated or invalid")
+    }
+    let saved_cached_data = saved_word == BOOL32_TRUE
+    result.state = .Saved(saved_cached_data)
+    let consumed: u64 = BOOL32_FIELD_BYTES
+    if saved_cached_data {
+        let stream_reader = libuasset.format.binary.Reader.from_bytes(bytes[consumed..])
+        stream_reader.set_byte_swapped(package.byte_swapped)
+        let version = package.summary.versions
+        let parsed = libuasset.property.tags.parse_tagged_property_stream(mut stream_reader,
+            package.names, version.ue4, version.ue5, false,
+            libuasset.property.tags.MAX_PROPERTY_TAGS)?
+        if parsed.consumed_size == 0 ||
+            parsed.consumed_size > bytes.len() - consumed {
+            fail malformed_property(
+                "Material cached tagged struct stream has invalid extent", consumed)
+        }
+        if parsed.properties.len() == 0 ||
+            !parsed.properties[parsed.properties.len() - 1].terminator {
+            fail malformed_property(
+                "Material cached tagged struct stream is missing its None terminator",
+                consumed)
+        }
+        result.cached_stream_offset = .Some(consumed)
+        result.cached_stream_length = parsed.consumed_size
+        result.parsed = parsed
+        result.consumed = consumed + parsed.consumed_size
+    } else {
+        result.consumed = consumed
+    }
+    result.opaque_tail_size = bytes.len() - result.consumed
+    result
 }
 
 /// Decodes export-relative cached-stream bounds for a MaterialInterface,
 /// Material or MaterialFunction export.
-pub fn decode_material_interface_cached_stream_export(package: libuasset.package.Package,
+pub fn MaterialInterfaceCachedStreamExport.decode(package: libuasset.package.Package,
     export_index: u64, has_saved_cached_data_gate: bool)
-    -> Result<MaterialInterfaceCachedStreamExport, libuasset.core.error.Error> {
-    try {
-        let family = export_material_family(package, export_index)?
-        if !material_family_supports_cached_streams(family) {
-            fail unsupported_operation(
-                "Export is not a MaterialInterface, Material or MaterialFunction")
-        }
-        let frame = open_export_frame(package, export_index)?
-        let tail_bytes = frame.payload[frame.native_tail_offset..]
-        let stream = decode_material_cached_stream(package, tail_bytes,
-            has_saved_cached_data_gate)?
-        let tail_size = frame.payload.len() - frame.native_tail_offset
-        .Ok(MaterialInterfaceCachedStreamExport {
-            export_index,
-            has_saved_cached_data: stream.has_saved_cached_data,
-            saved_cached_data: stream.saved_cached_data,
-            has_cached_stream: stream.has_cached_stream,
-            native_tail_offset: frame.native_tail_offset,
-            native_tail_size: tail_size,
-            cached_stream_offset: if stream.has_cached_stream {
-                frame.native_tail_offset + stream.cached_stream_offset
-            } else {
-                0
-            },
-            cached_stream_length: stream.cached_stream_length,
-            consumed_size: stream.consumed,
-            opaque_tail_offset: frame.native_tail_offset + stream.consumed,
-            opaque_tail_size: tail_size - stream.consumed,
-        })
-    } catch {
-        error => .Err(error)
+    -> MaterialInterfaceCachedStreamExport fails { libuasset.core.error.Error } {
+    require_cached_stream_family(package, export_index)?
+    let frame = open_export_frame(package, export_index)?
+    let payload = package.original_bytes.view_of()
+    let frame_payload = payload[frame.payload_offset..
+        frame.payload_offset + frame.payload_size]
+    let tail_offset = frame.native_tail_offset
+    let tail_bytes = frame_payload[tail_offset..frame_payload.len()]
+    let stream = MaterialCachedStream.decode(package, tail_bytes, has_saved_cached_data_gate)?
+    let tail_size = frame_payload.len() - tail_offset
+    let base_offset = frame.payload_offset + tail_offset
+    MaterialInterfaceCachedStreamExport {
+        export_index,
+        state: stream.state,
+        native_tail_offset: frame.native_tail_offset,
+        native_tail_size: tail_size,
+        cached_stream_offset: match stream.cached_stream_offset {
+            .Some(offset) => .Some(base_offset + offset)
+            .None => .None
+        },
+        cached_stream_length: stream.cached_stream_length,
+        consumed_size: stream.consumed,
+        opaque_tail_offset: base_offset + stream.consumed,
+        opaque_tail_size: tail_size - stream.consumed,
     }
 }
 
 /// Decodes export-relative Super and instance cached-stream bounds for a
 /// MaterialInstance export.
-pub fn decode_material_instance_cached_stream_export(package: libuasset.package.Package,
-    export_index: u64, has_interface_saved_cached_data_gate: bool,
-    has_saved_cached_data_gate: bool)
-    -> Result<MaterialInstanceCachedStreamExport, libuasset.core.error.Error> {
-    try {
-        let family = export_material_family(package, export_index)?
-        if family != .MaterialInstance {
-            fail unsupported_operation("Export is not a MaterialInstance")
-        }
-        let frame = open_export_frame(package, export_index)?
-        let tail_bytes = frame.payload[frame.native_tail_offset..]
-        let tail_size = tail_bytes.len()
-        let interface_stream = decode_material_cached_stream(package, tail_bytes,
-            has_interface_saved_cached_data_gate)?
-        let interface_consumed = interface_stream.consumed
-        let instance_bytes = tail_bytes[interface_consumed..]
-        let instance_stream = decode_material_cached_stream(package, instance_bytes,
-            has_saved_cached_data_gate)?
-        let consumed = interface_consumed + instance_stream.consumed
-        .Ok(MaterialInstanceCachedStreamExport {
-            export_index,
-            has_interface_saved_cached_data: interface_stream.has_saved_cached_data,
-            interface_saved_cached_data: interface_stream.saved_cached_data,
-            has_interface_cached_stream: interface_stream.has_cached_stream,
-            has_saved_cached_data: instance_stream.has_saved_cached_data,
-            saved_cached_data: instance_stream.saved_cached_data,
-            has_cached_stream: instance_stream.has_cached_stream,
-            native_tail_offset: frame.native_tail_offset,
-            native_tail_size: tail_size,
-            interface_cached_stream_offset: if interface_stream.has_cached_stream {
-                frame.native_tail_offset + interface_stream.cached_stream_offset
-            } else {
-                0
-            },
-            interface_cached_stream_length: interface_stream.cached_stream_length,
-            cached_stream_offset: if instance_stream.has_cached_stream {
-                frame.native_tail_offset + interface_consumed +
-                    instance_stream.cached_stream_offset
-            } else {
-                0
-            },
-            cached_stream_length: instance_stream.cached_stream_length,
-            consumed_size: consumed,
-            opaque_tail_offset: frame.native_tail_offset + consumed,
-            opaque_tail_size: tail_size - consumed,
-        })
-    } catch {
-        error => .Err(error)
+pub fn MaterialInstanceCachedStreamExport.decode(package: libuasset.package.Package,
+    export_index: u64, options: MaterialInstanceCachedStreamOptions)
+    -> MaterialInstanceCachedStreamExport fails { libuasset.core.error.Error } {
+    let family = MaterialFamily.for_export(package, export_index)?
+    if family != .MaterialInstance {
+        fail unsupported_operation("Export is not a MaterialInstance")
+    }
+    let frame = open_export_frame(package, export_index)?
+    let payload = package.original_bytes.view_of()
+    let frame_payload = payload[frame.payload_offset..
+        frame.payload_offset + frame.payload_size]
+    let tail_offset = frame.native_tail_offset
+    let tail_bytes = frame_payload[tail_offset..frame_payload.len()]
+    let tail_size = tail_bytes.len()
+    let base_offset = frame.payload_offset + tail_offset
+    let interface_stream = MaterialCachedStream.decode(package, tail_bytes,
+        options.has_interface_saved_cached_data)?
+    let interface_consumed = interface_stream.consumed
+    let instance_bytes = tail_bytes[interface_consumed..]
+    let instance_stream = MaterialCachedStream.decode(package, instance_bytes,
+        options.has_saved_cached_data)?
+    let consumed = interface_consumed + instance_stream.consumed
+    MaterialInstanceCachedStreamExport {
+        export_index,
+        interface_state: interface_stream.state,
+        interface_cached_stream_offset: match interface_stream.cached_stream_offset {
+            .Some(offset) => .Some(base_offset + offset)
+            .None => .None
+        },
+        interface_cached_stream_length: interface_stream.cached_stream_length,
+        interface_consumed_size: interface_consumed,
+        instance_state: instance_stream.state,
+        cached_stream_offset: match instance_stream.cached_stream_offset {
+            .Some(offset) => .Some(base_offset + interface_consumed + offset)
+            .None => .None
+        },
+        cached_stream_length: instance_stream.cached_stream_length,
+        native_tail_offset: frame.native_tail_offset,
+        native_tail_size: tail_size,
+        consumed_size: consumed,
+        opaque_tail_offset: base_offset + consumed,
+        opaque_tail_size: tail_size - consumed,
     }
 }
 
@@ -558,110 +613,85 @@ priv fn expected_editor_only_name(owner_name: str) -> str {
 
 /// Collects direct child exports whose OuterIndex references the owner export.
 priv fn collect_subobject_indices(package: libuasset.package.Package, material_export: u64)
-    -> Result<Vec<u64>, libuasset.core.error.Error> {
+    -> Vec<u64> {
     let owner_ref = (material_export + 1).to_i64()
     let exports = package.exports.entries()
     let indices: Vec<u64> = []
-    let child: u64 = 0
-    while child < exports.len() {
+    for child in 0..exports.len() {
         if child != material_export && exports[child].outer_index.to_i64() == owner_ref {
             indices.push(child)
         }
-        child += 1
     }
-    .Ok(indices)
+    indices
 }
 
 /// Counts direct subobject exports of a material/material-function export.
-pub fn get_material_interface_subobjects_info(package: libuasset.package.Package,
+pub fn MaterialInterfaceSubobjectsInfo.for_export(package: libuasset.package.Package,
     material_export_index: u64)
-    -> Result<MaterialInterfaceSubobjectsInfo, libuasset.core.error.Error> {
-    try {
-        let family = export_material_family(package, material_export_index)?
-        if !material_family_supports_cached_streams(family) {
-            fail unsupported_operation(
-                "Export is not a MaterialInterface, Material or MaterialFunction")
+    -> MaterialInterfaceSubobjectsInfo fails { libuasset.core.error.Error } {
+    require_cached_stream_family(package, material_export_index)?
+    let owner_entry = package.exports.entries()[material_export_index]
+    let owner_name = resolve_name_text(package, owner_entry.object_name)?
+    let expected = expected_editor_only_name(owner_name)
+    let children = collect_subobject_indices(package, material_export_index)
+    let editor_only_count: u64 = 0
+    for child_index in children {
+        let child_name = resolve_name_text(
+            package, package.exports.entries()[child_index].object_name)
+        if child_name is .Ok(text) && ascii_names_equal(text, expected) {
+            editor_only_count += 1
         }
-        let owner_entry = package.exports.entries()[material_export_index]
-        let owner_name = resolve_name_text(package, owner_entry.object_name)?
-        let expected = expected_editor_only_name(owner_name)
-        let children = collect_subobject_indices(package, material_export_index)?
-        let editor_only_count: u64 = 0
-        for child_index in children {
-            let child_name = resolve_name_text(package, package.exports.entries()[child_index].object_name)
-            if child_name is .Ok(text) && ascii_names_equal(text, expected) {
-                editor_only_count += 1
-            }
-        }
-        .Ok(MaterialInterfaceSubobjectsInfo {
-            material_export_index,
-            subobject_count: children.len(),
-            editor_only_data_count: editor_only_count,
-        })
-    } catch {
-        error => .Err(error)
+    }
+    MaterialInterfaceSubobjectsInfo {
+        material_export_index,
+        subobject_count: children.len(),
+        editor_only_data_count: editor_only_count,
     }
 }
 
 /// Copies one direct material subobject boundary record by export-table order.
-pub fn get_material_interface_subobject(package: libuasset.package.Package,
+pub fn MaterialInterfaceSubobject.at_export(package: libuasset.package.Package,
     material_export_index: u64, index: u64)
-    -> Result<MaterialInterfaceSubobject, libuasset.core.error.Error> {
-    try {
-        let family = export_material_family(package, material_export_index)?
-        if !material_family_supports_cached_streams(family) {
-            fail unsupported_operation(
-                "Export is not a MaterialInterface, Material or MaterialFunction")
-        }
-        let owner_entry = package.exports.entries()[material_export_index]
-        let owner_name = resolve_name_text(package, owner_entry.object_name)?
-        let expected = expected_editor_only_name(owner_name)
-        let children = collect_subobject_indices(package, material_export_index)?
-        if index >= children.len() {
-            fail invalid_argument("Material subobject index is out of range")
-        }
-        let child_index = children[index]
-        let child = package.exports.entries()[child_index]
-        let child_name = resolve_name_text(package, child.object_name)?
-        let child_class_path = if child.class_index == 0 {
-            ""
-        } else {
-            libuasset.package.resolve_object_path(package, child.class_index)?
-        }
-        .Ok(MaterialInterfaceSubobject {
-            export_index: child_index,
-            object_name: child.object_name,
-            is_editor_only_data: ascii_names_equal(child_name, expected),
-            name_text: child_name,
-            class_path: child_class_path,
-        })
-    } catch {
-        error => .Err(error)
+    -> MaterialInterfaceSubobject fails { libuasset.core.error.Error } {
+    require_cached_stream_family(package, material_export_index)?
+    let owner_entry = package.exports.entries()[material_export_index]
+    let owner_name = resolve_name_text(package, owner_entry.object_name)?
+    let expected = expected_editor_only_name(owner_name)
+    let children = collect_subobject_indices(package, material_export_index)
+    if index >= children.len() {
+        fail invalid_argument("Material subobject index is out of range")
+    }
+    let child_index = children[index]
+    let child = package.exports.entries()[child_index]
+    let child_name = resolve_name_text(package, child.object_name)?
+    let child_class_path = if child.class_index == 0 {
+        ""
+    } else {
+        libuasset.package.resolve_object_path(package, child.class_index)?
+    }
+    MaterialInterfaceSubobject {
+        export_index: child_index,
+        object_name: child.object_name,
+        is_editor_only_data: ascii_names_equal(child_name, expected),
+        name_text: child_name,
+        class_path: child_class_path,
     }
 }
 
 /// Finds the direct child export named `<OwnerName>EditorOnlyData`.
-pub fn find_material_editor_only_data_export(package: libuasset.package.Package,
+pub fn EditorOnlyDataLookup.for_export(package: libuasset.package.Package,
     material_export_index: u64)
-    -> Result<EditorOnlyDataLookup, libuasset.core.error.Error> {
-    try {
-        let family = export_material_family(package, material_export_index)?
-        if !material_family_supports_cached_streams(family) {
-            fail unsupported_operation(
-                "Export is not a MaterialInterface, Material or MaterialFunction")
+    -> EditorOnlyDataLookup fails { libuasset.core.error.Error } {
+    require_cached_stream_family(package, material_export_index)?
+    let owner_entry = package.exports.entries()[material_export_index]
+    let owner_name = resolve_name_text(package, owner_entry.object_name)?
+    let expected = expected_editor_only_name(owner_name)
+    for child_index in collect_subobject_indices(package, material_export_index) {
+        let child_name = resolve_name_text(
+            package, package.exports.entries()[child_index].object_name)
+        if child_name is .Ok(text) && ascii_names_equal(text, expected) {
+            return EditorOnlyDataLookup { export_index: .Some(child_index) }
         }
-        let owner_entry = package.exports.entries()[material_export_index]
-        let owner_name = resolve_name_text(package, owner_entry.object_name)?
-        let expected = expected_editor_only_name(owner_name)
-        let children = collect_subobject_indices(package, material_export_index)?
-        for child_index in children {
-            let child_name = resolve_name_text(package, package.exports.entries()[child_index].object_name)
-            if child_name is .Ok(text) && ascii_names_equal(text, expected) {
-                return .Ok(EditorOnlyDataLookup { present: true, export_index: child_index })
-            }
-        }
-        .Ok(EditorOnlyDataLookup {})
-    } catch {
-        error => .Err(error)
     }
+    EditorOnlyDataLookup {}
 }

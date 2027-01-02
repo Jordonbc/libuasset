@@ -219,7 +219,7 @@ priv fn build_package_full(package_name: str, exports: Vec<ExportSpec>,
         }
         let names_writer = libuasset.format.binary.Writer.new()
         libuasset.package.tables.NameTable.write_entries(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+            libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
         let names_size = names_writer.len()
 
         let summary_writer = libuasset.format.binary.Writer.new()
@@ -235,7 +235,7 @@ priv fn build_package_full(package_name: str, exports: Vec<ExportSpec>,
         let import_writer = libuasset.format.binary.Writer.new()
         for import_entry in import_entries {
             libuasset.package.tables.ImportEntry.write(mut import_writer, import_entry,
-                UE4_CURRENT, UE5_CURRENT)
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })
         }
         let import_size = import_writer.len()
         let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
@@ -287,8 +287,8 @@ priv fn build_package_full(package_name: str, exports: Vec<ExportSpec>,
                 script_serialization_end_offset: 0,
             }
             let export_writer = libuasset.format.binary.Writer.new()
-            libuasset.package.tables.ExportEntry.write(mut export_writer, entry, UE4_CURRENT,
-                UE5_CURRENT)?
+            libuasset.package.tables.ExportEntry.write(mut export_writer, entry,
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
             out.write_bytes(export_writer.view())
         }
         out.write_bytes(registry_writer.view())

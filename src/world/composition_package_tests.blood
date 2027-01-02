@@ -255,7 +255,8 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
     try {
         let names = name_entries()
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(), ue4_version)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(),
+            libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: UE5_CURRENT })?
         let names_size = names_probe.len()
 
         let summary_probe = libuasset.format.binary.Writer.new()
@@ -332,7 +333,8 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
         libuasset.package.summary.PackageSummary.write(mut summary_writer, summary)?
         out.write_bytes(summary_writer.view())
         let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(), ue4_version)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(),
+            libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: UE5_CURRENT })?
         out.write_bytes(names_writer.view())
         let world_import = libuasset.package.tables.ImportEntry {
             class_package: name_ref(NAME_COREUOBJECT),
@@ -351,25 +353,27 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
             import_optional: false,
         }
         let import_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        let table_versions = libuasset.package.tables.TableVersions {
+            ue4: ue4_version, ue5: UE5_CURRENT }
         libuasset.package.tables.ImportEntry.write(mut import_writer, world_import,
-            ue4_version, UE5_CURRENT)
+            table_versions)
         libuasset.package.tables.ImportEntry.write(mut import_writer, composition_import,
-            ue4_version, UE5_CURRENT)
+            table_versions)
         out.write_bytes(import_writer.view())
         let first_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
         libuasset.package.tables.ExportEntry.write(mut first_writer, first_export,
-            ue4_version, UE5_CURRENT)?
+            libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: UE5_CURRENT })?
         out.write_bytes(first_writer.view())
         if target_count > 0 {
             let second_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
             libuasset.package.tables.ExportEntry.write(mut second_writer, second_export,
-                ue4_version, UE5_CURRENT)?
+                libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: UE5_CURRENT })?
             out.write_bytes(second_writer.view())
         }
         if layout is .DuplicateWorldComposition {
             let third_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
             libuasset.package.tables.ExportEntry.write(mut third_writer, third_export,
-                ue4_version, UE5_CURRENT)?
+                libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: UE5_CURRENT })?
             out.write_bytes(third_writer.view())
         }
         out.write_bytes(neighbor_payload.view())
@@ -401,10 +405,10 @@ priv fn expect_error(stream: [u8], swapped: bool, layout: ExportLayout,
     expected: libuasset.core.error.ErrorCode)
     -> () fails { libuasset.core.error.Error } {
     let package = build_package(stream, swapped, UE4_CURRENT, layout)?
-    let before = package.original_bytes.clone()
+    let before = package.bytes().to_vec()
     let actual = error_code(decode_world_composition_tiles(package))
     assert actual == expected
-    assert package.original_bytes == before
+    assert package.bytes() == before
 }
 
 priv fn assert_tiles_equal(actual: [libuasset.world.composition.WorldCompositionTile],
@@ -443,10 +447,10 @@ test "decodes unique UWorldComposition Tiles for LE and BE without mutation" {
         let stream = build_stream(swapped, value.view_of(), NAME_ARRAY_PROPERTY,
             TAG_FLAGS_NONE, true, false, true)
         let package = build_package(stream.view_of(), swapped, UE4_CURRENT, .Unique)?
-        let before = package.original_bytes.clone()
+        let before = package.bytes().to_vec()
         let decoded = decode_world_composition_tiles(package)?
         assert_tiles_equal(decoded.view_of(), expected.view_of())
-        assert package.original_bytes == before
+        assert package.bytes() == before
 
         let reencoded = libuasset.world.composition.encode_tiles(decoded.view_of(), swapped,
             CURRENT_TILE_FLAGS, limits)?
