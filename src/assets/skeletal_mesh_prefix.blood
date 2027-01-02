@@ -53,15 +53,21 @@ const BOOL32_TRUE: u32 = 1
 const ZERO_I32: i32 = 0
 const ZERO_U64: u64 = 0
 
-/// Decoded FSkeletalMeshLODRenderData prefix flags plus opaque-tail span.
+/// Decoded FSkeletalMeshLODRenderData prefix flags plus opaque-tail size.
 @derive(Copy, Eq, Show)
 pub struct LodRenderDataPrefix {
     pub is_lod_cooked_out: bool = false
     pub inlined: bool = false
-    pub opaque_tail_offset: u64 = 0
     pub opaque_tail_size: u64 = 0
-    pub has_opaque_tail: bool = false
     pub consumed: u64 = 0
+}
+
+pub fn LodRenderDataPrefix.opaque_tail_offset(prefix: LodRenderDataPrefix) -> u64 {
+    prefix.consumed
+}
+
+pub fn LodRenderDataPrefix.has_opaque_tail(prefix: LodRenderDataPrefix) -> bool {
+    prefix.opaque_tail_size != ZERO_U64
 }
 
 /// Decoded FPositionVertexBuffer GPU metadata.
@@ -82,23 +88,42 @@ pub struct StaticMeshVertexBufferHeader {
     pub consumed: u64 = 0
 }
 
-/// Decoded FColorVertexBuffer metadata; zero_pair marks the (0, 0) pair.
+/// Decoded FColorVertexBuffer metadata.
 @derive(Copy, Eq, Show)
 pub struct ColorVertexBufferHeader {
     pub stride: i32 = 0
     pub num_vertices: i32 = 0
-    pub zero_pair: bool = false
     pub consumed: u64 = 0
+}
+
+pub fn ColorVertexBufferHeader.zero_pair(header: ColorVertexBufferHeader) -> bool {
+    header.stride == ZERO_I32 && header.num_vertices == ZERO_I32
+}
+
+/// Decode options for the FRawStaticIndexBuffer cooking gate.
+@derive(Copy, Eq, Show)
+pub struct RawStaticIndexBufferOptions {
+    pub cooking: bool = false
 }
 
 /// Decoded FRawStaticIndexBuffer metadata prefix.
 @derive(Copy, Eq, Show)
 pub struct RawStaticIndexBufferHeader {
-    pub has_b32_bit: bool = false
     pub b32_bit: bool = false
-    pub has_cooking_expand_flag: bool = false
-    pub should_expand_to_32_bit: bool = false
+    pub should_expand_to_32_bit: Option<bool> = .None
     pub consumed: u64 = 0
+}
+
+pub fn RawStaticIndexBufferHeader.has_cooking_expand_flag(
+    header: RawStaticIndexBufferHeader) -> bool {
+    header.should_expand_to_32_bit is .Some
+}
+
+pub fn RawStaticIndexBufferHeader.expand_value(header: RawStaticIndexBufferHeader) -> bool {
+    match header.should_expand_to_32_bit {
+        .Some(value) => value
+        .None => false
+    }
 }
 
 priv fn prefix_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -134,7 +159,7 @@ priv fn write_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
 
 /// Decodes the two generic bool32 fields at the start of
 /// FSkeletalMeshLODRenderData. Bytes after the flags are the opaque tail.
-pub fn decode_lod_render_data_prefix(swapped: bool, data: [u8])
+pub fn LodRenderDataPrefix.decode(swapped: bool, data: [u8])
     -> LodRenderDataPrefix fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
@@ -143,31 +168,26 @@ pub fn decode_lod_render_data_prefix(swapped: bool, data: [u8])
     let inlined = read_bool32(mut reader,
         "FSkeletalMeshLODRenderData bInlined is truncated or invalid")?
     let tail_offset = reader.position()
-    let tail_size = data.len() - tail_offset
     LodRenderDataPrefix {
-        is_lod_cooked_out: is_lod_cooked_out,
-        inlined: inlined,
-        opaque_tail_offset: tail_offset,
-        opaque_tail_size: tail_size,
-        has_opaque_tail: tail_size != ZERO_U64,
+        is_lod_cooked_out,
+        inlined,
+        opaque_tail_size: data.len() - tail_offset,
         consumed: tail_offset,
     }
 }
 
 /// Encodes the two prefix bool32 fields followed by preserved opaque tail bytes.
-pub fn encode_lod_render_data_prefix(swapped: bool, prefix: LodRenderDataPrefix,
+pub fn LodRenderDataPrefix.encode(prefix: LodRenderDataPrefix, swapped: bool,
     opaque_tail: [u8]) -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
     write_bool32(mut writer, prefix.is_lod_cooked_out)
     write_bool32(mut writer, prefix.inlined)
-    if opaque_tail.len() != ZERO_U64 {
-        writer.write_bytes(opaque_tail)
-    }
+    writer.write_bytes(opaque_tail)
     writer.take_bytes().into_vec()
 }
 
 /// Decodes FPositionVertexBuffer metadata (uint32 Stride, uint32 NumVertices).
-pub fn decode_position_vertex_buffer_header(swapped: bool, data: [u8])
+pub fn PositionVertexBufferHeader.decode(swapped: bool, data: [u8])
     -> PositionVertexBufferHeader fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
@@ -179,7 +199,7 @@ pub fn decode_position_vertex_buffer_header(swapped: bool, data: [u8])
 }
 
 /// Encodes FPositionVertexBuffer metadata in field order.
-pub fn encode_position_vertex_buffer_header(swapped: bool, header: PositionVertexBufferHeader)
+pub fn PositionVertexBufferHeader.encode(header: PositionVertexBufferHeader, swapped: bool)
     -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
     writer.write_u32(header.stride)
@@ -188,7 +208,7 @@ pub fn encode_position_vertex_buffer_header(swapped: bool, header: PositionVerte
 }
 
 /// Decodes FStaticMeshVertexBuffer metadata fields.
-pub fn decode_static_mesh_vertex_buffer_header(swapped: bool, data: [u8])
+pub fn StaticMeshVertexBufferHeader.decode(swapped: bool, data: [u8])
     -> StaticMeshVertexBufferHeader fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
@@ -203,17 +223,17 @@ pub fn decode_static_mesh_vertex_buffer_header(swapped: bool, data: [u8])
     let use_high_precision_tangent_basis = read_bool32(mut reader,
         "FStaticMeshVertexBuffer bUseHighPrecisionTangentBasis is truncated or invalid")?
     StaticMeshVertexBufferHeader {
-        num_tex_coords: num_tex_coords,
-        num_vertices: num_vertices,
-        use_full_precision_uvs: use_full_precision_uvs,
-        use_high_precision_tangent_basis: use_high_precision_tangent_basis,
+        num_tex_coords,
+        num_vertices,
+        use_full_precision_uvs,
+        use_high_precision_tangent_basis,
         consumed: reader.position(),
     }
 }
 
 /// Encodes FStaticMeshVertexBuffer metadata fields in field order.
-pub fn encode_static_mesh_vertex_buffer_header(swapped: bool,
-    header: StaticMeshVertexBufferHeader) -> Vec<u8> {
+pub fn StaticMeshVertexBufferHeader.encode(header: StaticMeshVertexBufferHeader, swapped: bool)
+    -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
     writer.write_u32(header.num_tex_coords)
     writer.write_u32(header.num_vertices)
@@ -223,7 +243,7 @@ pub fn encode_static_mesh_vertex_buffer_header(swapped: bool,
 }
 
 /// Decodes FColorVertexBuffer metadata (int32 Stride, int32 NumVertices).
-pub fn decode_color_vertex_buffer_header(swapped: bool, data: [u8])
+pub fn ColorVertexBufferHeader.decode(swapped: bool, data: [u8])
     -> ColorVertexBufferHeader fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
@@ -231,58 +251,47 @@ pub fn decode_color_vertex_buffer_header(swapped: bool, data: [u8])
         "FColorVertexBuffer metadata is truncated")?
     let stride = reader.read_i32()?
     let num_vertices = reader.read_i32()?
-    ColorVertexBufferHeader {
-        stride: stride,
-        num_vertices: num_vertices,
-        zero_pair: stride == ZERO_I32 && num_vertices == ZERO_I32,
-        consumed: reader.position(),
-    }
+    ColorVertexBufferHeader { stride, num_vertices, consumed: reader.position() }
 }
 
-/// Encodes FColorVertexBuffer metadata; zero_pair writes the (0, 0) pair.
-pub fn encode_color_vertex_buffer_header(swapped: bool, header: ColorVertexBufferHeader)
+/// Encodes FColorVertexBuffer metadata; the (0, 0) pair is zero_pair.
+pub fn ColorVertexBufferHeader.encode(header: ColorVertexBufferHeader, swapped: bool)
     -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    if header.zero_pair {
-        writer.write_i32(ZERO_I32)
-        writer.write_i32(ZERO_I32)
-    } else {
-        writer.write_i32(header.stride)
-        writer.write_i32(header.num_vertices)
-    }
+    writer.write_i32(header.stride)
+    writer.write_i32(header.num_vertices)
     writer.take_bytes().into_vec()
 }
 
 /// Decodes FRawStaticIndexBuffer metadata: bool32 b32Bit, plus bool32
 /// bShouldExpandTo32Bit when the caller-supplied cooking gate is set.
-pub fn decode_raw_static_index_buffer_header(swapped: bool, data: [u8], cooking: bool)
-    -> RawStaticIndexBufferHeader fails { libuasset.core.error.Error } {
+pub fn RawStaticIndexBufferHeader.decode(swapped: bool, data: [u8],
+    options: RawStaticIndexBufferOptions) -> RawStaticIndexBufferHeader
+    fails { libuasset.core.error.Error } {
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let b32_bit = read_bool32(mut reader,
         "FRawStaticIndexBuffer b32Bit is truncated or invalid")?
-    let should_expand_to_32_bit = if cooking {
-        read_bool32(mut reader,
-            "FRawStaticIndexBuffer bShouldExpandTo32Bit is truncated or invalid")?
+    let should_expand_to_32_bit: Option<bool> = if options.cooking {
+        Option.Some(read_bool32(mut reader,
+            "FRawStaticIndexBuffer bShouldExpandTo32Bit is truncated or invalid")?)
     } else {
-        false
+        Option.None
     }
     RawStaticIndexBufferHeader {
-        has_b32_bit: true,
-        b32_bit: b32_bit,
-        has_cooking_expand_flag: cooking,
-        should_expand_to_32_bit: should_expand_to_32_bit,
+        b32_bit,
+        should_expand_to_32_bit,
         consumed: reader.position(),
     }
 }
 
-/// Encodes FRawStaticIndexBuffer metadata; cooking writes the expand flag.
-pub fn encode_raw_static_index_buffer_header(swapped: bool,
-    header: RawStaticIndexBufferHeader, cooking: bool) -> Vec<u8> {
+/// Encodes FRawStaticIndexBuffer metadata; Some expand flag writes the bool32.
+pub fn RawStaticIndexBufferHeader.encode(header: RawStaticIndexBufferHeader, swapped: bool)
+    -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
     write_bool32(mut writer, header.b32_bit)
-    if cooking {
-        write_bool32(mut writer, header.should_expand_to_32_bit)
+    if header.should_expand_to_32_bit is .Some(expand_value) {
+        write_bool32(mut writer, expand_value)
     }
     writer.take_bytes().into_vec()
 }

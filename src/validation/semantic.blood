@@ -16,7 +16,7 @@ const SECTION_PACKAGE_METADATA: str = "package-metadata"
 const SECTION_SEARCHABLE_NAMES: str = "searchable-names"
 const SECTION_THUMBNAILS: str = "thumbnails"
 const SECTION_ASSET_REGISTRY: str = "asset-registry"
-const SECTION_SEMANTIC_CONSISTENCY: str = "semantic-consistency"
+const EDITOR_METADATA_SECTION_COUNT: u64 = 4
 
 /// Soft dependency finding kinds matching uasset_soft_dependency_finding_kind.
 pub const KIND_EMPTY_DECLARATION: u32 = 1
@@ -64,15 +64,34 @@ const SOFT_PATH_NAME_FIELD_COUNT: u64 = 2
 const SOFT_PATH_MODERN_MIN_BYTES: u64 = SOFT_PATH_NAME_FIELD_COUNT *
     libuasset.package.dependencies.NAME_REF_BYTES + libuasset.package.dependencies.INT32_BYTES
 
+/// Builds a local name table snapshot from the package's public name view.
+priv fn package_names(package: libuasset.package.Package)
+    -> libuasset.package.tables.NameTable {
+    libuasset.package.tables.NameTable.from_entries(package.names_view().to_vec(),
+        package.name_range().1)
+}
+
 /// Target that resolved to a package name or a concrete object path.
 @derive(Eq)
 pub struct SoftDependencyFinding {
-    pub kind: u32 = KIND_EMPTY_DECLARATION
-    pub source_flags: u32 = 0
-    pub entry_index: u32 = 0
-    pub package_name: str = ""
-    pub detail: str = ""
+    priv kind: u32 = KIND_EMPTY_DECLARATION
+    priv source_flags: u32 = 0
+    priv entry_index: u32 = 0
+    priv package_name: str = ""
+    priv detail: str = ""
 }
+
+pub fn SoftDependencyFinding.kind(finding: SoftDependencyFinding) -> u32 { finding.kind }
+pub fn SoftDependencyFinding.source_flags(finding: SoftDependencyFinding) -> u32 {
+    finding.source_flags
+}
+pub fn SoftDependencyFinding.entry_index(finding: SoftDependencyFinding) -> u32 {
+    finding.entry_index
+}
+pub fn SoftDependencyFinding.package_name(finding: SoftDependencyFinding) -> str {
+    finding.package_name.clone()
+}
+pub fn SoftDependencyFinding.detail(finding: SoftDependencyFinding) -> str { finding.detail.clone() }
 
 /// One raw metadata object entry (duplicate/stale path observation).
 @derive(Eq)
@@ -112,40 +131,129 @@ pub struct RegistryObjectRef {
 /// One semantic finding produced by a package-only check.
 @derive(Eq)
 pub struct SemanticFinding {
-    pub severity: libuasset.validation.report.Severity = .Warning
-    pub category: libuasset.core.error.ErrorCode = .MalformedStructure
-    pub section: str = ""
-    pub message: str = ""
-    pub path: str = ""
-    pub limit: str = ""
-    pub kind: u32 = 0
-    pub source_flags: u32 = 0
-    pub entry_index: u32 = 0
-    pub package_name: str = ""
-    pub detail: str = ""
+    priv severity: libuasset.validation.report.Severity = .Warning
+    priv category: libuasset.core.error.ErrorCode = .MalformedStructure
+    priv section: str = ""
+    priv message: str = ""
+    priv path: str = ""
+    priv limit: str = ""
+    priv kind: u32 = 0
+    priv source_flags: u32 = 0
+    priv entry_index: u32 = 0
+    priv package_name: str = ""
+    priv detail: str = ""
 }
 
-/// Minimum parsed-table metadata supplied by callers when a section is parsed.
+pub fn SemanticFinding.severity(finding: SemanticFinding)
+    -> libuasset.validation.report.Severity {
+    finding.severity
+}
+pub fn SemanticFinding.category(finding: SemanticFinding)
+    -> libuasset.core.error.ErrorCode {
+    finding.category
+}
+pub fn SemanticFinding.section(finding: SemanticFinding) -> str { finding.section.clone() }
+pub fn SemanticFinding.message(finding: SemanticFinding) -> str { finding.message.clone() }
+pub fn SemanticFinding.path(finding: SemanticFinding) -> str { finding.path.clone() }
+pub fn SemanticFinding.limit(finding: SemanticFinding) -> str { finding.limit.clone() }
+pub fn SemanticFinding.kind(finding: SemanticFinding) -> u32 { finding.kind }
+pub fn SemanticFinding.source_flags(finding: SemanticFinding) -> u32 { finding.source_flags }
+pub fn SemanticFinding.entry_index(finding: SemanticFinding) -> u32 { finding.entry_index }
+pub fn SemanticFinding.package_name(finding: SemanticFinding) -> str {
+    finding.package_name.clone()
+}
+pub fn SemanticFinding.detail(finding: SemanticFinding) -> str { finding.detail.clone() }
+
+/// Parsed-table section checks available to the semantic validator.
+@derive(Copy, Eq, Show)
+pub enum EditorMetadataSection {
+    Metadata
+    Searchable
+    Thumbnails
+    Registry
+}
+
+/// Parsed-table observations supplied by callers per section.
 pub struct SemanticInputs {
-    /// Package-local metadata section; absent leaves its check unimplemented.
-    pub metadata: MetadataRef = MetadataRef {}
-    pub has_metadata: bool = false
-    /// Searchable names section.
-    pub searchable: Vec<SearchableNamesRef> = []
-    pub has_searchable: bool = false
-    /// Thumbnail table section entries.
-    pub thumbnails: Vec<ThumbnailRef> = []
-    pub has_thumbnails: bool = false
-    /// Asset registry objects (dependency bits are handled by dependencies.blood).
-    pub registry_objects: Vec<RegistryObjectRef> = []
-    pub has_registry: bool = false
+    priv metadata: Option<MetadataRef> = .None
+    priv searchable: Option<Vec<SearchableNamesRef>> = .None
+    priv thumbnails: Option<Vec<ThumbnailRef>> = .None
+    priv registry_objects: Option<Vec<RegistryObjectRef>> = .None
+}
+
+pub fn SemanticInputs.new() -> SemanticInputs {
+    SemanticInputs {}
+}
+
+pub fn SemanticInputs.with_metadata(move inputs: SemanticInputs, move metadata: MetadataRef)
+    -> SemanticInputs {
+    inputs.metadata = .Some(metadata)
+    inputs
+}
+
+pub fn SemanticInputs.with_searchable(move inputs: SemanticInputs,
+    move searchable: Vec<SearchableNamesRef>) -> SemanticInputs {
+    inputs.searchable = .Some(searchable)
+    inputs
+}
+
+pub fn SemanticInputs.with_thumbnails(move inputs: SemanticInputs,
+    move thumbnails: Vec<ThumbnailRef>) -> SemanticInputs {
+    inputs.thumbnails = .Some(thumbnails)
+    inputs
+}
+
+pub fn SemanticInputs.with_registry(move inputs: SemanticInputs,
+    move registry_objects: Vec<RegistryObjectRef>) -> SemanticInputs {
+    inputs.registry_objects = .Some(registry_objects)
+    inputs
+}
+
+pub fn SemanticInputs.available_sections(inputs: SemanticInputs)
+    -> Vec<EditorMetadataSection> {
+    let sections: Vec<EditorMetadataSection> = []
+    match inputs.metadata {
+        .Some(_) => sections.push(.Metadata)
+        .None => {}
+    }
+    match inputs.searchable {
+        .Some(_) => sections.push(.Searchable)
+        .None => {}
+    }
+    match inputs.thumbnails {
+        .Some(_) => sections.push(.Thumbnails)
+        .None => {}
+    }
+    match inputs.registry_objects {
+        .Some(_) => sections.push(.Registry)
+        .None => {}
+    }
+    sections
 }
 
 /// Complete semantic validation observation for one package.
 @derive(Eq)
 pub struct SemanticValidationResult {
-    pub findings: Vec<SemanticFinding> = []
-    pub skipped: Vec<str> = []
+    priv findings: Vec<SemanticFinding> = []
+    priv skipped: Vec<str> = []
+}
+
+pub fn SemanticValidationResult.new() -> SemanticValidationResult {
+    SemanticValidationResult {}
+}
+
+pub fn SemanticValidationResult.findings(result: SemanticValidationResult)
+    -> [SemanticFinding] {
+    result.findings.view_of()
+}
+
+pub fn SemanticValidationResult.skipped(result: SemanticValidationResult) -> [str] {
+    result.skipped.view_of()
+}
+
+pub fn SemanticValidationResult.push_finding(mut result: SemanticValidationResult,
+    finding: SemanticFinding) {
+    result.findings.push(finding.clone())
 }
 
 /// First index of a byte equal to one of two separators, or none.
@@ -181,20 +289,20 @@ priv fn push_unique(mut values: Vec<str>, name: str) {
 
 /// Extracts the leading package component from one decoded soft path table entry.
 /// Mirrors C++ package_extract_soft_path_package for modern and legacy forms.
-priv fn extract_soft_path_package(package: libuasset.package.Package,
+priv fn extract_soft_path_package(names: libuasset.package.tables.NameTable,
     path: libuasset.property.soft_path.SoftPath)
     -> str fails { libuasset.core.error.Error } {
     if path.form == .ModernDirect {
-        if package.names.is_none(path.package_name) {
+        if names.is_none(path.package_name) {
             return ""
         }
-        return package.names.resolve_name(path.package_name)?
+        return names.resolve_name(path.package_name)?
     }
     if path.form == .LegacyFnameFstring {
-        if package.names.is_none(path.legacy_asset_path) {
+        if names.is_none(path.legacy_asset_path) {
             return ""
         }
-        let text = package.names.resolve_name(path.legacy_asset_path)?
+        let text = names.resolve_name(path.legacy_asset_path)?
         match component_cut(text) {
             .Some(cut) => return text[0..cut].clone()
             .None => return text
@@ -208,16 +316,18 @@ priv fn extract_soft_path_package(package: libuasset.package.Package,
 
 /// Reads a soft object path table straight from the package bytes.
 /// Mirrors package_sections_soft_paths.cpp bounds and path codec usage.
-priv fn read_soft_object_paths(package: libuasset.package.Package)
+priv fn read_soft_object_paths(package: libuasset.package.Package,
+    names: libuasset.package.tables.NameTable)
     -> Result<Vec<libuasset.property.soft_path.SoftPath>, libuasset.core.error.Error> {
     try {
         let paths = Vec.new<libuasset.property.soft_path.SoftPath>()
-        let versions = package.summary.versions
+        let summary = package.summary_view()
+        let versions = summary.versions
         if !versions.ue5_at_least(SOFT_PATHS_UE5_GATE) {
             return .Ok(paths)
         }
         let limits = libuasset.core.parse_limits.ParseLimits.new()
-        let count = package.summary.soft_object_paths_count.to_i64()
+        let count = summary.soft_object_paths_count.to_i64()
         if count < 0 {
             fail libuasset.core.error.Error.with_section(
                 libuasset.core.error.Error.new(.MalformedStructure,
@@ -228,8 +338,8 @@ priv fn read_soft_object_paths(package: libuasset.package.Package)
                 libuasset.core.error.Error.new(.MalformedStructure,
                     "SoftObjectPathsCount exceeds configured limit"), ERROR_SECTION_SOFT_PATH_LIST)
         }
-        let offset_i32 = package.summary.soft_object_paths_offset
-        let header_limit = package.header_limit
+        let offset_i32 = summary.soft_object_paths_offset
+        let header_limit = package.header_size()
         if offset_i32 < 0 || offset_i32.to_u64() > header_limit {
             fail libuasset.core.error.Error.with_section(
                 libuasset.core.error.Error.new(.MalformedStructure,
@@ -246,24 +356,26 @@ priv fn read_soft_object_paths(package: libuasset.package.Package)
                 ERROR_SECTION_SOFT_PATH_LIST)
         }
         let offset = offset_i32.to_u64()
-        if offset >= package.original_bytes.len() {
+        let source_bytes = package.bytes()
+        if offset >= source_bytes.len() {
             fail libuasset.core.error.Error.with_section(
                 libuasset.core.error.Error.new(.MalformedStructure,
                     "SoftObjectPathsOffset is outside header bounds"),
                 ERROR_SECTION_SOFT_PATH_LIST)
         }
         let available = header_limit - offset
-        if available > package.original_bytes.len() - offset {
+        if available > source_bytes.len() - offset {
             fail libuasset.core.error.Error.with_section(
                 libuasset.core.error.Error.new(.MalformedStructure,
                     "Soft object path table extends past end of input"),
                 ERROR_SECTION_SOFT_PATH_LIST)
         }
-        let slice = package.original_bytes.view_of()[offset..offset + available]
+        let slice = source_bytes[offset..offset + available]
         let reader = libuasset.format.binary.Reader.from_bytes(slice)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader,
+            package.is_byte_swapped())
         let version_view = libuasset.core.versioning.VersionView.new(
-            versions, package.summary.custom_versions.clone())
+            versions, summary.custom_versions.clone())
         let minimum_path_size = if version_view.soft_object_path_utf8_subpaths() {
             SOFT_PATH_MODERN_MIN_BYTES
         } else if version_view.ue4_at_least(
@@ -281,7 +393,7 @@ priv fn read_soft_object_paths(package: libuasset.package.Package)
         let options = libuasset.property.soft_path.SoftPathReadOptions {}
         for _path_index in 0..count.to_u64() {
             let soft_path = libuasset.property.soft_path.read_soft_path(mut reader,
-                package.names, version_view, limits, options)?
+                names, version_view, limits, options)?
             paths.push(soft_path)
         }
         .Ok(paths)
@@ -336,10 +448,11 @@ pub fn read_soft_package_references(package: libuasset.package.Package)
     -> Result<Vec<libuasset.format.binary.NameRef>, libuasset.core.error.Error> {
     try {
         let refs = Vec.new<libuasset.format.binary.NameRef>()
-        if !package.summary.versions.ue4_at_least(SOFT_REFS_UE4_GATE) {
+        let summary = package.summary_view()
+        if !summary.versions.ue4_at_least(SOFT_REFS_UE4_GATE) {
             return .Ok(refs)
         }
-        let count = package.summary.soft_package_references_count.to_i64()
+        let count = summary.soft_package_references_count.to_i64()
         let limits = libuasset.core.parse_limits.ParseLimits.new()
         if count < 0 {
             fail malformed_error("SoftPackageReferencesCount is negative",
@@ -352,25 +465,27 @@ pub fn read_soft_package_references(package: libuasset.package.Package)
         if count == 0 {
             return .Ok(refs)
         }
-        let offset_i32 = package.summary.soft_package_references_offset
+        let offset_i32 = summary.soft_package_references_offset
         if offset_i32 <= 0 {
             fail malformed_error("Nonzero soft package reference count has zero offset",
                 ERROR_SECTION_SOFT_PACKAGES, 0)
         }
         let offset = offset_i32.to_u64()
-        let header_limit = package.header_limit
-        if offset > header_limit || offset >= package.original_bytes.len() {
+        let header_limit = package.header_size()
+        let source_bytes = package.bytes()
+        if offset > header_limit || offset >= source_bytes.len() {
             fail malformed_error("SoftPackageReferencesOffset is outside header bounds",
                 ERROR_SECTION_SOFT_PACKAGES, offset)
         }
         let available = header_limit - offset
-        if available > package.original_bytes.len() - offset {
+        if available > source_bytes.len() - offset {
             fail malformed_error("Soft package references extend past end of input",
                 ERROR_SECTION_SOFT_PACKAGES, offset)
         }
-        let slice = package.original_bytes.view_of()[offset..offset + available]
+        let slice = source_bytes[offset..offset + available]
         let reader = libuasset.format.binary.Reader.from_bytes(slice)
-        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader,
+            package.is_byte_swapped())
         let minimum_size = count.to_u64() * libuasset.package.dependencies.NAME_REF_BYTES
         if minimum_size > reader.remaining() {
             fail malformed_error("Soft package references exceed remaining input",
@@ -386,7 +501,8 @@ pub fn read_soft_package_references(package: libuasset.package.Package)
                     libuasset.core.error.Error.with_section(error, ERROR_SECTION_SOFT_PACKAGES),
                     offset + entry_offset)
             }
-            if !package.names.is_valid_index(reference.index.to_i32()) {
+            let name_index = reference.index.to_i32()
+            if name_index < 0 || name_index.to_u64() >= package.name_count() {
                 fail malformed_error("FName index is outside name table",
                     ERROR_SECTION_NAME_TABLE, offset + entry_offset)
             }
@@ -400,7 +516,7 @@ pub fn read_soft_package_references(package: libuasset.package.Package)
 
 /// Section and location context for one metadata/registry warning.
 @derive(Eq)
-pub struct WarningContext {
+priv struct WarningContext {
     pub section: str = ""
     pub path: str = ""
     pub limit: str = ""
@@ -471,21 +587,22 @@ const DETAIL_UNRESOLVED_TARGET: str =
 pub fn collect_soft_dependency_findings(package: libuasset.package.Package)
     -> Result<Vec<SemanticFinding>, libuasset.core.error.Error> {
     try {
-        let set = libuasset.package.dependencies.collect_package_dependencies(package)?
+        let set = package.dependencies()?
+        let names = package_names(package)
         let declarations = read_soft_package_references(package)?
         let findings: Vec<SemanticFinding> = []
-        let self_name = package.summary.package_name.clone()
+        let self_name = package.package_name()
         // Declarations from raw soft package reference table.
         let seen_declarations: Vec<str> = []
         for index in 0..declarations.len() {
             let reference = declarations[index]
             let entry_index = index.to_u32()
-            if package.names.is_none(reference) {
+            if names.is_none(reference) {
                 add_soft_finding(mut findings, KIND_EMPTY_DECLARATION, SOURCE_DECLARATION,
                     entry_index, "", DETAIL_EMPTY_DECLARATION)
                 continue
             }
-            let name = package.names.resolve_name(reference)?
+            let name = names.resolve_name(reference)?
             if name.is_empty() || name == NONE_NAME {
                 add_soft_finding(mut findings, KIND_EMPTY_DECLARATION, SOURCE_DECLARATION,
                     entry_index, "", DETAIL_EMPTY_DECLARATION)
@@ -504,14 +621,14 @@ pub fn collect_soft_dependency_findings(package: libuasset.package.Package)
             }
         }
         // Soft object paths from raw section bytes.
-        let paths = read_soft_object_paths(package)?
+        let paths = read_soft_object_paths(package, names)?
         let reported_undeclared: Vec<str> = []
         for index in 0..paths.len() {
             let path = paths[index]
-            let package_part = extract_soft_path_package(package, path)?
+            let package_part = extract_soft_path_package(names, path)?
             let entry_index = index.to_u32()
             if package_part.is_empty() {
-                if !is_null_soft_path(package.names, path) {
+                if !is_null_soft_path(names, path) {
                     add_soft_finding(mut findings, KIND_PATH_WITHOUT_PACKAGE, SOURCE_SOFT_PATH,
                         entry_index, "", DETAIL_PATH_WITHOUT_PACKAGE)
                 }
@@ -582,161 +699,187 @@ pub fn collect_editor_metadata_findings(package: libuasset.package.Package,
     inputs: SemanticInputs) -> Vec<SemanticFinding> {
     let findings: Vec<SemanticFinding> = []
     let identities: Vec<str> = collect_current_object_identities(package)
-    if inputs.has_metadata {
-        let metadata = inputs.metadata
-        let seen_paths: Vec<str> = []
-        for index in 0..metadata.object_entries.len() {
-            let entry = metadata.object_entries[index]
-            let formatted = entry.object_path.clone()
-            let normalized = normalize_path(formatted)
-            if !normalized.is_empty() {
-                if names_contain(seen_paths.view_of(), normalized) {
-                    let message = "Duplicate package metadata object entry for path '${formatted}' at entry ${index}"
-                    add_warning(mut findings, KIND_METADATA_DUPLICATE_OBJECT,
-                        warning_context(SECTION_PACKAGE_METADATA, "metadata.object[${index}]"),
-                        message)
-                } else {
-                    seen_paths.push(normalized.clone())
-                }
-                let identity = object_identity(formatted)
-                if !identity.is_empty() && !names_contain(identities.view_of(), identity) {
-                    let message = "Package metadata object path '${formatted}' at entry ${index} does not match any current import or export (removed object)"
-                    add_warning(mut findings, KIND_METADATA_STALE_OBJECT,
-                        warning_context(SECTION_PACKAGE_METADATA, "metadata.object[${index}]"),
-                        message)
-                }
-            }
-            if index < metadata.tag_keys.len() {
-                let keys = metadata.tag_keys[index]
-                let seen: Vec<(i32, i32)> = []
-                for tag_index in 0..keys.len() {
-                    let key = keys[tag_index]
-                    if seen.contains(key) {
-                        let message = "Duplicate package metadata tag key at object entry ${index} tag ${tag_index}"
-                        add_warning(mut findings, KIND_METADATA_DUPLICATE_TAG,
-                            warning_context(SECTION_PACKAGE_METADATA,
-                                "metadata.object[${index}].tag[${tag_index}]"), message)
-                    } else {
-                        seen.push(key)
-                    }
-                }
-            }
+    match inputs.metadata {
+        .Some(metadata) => {
+            collect_metadata_warnings(mut findings, metadata, identities.view_of())
         }
-        let seen_root: Vec<(i32, i32)> = []
-        for index in 0..metadata.root_keys.len() {
-            let key = metadata.root_keys[index]
-            if seen_root.contains(key) {
-                let message = "Duplicate package metadata root key at root entry ${index}"
-                add_warning(mut findings, KIND_METADATA_DUPLICATE_ROOT_KEY,
-                    warning_context(SECTION_PACKAGE_METADATA, "metadata.root[${index}]"), message)
-            } else {
-                seen_root.push(key)
-            }
-        }
+        .None => {}
     }
-    if inputs.has_searchable {
-        let seen_indices: Vec<i32> = []
-        for index in 0..inputs.searchable.len() {
-            let entry = inputs.searchable[index]
-            if seen_indices.contains(entry.package_index) {
-                let message = "Duplicate searchable names entry for package index ${entry.package_index}"
-                add_warning(mut findings, KIND_SEARCHABLE_DUPLICATE_INDEX,
-                    warning_context(SECTION_SEARCHABLE_NAMES, "searchable[${index}]"), message)
-            } else {
-                seen_indices.push(entry.package_index)
-            }
-            let seen_names: Vec<(i32, i32)> = []
-            for name_index in 0..entry.name_refs.len() {
-                let key = entry.name_refs[name_index]
-                if seen_names.contains(key) {
-                    let message = "Duplicate searchable name reference at map entry ${index} name ${name_index}"
-                    add_warning(mut findings, KIND_SEARCHABLE_DUPLICATE_NAME,
-                        warning_context(SECTION_SEARCHABLE_NAMES,
-                            "searchable[${index}].name[${name_index}]"), message)
-                } else {
-                    seen_names.push(key)
-                }
-            }
-        }
+    match inputs.searchable {
+        .Some(searchable) => collect_searchable_warnings(mut findings, searchable),
+        .None => {}
     }
-    if inputs.has_thumbnails {
-        let package_name = package.summary.package_name.clone()
-        let seen_paths: Vec<str> = []
-        for index in 0..inputs.thumbnails.len() {
-            let relative = inputs.thumbnails[index].object_path_without_package_name.clone()
-            let full = if relative.is_empty() || relative.starts_with(THUMBNAIL_ABSOLUTE_PREFIX) ||
-                package_name.is_empty() {
-                relative.clone()
-            } else {
-                "${package_name}/${relative}"
-            }
-            let normalized = normalize_path(full)
-            if normalized.is_empty() {
-                continue
-            }
+    match inputs.thumbnails {
+        .Some(thumbnails) => {
+            collect_thumbnail_warnings(mut findings, package.package_name(),
+                thumbnails, identities.view_of())
+        }
+        .None => {}
+    }
+    match inputs.registry_objects {
+        .Some(registry_objects) => {
+            collect_registry_warnings(mut findings, registry_objects, identities.view_of())
+        }
+        .None => {}
+    }
+    findings
+}
+
+priv fn collect_metadata_warnings(mut findings: Vec<SemanticFinding>, metadata: MetadataRef,
+    identities: [str]) {
+    let seen_paths: Vec<str> = []
+    for index in 0..metadata.object_entries.len() {
+        let entry = metadata.object_entries[index]
+        let formatted = entry.object_path.clone()
+        let normalized = normalize_path(formatted)
+        if !normalized.is_empty() {
             if names_contain(seen_paths.view_of(), normalized) {
-                let message = "Duplicate thumbnail entry for object path '${full}'"
-                add_warning(mut findings, KIND_THUMBNAIL_DUPLICATE_OBJECT,
-                    warning_context(SECTION_THUMBNAILS, "thumbnail[${index}]"), message)
+                let message = "Duplicate package metadata object entry for path '${formatted}' at entry ${index}"
+                add_warning(mut findings, KIND_METADATA_DUPLICATE_OBJECT,
+                    warning_context(SECTION_PACKAGE_METADATA,
+                        "metadata.object[${index}]"), message)
             } else {
                 seen_paths.push(normalized.clone())
             }
-            let identity = object_identity(full)
-            if !identity.is_empty() && !names_contain(identities.view_of(), identity) {
-                let message = "Thumbnail entry ${index} object path '${full}' does not match any current import or export (removed object)"
-                add_warning(mut findings, KIND_THUMBNAIL_STALE_OBJECT,
-                    warning_context(SECTION_THUMBNAILS, "thumbnail[${index}]"), message)
+            let identity = object_identity(formatted)
+            if !identity.is_empty() && !names_contain(identities, identity) {
+                let message = "Package metadata object path '${formatted}' at entry ${index} does not match any current import or export (removed object)"
+                add_warning(mut findings, KIND_METADATA_STALE_OBJECT,
+                    warning_context(SECTION_PACKAGE_METADATA,
+                        "metadata.object[${index}]"), message)
             }
         }
-    }
-    if inputs.has_registry {
-        let seen_paths: Vec<str> = []
-        for index in 0..inputs.registry_objects.len() {
-            let object = inputs.registry_objects[index]
-            let path = object.path.clone()
-            let normalized = normalize_path(path)
-            if !normalized.is_empty() {
-                if names_contain(seen_paths.view_of(), normalized) {
-                    let message = "Duplicate asset registry object path '${path}'"
-                    add_warning(mut findings, KIND_REGISTRY_DUPLICATE_OBJECT,
-                        warning_context(SECTION_ASSET_REGISTRY, "registry.object[${index}]"),
-                        message)
+        if index < metadata.tag_keys.len() {
+            let keys = metadata.tag_keys[index]
+            let seen: Vec<(i32, i32)> = []
+            for tag_index in 0..keys.len() {
+                let key = keys[tag_index]
+                if seen.contains(key) {
+                    let message = "Duplicate package metadata tag key at object entry ${index} tag ${tag_index}"
+                    add_warning(mut findings, KIND_METADATA_DUPLICATE_TAG,
+                        warning_context(SECTION_PACKAGE_METADATA,
+                            "metadata.object[${index}].tag[${tag_index}]"), message)
                 } else {
-                    seen_paths.push(normalized.clone())
-                }
-                let identity = object_identity(path)
-                if !identity.is_empty() && !names_contain(identities.view_of(), identity) {
-                    let message = "Asset registry object path '${path}' does not match any current import or export (removed object)"
-                    add_warning(mut findings, KIND_REGISTRY_STALE_OBJECT,
-                        warning_context(SECTION_ASSET_REGISTRY, "registry.object[${index}]"),
-                        message)
-                }
-            }
-            let seen_tags: Vec<str> = []
-            for tag_index in 0..object.tag_keys.len() {
-                let key = object.tag_keys[tag_index].clone()
-                if names_contain(seen_tags.view_of(), key) {
-                    let message = "Duplicate asset registry tag key '${key}' at object ${index}"
-                    add_warning(mut findings, KIND_REGISTRY_DUPLICATE_TAG,
-                        warning_context(SECTION_ASSET_REGISTRY,
-                            "registry.object[${index}].tag[${tag_index}]"), message)
-                } else {
-                    seen_tags.push(key)
+                    seen.push(key)
                 }
             }
         }
     }
-    findings
+    let seen_root: Vec<(i32, i32)> = []
+    for index in 0..metadata.root_keys.len() {
+        let key = metadata.root_keys[index]
+        if seen_root.contains(key) {
+            let message = "Duplicate package metadata root key at root entry ${index}"
+            add_warning(mut findings, KIND_METADATA_DUPLICATE_ROOT_KEY,
+                warning_context(SECTION_PACKAGE_METADATA, "metadata.root[${index}]"), message)
+        } else {
+            seen_root.push(key)
+        }
+    }
+}
+
+priv fn collect_searchable_warnings(mut findings: Vec<SemanticFinding>,
+    searchable: Vec<SearchableNamesRef>) {
+    let seen_indices: Vec<i32> = []
+    for index in 0..searchable.len() {
+        let entry = searchable[index]
+        if seen_indices.contains(entry.package_index) {
+            let message = "Duplicate searchable names entry for package index ${entry.package_index}"
+            add_warning(mut findings, KIND_SEARCHABLE_DUPLICATE_INDEX,
+                warning_context(SECTION_SEARCHABLE_NAMES, "searchable[${index}]"), message)
+        } else {
+            seen_indices.push(entry.package_index)
+        }
+        let seen_names: Vec<(i32, i32)> = []
+        for name_index in 0..entry.name_refs.len() {
+            let key = entry.name_refs[name_index]
+            if seen_names.contains(key) {
+                let message = "Duplicate searchable name reference at map entry ${index} name ${name_index}"
+                add_warning(mut findings, KIND_SEARCHABLE_DUPLICATE_NAME,
+                    warning_context(SECTION_SEARCHABLE_NAMES,
+                        "searchable[${index}].name[${name_index}]"), message)
+            } else {
+                seen_names.push(key)
+            }
+        }
+    }
+}
+
+priv fn collect_thumbnail_warnings(mut findings: Vec<SemanticFinding>, package_name: str,
+    thumbnails: Vec<ThumbnailRef>, identities: [str]) {
+    let seen_paths: Vec<str> = []
+    for index in 0..thumbnails.len() {
+        let relative = thumbnails[index].object_path_without_package_name.clone()
+        let full = if relative.is_empty() || relative.starts_with(THUMBNAIL_ABSOLUTE_PREFIX) ||
+            package_name.is_empty() {
+            relative.clone()
+        } else {
+            "${package_name}/${relative}"
+        }
+        let normalized = normalize_path(full)
+        if normalized.is_empty() {
+            continue
+        }
+        if names_contain(seen_paths.view_of(), normalized) {
+            let message = "Duplicate thumbnail entry for object path '${full}'"
+            add_warning(mut findings, KIND_THUMBNAIL_DUPLICATE_OBJECT,
+                warning_context(SECTION_THUMBNAILS, "thumbnail[${index}]"), message)
+        } else {
+            seen_paths.push(normalized.clone())
+        }
+        let identity = object_identity(full)
+        if !identity.is_empty() && !names_contain(identities, identity) {
+            let message = "Thumbnail entry ${index} object path '${full}' does not match any current import or export (removed object)"
+            add_warning(mut findings, KIND_THUMBNAIL_STALE_OBJECT,
+                warning_context(SECTION_THUMBNAILS, "thumbnail[${index}]"), message)
+        }
+    }
+}
+
+priv fn collect_registry_warnings(mut findings: Vec<SemanticFinding>,
+    registry_objects: Vec<RegistryObjectRef>, identities: [str]) {
+    let seen_paths: Vec<str> = []
+    for index in 0..registry_objects.len() {
+        let object = registry_objects[index]
+        let path = object.path.clone()
+        let normalized = normalize_path(path)
+        if !normalized.is_empty() {
+            if names_contain(seen_paths.view_of(), normalized) {
+                let message = "Duplicate asset registry object path '${path}'"
+                add_warning(mut findings, KIND_REGISTRY_DUPLICATE_OBJECT,
+                    warning_context(SECTION_ASSET_REGISTRY, "registry.object[${index}]"),
+                    message)
+            } else {
+                seen_paths.push(normalized.clone())
+            }
+            let identity = object_identity(path)
+            if !identity.is_empty() && !names_contain(identities, identity) {
+                let message = "Asset registry object path '${path}' does not match any current import or export (removed object)"
+                add_warning(mut findings, KIND_REGISTRY_STALE_OBJECT,
+                    warning_context(SECTION_ASSET_REGISTRY, "registry.object[${index}]"),
+                    message)
+            }
+        }
+        let seen_tags: Vec<str> = []
+        for tag_index in 0..object.tag_keys.len() {
+            let key = object.tag_keys[tag_index].clone()
+            if names_contain(seen_tags.view_of(), key) {
+                let message = "Duplicate asset registry tag key '${key}' at object ${index}"
+                add_warning(mut findings, KIND_REGISTRY_DUPLICATE_TAG,
+                    warning_context(SECTION_ASSET_REGISTRY,
+                        "registry.object[${index}].tag[${tag_index}]"), message)
+            } else {
+                seen_tags.push(key)
+            }
+        }
+    }
 }
 
 /// Collects identities of current imports and exports via canonical object paths.
 priv fn collect_current_object_identities(package: libuasset.package.Package) -> Vec<str> {
     let identities: Vec<str> = []
-    let segment = package.summary.package_name.clone()
-    for export_index in 0..package.exports.len() {
-        let resolved = libuasset.package.paths.resolve_export_object_path(
-            package.names, package.imports, package.exports, segment, export_index)
-        match resolved {
+    for export_index in 0..package.export_count() {
+        match package.resolve_export_path(export_index) {
             .Ok(path) => {
                 let identity = object_identity(path)
                 if !identity.is_empty() {
@@ -746,11 +889,9 @@ priv fn collect_current_object_identities(package: libuasset.package.Package) ->
             .Err(_) => {}
         }
     }
-    for import_index in 0..package.imports.len() {
+    for import_index in 0..package.import_count() {
         let package_index = (0 - import_index.to_i64() - 1).to_i32()
-        let resolved = libuasset.package.paths.resolve_object_path(
-            package.names, package.imports, package.exports, segment, package_index)
-        match resolved {
+        match package.resolve_object_path(package_index) {
             .Ok(path) => {
                 let identity = object_identity(path)
                 if !identity.is_empty() {
@@ -768,17 +909,16 @@ priv fn collect_current_object_identities(package: libuasset.package.Package) ->
 /// fixed metadata/searchable/thumbnail/registry section order.
 pub fn validate_package_semantics(package: libuasset.package.Package,
     inputs: SemanticInputs) -> Result<SemanticValidationResult, libuasset.core.error.Error> {
-    let result = SemanticValidationResult {}
+    let result = SemanticValidationResult.new()
     let soft = collect_soft_dependency_findings(package)?
     for finding in soft {
-        result.findings.push(finding.clone())
+        result.push_finding(finding)
     }
     let metadata_findings = collect_editor_metadata_findings(package, inputs)
     for finding in metadata_findings {
-        result.findings.push(finding.clone())
+        result.push_finding(finding)
     }
-    if !inputs.has_metadata || !inputs.has_searchable || !inputs.has_thumbnails ||
-        !inputs.has_registry {
+    if inputs.available_sections().len() < EDITOR_METADATA_SECTION_COUNT {
         result.skipped.push(DEFERRED_EDITOR_METADATA_SECTIONS.clone())
     }
     result.skipped.push(DEFERRED_PROPERTY_VALUES.clone())
@@ -796,16 +936,16 @@ pub fn validate_package_semantics(package: libuasset.package.Package,
 pub fn merge_semantic_findings(mut report: libuasset.validation.report.ValidationReport,
     result: SemanticValidationResult, options: libuasset.validation.report.ReportOptions)
     -> libuasset.validation.report.ValidationReport {
-    let suppress_unresolved = options.mode == .Strict &&
-        options.suppress_unresolved_external_soft_dependencies
-    for finding in result.findings {
+    let suppress_unresolved = options.mode() == .Strict &&
+        options.suppress_unresolved_external_soft_dependencies()
+    for finding in result.findings() {
         let keep_unresolved = finding.kind == KIND_UNRESOLVED_TARGET && suppress_unresolved
         let entry = entry_from_finding(finding)
         if keep_unresolved {
-            entry.layer = .SemanticSchema
-            report.add_entry(entry)
+            let kept = entry.with_layer(.SemanticSchema)
+            report.add_entry(move kept)
         } else {
-            report.add_diagnostic(entry)
+            report.add_diagnostic(move entry)
         }
     }
     report.record_layer_result(.SemanticSchema, true)
@@ -814,9 +954,8 @@ pub fn merge_semantic_findings(mut report: libuasset.validation.report.Validatio
 
 priv fn entry_from_finding(finding: SemanticFinding)
     -> libuasset.validation.report.ValidationEntry {
-    let entry = libuasset.validation.report.ValidationEntry.new(
+    libuasset.validation.report.ValidationEntry.new(
         .SemanticSchema, finding.severity, finding.category, finding.message)
         .with_section(finding.section)
         .with_context(finding.path, finding.limit)
-    entry
 }
