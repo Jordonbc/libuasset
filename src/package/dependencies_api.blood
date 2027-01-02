@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Dependency collection entry point exposed as a Package method.
+
+namespace libuasset.package
+
+/// Derives the six aggregated dependency classes and preload edges from this package.
+pub fn Package.dependencies(package: Package)
+    -> Result<libuasset.package.dependencies.DependencySet, libuasset.core.error.Error> {
+    libuasset.package.dependencies.collect_dependencies(package)
+}

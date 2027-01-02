@@ -76,11 +76,15 @@ priv fn make_name_table() -> libuasset.package.tables.NameTable
     entries.push(libuasset.package.tables.NameEntry { name: "Other", non_case_hash: NO_HASH, case_hash: NO_HASH })
     entries.push(libuasset.package.tables.NameEntry { name: "nOnE", non_case_hash: NO_HASH, case_hash: NO_HASH })
     entries.push(libuasset.package.tables.NameEntry { name: "\u{c9}tain", non_case_hash: NO_HASH, case_hash: NO_HASH })
-    libuasset.package.tables.write_name_table(mut w, entries.view_of(), UE4_TEST)?
+    libuasset.package.tables.NameTable.write_entries(mut w, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST })?
     let bytes = w.take_bytes()
     let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
-        UE4_TEST, bytes.len())?
+    libuasset.package.tables.NameTable.read(mut reader,
+        libuasset.package.tables.NameTableReadOptions {
+            count: entries.len().to_i32(), offset: TABLE_OFFSET,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
+            header_limit: bytes.len() })?
 }
 
 priv fn make_imports(names: libuasset.package.tables.NameTable)
@@ -130,11 +134,15 @@ priv fn make_imports(names: libuasset.package.tables.NameTable)
     })
     let w = libuasset.format.binary.Writer.new()
     for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
-    libuasset.package.tables.write_import_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)
+    libuasset.package.tables.ImportTable.write_entries(mut w, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST })
     let bytes = w.take_bytes()
     let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    libuasset.package.tables.read_import_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
-        UE4_TEST, UE5_TEST, bytes.len(), names, 0)?
+    libuasset.package.tables.ImportTable.read(mut reader,
+        libuasset.package.tables.ImportTableReadOptions {
+            count: entries.len().to_i32(), offset: TABLE_OFFSET,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
+            header_limit: bytes.len(), names })?
 }
 
 priv fn export_entry(outer_index: i32, object_name_index: u32)
@@ -170,11 +178,15 @@ priv fn make_exports(names: libuasset.package.tables.NameTable, import_count: i6
     entries.push(export_entry(0, NAME_NONE))
     let w = libuasset.format.binary.Writer.new()
     for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
-    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    libuasset.package.tables.ExportTable.write_entries(mut w, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST })?
     let bytes = w.take_bytes()
     let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    libuasset.package.tables.read_export_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
-        UE4_TEST, UE5_TEST, bytes.len(), names, import_count, FIXTURE_FILE_SIZE)?
+    libuasset.package.tables.ExportTable.read(mut reader,
+        libuasset.package.tables.ExportTableReadOptions {
+            count: entries.len().to_i32(), offset: TABLE_OFFSET,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
+            header_limit: bytes.len(), names, import_count, file_size: FIXTURE_FILE_SIZE })?
 }
 
 priv fn make_cyclic_exports(names: libuasset.package.tables.NameTable, import_count: i64)
@@ -184,11 +196,15 @@ priv fn make_cyclic_exports(names: libuasset.package.tables.NameTable, import_co
     entries.push(export_entry(EXPORT_ASSET_REF, NAME_OTHER))
     let w = libuasset.format.binary.Writer.new()
     for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
-    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    libuasset.package.tables.ExportTable.write_entries(mut w, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST })?
     let bytes = w.take_bytes()
     let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    libuasset.package.tables.read_export_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
-        UE4_TEST, UE5_TEST, bytes.len(), names, import_count, FIXTURE_FILE_SIZE)?
+    libuasset.package.tables.ExportTable.read(mut reader,
+        libuasset.package.tables.ExportTableReadOptions {
+            count: entries.len().to_i32(), offset: TABLE_OFFSET,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
+            header_limit: bytes.len(), names, import_count, file_size: FIXTURE_FILE_SIZE })?
 }
 
 priv fn make_fixture() -> PathFixture fails { libuasset.core.error.Error } {
@@ -359,12 +375,16 @@ test "outer chain depth is bounded" {
     }
     let w = libuasset.format.binary.Writer.new()
     for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
-    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    libuasset.package.tables.ExportTable.write_entries(mut w, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST })?
     let bytes = w.take_bytes()
     let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    let exports = libuasset.package.tables.read_export_table(mut reader,
-        entries.len().to_i64(), TABLE_OFFSET, UE4_TEST, UE5_TEST, bytes.len(), names,
-        imports.len().to_i64(), FIXTURE_FILE_SIZE)?
+    let exports = libuasset.package.tables.ExportTable.read(mut reader,
+        libuasset.package.tables.ExportTableReadOptions {
+            count: entries.len().to_i32(), offset: TABLE_OFFSET,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
+            header_limit: bytes.len(), names, import_count: imports.len().to_i64(),
+            file_size: FIXTURE_FILE_SIZE })?
     let too_deep = derive_object_path(names, imports, exports, "/Game/Example", EXPORT_ASSET_REF)
     assert expect_derivation_error(too_deep, .MalformedStructure)
 }

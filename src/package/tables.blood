@@ -40,6 +40,41 @@ const LEGACY_I32_FIELD_MAX: i64 = 2_147_483_647
 const BOOL32_TRUE: u32 = 1
 const BOOL32_FALSE: u32 = 0
 
+/// Table codec versions governing the serialized field layout.
+@derive(Copy, Eq, Show)
+pub struct TableVersions {
+    pub ue4: i32 = libuasset.core.versioning.CURRENT_UE4
+    pub ue5: i32 = libuasset.core.versioning.CURRENT_UE5
+}
+
+/// Locators and limits for reading a name table.
+pub struct NameTableReadOptions {
+    pub count: i32 = 0
+    pub offset: u64 = 0
+    pub versions: TableVersions = TableVersions {}
+    pub header_limit: u64 = 0
+}
+
+/// Locators, name table and limits for reading an import table.
+pub struct ImportTableReadOptions {
+    pub count: i32 = 0
+    pub offset: u64 = 0
+    pub versions: TableVersions = TableVersions {}
+    pub header_limit: u64 = 0
+    pub names: NameTable
+}
+
+/// Locators, name table and file bounds for reading an export table.
+pub struct ExportTableReadOptions {
+    pub count: i32 = 0
+    pub offset: u64 = 0
+    pub versions: TableVersions = TableVersions {}
+    pub header_limit: u64 = 0
+    pub names: NameTable
+    pub import_count: i64 = 0
+    pub file_size: u64 = 0
+}
+
 /// One name table entry: FString text plus stored legacy hash words.
 @derive(Eq)
 pub struct NameEntry {
@@ -48,15 +83,45 @@ pub struct NameEntry {
     pub case_hash: u16
 }
 
+/// Serializes one name table entry using the version-gated layout.
+pub fn NameEntry.write(mut writer: libuasset.format.binary.Writer, entry: NameEntry,
+    versions: TableVersions) -> () fails { libuasset.core.error.Error } {
+    writer.write_fstring(entry.name)?
+    if has_name_hashes(versions.ue4) {
+        writer.write_u16(entry.non_case_hash)
+        writer.write_u16(entry.case_hash)
+    }
+}
+
 /// Parsed name table entries in index order.
 pub struct NameTable {
     entries: Vec<NameEntry>
-    pub end_offset: u64
+    end_offset: u64 = 0
+}
+
+pub fn NameTable.new() -> NameTable { NameTable { entries: [] } }
+
+pub fn NameTable.from_entries(move entries: Vec<NameEntry>, end_offset: u64) -> NameTable {
+    NameTable { entries, end_offset }
 }
 
 pub fn NameTable.len(table: NameTable) -> u64 { table.entries.len() }
 
 pub fn NameTable.entries(table: NameTable) -> [NameEntry] { table.entries.view_of() }
+
+pub fn NameTable.end_offset(table: NameTable) -> u64 { table.end_offset }
+
+pub fn NameTable.get(table: NameTable, index: u64)
+    -> Result<NameEntry, libuasset.core.error.Error> {
+    try {
+        if index >= table.len() {
+            fail libuasset.core.error.Error.new(.MalformedStructure, "FName index is out of range")
+        }
+        .Ok(table.entries[index].clone())
+    } catch {
+        error => .Err(error)
+    }
+}
 
 pub fn NameTable.is_valid_index(table: NameTable, index: i32) -> bool {
     index >= 0 && index.to_u64() < table.len()
@@ -119,9 +184,13 @@ priv fn minimum_name_entry_size(ue4_version: i32) -> u64 {
 }
 
 /// Reads the name table at an absolute offset bounded by the header limit.
-pub fn read_name_table(mut reader: libuasset.format.binary.Reader, count: i64, offset: u64,
-    ue4_version: i32, header_limit: u64) -> Result<NameTable, libuasset.core.error.Error> {
+pub fn NameTable.read(mut reader: libuasset.format.binary.Reader, options: NameTableReadOptions)
+    -> Result<NameTable, libuasset.core.error.Error> {
     try {
+        let count = options.count.to_i64()
+        let offset = options.offset
+        let ue4_version = options.versions.ue4
+        let header_limit = options.header_limit
         if count < 0 {
             fail libuasset.core.error.Error.new(.MalformedStructure, "NameCount is negative")
         }
@@ -162,20 +231,19 @@ pub fn read_name_table(mut reader: libuasset.format.binary.Reader, count: i64, o
     }
 }
 
-/// Writes one name table entry using the version-gated layout.
-pub fn write_name_entry(mut writer: libuasset.format.binary.Writer, entry: NameEntry,
-    ue4_version: i32) -> () fails { libuasset.core.error.Error } {
-    writer.write_fstring(entry.name)?
-    if has_name_hashes(ue4_version) {
-        writer.write_u16(entry.non_case_hash)
-        writer.write_u16(entry.case_hash)
+/// Writes parsed name table entries using the version-gated layout.
+pub fn NameTable.write(table: NameTable, mut writer: libuasset.format.binary.Writer,
+    versions: TableVersions) -> () fails { libuasset.core.error.Error } {
+    for entry in table.entries {
+        NameEntry.write(mut writer, entry, versions)?
     }
 }
 
-pub fn write_name_table(mut writer: libuasset.format.binary.Writer, entries: [NameEntry],
-    ue4_version: i32) -> () fails { libuasset.core.error.Error } {
+/// Writes a slice of name table entries using the version-gated layout.
+pub fn NameTable.write_entries(mut writer: libuasset.format.binary.Writer,
+    entries: [NameEntry], versions: TableVersions) -> () fails { libuasset.core.error.Error } {
     for entry in entries {
-        write_name_entry(mut writer, entry, ue4_version)?
+        NameEntry.write(mut writer, entry, versions)?
     }
 }
 
@@ -190,16 +258,6 @@ pub struct ImportEntry {
     pub import_optional: bool = false
 }
 
-/// Parsed import table entries in index order.
-pub struct ImportTable {
-    entries: Vec<ImportEntry>
-    pub end_offset: u64
-}
-
-pub fn ImportTable.len(table: ImportTable) -> u64 { table.entries.len() }
-
-pub fn ImportTable.entries(table: ImportTable) -> [ImportEntry] { table.entries.view_of() }
-
 priv fn has_import_package_name(ue4_version: i32) -> bool {
     ue4_version >= IMPORT_PACKAGE_NAME_GATE
 }
@@ -209,6 +267,44 @@ priv fn has_import_optional(ue5_version: i32) -> bool {
 }
 
 /// Minimum serialized size of one import entry for the given versions.
+pub fn ImportEntry.minimum_size(versions: TableVersions) -> u64 {
+    import_entry_minimum_size(versions.ue4, versions.ue5)
+}
+
+/// Reads one import entry using the version-gated layout.
+pub fn ImportEntry.read(mut reader: libuasset.format.binary.Reader, versions: TableVersions)
+    -> Result<ImportEntry, libuasset.core.error.Error> {
+    try {
+        let class_package = reader.read_fname()?
+        let class_name = reader.read_fname()?
+        let outer_index = reader.read_i32()?
+        let object_name = reader.read_fname()?
+        let package_name = if has_import_package_name(versions.ue4) {
+            reader.read_fname()?
+        } else {
+            libuasset.format.binary.NameRef {}
+        }
+        let import_optional = if has_import_optional(versions.ue5) {
+            read_bool32(mut reader)?
+        } else {
+            false
+        }
+        .Ok(ImportEntry { class_package, class_name, outer_index, object_name, package_name, import_optional })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+pub fn ImportEntry.write(mut writer: libuasset.format.binary.Writer, entry: ImportEntry,
+    versions: TableVersions) {
+    writer.write_fname(entry.class_package)
+    writer.write_fname(entry.class_name)
+    writer.write_i32(entry.outer_index)
+    writer.write_fname(entry.object_name)
+    if has_import_package_name(versions.ue4) { writer.write_fname(entry.package_name) }
+    if has_import_optional(versions.ue5) { write_bool32(mut writer, entry.import_optional) }
+}
+
 pub fn import_entry_minimum_size(ue4_version: i32, ue5_version: i32) -> u64 {
     let base_size = IMPORT_BASE_NAMEREF_COUNT * IMPORT_NAMEREF_SIZE + IMPORT_INT32_SIZE
     let with_package = if has_import_package_name(ue4_version) {
@@ -255,45 +351,46 @@ priv fn validate_name_ref(table: NameTable, reference: libuasset.format.binary.N
     }
 }
 
-/// Reads one import entry using the version-gated layout.
-pub fn read_import_entry(mut reader: libuasset.format.binary.Reader, ue4_version: i32,
-    ue5_version: i32) -> Result<ImportEntry, libuasset.core.error.Error> {
+/// Parsed import table entries in index order.
+pub struct ImportTable {
+    entries: Vec<ImportEntry>
+    end_offset: u64 = 0
+}
+
+pub fn ImportTable.new() -> ImportTable { ImportTable { entries: [] } }
+
+pub fn ImportTable.from_entries(move entries: Vec<ImportEntry>, end_offset: u64) -> ImportTable {
+    ImportTable { entries, end_offset }
+}
+
+pub fn ImportTable.len(table: ImportTable) -> u64 { table.entries.len() }
+
+pub fn ImportTable.entries(table: ImportTable) -> [ImportEntry] { table.entries.view_of() }
+
+pub fn ImportTable.end_offset(table: ImportTable) -> u64 { table.end_offset }
+
+pub fn ImportTable.get(table: ImportTable, index: u64)
+    -> Result<ImportEntry, libuasset.core.error.Error> {
     try {
-        let class_package = reader.read_fname()?
-        let class_name = reader.read_fname()?
-        let outer_index = reader.read_i32()?
-        let object_name = reader.read_fname()?
-        let package_name = if has_import_package_name(ue4_version) {
-            reader.read_fname()?
-        } else {
-            libuasset.format.binary.NameRef {}
+        if index >= table.len() {
+            fail libuasset.core.error.Error.new(.InvalidArgument, "Import object index is out of range")
         }
-        let import_optional = if has_import_optional(ue5_version) {
-            read_bool32(mut reader)?
-        } else {
-            false
-        }
-        .Ok(ImportEntry { class_package, class_name, outer_index, object_name, package_name, import_optional })
+        .Ok(table.entries[index])
     } catch {
         error => .Err(error)
     }
 }
 
-pub fn write_import_entry(mut writer: libuasset.format.binary.Writer, entry: ImportEntry,
-    ue4_version: i32, ue5_version: i32) -> () {
-    writer.write_fname(entry.class_package)
-    writer.write_fname(entry.class_name)
-    writer.write_i32(entry.outer_index)
-    writer.write_fname(entry.object_name)
-    if has_import_package_name(ue4_version) { writer.write_fname(entry.package_name) }
-    if has_import_optional(ue5_version) { write_bool32(mut writer, entry.import_optional) }
-}
-
 /// Reads the import table at an absolute offset, validating name refs and outer indices.
-pub fn read_import_table(mut reader: libuasset.format.binary.Reader, count: i64, offset: u64,
-    ue4_version: i32, ue5_version: i32, header_limit: u64, names: NameTable, export_count: i64)
+pub fn ImportTable.read(mut reader: libuasset.format.binary.Reader, options: ImportTableReadOptions)
     -> Result<ImportTable, libuasset.core.error.Error> {
     try {
+        let count = options.count.to_i64()
+        let offset = options.offset
+        let ue4_version = options.versions.ue4
+        let ue5_version = options.versions.ue5
+        let header_limit = options.header_limit
+        let names = options.names
         if count < 0 {
             fail libuasset.core.error.Error.new(.MalformedStructure, "ImportCount is negative")
         }
@@ -315,10 +412,7 @@ pub fn read_import_table(mut reader: libuasset.format.binary.Reader, count: i64,
         reader.seek(offset)?
         let entries: Vec<ImportEntry> = []
         for _entry_index in 0..count.to_u64() {
-            let entry = match read_import_entry(mut reader, ue4_version, ue5_version) {
-                .Ok(import_entry) => import_entry
-                .Err(error) => fail error
-            }
+            let entry = ImportEntry.read(mut reader, options.versions)?
             if reader.position() > table_limit {
                 fail libuasset.core.error.Error.new(.MalformedStructure, "import entry crosses header limit")
             }
@@ -326,7 +420,7 @@ pub fn read_import_table(mut reader: libuasset.format.binary.Reader, count: i64,
             validate_name_ref(names, entry.class_name)?
             validate_name_ref(names, entry.object_name)?
             if has_import_package_name(ue4_version) { validate_name_ref(names, entry.package_name)? }
-            validate_package_index(entry.outer_index, export_count, count, "import OuterIndex")?
+            validate_package_index(entry.outer_index, count, count, "import OuterIndex")?
             entries.push(entry)
         }
         .Ok(ImportTable { entries, end_offset: reader.position() })
@@ -335,10 +429,17 @@ pub fn read_import_table(mut reader: libuasset.format.binary.Reader, count: i64,
     }
 }
 
-pub fn write_import_table(mut writer: libuasset.format.binary.Writer, entries: [ImportEntry],
-    ue4_version: i32, ue5_version: i32) -> () {
+pub fn ImportTable.write(table: ImportTable, mut writer: libuasset.format.binary.Writer,
+    versions: TableVersions) {
+    for entry in table.entries {
+        ImportEntry.write(mut writer, entry, versions)
+    }
+}
+
+pub fn ImportTable.write_entries(mut writer: libuasset.format.binary.Writer,
+    entries: [ImportEntry], versions: TableVersions) {
     for entry in entries {
-        write_import_entry(mut writer, entry, ue4_version, ue5_version)
+        ImportEntry.write(mut writer, entry, versions)
     }
 }
 
@@ -371,20 +472,32 @@ pub struct ExportEntry {
     pub script_serialization_end_offset: i64 = 0
 }
 
-/// Parsed export table entries in index order.
-pub struct ExportTable {
-    entries: Vec<ExportEntry>
-    pub end_offset: u64
+/// Validates nonnegative payload range, file bounds, and script offset ordering.
+pub fn ExportEntry.validate_ranges(entry: ExportEntry, ue5_version: i32, file_size: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if entry.serial_size < 0 || entry.serial_offset < 0 {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "Export serial size/offset is negative")
+    }
+    let payload_size = entry.serial_size.to_u64()
+    let payload_start = entry.serial_offset.to_u64()
+    if payload_start > file_size || payload_size > file_size - payload_start {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "Export payload range exceeds file size")
+    }
+    if ue5_version >= EXPORT_SCRIPT_OFFSETS_GATE {
+        let script_start = entry.script_serialization_start_offset
+        let script_end = entry.script_serialization_end_offset
+        if script_start < 0 || script_end < script_start || script_end > entry.serial_size {
+            fail libuasset.core.error.Error.new(.MalformedStructure, "Export script offsets are out of range")
+        }
+    }
 }
 
-pub fn ExportTable.len(table: ExportTable) -> u64 { table.entries.len() }
-
-pub fn ExportTable.entries(table: ExportTable) -> [ExportEntry] { table.entries.view_of() }
-
 /// Reads one export entry using the version-gated layout.
-pub fn read_export_entry(mut reader: libuasset.format.binary.Reader, ue4_version: i32,
-    ue5_version: i32) -> Result<ExportEntry, libuasset.core.error.Error> {
+pub fn ExportEntry.read(mut reader: libuasset.format.binary.Reader, versions: TableVersions)
+    -> Result<ExportEntry, libuasset.core.error.Error> {
     try {
+    let ue4_version = versions.ue4
+    let ue5_version = versions.ue5
     let class_index = reader.read_i32()?
     let super_index = reader.read_i32()?
     let template_index = if ue4_version >= EXPORT_TEMPLATE_INDEX_GATE { reader.read_i32()? } else { 0 }
@@ -482,8 +595,10 @@ pub fn read_export_entry(mut reader: libuasset.format.binary.Reader, ue4_version
     }
 }
 
-pub fn write_export_entry(mut writer: libuasset.format.binary.Writer, entry: ExportEntry,
-    ue4_version: i32, ue5_version: i32) -> () fails { libuasset.core.error.Error } {
+pub fn ExportEntry.write(mut writer: libuasset.format.binary.Writer, entry: ExportEntry,
+    versions: TableVersions) -> () fails { libuasset.core.error.Error } {
+    let ue4_version = versions.ue4
+    let ue5_version = versions.ue5
     writer.write_i32(entry.class_index)
     writer.write_i32(entry.super_index)
     if ue4_version >= EXPORT_TEMPLATE_INDEX_GATE { writer.write_i32(entry.template_index) }
@@ -525,11 +640,48 @@ pub fn write_export_entry(mut writer: libuasset.format.binary.Writer, entry: Exp
     }
 }
 
-/// Reads the export table at an absolute offset, validating refs, indices and ranges.
-pub fn read_export_table(mut reader: libuasset.format.binary.Reader, count: i64, offset: u64,
-    ue4_version: i32, ue5_version: i32, header_limit: u64, names: NameTable,
-    import_count: i64, file_size: u64) -> Result<ExportTable, libuasset.core.error.Error> {
+/// Parsed export table entries in index order.
+pub struct ExportTable {
+    entries: Vec<ExportEntry>
+    end_offset: u64 = 0
+}
+
+pub fn ExportTable.new() -> ExportTable { ExportTable { entries: [] } }
+
+pub fn ExportTable.from_entries(move entries: Vec<ExportEntry>, end_offset: u64) -> ExportTable {
+    ExportTable { entries, end_offset }
+}
+
+pub fn ExportTable.len(table: ExportTable) -> u64 { table.entries.len() }
+
+pub fn ExportTable.entries(table: ExportTable) -> [ExportEntry] { table.entries.view_of() }
+
+pub fn ExportTable.end_offset(table: ExportTable) -> u64 { table.end_offset }
+
+pub fn ExportTable.get(table: ExportTable, index: u64)
+    -> Result<ExportEntry, libuasset.core.error.Error> {
     try {
+        if index >= table.len() {
+            fail libuasset.core.error.Error.new(.InvalidArgument, "Export object index is out of range")
+        }
+        .Ok(table.entries[index].clone())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads the export table at an absolute offset, validating refs, indices and ranges.
+pub fn ExportTable.read(mut reader: libuasset.format.binary.Reader, options: ExportTableReadOptions)
+    -> Result<ExportTable, libuasset.core.error.Error> {
+    try {
+        let count = options.count.to_i64()
+        let offset = options.offset
+        let ue4_version = options.versions.ue4
+        let ue5_version = options.versions.ue5
+        let header_limit = options.header_limit
+        let names = options.names
+        let import_count = options.import_count
+        let file_size = options.file_size
         if count < 0 {
             fail libuasset.core.error.Error.new(.MalformedStructure, "ExportCount is negative")
         }
@@ -551,10 +703,7 @@ pub fn read_export_table(mut reader: libuasset.format.binary.Reader, count: i64,
         reader.seek(offset)?
         let entries: Vec<ExportEntry> = []
         for _entry_index in 0..count.to_u64() {
-            let entry = match read_export_entry(mut reader, ue4_version, ue5_version) {
-                .Ok(export_entry) => export_entry
-                .Err(error) => fail error
-            }
+            let entry = ExportEntry.read(mut reader, options.versions)?
             if reader.position() > table_limit {
                 fail libuasset.core.error.Error.new(.MalformedStructure, "export entry crosses header limit")
             }
@@ -565,7 +714,7 @@ pub fn read_export_table(mut reader: libuasset.format.binary.Reader, count: i64,
                 validate_package_index(entry.template_index, count, import_count, "export TemplateIndex")?
             }
             validate_package_index(entry.outer_index, count, import_count, "export OuterIndex")?
-            validate_export_ranges(entry, ue5_version, file_size)?
+            entry.validate_ranges(ue5_version, file_size)?
             entries.push(entry)
         }
         .Ok(ExportTable { entries, end_offset: reader.position() })
@@ -574,30 +723,25 @@ pub fn read_export_table(mut reader: libuasset.format.binary.Reader, count: i64,
     }
 }
 
-pub fn write_export_table(mut writer: libuasset.format.binary.Writer, entries: [ExportEntry],
-    ue4_version: i32, ue5_version: i32) -> () fails { libuasset.core.error.Error } {
-    for entry in entries {
-        write_export_entry(mut writer, entry, ue4_version, ue5_version)?
+pub fn ExportTable.write(table: ExportTable, mut writer: libuasset.format.binary.Writer,
+    versions: TableVersions) -> () fails { libuasset.core.error.Error } {
+    for entry in table.entries {
+        ExportEntry.write(mut writer, entry, versions)?
     }
 }
 
-/// Validates nonnegative payload range, file bounds, and script offset ordering.
-pub fn validate_export_ranges(entry: ExportEntry, ue5_version: i32, file_size: u64)
+pub fn ExportTable.write_entries(mut writer: libuasset.format.binary.Writer,
+    entries: [ExportEntry], versions: TableVersions) -> () fails { libuasset.core.error.Error } {
+    for entry in entries {
+        ExportEntry.write(mut writer, entry, versions)?
+    }
+}
+
+/// Validates entry ranges against file bounds (mirrors table read-time range checks).
+pub fn ExportTable.validate_entries(entries: [ExportEntry], ue5_version: i32, file_size: u64)
     -> () fails { libuasset.core.error.Error } {
-    if entry.serial_size < 0 || entry.serial_offset < 0 {
-        fail libuasset.core.error.Error.new(.MalformedStructure, "Export serial size/offset is negative")
-    }
-    let payload_size = entry.serial_size.to_u64()
-    let payload_start = entry.serial_offset.to_u64()
-    if payload_start > file_size || payload_size > file_size - payload_start {
-        fail libuasset.core.error.Error.new(.MalformedStructure, "Export payload range exceeds file size")
-    }
-    if ue5_version >= EXPORT_SCRIPT_OFFSETS_GATE {
-        let script_start = entry.script_serialization_start_offset
-        let script_end = entry.script_serialization_end_offset
-        if script_start < 0 || script_end < script_start || script_end > entry.serial_size {
-            fail libuasset.core.error.Error.new(.MalformedStructure, "Export script offsets are out of range")
-        }
+    for entry in entries {
+        entry.validate_ranges(ue5_version, file_size)?
     }
 }
 

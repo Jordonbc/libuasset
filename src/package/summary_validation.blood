@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package summary validation, split from summary.blood to stay within the
+// per-file line budget. Mirrors package_summary_validate.cpp.
+
+namespace libuasset.package.summary
+
+/// Header section offsets checked against the summary end and header size.
+priv fn validate_header_offset(summary: PackageSummary, offset: i32, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    if offset < 0 {
+        fail malformed("Negative ${field}")
+    }
+    if offset == 0 {
+        return
+    }
+    let value = offset.to_u64()
+    if value < summary.summary_end_offset ||
+        value > summary.total_header_size.to_u64() {
+        fail malformed("${field} is outside the header section bounds")
+    }
+}
+
+/// Structural and unsupported-input validation at package open.
+pub fn PackageSummary.validate(summary: PackageSummary, file_size: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if summary.summary_end_offset > file_size ||
+        summary.total_header_size < 0 ||
+        summary.total_header_size.to_u64() > file_size ||
+        summary.summary_end_offset > summary.total_header_size.to_u64() {
+        fail malformed("TotalHeaderSize is outside file size or before summary end")
+    }
+
+    let forbidden = summary.package_flags & PKG_FORBIDDEN_MASK
+    if forbidden != 0 {
+        fail libuasset.core.error.Error.new(flag_error_code(summary.package_flags),
+            "PackageFlags contains unsupported cooked or unversioned flags")
+    }
+
+    if summary.compression_flags != 0 || summary.compressed_chunks.len() > 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedCompression,
+            "Legacy package-level compression flags or compressed chunks are unsupported")
+    }
+    if summary.cell_export_count != 0 || summary.cell_import_count != 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Non-empty Verse cell import/export tables are unsupported")
+    }
+    if summary.data_resource_offset < ABSENT_SENTINEL {
+        fail malformed("DataResourceOffset is below the -1 absent sentinel")
+    }
+    if summary.data_resource_offset >= 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedCooked,
+            "DataResourceOffset is non-negative (cooked-only data resource table)")
+    }
+
+    if summary.name_count < 0 || summary.export_count < 0 || summary.import_count < 0 ||
+        summary.soft_object_paths_count < 0 || summary.gatherable_text_data_count < 0 ||
+        summary.soft_package_references_count < 0 || summary.import_type_hierarchies_count < 0 ||
+        summary.cell_export_count < 0 || summary.cell_import_count < 0 ||
+        summary.names_referenced_from_export_data_count < 0 ||
+        summary.names_referenced_from_export_data_count > summary.name_count ||
+        summary.preload_dependency_count < ABSENT_SENTINEL {
+        fail malformed("Summary contains an out-of-range table count")
+    }
+    let pairs: Vec<i32> = [
+        summary.name_count, summary.name_offset,
+        summary.soft_object_paths_count, summary.soft_object_paths_offset,
+        summary.gatherable_text_data_count, summary.gatherable_text_data_offset,
+        summary.export_count, summary.export_offset,
+        summary.import_count, summary.import_offset,
+        summary.soft_package_references_count, summary.soft_package_references_offset,
+        summary.import_type_hierarchies_count, summary.import_type_hierarchies_offset,
+        summary.preload_dependency_count, summary.preload_dependency_offset,
+    ]
+    for pair_index in 0..COUNT_OFFSET_PAIR_COUNT {
+        let count_index = pair_index * COUNT_OFFSET_PAIR_WIDTH
+        if pairs[count_index] > 0 && pairs[count_index + 1] == 0 {
+            fail malformed("Positive summary table count has a zero offset")
+        }
+    }
+
+    if summary.bulk_data_start_offset < 0 ||
+        summary.bulk_data_start_offset.to_u64() > file_size ||
+        (summary.bulk_data_start_offset != 0 &&
+         summary.bulk_data_start_offset.to_u64() < summary.total_header_size.to_u64()) {
+        fail malformed("BulkDataStartOffset is outside file bounds or precedes header end")
+    }
+    let offsets: Vec<i32> = [
+        summary.name_offset, summary.soft_object_paths_offset,
+        summary.gatherable_text_data_offset, summary.export_offset, summary.import_offset,
+        summary.cell_export_offset, summary.cell_import_offset, summary.metadata_offset,
+        summary.depends_offset, summary.soft_package_references_offset,
+        summary.searchable_names_offset, summary.thumbnail_table_offset,
+        summary.import_type_hierarchies_offset, summary.asset_registry_data_offset,
+        summary.world_tile_info_data_offset,
+    ]
+    for offset_index in 0..offsets.len() {
+        validate_header_offset(summary, offsets[offset_index], "HeaderOffset")?
+    }
+    if summary.preload_dependency_count > 0 {
+        validate_header_offset(summary, summary.preload_dependency_offset,
+            "PreloadDependencyOffset")?
+    }
+    if summary.payload_toc_offset > 0 {
+        let trailer = summary.payload_toc_offset.to_u64()
+        let minimum = summary.total_header_size.to_u64() + PACKAGE_END_TAG_SIZE
+        if trailer > file_size || trailer < minimum {
+            fail malformed("PayloadTocOffset is outside file bounds or overlaps the header")
+        }
+    }
+    if summary.has_saved_hash &&
+        summary.saved_hash_offset + SAVED_HASH_SIZE > summary.total_header_size.to_u64() {
+        fail malformed("SavedHash field lies outside header")
+    }
+}

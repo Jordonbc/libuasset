@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Canonical package writer entry points exposed as Package methods.
+
+namespace libuasset.package
+
+/// Canonical layout selected for serialization.
+@derive(Copy, Eq, Show)
+pub enum CanonicalLayout {
+    Plain
+    EmptyTrailer
+    PrimaryOffsetTable
+}
+
+/// Request describing the canonical layout and verification options.
+pub struct CanonicalWriteRequest {
+    pub layout: CanonicalLayout = .Plain
+    pub options: WriteOptions = WriteOptions {}
+}
+
+/// Serializes a loaded package into a fresh canonical layout.
+pub fn Package.write_canonical(package: Package, options: WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    libuasset.package.writer.write_canonical_layout(package, options, .Plain)
+}
+
+/// Serializes a simple canonical package with an empty version-2 trailer
+/// appended after the end tag. Existing empty version-2 trailers are re-emitted;
+/// nonempty trailers are refused rather than silently dropped.
+pub fn Package.write_with_empty_trailer(package: Package, options: WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    libuasset.package.writer.write_canonical_layout(package, options, .EmptyTrailer)
+}
+
+/// Serializes a simple stock UE 5.9 canonical package with a primary SPOT
+/// offset table placed at align4(summary end), before the name table. The
+/// table offset is packed into LegacyFileVersion; existing offset tables and
+/// package trailers are refused.
+pub fn Package.write_with_primary_offset_table(package: Package, options: WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    libuasset.package.writer.write_canonical_layout(package, options, .PrimaryOffsetTable)
+}
+
+/// Serializes a package according to an explicit canonical write request.
+pub fn Package.write_canonical_request(package: Package, request: CanonicalWriteRequest)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    libuasset.package.writer.write_canonical_layout(package, request.options, request.layout)
+}

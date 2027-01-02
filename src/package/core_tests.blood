@@ -203,7 +203,8 @@ priv fn write_f1_names(mut out: libuasset.format.binary.Writer)
         name: "Package", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
     entries.push(libuasset.package.tables.NameEntry {
         name: "TV01", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
-    libuasset.package.tables.write_name_table(mut out, entries.view_of(), F1_UE4)?
+    libuasset.package.tables.NameTable.write_entries(mut out, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 })?
 }
 
 /// Writes the 8-byte empty package metadata section.
@@ -227,8 +228,10 @@ priv fn write_f1_imports(mut out: libuasset.format.binary.Writer) {
         class_package: core_ref, class_name: class_ref, outer_index: F1_SECOND_IMPORT_OUTER,
         object_name: object_ref, package_name: none_ref, import_optional: false,
     }
-    libuasset.package.tables.write_import_entry(mut out, first, F1_UE4, F1_UE5)
-    libuasset.package.tables.write_import_entry(mut out, second, F1_UE4, F1_UE5)
+    libuasset.package.tables.ImportEntry.write(mut out, first,
+        libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 })
+    libuasset.package.tables.ImportEntry.write(mut out, second,
+        libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 })
 }
 
 /// Writes the single 112-byte export entry.
@@ -260,7 +263,8 @@ priv fn write_f1_export(mut out: libuasset.format.binary.Writer)
         script_serialization_start_offset: 0,
         script_serialization_end_offset: F1_EXPORT_SCRIPT_END,
     }
-    libuasset.package.tables.write_export_entry(mut out, entry, F1_UE4, F1_UE5)?
+    libuasset.package.tables.ExportEntry.write(mut out, entry,
+        libuasset.package.tables.TableVersions { ue4: F1_UE4, ue5: F1_UE5 })?
 }
 
 /// Writes depends map, searchable names and import hierarchies (3 * int32 zero).
@@ -292,7 +296,7 @@ priv fn write_f1_payload(mut out: libuasset.format.binary.Writer) {
 /// Returns the error code from opening raw bytes with the given options.
 priv fn open_error_code(move bytes: Vec<u8>, options: OpenOptions) -> libuasset.core.error.ErrorCode {
     try {
-        let _package = open_package_memory(bytes, options)?
+        let _package = Package.open_memory(bytes, options)?
         libuasset.core.error.ErrorCode.Internal
     } catch {
         libuasset.core.error.Error { code, .. } => code
@@ -313,47 +317,47 @@ priv fn with_patched_byte(bytes: Vec<u8>, offset: u64, value: u8) -> Vec<u8> {
 }
 
 test "opens F1 package and exposes metadata and table counts" {
-    let package = open_package_memory(f1_package_bytes()?, OpenOptions.new())?
-    assert !package.byte_swapped
-    assert package.loaded_from_source
-    assert package.file_size == F1_FILE_SIZE
-    assert package.header_limit == F1_TOTAL_HEADER_SIZE.to_u64()
-    assert package.summary_end_offset == F1_SUMMARY_END
-    assert package.end_tag_offset == F1_END_TAG_OFFSET
-    assert package.payload_toc_offset == F1_PAYLOAD_TOC_SENTINEL
+    let package = Package.open_memory(f1_package_bytes()?, OpenOptions.new())?
+    assert !package.is_byte_swapped()
+    assert package.loaded_from_source()
+    assert package.file_size() == F1_FILE_SIZE
+    assert package.header_size() == F1_TOTAL_HEADER_SIZE.to_u64()
+    assert package.summary_end_offset() == F1_SUMMARY_END
+    assert package.end_tag_offset() == F1_END_TAG_OFFSET
+    assert package.payload_toc_offset() == F1_PAYLOAD_TOC_SENTINEL
     assert package.summary.versions.ue4 == F1_UE4
     assert package.summary.versions.ue5 == F1_UE5
     assert package.summary.total_header_size == F1_TOTAL_HEADER_SIZE
-    assert name_count(package) == F1_NAME_COUNT.to_u64()
-    assert import_count(package) == F1_IMPORT_COUNT.to_u64()
-    assert export_count(package) == F1_EXPORT_COUNT.to_u64()
-    assert package_name(package) == ""
-    assert package_flags(package) == 0
-    assert package.name_range_start == F1_NAME_OFFSET.to_u64()
-    assert package.name_range_end == F1_NAME_TABLE_END
-    assert package.import_range_start == F1_IMPORT_OFFSET.to_u64()
-    assert package.export_range_start == F1_EXPORT_OFFSET.to_u64()
-    assert package.diagnostics.len() == 0
-    assert !package.saved_hash_verified
+    assert package.name_count() == F1_NAME_COUNT.to_u64()
+    assert package.import_count() == F1_IMPORT_COUNT.to_u64()
+    assert package.export_count() == F1_EXPORT_COUNT.to_u64()
+    assert package.package_name() == ""
+    assert package.package_flags() == 0
+    assert package.name_range().0 == F1_NAME_OFFSET.to_u64()
+    assert package.name_range().1 == F1_NAME_TABLE_END
+    assert package.import_range().0 == F1_IMPORT_OFFSET.to_u64()
+    assert package.export_range().0 == F1_EXPORT_OFFSET.to_u64()
+    assert package.diagnostics_view().len() == 0
+    assert !package.saved_hash_verified()
 }
 
 test "name resolution and find_name exact lookup on F1" {
-    let package = open_package_memory(f1_package_bytes()?, OpenOptions.new())?
-    assert name_at(package, F1_NAME_NONE.to_u64())? == "None"
-    assert name_at(package, F1_NAME_SCRIPT_ROOT.to_u64())? == "/Script/CoreUObject"
-    assert name_at(package, F1_NAME_TV01.to_u64())? == "TV01"
-    let resolved = resolve_name(package, libuasset.format.binary.NameRef {
+    let package = Package.open_memory(f1_package_bytes()?, OpenOptions.new())?
+    assert package.name_at( F1_NAME_NONE.to_u64())? == "None"
+    assert package.name_at( F1_NAME_SCRIPT_ROOT.to_u64())? == "/Script/CoreUObject"
+    assert package.name_at( F1_NAME_TV01.to_u64())? == "TV01"
+    let resolved = package.resolve_name( libuasset.format.binary.NameRef {
         index: F1_NAME_TV01, number: 0 })? == "TV01"
     assert resolved
-    let numbered = resolve_name(package, libuasset.format.binary.NameRef {
+    let numbered = package.resolve_name( libuasset.format.binary.NameRef {
         index: F1_NAME_TV01, number: F1_NAME_NUMBER_TWO })? == "TV01_2"
     assert numbered
 
-    let name_match = find_name(package, "TV01")
+    let name_match = package.find_name( "TV01")
     assert name_match.found
     assert name_match.match_count == 1
     assert name_match.index == F1_NAME_TV01.to_u64()
-    let absent = find_name(package, "Missing")
+    let absent = package.find_name( "Missing")
     assert !absent.found
     assert absent.match_count == 0
     assert lookup_result_lookup_match(name_match) == "found"
@@ -361,53 +365,53 @@ test "name resolution and find_name exact lookup on F1" {
 }
 
 test "object lookup by name, path and metadata on F1" {
-    let package = open_package_memory(f1_package_bytes()?, OpenOptions.new())?
-    let object_by_name = find_object_by_name(package, "TV01")?
+    let package = Package.open_memory(f1_package_bytes()?, OpenOptions.new())?
+    let object_by_name = package.find_object_by_name( "TV01")?
     assert object_by_name.found
     assert object_by_name.is_export
     assert object_by_name.index == 0
     assert object_by_name.match_count == 1
-    let class_by_name = find_object_by_name(package, "Object")?
+    let class_by_name = package.find_object_by_name( "Object")?
     assert !class_by_name.is_export
     assert class_by_name.index == 1
-    let object_import = import_at(package, 1)?
+    let object_import = package.import_at( 1)?
     assert object_import.outer_index == F1_SECOND_IMPORT_OUTER
-    let package_import = import_at(package, 0)?
+    let package_import = package.import_at( 0)?
     assert package_import.class_name.index == F1_IMPORT_CLASS_NAME_PACKAGE
     assert package_import.class_package.index == F1_IMPORT_CLASS_PACKAGE_REF
     assert package_import.object_name.index == F1_IMPORT_CLASS_PACKAGE_REF
     assert package_import.package_name.index == F1_IMPORT_NONE_REF
-    let export_entry = export_at(package, 0)?
+    let export_entry = package.export_at( 0)?
     assert export_entry.serial_size == F1_EXPORT_SERIAL_SIZE
     assert export_entry.class_index == F1_EXPORT_CLASS_INDEX
-    let by_path = find_object_by_path(package, "/Script/CoreUObject.Object")?
+    let by_path = package.find_object_by_path( "/Script/CoreUObject.Object")?
     assert by_path.found
     assert !by_path.is_export
-    let missing_path = find_object_by_path(package, "/Game/Missing")?
+    let missing_path = package.find_object_by_path( "/Game/Missing")?
     assert !missing_path.found
-    let metadata = object_metadata(package, .Import, 1)?
+    let metadata = package.object_metadata( .Import, 1)?
     assert metadata.name == "Object"
     assert metadata.path == "/Script/CoreUObject.Object"
     assert metadata.class_path == "/Script/CoreUObject.Class"
-    let export_metadata = object_metadata(package, .Export, 0)?
+    let export_metadata = package.object_metadata( .Export, 0)?
     assert export_metadata.name == "TV01"
     assert export_metadata.class_path == "/Script/CoreUObject.Object"
 }
 
 test "validate_package accepts the fixture and reference helpers resolve indices" {
     let raw = f1_package_bytes()?
-    let package = open_package_bytes(raw.view_of(), OpenOptions.new())?
-    validate_package(package, true)?
-    validate_package(package, false)?
-    let classification = classify_reference(package, F1_EXPORT_CLASS_INDEX)
+    let package = Package.open_bytes(raw.view_of(), OpenOptions.new())?
+    Package.validate(package, true)?
+    Package.validate(package, false)?
+    let classification = package.classify_reference( F1_EXPORT_CLASS_INDEX)
     assert classification.kind == .Import
     assert classification.resolved_index == 1
-    assert resolve_object_path(package, F1_EXPORT_CLASS_INDEX)? == "/Script/CoreUObject.Object"
-    assert resolve_export_path(package, 0)? == "TV01"
+    assert package.resolve_object_path( F1_EXPORT_CLASS_INDEX)? == "/Script/CoreUObject.Object"
+    assert package.resolve_export_path( 0)? == "TV01"
     let bad_source = with_patched_byte(raw, F1_SUMMARY_SAVED_HASH_OFFSET, ONE_U8)
-    let bad_package = open_package_memory(bad_source, OpenOptions.new())?
+    let bad_package = Package.open_memory(bad_source, OpenOptions.new())?
     try {
-        validate_package(bad_package, true)?
+        Package.validate(bad_package, true)?
         assert false
     } catch {
         libuasset.core.error.Error { code, .. } => assert code == .HashMismatch
@@ -416,16 +420,16 @@ test "validate_package accepts the fixture and reference helpers resolve indices
 
 test "write_package_memory returns byte-identical bytes and verifies itself" {
     let source = f1_package_bytes()?
-    let package = open_package_memory(source.clone(), OpenOptions.new())?
-    let written = write_package_memory(package, WriteOptions.new())?
+    let package = Package.open_memory(source.clone(), OpenOptions.new())?
+    let written = Package.write_memory(package, WriteOptions.new())?
     assert written.len() == source.len()
     for position in 0..source.len() {
         assert written[position] == source[position]
     }
     let no_verify = WriteOptions { verify_after_write: false, verify_saved_hash: false,
         allow_opaque_export_relocation: false }
-    let package_again = open_package_memory(source.clone(), OpenOptions.new())?
-    let direct = write_package_memory(package_again, no_verify)?
+    let package_again = Package.open_memory(source.clone(), OpenOptions.new())?
+    let direct = Package.write_memory(package_again, no_verify)?
     assert direct.len() == source.len()
 }
 
@@ -462,17 +466,17 @@ test "rejects truncated package and missing or invalid end tag" {
 
 test "opens byte-swapped package with swapped end tag and saved hash" {
     let source = f1_package_bytes_with_swap(true)?
-    let package = open_package_memory(source.clone(),
+    let package = Package.open_memory(source.clone(),
         OpenOptions { verify_saved_hash: true })?
-    assert package.byte_swapped
-    assert package.file_size == F1_FILE_SIZE
-    assert package.end_tag_offset == F1_END_TAG_OFFSET
+    assert package.is_byte_swapped()
+    assert package.file_size() == F1_FILE_SIZE
+    assert package.end_tag_offset() == F1_END_TAG_OFFSET
     assert package.saved_hash_verified
-    assert name_count(package) == F1_NAME_COUNT.to_u64()
-    assert import_count(package) == F1_IMPORT_COUNT.to_u64()
-    assert export_count(package) == F1_EXPORT_COUNT.to_u64()
-    assert name_at(package, F1_NAME_TV01.to_u64())? == "TV01"
-    let written = write_package_memory(package, WriteOptions.new())?
+    assert package.name_count() == F1_NAME_COUNT.to_u64()
+    assert package.import_count() == F1_IMPORT_COUNT.to_u64()
+    assert package.export_count() == F1_EXPORT_COUNT.to_u64()
+    assert package.name_at( F1_NAME_TV01.to_u64())? == "TV01"
+    let written = Package.write_memory(package, WriteOptions.new())?
     assert written.len() == source.len()
     for position in 0..source.len() {
         assert written[position] == source[position]
@@ -481,7 +485,7 @@ test "opens byte-swapped package with swapped end tag and saved hash" {
 
 test "verify_saved_hash accepts the fixture hash and rejects a mismatch" {
     let verified_options = OpenOptions { verify_saved_hash: true }
-    let verified_package = open_package_memory(f1_package_bytes()?, verified_options)?
+    let verified_package = Package.open_memory(f1_package_bytes()?, verified_options)?
     assert verified_package.saved_hash_verified
     let bad_hash = with_patched_byte(f1_package_bytes()?, F1_SUMMARY_SAVED_HASH_OFFSET, ONE_U8)
     assert open_error_code(bad_hash, verified_options) == .HashMismatch
@@ -490,22 +494,21 @@ test "verify_saved_hash accepts the fixture hash and rejects a mismatch" {
 test "opens package with valid empty v2 trailer and exposes trailer info" {
     let source = trailer_package_bytes(false)?
     assert source.len() == TRAILER_FILE_SIZE
-    let package = open_package_memory(source.clone(), OpenOptions.new())?
-    assert package.has_trailer
-    assert package.trailer.present
-    assert package.trailer.offset == TRAILER_OFFSET
-    assert package.trailer.version == TRAILER_VERSION_TWO
-    assert package.trailer.header_length == TRAILER_HEADER_LENGTH
-    assert package.trailer.num_payloads == TRAILER_ZERO_PAYLOADS
-    assert package.trailer.trailer_length == TRAILER_LENGTH_BYTES
-    assert package.trailer.entries.len() == 0
-    assert package.end_tag_offset == TRAILER_OFFSET - PACKAGE_END_TAG_SIZE
+    let package = Package.open_memory(source.clone(), OpenOptions.new())?
+    let .Some(trailer) = package.trailer() else { assert false }
+    assert trailer.offset == TRAILER_OFFSET
+    assert trailer.version == TRAILER_VERSION_TWO
+    assert trailer.header_length == TRAILER_HEADER_LENGTH
+    assert trailer.num_payloads == TRAILER_ZERO_PAYLOADS
+    assert trailer.trailer_length == TRAILER_LENGTH_BYTES
+    assert trailer.entries.len() == 0
+    assert package.end_tag_offset() == TRAILER_OFFSET - PACKAGE_END_TAG_SIZE
     let swapped_source = trailer_package_bytes(true)?
-    let swapped_package = open_package_memory(swapped_source, OpenOptions.new())?
-    assert swapped_package.byte_swapped
-    assert swapped_package.has_trailer
-    assert swapped_package.trailer.version == TRAILER_VERSION_TWO
-    assert swapped_package.trailer.trailer_length == TRAILER_LENGTH_BYTES
+    let swapped_package = Package.open_memory(swapped_source, OpenOptions.new())?
+    assert swapped_package.is_byte_swapped()
+    let .Some(swapped_trailer) = swapped_package.trailer() else { assert false }
+    assert swapped_trailer.version == TRAILER_VERSION_TWO
+    assert swapped_trailer.trailer_length == TRAILER_LENGTH_BYTES
 }
 
 test "rejects malformed, truncated and unsupported package trailers" {
@@ -526,16 +529,15 @@ test "rejects malformed, truncated and unsupported package trailers" {
 
 test "opens package with valid packed offset table and rejects invalid tables" {
     let source = offset_table_package_bytes(false)?
-    let package = match open_package_memory(source.clone(), OpenOptions.new()) {
+    let package = match Package.open_memory(source.clone(), OpenOptions.new()) {
         .Ok(value) => value
         .Err(error) => fail error
     }
-    assert package.has_offset_table
-    assert package.offset_table.present
-    assert package.offset_table.offset == OFFSET_TABLE_OFFSET
-    assert package.offset_table.rows.len() == 1
-    assert package.offset_table.rows[0].offset == 0
-    assert package.offset_table.end_offset == OFFSET_TABLE_OFFSET + OFFSET_TABLE_BLOCK_BYTES
+    let .Some(offset_table) = package.offset_table() else { assert false }
+    assert offset_table.offset == OFFSET_TABLE_OFFSET
+    assert offset_table.rows.len() == 1
+    assert offset_table.rows[0].offset == 0
+    assert offset_table.end_offset == OFFSET_TABLE_OFFSET + OFFSET_TABLE_BLOCK_BYTES
     let bad_fourcc = with_patched_byte(source.clone(), OFFSET_TABLE_OFFSET, ZERO_U8)
     assert open_error_code(bad_fourcc, OpenOptions.new()) == .MalformedStructure
     let bad_version = with_patched_byte(source.clone(),
@@ -551,18 +553,17 @@ test "opens package with valid packed offset table and rejects invalid tables" {
 
 test "opens byte-swapped package with packed offset table" {
     let source = offset_table_package_bytes(true)?
-    let package = match open_package_memory(source.clone(), OpenOptions.new()) {
+    let package = match Package.open_memory(source.clone(), OpenOptions.new()) {
         .Ok(value) => value
         .Err(error) => fail error
     }
-    assert package.byte_swapped
-    assert package.has_offset_table
-    assert package.offset_table.present
-    assert package.offset_table.offset == OFFSET_TABLE_OFFSET
-    assert package.offset_table.rows.len() == 1
-    assert package.offset_table.rows[0].fourcc == ['n', 'a', 'm', 'e']
-    assert package.offset_table.rows[0].offset == 0
-    assert package.offset_table.end_offset == OFFSET_TABLE_OFFSET + OFFSET_TABLE_BLOCK_BYTES
+    assert package.is_byte_swapped()
+    let .Some(offset_table) = package.offset_table() else { assert false }
+    assert offset_table.offset == OFFSET_TABLE_OFFSET
+    assert offset_table.rows.len() == 1
+    assert offset_table.rows[0].fourcc == ['n', 'a', 'm', 'e']
+    assert offset_table.rows[0].offset == 0
+    assert offset_table.end_offset == OFFSET_TABLE_OFFSET + OFFSET_TABLE_BLOCK_BYTES
 }
 
 const TRAILER_SUMMARY_PAYLOAD_TOC_FIELD_OFFSET: u64 = 296

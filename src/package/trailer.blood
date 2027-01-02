@@ -66,6 +66,25 @@ const ERROR_SECTION_TRAILER_ENTRY: str = "trailer-entry"
 const ERROR_SECTION_TRAILER_PAYLOAD: str = "trailer-payload"
 const ERROR_SECTION_OFFSET_TABLE: str = "offset-table"
 
+/// Locators and limits for parsing a package trailer.
+pub struct TrailerReadOptions {
+    pub offset: u64 = 0
+    pub byte_swapped: bool = false
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits.new()
+}
+
+/// Locators, bounds and limits for parsing the legacy SPOT offset table.
+pub struct OffsetTableReadOptions {
+    pub offset: u64 = 0
+    pub header_limit: u64 = 0
+    pub overflow_limit: u64 = 0
+    pub overflow_lower_limit: u64 = 0
+    pub byte_swapped: bool = false
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits.new()
+}
+
 /// One trailer lookup entry (version 0: 44 bytes, v1: 45 bytes, v2: 49 bytes).
 @derive(Copy, Eq, Show)
 pub struct TrailerLookupEntry {
@@ -81,7 +100,6 @@ pub struct TrailerLookupEntry {
 /// Decoded package trailer header plus footer length and lookup entries.
 @derive(Eq, Show)
 pub struct PackageTrailerInfo {
-    pub present: bool = false
     pub offset: u64 = 0
     pub version: i32 = 0
     pub header_length: u32 = 0
@@ -133,7 +151,6 @@ pub struct OffsetTableRange {
 /// Decoded legacy offset table with primary/overflow chain metadata.
 @derive(Eq, Show)
 pub struct OffsetTable {
-    pub present: bool = false
     pub offset: u64 = 0
     pub version: u8 = 0
     pub entry_size: u8 = 0
@@ -231,9 +248,11 @@ priv fn entry_width(version: i32) -> u64 {
 
 /// Parses and validates one package trailer ending at the end of data.
 /// trailer_offset is the summary PayloadTocOffset (0 means absent).
-pub fn read_package_trailer(data: [u8], trailer_offset: u64, byte_swapped: bool,
-    limits: libuasset.core.parse_limits.ParseLimits)
+pub fn PackageTrailerInfo.read(data: [u8], options: TrailerReadOptions)
     -> Result<PackageTrailerInfo, libuasset.core.error.Error> {
+    let trailer_offset = options.offset
+    let byte_swapped = options.byte_swapped
+    let limits = options.limits
     try {
         if trailer_offset == ZERO_U64 {
             return .Ok(PackageTrailerInfo {})
@@ -327,7 +346,6 @@ pub fn read_package_trailer(data: [u8], trailer_offset: u64, byte_swapped: bool,
                 trailer_offset + TRAILER_HEADER_LENGTH_OFFSET)
         }
         let parsed = PackageTrailerInfo {
-            present: true,
             offset: trailer_offset,
             version,
             header_length,
@@ -467,7 +485,7 @@ priv fn write_trailer_entry(mut writer: libuasset.format.binary.Writer,
 
 /// Encodes a complete trailer from lookup entries and literal payload data.
 /// Only versions 1 and 2 are constructible; version 0 is read-only.
-pub fn encode_package_trailer(version: i32, entries: [TrailerLookupEntry], payload_data: [u8],
+pub fn PackageTrailerInfo.encode(version: i32, entries: [TrailerLookupEntry], payload_data: [u8],
     byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         if version == TRAILER_VERSION_ZERO {
@@ -516,18 +534,15 @@ pub fn encode_package_trailer(version: i32, entries: [TrailerLookupEntry], paylo
 }
 
 /// Encodes an empty version 2 trailer (48 bytes: 28-byte header + 20-byte footer).
-pub fn encode_empty_trailer_v2() -> Vec<u8> {
+pub fn PackageTrailerInfo.empty_v2() -> Vec<u8> {
     let entries: Vec<TrailerLookupEntry> = []
     let payload: Vec<u8> = []
-    match encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
-        false) {
-        .Ok(bytes) => bytes
-        .Err(_) => []
-    }
+    PackageTrailerInfo.encode(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
+        false) catch { _ => [] }
 }
 
 /// Re-assembles a decoded trailer in the same field order as the C++ writer.
-pub fn write_package_trailer(mut writer: libuasset.format.binary.Writer, info: PackageTrailerInfo) {
+pub fn PackageTrailerInfo.write(info: PackageTrailerInfo, mut writer: libuasset.format.binary.Writer) {
     writer.write_u64(TRAILER_HEADER_MAGIC)
     writer.write_i32(info.version)
     writer.write_u32(info.header_length)
@@ -539,7 +554,7 @@ pub fn write_package_trailer(mut writer: libuasset.format.binary.Writer, info: P
 }
 
 /// Builds the header block for a trailer version and entry count.
-pub fn trailer_header_for(version: i32, num_payloads: i32) -> Result<TrailerHeader,
+pub fn TrailerHeader.for_entries(version: i32, num_payloads: i32) -> Result<TrailerHeader,
     libuasset.core.error.Error> {
     try {
         if version == TRAILER_VERSION_ZERO {
@@ -576,7 +591,7 @@ pub fn trailer_header_for(version: i32, num_payloads: i32) -> Result<TrailerHead
 }
 
 /// Builds the footer block for a header length and payload data length.
-pub fn trailer_footer_for(header_length: u32, payloads_data_length: u64) -> TrailerFooter {
+pub fn TrailerFooter.for_layout(header_length: u32, payloads_data_length: u64) -> TrailerFooter {
     TrailerFooter {
         tag: TRAILER_FOOTER_MAGIC,
         trailer_length: header_length.to_u64() + payloads_data_length + TRAILER_FOOTER_SIZE,
@@ -593,10 +608,14 @@ priv fn combine_40(high_byte: u8, low_word: u32) -> u64 {
 /// table_offset is the unpacked LegacyFileVersion offset (0 means absent).
 /// byte_swapped selects the archive byte order for u16/u32 header and row
 /// fields; the FourCC and single-byte fields are order-independent.
-pub fn read_offset_table(data: [u8], table_offset: u64, header_limit: u64,
-    limits: libuasset.core.parse_limits.ParseLimits, overflow_limit: u64,
-    overflow_lower_limit: u64, byte_swapped: bool)
+pub fn OffsetTable.read(data: [u8], options: OffsetTableReadOptions)
     -> Result<OffsetTable, libuasset.core.error.Error> {
+    let table_offset = options.offset
+    let header_limit = options.header_limit
+    let limits = options.limits
+    let overflow_limit = options.overflow_limit
+    let overflow_lower_limit = options.overflow_lower_limit
+    let byte_swapped = options.byte_swapped
     try {
         let parsed = OffsetTable { offset: table_offset }
         if table_offset == ZERO_U64 {
@@ -734,7 +753,6 @@ pub fn read_offset_table(data: [u8], table_offset: u64, header_limit: u64,
                 current = next_overflow
             }
         }
-        parsed.present = true
         parsed.version = table_version
         parsed.entry_size = table_entry_size
         parsed.overflow_offset = next_overflow
@@ -752,12 +770,9 @@ priv fn physical_range_path(range_index: u64) -> str {
 
 /// Validates primary table ranges against package bounds, trailer and regions.
 /// Regions are (name, offset, end) triples of decoded nonempty package regions.
-pub fn validate_offset_table_physical_ranges(table: OffsetTable, bounds: OffsetTableBounds,
+pub fn OffsetTable.validate_ranges(table: OffsetTable, bounds: OffsetTableBounds,
     regions: [(str, u64, u64)]) -> Result<(), libuasset.core.error.Error> {
     try {
-        if !table.present {
-            return .Ok(())
-        }
         if table.end_offset < table.offset {
             fail offset_table_malformed("Primary offset table range is inverted", table.offset)
         }
@@ -866,7 +881,7 @@ priv fn write_offset_table_row(mut writer: libuasset.format.binary.Writer,
 
 /// Encodes a canonical version-1 16-byte-entry offset table block.
 /// size_low is (rows + 1) * 16; rows exceeding 40-bit bounds are rejected.
-pub fn encode_offset_table(rows: [OffsetTableRow], overflow_offset: u64,
+pub fn OffsetTable.encode(rows: [OffsetTableRow], overflow_offset: u64,
     byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         let table_bytes = (rows.len() + OFFSET_TABLE_HEADER_SLOTS) *

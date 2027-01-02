@@ -257,21 +257,24 @@ priv fn fixture_modern_soft_path_bytes(swapped: bool) -> Vec<u8> {
 priv fn encode_names(entries: [libuasset.package.tables.NameEntry], ue4: i32, swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_name_table(mut writer, entries, ue4)?
+    libuasset.package.tables.NameTable.write_entries(mut writer, entries,
+        libuasset.package.tables.TableVersions { ue4 })?
     writer.take_bytes().into_vec()
 }
 
 priv fn encode_imports(entries: [libuasset.package.tables.ImportEntry], ue4: i32, ue5: i32,
     swapped: bool) -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_import_table(mut writer, entries, ue4, ue5)
+    libuasset.package.tables.ImportTable.write_entries(mut writer, entries,
+        libuasset.package.tables.TableVersions { ue4, ue5 })
     writer.take_bytes().into_vec()
 }
 
 priv fn encode_exports(entries: [libuasset.package.tables.ExportEntry], ue4: i32, ue5: i32,
     swapped: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-    libuasset.package.tables.write_export_table(mut writer, entries, ue4, ue5)?
+    libuasset.package.tables.ExportTable.write_entries(mut writer, entries,
+        libuasset.package.tables.TableVersions { ue4, ue5 })?
     writer.take_bytes().into_vec()
 }
 
@@ -345,7 +348,7 @@ priv fn build_fixture(config: FixtureConfig)
         }
         let summary_len = try {
             let writer = libuasset.format.binary.Writer.with_byte_swapped(config.swapped)
-            libuasset.package.summary.write_summary(mut writer, summary_placeholder)?
+            libuasset.package.summary.PackageSummary.write(mut writer, summary_placeholder)?
             writer.len()
         } catch {
             error => fail error
@@ -423,7 +426,7 @@ priv fn build_fixture(config: FixtureConfig)
                 libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, ""),
         }
         let writer = libuasset.format.binary.Writer.with_byte_swapped(config.swapped)
-        libuasset.package.summary.write_summary(mut writer, summary)?
+        libuasset.package.summary.PackageSummary.write(mut writer, summary)?
         writer.write_bytes(names_blob.view_of())
         writer.write_bytes(imports_blob.view_of())
         writer.write_bytes(exports_blob.view_of())
@@ -440,29 +443,37 @@ priv fn build_fixture(config: FixtureConfig)
         let bytes = writer.take_bytes().into_vec()
         let file_size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.clone())
-        let parsed_summary = libuasset.package.summary.read_summary(mut reader)?
-        let parsed_names = libuasset.package.tables.read_name_table(mut reader,
-            parsed_summary.name_count.to_i64(), parsed_summary.name_offset.to_u64(),
-            parsed_summary.versions.ue4, header_limit)?
-        let parsed_imports = libuasset.package.tables.read_import_table(mut reader,
-            parsed_summary.import_count.to_i64(), parsed_summary.import_offset.to_u64(),
-            parsed_summary.versions.ue4, parsed_summary.versions.ue5, header_limit,
-            parsed_names, parsed_summary.export_count.to_i64())?
-        let parsed_exports = libuasset.package.tables.read_export_table(mut reader,
-            parsed_summary.export_count.to_i64(), parsed_summary.export_offset.to_u64(),
-            parsed_summary.versions.ue4, parsed_summary.versions.ue5, header_limit,
-            parsed_names, parsed_summary.import_count.to_i64(), file_size)?
+        let parsed_summary = libuasset.package.summary.PackageSummary.read(mut reader)?
+        let table_versions = libuasset.package.tables.TableVersions {
+            ue4: parsed_summary.versions.ue4, ue5: parsed_summary.versions.ue5 }
+        let parsed_names = libuasset.package.tables.NameTable.read(mut reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: parsed_summary.name_count,
+                offset: parsed_summary.name_offset.to_u64(),
+                versions: table_versions, header_limit })?
+        let parsed_imports = libuasset.package.tables.ImportTable.read(mut reader,
+            libuasset.package.tables.ImportTableReadOptions {
+                count: parsed_summary.import_count,
+                offset: parsed_summary.import_offset.to_u64(),
+                versions: table_versions, header_limit, names: parsed_names })?
+        let parsed_exports = libuasset.package.tables.ExportTable.read(mut reader,
+            libuasset.package.tables.ExportTableReadOptions {
+                count: parsed_summary.export_count,
+                offset: parsed_summary.export_offset.to_u64(),
+                versions: table_versions, header_limit, names: parsed_names,
+                import_count: parsed_summary.import_count.to_i64(), file_size })?
         let byte_swapped = parsed_summary.byte_swapped
-        let package = libuasset.package.Package {
-            original_bytes: bytes,
-            summary: parsed_summary,
-            names: parsed_names,
-            imports: parsed_imports,
-            exports: parsed_exports,
-            byte_swapped,
-            header_limit,
-            file_size,
-        }
+        let package = libuasset.package.Package.from_parts(
+            libuasset.package.PackageParts {
+                original_bytes: bytes,
+                summary: parsed_summary,
+                names: parsed_names,
+                imports: parsed_imports,
+                exports: parsed_exports,
+                byte_swapped,
+                header_limit,
+                file_size,
+            })
         .Ok(FixturePackage {
             package,
             depends_offset,
@@ -486,7 +497,7 @@ priv fn default_config() -> FixtureConfig {
 
 priv fn expect_error(fixture: FixturePackage,
     expected_code: libuasset.core.error.ErrorCode, expected_section: str) -> bool {
-    match collect_package_dependencies(fixture.package) {
+    match fixture.package.dependencies() {
         .Ok(_) => false
         .Err(error) => error.code == expected_code && error.section == expected_section
     }
@@ -494,14 +505,14 @@ priv fn expect_error(fixture: FixturePackage,
 
 test "hard imports, class packages, depends map, soft refs and soft paths" {
     let fixture = build_fixture(default_config())?
-    let set = collect_package_dependencies(fixture.package)?
+    let set = fixture.package.dependencies()?
     assert set.hard_packages == [
         "/Game/External", "/Script/CoreUObject", "/Game/UsedImport",
         "/Game/Extra", "/Game/DependsOnly", "/Game/FromDepends"]
     assert set.soft_package_declarations == ["/Game/SoftDecl", "/Game/UsedSoft"]
     assert set.soft_object_path_packages == ["/game/softdecl", "/Game/SoftPath"]
 
-    let projected = project_package_dependencies(set)
+    let projected = set.project()
     assert projected.hard == set.hard_packages
     assert projected.soft == ["/Game/SoftDecl", "/Game/UsedSoft", "/Game/SoftPath"]
     assert set.registry_used_import_packages.is_empty()
@@ -518,8 +529,8 @@ test "byte-swapped package sections decode with the same result" {
         soft_paths_count: 3,
     }
     let fixture = build_fixture(config)?
-    assert fixture.package.byte_swapped
-    let set = collect_package_dependencies(fixture.package)?
+    assert fixture.package.is_byte_swapped()
+    let set = fixture.package.dependencies()?
     assert set.hard_packages == [
         "/Game/External", "/Script/CoreUObject", "/Game/UsedImport",
         "/Game/Extra", "/Game/DependsOnly", "/Game/FromDepends"]
@@ -535,7 +546,7 @@ test "absent depends section produces the same import-derived hard set" {
         soft_paths_count: 3,
     }
     let fixture = build_fixture(config)?
-    let set = collect_package_dependencies(fixture.package)?
+    let set = fixture.package.dependencies()?
     assert set.hard_packages == [
         "/Game/External", "/Script/CoreUObject", "/Game/UsedImport",
         "/Game/Extra", "/Game/DependsOnly", "/Game/FromDepends"]
@@ -590,30 +601,38 @@ test "malformed depends and soft section errors" {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    truncated.package.header_limit = truncated.depends_offset + INT32_BYTES +
+    let truncated_parts = truncated.package.into_parts()
+    truncated_parts.header_limit = truncated.depends_offset + INT32_BYTES +
         TRUNCATED_DEPENDS_EXTRA
+    truncated.package = libuasset.package.Package.from_parts(truncated_parts)
     assert expect_error(truncated, .MalformedStructure, "depends-map")
 
     let negative_depends_offset = build_fixture(FixtureConfig {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    negative_depends_offset.package.summary.depends_offset = -1
+    let negative_parts = negative_depends_offset.package.into_parts()
+    negative_parts.summary.depends_offset = -1
+    negative_depends_offset.package = libuasset.package.Package.from_parts(negative_parts)
     assert expect_error(negative_depends_offset, .MalformedStructure, "depends-map")
 
     let bad_soft_offset = build_fixture(FixtureConfig {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    bad_soft_offset.package.summary.soft_package_references_count = 1
-    bad_soft_offset.package.summary.soft_package_references_offset = 0
+    let bad_soft_parts = bad_soft_offset.package.into_parts()
+    bad_soft_parts.summary.soft_package_references_count = 1
+    bad_soft_parts.summary.soft_package_references_offset = 0
+    bad_soft_offset.package = libuasset.package.Package.from_parts(bad_soft_parts)
     assert expect_error(bad_soft_offset, .MalformedStructure, "soft-package-references")
 
     let bad_soft_path_count = build_fixture(FixtureConfig {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    bad_soft_path_count.package.summary.soft_object_paths_count = -1
+    let bad_path_parts = bad_soft_path_count.package.into_parts()
+    bad_path_parts.summary.soft_object_paths_count = -1
+    bad_soft_path_count.package = libuasset.package.Package.from_parts(bad_path_parts)
     assert expect_error(bad_soft_path_count, .MalformedStructure, "soft-object-path-list")
 
     let cyclic_imports = build_fixture(FixtureConfig {
@@ -632,14 +651,19 @@ test "malformed depends and soft section errors" {
     for _prefix_index in 0..IMPORT_TABLE_PREFIX {
         cyclic_writer.write_u8(ZERO_BYTE)
     }
-    libuasset.package.tables.write_import_table(mut cyclic_writer, entries.view_of(),
-        UE4_522, UE5_1018)
+    libuasset.package.tables.ImportTable.write_entries(mut cyclic_writer, entries.view_of(),
+        libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 })
     let cyclic_bytes = cyclic_writer.take_bytes().into_vec()
     let cyclic_reader = libuasset.format.binary.Reader.from_vec(cyclic_bytes.clone())
-    let cyclic_table = libuasset.package.tables.read_import_table(mut cyclic_reader,
-        entries.len().to_i64(), IMPORT_TABLE_PREFIX, UE4_522, UE5_1018, cyclic_bytes.len(),
-        cyclic_imports.package.names, entries.len().to_i64())?
-    cyclic_imports.package.imports = cyclic_table
+    let cyclic_table = libuasset.package.tables.ImportTable.read(mut cyclic_reader,
+        libuasset.package.tables.ImportTableReadOptions {
+            count: entries.len().to_i32(), offset: IMPORT_TABLE_PREFIX,
+            versions: libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 },
+            header_limit: cyclic_bytes.len(),
+            names: cyclic_imports.package.names })?
+    let cyclic_parts = cyclic_imports.package.into_parts()
+    cyclic_parts.imports = cyclic_table
+    cyclic_imports.package = libuasset.package.Package.from_parts(cyclic_parts)
     assert expect_error(cyclic_imports, .MalformedStructure, "object-reference")
 }
 
@@ -658,7 +682,7 @@ test "preload edges resolve category order, null and import targets" {
         soft_paths_count: 0,
     }
     let fixture = build_fixture(config)?
-    let set = collect_package_dependencies(fixture.package)?
+    let set = fixture.package.dependencies()?
     assert set.preload_edges.len() == EXPECTED_PRELOAD_EDGE_COUNT
     assert set.preload_edges[0].source_export_index == 0
     assert set.preload_edges[0].category == PRELOAD_CATEGORY_FIRST
@@ -704,11 +728,11 @@ test "registry used import, used soft and extra classes resolve with dedup rules
             extra_names.view_of(), REGISTRY_EXTRA_COUNT),
     }
     let fixture = build_fixture(patched)?
-    let set = collect_package_dependencies(fixture.package)?
+    let set = fixture.package.dependencies()?
     assert set.registry_used_import_packages == ["/Game/UsedImport"]
     assert set.registry_used_soft_packages == ["/Game/UsedSoft", "/game/softdecl"]
     assert set.registry_extra_packages == ["/Game/Extra"]
-    let projected = project_package_dependencies(set)
+    let projected = set.project()
     assert projected.hard == [
         "/Game/External", "/Script/CoreUObject", "/Game/UsedImport",
         "/Game/Extra", "/Game/DependsOnly", "/Game/FromDepends"]
@@ -751,8 +775,8 @@ test "byte-swapped registry and preload sections decode with the same result" {
             extra_names.view_of(), 1),
     }
     let fixture = build_fixture(patched)?
-    assert fixture.package.byte_swapped
-    let set = collect_package_dependencies(fixture.package)?
+    assert fixture.package.is_byte_swapped()
+    let set = fixture.package.dependencies()?
     assert set.preload_edges.len() == EXPECTED_PRELOAD_EDGE_COUNT
     assert set.preload_edges[0].target_package_name == "/Game/External"
     assert set.registry_used_import_packages == ["/Game/UsedImport"]
@@ -847,7 +871,9 @@ test "preload and registry bounds errors" {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    negative_registry.package.summary.asset_registry_data_offset = BAD_REGISTRY_OFFSET
+    let negative_registry_parts = negative_registry.package.into_parts()
+    negative_registry_parts.summary.asset_registry_data_offset = BAD_REGISTRY_OFFSET
+    negative_registry.package = libuasset.package.Package.from_parts(negative_registry_parts)
     assert expect_error(negative_registry, .MalformedStructure, "asset-registry")
 
     let below_gate = build_fixture(FixtureConfig {
@@ -855,15 +881,17 @@ test "preload and registry bounds errors" {
         soft_refs: [],
         soft_paths_count: 0,
     })?
-    below_gate.package.summary.asset_registry_data_offset = BAD_REGISTRY_OFFSET
-    assert collect_package_dependencies(below_gate.package).is_ok()
+    let below_gate_parts = below_gate.package.into_parts()
+    below_gate_parts.summary.asset_registry_data_offset = BAD_REGISTRY_OFFSET
+    below_gate.package = libuasset.package.Package.from_parts(below_gate_parts)
+    assert below_gate.package.dependencies().is_ok()
 
     let absent_dependency = build_fixture(FixtureConfig {
         soft_refs: [],
         soft_paths_count: 0,
         registry_raw: encode_registry_record(false, REGISTRY_ABSENT_OFFSET, 8, 0, 0, 0, [], 0),
     })?
-    assert collect_package_dependencies(absent_dependency.package).is_ok()
+    assert absent_dependency.package.dependencies().is_ok()
 
     let below_sentinel = build_fixture(FixtureConfig {
         soft_refs: [],
@@ -889,7 +917,7 @@ test "projection deduplicates across categories with hard precedence" {
         registry_used_soft_packages: ["/Game/E", "/GAME/C"],
         registry_extra_packages: ["/Game/F", "/game/e"],
     }
-    let projected = project_package_dependencies(set)
+    let projected = set.project()
     assert projected.hard == ["/Game/A", "/Game/D"]
     assert projected.soft == ["/Game/B", "/Game/C", "/Game/E", "/Game/F"]
 }

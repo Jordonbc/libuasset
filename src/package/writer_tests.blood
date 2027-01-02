@@ -93,7 +93,8 @@ priv fn build_fixture(layout: FixtureLayout)
     names.push(libuasset.package.tables.NameEntry {
         name: "Canonical", non_case_hash: 0, case_hash: 0 })
     let name_writer = libuasset.format.binary.Writer.with_byte_swapped(layout.swapped)
-    libuasset.package.tables.write_name_table(mut name_writer, names.view_of(), TEST_UE4)?
+    libuasset.package.tables.NameTable.write_entries(mut name_writer, names.view_of(),
+        libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 })?
     let names_blob = name_writer.take_bytes().into_vec()
 
     let none_ref = libuasset.format.binary.NameRef { index: TEST_NAME_NONE, number: 0 }
@@ -113,8 +114,8 @@ priv fn build_fixture(layout: FixtureLayout)
         package_name: none_ref, import_optional: false,
     })
     let import_writer = libuasset.format.binary.Writer.with_byte_swapped(layout.swapped)
-    libuasset.package.tables.write_import_table(mut import_writer, imports.view_of(),
-        TEST_UE4, TEST_UE5)
+    libuasset.package.tables.ImportTable.write_entries(mut import_writer, imports.view_of(),
+        libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 })
     let imports_blob = import_writer.take_bytes().into_vec()
 
     let placeholder_exports: Vec<libuasset.package.tables.ExportEntry> = []
@@ -127,8 +128,9 @@ priv fn build_fixture(layout: FixtureLayout)
         first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
     })
     let measure_exports = libuasset.format.binary.Writer.with_byte_swapped(layout.swapped)
-    libuasset.package.tables.write_export_table(mut measure_exports,
-        placeholder_exports.view_of(), TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut measure_exports,
+        placeholder_exports.view_of(),
+        libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 })?
     let exports_length = measure_exports.len()
 
     let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
@@ -183,8 +185,8 @@ priv fn build_fixture(layout: FixtureLayout)
         first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
     })
     let export_writer = libuasset.format.binary.Writer.with_byte_swapped(layout.swapped)
-    libuasset.package.tables.write_export_table(mut export_writer, exports.view_of(),
-        TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut export_writer, exports.view_of(),
+        libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 })?
     assert export_writer.len() == exports_length
     let exports_blob = export_writer.take_bytes().into_vec()
 
@@ -214,7 +216,7 @@ priv fn build_fixture(layout: FixtureLayout)
     let bytes = out.take_bytes().into_vec()
 
     let header_reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut header_reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut header_reader)?
     assert parsed.has_saved_hash
     let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
         bytes.view_of(), parsed.saved_hash_offset, bytes.len())
@@ -244,112 +246,122 @@ priv fn write_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
 
 test "canonical write opens and preserves counts, offsets, payload and SavedHash" {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let written = write_package_canonical(opened, libuasset.package.WriteOptions {})?
-    let reopened = libuasset.package.open_package_memory(written.clone(),
+    let written = libuasset.package.Package.write_canonical(opened, libuasset.package.WriteOptions {})?
+    let reopened = libuasset.package.Package.open_memory(written.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert reopened.saved_hash_verified
-    assert !reopened.byte_swapped
-    assert reopened.file_size == written.len()
+    assert reopened.saved_hash_verified()
+    assert !reopened.is_byte_swapped()
+    assert reopened.file_size() == written.len()
     assert reopened.summary.name_count == TEST_NAME_COUNT
     assert reopened.summary.import_count == TEST_IMPORT_COUNT
     assert reopened.summary.export_count == TEST_EXPORT_COUNT
     assert reopened.names.len() == TEST_NAME_COUNT.to_u64()
     assert reopened.imports.len() == TEST_IMPORT_COUNT.to_u64()
     assert reopened.exports.len() == TEST_EXPORT_COUNT.to_u64()
-    assert reopened.summary.name_offset.to_u64() == reopened.summary_end_offset
+    assert reopened.summary.name_offset.to_u64() == reopened.summary_end_offset()
     assert reopened.summary.import_offset.to_u64() > reopened.summary.name_offset.to_u64()
     assert reopened.summary.export_offset.to_u64() > reopened.summary.import_offset.to_u64()
-    assert reopened.header_limit > reopened.summary.export_offset.to_u64()
-    assert reopened.summary.total_header_size.to_u64() == reopened.header_limit
-    assert reopened.end_tag_offset == reopened.header_limit + TEST_PAYLOAD_SIZE
-    assert reopened.exports.entries()[0].serial_offset.to_u64() == reopened.header_limit
+    assert reopened.header_size() > reopened.summary.export_offset.to_u64()
+    assert reopened.summary.total_header_size.to_u64() == reopened.header_size()
+    assert reopened.end_tag_offset() == reopened.header_size() + TEST_PAYLOAD_SIZE
+    assert reopened.exports.entries()[0].serial_offset.to_u64() == reopened.header_size()
     assert reopened.exports.entries()[0].serial_size.to_u64() == TEST_PAYLOAD_SIZE
     let expected_payload = fixture_payload()
-    assert bytes_equal(written.view_of()[reopened.header_limit..reopened.end_tag_offset],
+    assert bytes_equal(written.view_of()[reopened.header_size()..reopened.end_tag_offset()],
         expected_payload.view_of())
-    assert libuasset.package.package_name(reopened) == TEST_PACKAGE_NAME
+    assert reopened.package_name() == TEST_PACKAGE_NAME
 }
 
 test "canonical output is idempotent" {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let first = write_package_canonical(opened, libuasset.package.WriteOptions {})?
-    let reopened = libuasset.package.open_package_memory(first.clone(),
+    let first = libuasset.package.Package.write_canonical(opened, libuasset.package.WriteOptions {})?
+    let reopened = libuasset.package.Package.open_memory(first.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let second = write_package_canonical(reopened, libuasset.package.WriteOptions {})?
+    let second = libuasset.package.Package.write_canonical(reopened, libuasset.package.WriteOptions {})?
     assert bytes_equal(first.view_of(), second.view_of())
 }
 
 test "zero unknown header gap is compacted and nonzero gap is refused" {
     let clean = build_fixture(FixtureLayout { header_gap_size: TEST_GAP_SIZE })?
-    let clean_opened = libuasset.package.open_package_memory(clean,
+    let clean_opened = libuasset.package.Package.open_memory(clean,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let compacted = write_package_canonical(clean_opened, libuasset.package.WriteOptions {})?
+    let compacted = libuasset.package.Package.write_canonical(clean_opened, libuasset.package.WriteOptions {})?
     let fixture = build_fixture(FixtureLayout {})?
-    let fixture_opened = libuasset.package.open_package_memory(fixture,
+    let fixture_opened = libuasset.package.Package.open_memory(fixture,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let direct = write_package_canonical(fixture_opened, libuasset.package.WriteOptions {})?
+    let direct = libuasset.package.Package.write_canonical(fixture_opened, libuasset.package.WriteOptions {})?
     assert bytes_equal(compacted.view_of(), direct.view_of())
 
     let opaque = build_fixture(FixtureLayout {
         header_gap_size: TEST_GAP_SIZE, header_gap_fill: TEST_GAP_FILL })?
-    let opaque_opened = libuasset.package.open_package_memory(opaque,
+    let opaque_opened = libuasset.package.Package.open_memory(opaque,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert write_error_code(write_package_canonical(opaque_opened,
+    assert write_error_code(libuasset.package.Package.write_canonical(opaque_opened,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 }
 
 test "nonzero unknown tail gap is refused" {
     let bytes = build_fixture(FixtureLayout {
         tail_gap_size: TEST_TAIL_GAP_SIZE, tail_gap_fill: TEST_GAP_FILL })?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert write_error_code(write_package_canonical(opened,
+    assert write_error_code(libuasset.package.Package.write_canonical(opened,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 }
 
 test "optional sections, offset tables and trailers are refused" {
     let bytes = build_fixture(FixtureLayout {})?
 
-    let with_depends = libuasset.package.open_package_memory(bytes.clone(),
+    let with_depends = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_depends.summary.depends_offset = 1
-    assert write_error_code(write_package_canonical(with_depends,
+    let with_depends_parts = with_depends.into_parts()
+    with_depends_parts.summary.depends_offset = 1
+    let with_depends_edit = libuasset.package.Package.from_parts(with_depends_parts)
+    assert write_error_code(libuasset.package.Package.write_canonical(with_depends_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let with_registry = libuasset.package.open_package_memory(bytes.clone(),
+    let with_registry = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_registry.summary.asset_registry_data_offset = 1
-    assert write_error_code(write_package_canonical(with_registry,
+    let with_registry_parts = with_registry.into_parts()
+    with_registry_parts.summary.asset_registry_data_offset = 1
+    let with_registry_edit = libuasset.package.Package.from_parts(with_registry_parts)
+    assert write_error_code(libuasset.package.Package.write_canonical(with_registry_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let with_offset_table = libuasset.package.open_package_memory(bytes.clone(),
+    let with_offset_table = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_offset_table.summary.legacy_unpacked.offset_table_offset = 1
-    assert write_error_code(write_package_canonical(with_offset_table,
+    let with_offset_table_parts = with_offset_table.into_parts()
+    with_offset_table_parts.summary.legacy_unpacked.offset_table_offset = 1
+    let with_offset_table_edit = libuasset.package.Package.from_parts(with_offset_table_parts)
+    assert write_error_code(libuasset.package.Package.write_canonical(with_offset_table_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let with_trailer = libuasset.package.open_package_memory(bytes,
+    let with_trailer = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_trailer.summary.payload_toc_offset = 1
-    assert write_error_code(write_package_canonical(with_trailer,
+    let with_trailer_parts = with_trailer.into_parts()
+    with_trailer_parts.summary.payload_toc_offset = 1
+    let with_trailer_edit = libuasset.package.Package.from_parts(with_trailer_parts)
+    assert write_error_code(libuasset.package.Package.write_canonical(with_trailer_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 }
 
 test "canonical write preserves swapped byte order" {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
     // shortcut: core end-tag parsing is little-endian only, so swapped sources
     // cannot be opened yet; toggle the model flag with self-verification off.
-    opened.byte_swapped = true
-    let written = write_package_canonical(opened,
+    let opened_parts = opened.into_parts()
+    opened_parts.byte_swapped = true
+    let swapped_opened = libuasset.package.Package.from_parts(opened_parts)
+    let written = libuasset.package.Package.write_canonical(swapped_opened,
         libuasset.package.WriteOptions { verify_after_write: false })?
     let reader = libuasset.format.binary.Reader.from_bytes(written.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut reader)?
     assert parsed.byte_swapped
     assert parsed.name_count == TEST_NAME_COUNT
     assert parsed.import_count == TEST_IMPORT_COUNT
@@ -360,9 +372,11 @@ test "canonical write preserves swapped byte order" {
     let tag_start = written.len() - END_TAG_SIZE
     assert bytes_equal(written.view_of()[tag_start..written.len()], expected_tag.view_of())
     reader.seek(parsed.name_offset.to_u64())?
-    let name_table = libuasset.package.tables.read_name_table(mut reader,
-        parsed.name_count.to_i64(), parsed.name_offset.to_u64(), TEST_UE4,
-        parsed.total_header_size.to_u64())?
+    let name_table = libuasset.package.tables.NameTable.read(mut reader,
+        libuasset.package.tables.NameTableReadOptions {
+            count: parsed.name_count, offset: parsed.name_offset.to_u64(),
+            versions: libuasset.package.tables.TableVersions { ue4: TEST_UE4 },
+            header_limit: parsed.total_header_size.to_u64() })?
     assert name_table.len() == TEST_NAME_COUNT.to_u64()
     assert name_table.entries()[TEST_NAME_ASSET.to_u64()].name == "Canonical"
 }
@@ -371,10 +385,10 @@ test "canonical write preserves swapped byte order" {
 priv fn build_empty_trailer_fixture()
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
     try {
-        write_package_canonical_with_empty_trailer(opened,
+        libuasset.package.Package.write_with_empty_trailer(opened,
             libuasset.package.WriteOptions {})?
     } catch {
         error => fail error
@@ -383,27 +397,26 @@ priv fn build_empty_trailer_fixture()
 
 test "canonical write with empty trailer lays out trailer after end tag" {
     let written = build_empty_trailer_fixture()?
-    let reopened = libuasset.package.open_package_memory(written.clone(),
+    let reopened = libuasset.package.Package.open_memory(written.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert reopened.saved_hash_verified
-    assert reopened.has_trailer
-    assert reopened.trailer.present
-    assert reopened.trailer.version == TEST_TRAILER_VERSION
-    assert reopened.trailer.header_length.to_u64() == TEST_TRAILER_HEADER_SIZE
-    assert reopened.trailer.num_payloads == 0
-    assert reopened.trailer.payloads_data_length == 0
-    assert reopened.trailer.trailer_length == TEST_EMPTY_TRAILER_SIZE
-    assert reopened.trailer.entries.len() == 0
-    let trailer_offset = reopened.end_tag_offset + END_TAG_SIZE
+    assert reopened.saved_hash_verified()
+    let .Some(trailer) = reopened.trailer() else { assert false }
+    assert trailer.version == TEST_TRAILER_VERSION
+    assert trailer.header_length.to_u64() == TEST_TRAILER_HEADER_SIZE
+    assert trailer.num_payloads == 0
+    assert trailer.payloads_data_length == 0
+    assert trailer.trailer_length == TEST_EMPTY_TRAILER_SIZE
+    assert trailer.entries.len() == 0
+    let trailer_offset = reopened.end_tag_offset() + END_TAG_SIZE
     assert reopened.summary.payload_toc_offset == trailer_offset.to_i64()
-    assert reopened.trailer.offset == trailer_offset
+    assert trailer.offset == trailer_offset
     assert trailer_offset + TEST_EMPTY_TRAILER_SIZE == written.len()
-    let expected_trailer = libuasset.package.trailer.encode_empty_trailer_v2()
+    let expected_trailer = libuasset.package.trailer.PackageTrailerInfo.empty_v2()
     assert bytes_equal(written.view_of()[trailer_offset..written.len()],
         expected_trailer.view_of())
     // SavedHash covers [0, PayloadTocOffset) with the stored field zeroed.
     let reader = libuasset.format.binary.Reader.from_bytes(written.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut reader)?
     assert parsed.has_saved_hash
     let coverage = libuasset.format.saved_hash.compute_saved_hash_coverage(
         true, parsed.saved_hash_offset, parsed.payload_toc_offset, written.len())
@@ -417,14 +430,15 @@ test "canonical write with empty trailer lays out trailer after end tag" {
 
 test "saved hash excludes trailer bytes but covers package body" {
     let written = build_empty_trailer_fixture()?
-    let reopened = libuasset.package.open_package_memory(written.clone(),
+    let reopened = libuasset.package.Package.open_memory(written.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
     let reader = libuasset.format.binary.Reader.from_bytes(written.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut reader)?
     let stored_hash: [u8; 20] = parsed.saved_hash
     // Flipping a trailer byte must not change the SavedHash check.
     let trailer_mutated = written.clone()
-    let trailer_byte = reopened.trailer.offset + TEST_TRAILER_HEADER_SIZE
+    let .Some(trailer) = reopened.trailer() else { assert false }
+    let trailer_byte = trailer.offset + TEST_TRAILER_HEADER_SIZE
     trailer_mutated[trailer_byte] =
         trailer_mutated[trailer_byte] ^ TEST_TRAILER_MUTATION_MASK
     let trailer_check = libuasset.format.saved_hash.check_saved_hash(true,
@@ -433,14 +447,14 @@ test "saved hash excludes trailer bytes but covers package body" {
     assert trailer_check.status == .Verified
     // Flipping a body byte invalidates SavedHash.
     let payload_mutated = written.clone()
-    payload_mutated[reopened.header_limit] =
-        payload_mutated[reopened.header_limit] ^ TEST_TRAILER_MUTATION_MASK
+    payload_mutated[reopened.header_size()] =
+        payload_mutated[reopened.header_size()] ^ TEST_TRAILER_MUTATION_MASK
     let payload_check = libuasset.format.saved_hash.check_saved_hash(true,
         parsed.saved_hash_offset, parsed.payload_toc_offset, stored_hash,
         payload_mutated.view_of())
     assert payload_check.status == .Mismatch
     let reloaded_bad: Result<libuasset.package.Package, libuasset.core.error.Error> = try {
-        Result.Ok(libuasset.package.open_package_memory(payload_mutated,
+        Result.Ok(libuasset.package.Package.open_memory(payload_mutated,
             libuasset.package.OpenOptions { verify_saved_hash: true })?)
     } catch {
         error => Result.Err(error)
@@ -450,19 +464,21 @@ test "saved hash excludes trailer bytes but covers package body" {
 
 test "rewriting a loaded empty-trailer package is idempotent" {
     let written = build_empty_trailer_fixture()?
-    let reopened = libuasset.package.open_package_memory(written.clone(),
+    let reopened = libuasset.package.Package.open_memory(written.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    let second = write_package_canonical_with_empty_trailer(reopened,
+    let second = libuasset.package.Package.write_with_empty_trailer(reopened,
         libuasset.package.WriteOptions {})?
     assert bytes_equal(written.view_of(), second.view_of())
 }
 
 test "empty-trailer write rejects versions before PayloadTocOffset" {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    opened.summary.versions.ue5 = TEST_OLDER_UE5_VERSION
-    assert write_error_code(write_package_canonical_with_empty_trailer(opened,
+    let older_parts = opened.into_parts()
+    older_parts.summary.versions.ue5 = TEST_OLDER_UE5_VERSION
+    let older_edit = libuasset.package.Package.from_parts(older_parts)
+    assert write_error_code(libuasset.package.Package.write_with_empty_trailer(older_edit,
         libuasset.package.WriteOptions {})) ==
         libuasset.core.error.ErrorCode.UnsupportedOperation
 }
@@ -471,10 +487,10 @@ test "empty-trailer write rejects versions before PayloadTocOffset" {
 priv fn write_primary_fixture_bytes()
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
     try {
-        write_package_canonical_with_primary_offset_table(opened,
+        libuasset.package.Package.write_with_primary_offset_table(opened,
             libuasset.package.WriteOptions {})?
     } catch {
         error => fail error
@@ -484,18 +500,17 @@ priv fn write_primary_fixture_bytes()
 /// Verifies every primary row against the reopened package sections.
 priv fn assert_primary_rows(reopened: libuasset.package.Package, swapped: bool)
     -> () fails { libuasset.core.error.Error } {
-    assert reopened.has_offset_table
-    assert reopened.offset_table.present
-    assert reopened.offset_table.version == 1
-    assert reopened.offset_table.entry_size == TEST_OFFSET_TABLE_ROW_SIZE.to_u8()
-    assert reopened.offset_table.overflow_offset == 0
-    assert reopened.offset_table.table_offsets.len() == 1
-    assert reopened.offset_table.table_offsets[0] == reopened.offset_table.offset
-    assert reopened.offset_table.rows.len() == TEST_PRIMARY_ROW_COUNT
-    let table = reopened.offset_table
+    let .Some(offset_table) = reopened.offset_table() else { assert false }
+    assert offset_table.version == 1
+    assert offset_table.entry_size == TEST_OFFSET_TABLE_ROW_SIZE.to_u8()
+    assert offset_table.overflow_offset == 0
+    assert offset_table.table_offsets.len() == 1
+    assert offset_table.table_offsets[0] == offset_table.offset
+    assert offset_table.rows.len() == TEST_PRIMARY_ROW_COUNT
+    let table = offset_table
     assert table.offset % TEST_OFFSET_TABLE_ALIGNMENT == 0
-    assert table.offset >= reopened.summary_end_offset
-    assert table.offset - reopened.summary_end_offset < TEST_OFFSET_TABLE_ALIGNMENT
+    assert table.offset >= reopened.summary_end_offset()
+    assert table.offset - reopened.summary_end_offset() < TEST_OFFSET_TABLE_ALIGNMENT
     assert table.end_offset == table.offset + TEST_OFFSET_TABLE_HEADER_SIZE +
         TEST_PRIMARY_ROW_COUNT * TEST_OFFSET_TABLE_ROW_SIZE
     assert table.end_offset == reopened.summary.name_offset.to_u64()
@@ -503,21 +518,24 @@ priv fn assert_primary_rows(reopened: libuasset.package.Package, swapped: bool)
     assert table.rows[1].fourcc == ['i', 'm', 'a', 'p']
     assert table.rows[2].fourcc == ['e', 'm', 'a', 'p']
     assert table.rows[3].fourcc == ['u', 'e', 'x', 'p']
-    assert table.rows[0].offset == reopened.name_range_start
-    assert table.rows[0].size == reopened.name_range_end - reopened.name_range_start
-    assert table.rows[1].offset == reopened.import_range_start
-    assert table.rows[1].size == reopened.import_range_end - reopened.import_range_start
-    assert table.rows[2].offset == reopened.export_range_start
-    assert table.rows[2].size == reopened.export_range_end - reopened.export_range_start
-    assert table.rows[3].offset == reopened.header_limit
-    assert table.rows[3].size == reopened.end_tag_offset - reopened.header_limit
+    let name_range = reopened.name_range()
+    let import_range = reopened.import_range()
+    let export_range = reopened.export_range()
+    assert table.rows[0].offset == name_range.0
+    assert table.rows[0].size == name_range.1 - name_range.0
+    assert table.rows[1].offset == import_range.0
+    assert table.rows[1].size == import_range.1 - import_range.0
+    assert table.rows[2].offset == export_range.0
+    assert table.rows[2].size == export_range.1 - export_range.0
+    assert table.rows[3].offset == reopened.header_size()
+    assert table.rows[3].size == reopened.end_tag_offset() - reopened.header_size()
     for row_index in 0..table.rows.len() {
         assert table.rows[row_index].reserved == 0
     }
     let expected_packed = TEST_PACKED_MARKER |
         (table.offset.to_u32() << TEST_PACKED_SHIFT) | TEST_PACKED_LEGACY_BYTE
     let packed_reader = libuasset.format.binary.Reader.from_vec(
-        reopened.original_bytes.clone())
+        reopened.bytes().to_vec())
     packed_reader.set_byte_swapped(swapped)
     packed_reader.seek(TEST_PACKED_WORD_OFFSET)?
     let packed = packed_reader.read_u32()?
@@ -526,7 +544,7 @@ priv fn assert_primary_rows(reopened: libuasset.package.Package, swapped: bool)
     assert reopened.summary.legacy_unpacked.offset_table_offset.to_u64() == table.offset
     assert reopened.summary.legacy_unpacked.had_packed_offset
     let size_reader = libuasset.format.binary.Reader.from_bytes(
-        reopened.original_bytes.view_of()[table.offset..table.end_offset])
+        reopened.bytes()[table.offset..table.end_offset])
     size_reader.set_byte_swapped(swapped)
     size_reader.seek(TEST_OFFSET_TABLE_SIZE_LOW_OFFSET)?
     let table_size = size_reader.read_u32()?
@@ -535,36 +553,38 @@ priv fn assert_primary_rows(reopened: libuasset.package.Package, swapped: bool)
 
 test "primary offset table write places SPOT before names and reopens" {
     let written = write_primary_fixture_bytes()?
-    let reopened = libuasset.package.open_package_memory(written.clone(),
+    let reopened = libuasset.package.Package.open_memory(written.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert reopened.saved_hash_verified
-    assert !reopened.byte_swapped
+    assert reopened.saved_hash_verified()
+    assert !reopened.is_byte_swapped()
     assert_primary_rows(reopened, false)?
     assert reopened.summary.name_count == TEST_NAME_COUNT
     assert reopened.names.len() == TEST_NAME_COUNT.to_u64()
-    assert reopened.exports.entries()[0].serial_offset.to_u64() == reopened.header_limit
+    assert reopened.exports.entries()[0].serial_offset.to_u64() == reopened.header_size()
     let expected_payload = fixture_payload()
-    assert bytes_equal(written.view_of()[reopened.header_limit..reopened.end_tag_offset],
+    assert bytes_equal(written.view_of()[reopened.header_size()..reopened.end_tag_offset()],
         expected_payload.view_of())
 }
 
 test "primary offset table write preserves swapped byte order" {
     let bytes = build_fixture(FixtureLayout {})?
-    let opened = libuasset.package.open_package_memory(bytes,
+    let opened = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    opened.byte_swapped = true
-    let written = write_package_canonical_with_primary_offset_table(opened,
+    let swapped_parts = opened.into_parts()
+    swapped_parts.byte_swapped = true
+    let swapped_opened = libuasset.package.Package.from_parts(swapped_parts)
+    let written = libuasset.package.Package.write_with_primary_offset_table(swapped_opened,
         libuasset.package.WriteOptions {})?
     let reader = libuasset.format.binary.Reader.from_bytes(written.view_of())
-    let parsed = libuasset.package.summary.read_summary(mut reader)?
+    let parsed = libuasset.package.summary.PackageSummary.read(mut reader)?
     assert parsed.byte_swapped
     assert parsed.legacy_unpacked.had_packed_offset
     let table_offset = parsed.legacy_unpacked.offset_table_offset.to_u64()
     assert table_offset % TEST_OFFSET_TABLE_ALIGNMENT == 0
-    let table = libuasset.package.trailer.read_offset_table(written.view_of(), table_offset,
-        parsed.total_header_size.to_u64(), libuasset.core.parse_limits.ParseLimits.new(), 0,
-        parsed.summary_end_offset, true)?
-    assert table.present
+    let table = libuasset.package.trailer.OffsetTable.read(written.view_of(),
+        libuasset.package.trailer.OffsetTableReadOptions {
+            offset: table_offset, header_limit: parsed.total_header_size.to_u64(),
+            overflow_lower_limit: parsed.summary_end_offset, byte_swapped: true })?
     assert table.rows.len() == TEST_PRIMARY_ROW_COUNT
     assert table.rows[0].fourcc == ['n', 'm', 'a', 'p']
     assert table.rows[0].offset == parsed.name_offset.to_u64()
@@ -577,70 +597,88 @@ test "primary offset table write preserves swapped byte order" {
 
 test "primary offset table write refuses existing state and non-stock packages" {
     let bytes = build_fixture(FixtureLayout {})?
-    let with_table = libuasset.package.open_package_memory(bytes.clone(),
+    let with_table = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_table.summary.legacy_unpacked.offset_table_offset = 1
-    assert write_error_code(write_package_canonical_with_primary_offset_table(with_table,
+    let with_table_parts = with_table.into_parts()
+    with_table_parts.summary.legacy_unpacked.offset_table_offset = 1
+    let with_table_edit = libuasset.package.Package.from_parts(with_table_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(with_table_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 
     let primary_bytes = write_primary_fixture_bytes()?
-    let existing_primary = libuasset.package.open_package_memory(primary_bytes,
+    let existing_primary = libuasset.package.Package.open_memory(primary_bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert write_error_code(write_package_canonical_with_primary_offset_table(existing_primary,
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(existing_primary,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 
-    let with_trailer = libuasset.package.open_package_memory(bytes.clone(),
+    let with_trailer = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_trailer.summary.payload_toc_offset = 1
-    assert write_error_code(write_package_canonical_with_primary_offset_table(with_trailer,
+    let with_trailer_parts = with_trailer.into_parts()
+    with_trailer_parts.summary.payload_toc_offset = 1
+    let with_trailer_edit = libuasset.package.Package.from_parts(with_trailer_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(with_trailer_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 
-    let older = libuasset.package.open_package_memory(bytes.clone(),
+    let older = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    older.summary.versions.ue5 = TEST_OLDER_UE5_VERSION
-    assert write_error_code(write_package_canonical_with_primary_offset_table(older,
+    let older_parts = older.into_parts()
+    older_parts.summary.versions.ue5 = TEST_OLDER_UE5_VERSION
+    let older_edit = libuasset.package.Package.from_parts(older_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(older_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let cooked = libuasset.package.open_package_memory(bytes.clone(),
+    let cooked = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    cooked.summary.package_flags = TEST_FLAG_COOKED
-    assert write_error_code(write_package_canonical_with_primary_offset_table(cooked,
+    let cooked_parts = cooked.into_parts()
+    cooked_parts.summary.package_flags = TEST_FLAG_COOKED
+    let cooked_edit = libuasset.package.Package.from_parts(cooked_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(cooked_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let unversioned = libuasset.package.open_package_memory(bytes.clone(),
+    let unversioned = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    unversioned.summary.package_flags = TEST_FLAG_UNVERSIONED
-    assert write_error_code(write_package_canonical_with_primary_offset_table(unversioned,
+    let unversioned_parts = unversioned.into_parts()
+    unversioned_parts.summary.package_flags = TEST_FLAG_UNVERSIONED
+    let unversioned_edit = libuasset.package.Package.from_parts(unversioned_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(unversioned_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
-    let with_depends = libuasset.package.open_package_memory(bytes.clone(),
+    let with_depends = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_depends.summary.depends_offset = 1
-    assert write_error_code(write_package_canonical_with_primary_offset_table(with_depends,
+    let with_depends_parts = with_depends.into_parts()
+    with_depends_parts.summary.depends_offset = 1
+    let with_depends_edit = libuasset.package.Package.from_parts(with_depends_parts)
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(with_depends_edit,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.UnsupportedOperation
 
     let opaque = build_fixture(FixtureLayout {
         header_gap_size: TEST_GAP_SIZE, header_gap_fill: TEST_GAP_FILL })?
-    let opaque_opened = libuasset.package.open_package_memory(opaque,
+    let opaque_opened = libuasset.package.Package.open_memory(opaque,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    assert write_error_code(write_package_canonical_with_primary_offset_table(opaque_opened,
+    assert write_error_code(libuasset.package.Package.write_with_primary_offset_table(opaque_opened,
         libuasset.package.WriteOptions {})) == libuasset.core.error.ErrorCode.Preservation
 }
 
 test "empty-trailer write refuses nonempty trailers and optional sections" {
     let trailer_bytes = build_empty_trailer_fixture()?
-    let with_entries = libuasset.package.open_package_memory(trailer_bytes,
+    let with_entries = libuasset.package.Package.open_memory(trailer_bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_entries.trailer.num_payloads = 1
-    assert write_error_code(write_package_canonical_with_empty_trailer(with_entries,
+    let with_entries_parts = with_entries.into_parts()
+    let entries_trailer = with_entries_parts.trailer ?? libuasset.package.trailer.PackageTrailerInfo {}
+    entries_trailer.num_payloads = 1
+    with_entries_parts.trailer = .Some(entries_trailer)
+    let with_entries_edit = libuasset.package.Package.from_parts(with_entries_parts)
+    assert write_error_code(libuasset.package.Package.write_with_empty_trailer(with_entries_edit,
         libuasset.package.WriteOptions {})) ==
         libuasset.core.error.ErrorCode.UnsupportedOperation
 
     let bytes = build_fixture(FixtureLayout {})?
-    let with_depends = libuasset.package.open_package_memory(bytes,
+    let with_depends = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions { verify_saved_hash: true })?
-    with_depends.summary.depends_offset = 1
-    assert write_error_code(write_package_canonical_with_empty_trailer(with_depends,
+    let with_depends_parts = with_depends.into_parts()
+    with_depends_parts.summary.depends_offset = 1
+    let with_depends_edit = libuasset.package.Package.from_parts(with_depends_parts)
+    assert write_error_code(libuasset.package.Package.write_with_empty_trailer(with_depends_edit,
         libuasset.package.WriteOptions {})) ==
         libuasset.core.error.ErrorCode.UnsupportedOperation
 }

@@ -121,8 +121,7 @@ priv fn trailer_data(move trailer: Vec<u8>) -> Vec<u8> {
 
 priv fn read_at(trailer_data: [u8], trailer_offset: u64)
     -> Result<PackageTrailerInfo, libuasset.core.error.Error> {
-    read_package_trailer(trailer_data, trailer_offset, false,
-        libuasset.core.parse_limits.ParseLimits.new())
+    PackageTrailerInfo.read(trailer_data, TrailerReadOptions { offset: trailer_offset })
 }
 
 priv fn tv14_bytes() -> Vec<u8> {
@@ -171,8 +170,8 @@ priv fn single_local_trailer() -> Vec<u8> fails { libuasset.core.error.Error } {
     let payload = local_payload()?
     let entries = Vec.with_capacity<TrailerLookupEntry>(1)
     entries.push(local_entry(payload.len()))
-    unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
-        false))?
+    unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_TWO, entries.view_of(),
+        payload.view_of(), false))?
 }
 
 priv fn write_table_header(move data: Vec<u8>, offset: u64, version: u8, entry_size: u8,
@@ -220,21 +219,22 @@ priv fn default_limits() -> libuasset.core.parse_limits.ParseLimits {
 
 priv fn read_table(data: [u8], table_offset: u64, header_limit: u64)
     -> Result<OffsetTable, libuasset.core.error.Error> {
-    read_offset_table(data, table_offset, header_limit, default_limits(), 0, 0, false)
+    OffsetTable.read(data, OffsetTableReadOptions {
+        offset: table_offset, header_limit })
 }
 
 priv fn read_table_order(data: [u8], table_offset: u64, header_limit: u64, swapped: bool)
     -> Result<OffsetTable, libuasset.core.error.Error> {
-    read_offset_table(data, table_offset, header_limit, default_limits(), 0, 0, swapped)
+    OffsetTable.read(data, OffsetTableReadOptions {
+        offset: table_offset, header_limit, byte_swapped: swapped })
 }
 
 test "TV-14 empty v2 trailer exact bytes and roundtrip" {
     let bytes = tv14_bytes()
     assert bytes.len() == TV14_SIZE
-    assert encode_empty_trailer_v2() == bytes
+    assert PackageTrailerInfo.empty_v2() == bytes
     let data = trailer_data(tv14_bytes())
     let info = unwrap(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA))?
-    assert info.present
     assert info.offset == TRAILER_OFFSET_IN_DATA
     assert info.version == TRAILER_VERSION_TWO
     assert info.header_length == TRAILER_HEADER_SIZE.to_u32()
@@ -244,12 +244,12 @@ test "TV-14 empty v2 trailer exact bytes and roundtrip" {
     assert info.entries.len() == 0
     let empty_entries: Vec<TrailerLookupEntry> = []
     let empty_payload: Vec<u8> = []
-    let reencoded = unwrap(encode_package_trailer(TRAILER_VERSION_TWO,
+    let reencoded = unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_TWO,
         empty_entries.view_of(), empty_payload.view_of(), false))?
     assert reencoded == bytes
-    let header = unwrap(trailer_header_for(TRAILER_VERSION_TWO, 0))?
+    let header = unwrap(TrailerHeader.for_entries(TRAILER_VERSION_TWO, 0))?
     assert header.header_length == TRAILER_HEADER_SIZE.to_u32()
-    let footer = trailer_footer_for(header.header_length, 0)
+    let footer = TrailerFooter.for_layout(header.header_length, 0)
     assert footer.trailer_length == TV14_SIZE
     assert footer.tag == TRAILER_FOOTER_MAGIC
     assert footer.package_tag == libuasset.core.versioning.FILE_TAG
@@ -258,7 +258,6 @@ test "TV-14 empty v2 trailer exact bytes and roundtrip" {
 test "absent trailer offset 0 yields not present" {
     let data = zero_buffer(TV14_SIZE)
     let info = unwrap(read_at(data.view_of(), 0))?
-    assert !info.present
     assert info.entries.len() == 0
 }
 
@@ -295,8 +294,8 @@ test "v1 virtualized trailer entry uses sentinels" {
     let entries = Vec.with_capacity<TrailerLookupEntry>(1)
     entries.push(entry)
     let payload: Vec<u8> = []
-    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_ONE, entries.view_of(),
-        payload.view_of(), false))?
+    let trailer = unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_ONE,
+        entries.view_of(), payload.view_of(), false))?
     assert trailer.len() == TRAILER_HEADER_SIZE + TRAILER_ENTRY_SIZE_V1 +
         TRAILER_FOOTER_SIZE
     let data = trailer_data(trailer)
@@ -372,8 +371,8 @@ test "trailer rejects malformed tags, lengths, versions and truncation" {
     let tight = libuasset.core.parse_limits.ParseLimits {
         max_section_entries: TEST_LIMIT_SECTION_ENTRIES,
     }
-    assert error_code_of(read_package_trailer(oversized_count.view_of(), valid_offset, false,
-        tight)) == .MalformedStructure
+    assert error_code_of(PackageTrailerInfo.read(oversized_count.view_of(),
+        TrailerReadOptions { offset: valid_offset, limits: tight })) == .MalformedStructure
     let short_header = patch_u32_le(valid,
         valid_offset + HEADER_LENGTH_FIELD_OFFSET, TRAILER_HEADER_SIZE.to_u32())
     assert error_code_of(read_at(short_header.view_of(), valid_offset)) ==
@@ -413,11 +412,11 @@ test "trailer rejects malformed tags, lengths, versions and truncation" {
 test "trailer version 0 construction is refused" {
     let entries: Vec<TrailerLookupEntry> = []
     let payload: Vec<u8> = []
-    assert error_code_of(encode_package_trailer(TRAILER_VERSION_ZERO, entries.view_of(),
-        payload.view_of(), false)) == .UnsupportedOperation
-    assert error_code_of(encode_package_trailer(3, entries.view_of(), payload.view_of(),
-        false)) == .UnsupportedVersion
-    assert error_code_of(trailer_header_for(TRAILER_VERSION_ZERO, 0)) ==
+    assert error_code_of(PackageTrailerInfo.encode(TRAILER_VERSION_ZERO,
+        entries.view_of(), payload.view_of(), false)) == .UnsupportedOperation
+    assert error_code_of(PackageTrailerInfo.encode(3, entries.view_of(),
+        payload.view_of(), false)) == .UnsupportedVersion
+    assert error_code_of(TrailerHeader.for_entries(TRAILER_VERSION_ZERO, 0)) ==
         .UnsupportedOperation
 }
 
@@ -429,8 +428,8 @@ test "overlapping local payloads rejected" {
     let entries = Vec.with_capacity<TrailerLookupEntry>(2)
     entries.push(first)
     entries.push(second)
-    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(),
-        payload.view_of(), false))?
+    let trailer = unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_TWO,
+        entries.view_of(), payload.view_of(), false))?
     let data = trailer_data(trailer)
     assert error_code_of(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA)) ==
         .MalformedStructure
@@ -440,13 +439,13 @@ test "byte swapped v2 trailer roundtrip" {
     let payload = local_payload()?
     let entries = Vec.with_capacity<TrailerLookupEntry>(1)
     entries.push(local_entry(payload.len()))
-    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(),
-        payload.view_of(), true))?
+    let trailer = unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_TWO,
+        entries.view_of(), payload.view_of(), true))?
     let data = trailer_data(trailer)
-    assert error_code_of(read_package_trailer(data.view_of(), TRAILER_OFFSET_IN_DATA, false,
-        default_limits())) == .MalformedStructure
-    let info = unwrap(read_package_trailer(data.view_of(), TRAILER_OFFSET_IN_DATA, true,
-        default_limits()))?
+    assert error_code_of(PackageTrailerInfo.read(data.view_of(),
+        TrailerReadOptions { offset: TRAILER_OFFSET_IN_DATA })) == .MalformedStructure
+    let info = unwrap(PackageTrailerInfo.read(data.view_of(),
+        TrailerReadOptions { offset: TRAILER_OFFSET_IN_DATA, byte_swapped: true }))?
     assert info.version == TRAILER_VERSION_TWO
     assert info.num_payloads == 1
     assert info.entries.len() == 1
@@ -454,11 +453,11 @@ test "byte swapped v2 trailer roundtrip" {
     assert info.entries[0].offset_in_file == 0
     let empty_entries: Vec<TrailerLookupEntry> = []
     let empty_payload: Vec<u8> = []
-    let swapped_empty = unwrap(encode_package_trailer(TRAILER_VERSION_TWO,
+    let swapped_empty = unwrap(PackageTrailerInfo.encode(TRAILER_VERSION_TWO,
         empty_entries.view_of(), empty_payload.view_of(), true))?
     let swapped_data = trailer_data(swapped_empty)
-    assert read_package_trailer(swapped_data.view_of(), TRAILER_OFFSET_IN_DATA, true,
-        default_limits()).is_ok()
+    assert PackageTrailerInfo.read(swapped_data.view_of(),
+        TrailerReadOptions { offset: TRAILER_OFFSET_IN_DATA, byte_swapped: true }).is_ok()
 }
 
 test "offset table direct parse and roundtrip" {
@@ -470,7 +469,6 @@ test "offset table direct parse and roundtrip" {
     data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE + 16,
         ['e', 'm', 'a', 'p'], 0, 0xC0, 0x40, false)
     let table = unwrap(read_table(data.view_of(), TABLE_OFFSET, data.len()))?
-    assert table.present
     assert table.offset == TABLE_OFFSET
     assert table.version == OFFSET_TABLE_VERSION
     assert table.entry_size == OFFSET_TABLE_ENTRY_SIZE
@@ -493,7 +491,7 @@ test "offset table direct parse and roundtrip" {
         size: 0x20 })
     rows.push(OffsetTableRow { fourcc: ['e', 'm', 'a', 'p'], reserved: 0, offset: 0xC0,
         size: 0x40 })
-    let encoded = unwrap(encode_offset_table(rows.view_of(), 0, false))?
+    let encoded = unwrap(OffsetTable.encode(rows.view_of(), 0, false))?
     let two_row_block_size: u64 = 48
     assert encoded.len() == two_row_block_size
     let written_data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
@@ -512,7 +510,6 @@ test "offset table direct parse and roundtrip" {
     assert decoded.rows[1].size == 0x40
 
     let empty = unwrap(read_table(data.view_of(), 0, data.len()))?
-    assert !empty.present
     assert empty.rows.len() == 0
 }
 
@@ -530,7 +527,6 @@ test "byte swapped offset table direct parse and roundtrip" {
     assert error_code_of(read_table_order(data.view_of(), TABLE_OFFSET, data.len(),
         false)) == .MalformedStructure
     let parsed = unwrap(read_table_order(data.view_of(), TABLE_OFFSET, data.len(), true))?
-    assert parsed.present
     assert parsed.version == OFFSET_TABLE_VERSION
     assert parsed.entry_size == OFFSET_TABLE_ENTRY_SIZE
     assert parsed.overflow_offset == OVERFLOW_HEADER_OFFSET
@@ -549,7 +545,7 @@ test "byte swapped offset table direct parse and roundtrip" {
     let rows = Vec.with_capacity<OffsetTableRow>(1)
     rows.push(OffsetTableRow { fourcc: ['e', 'm', 'a', 'p'], reserved: 0x1234, offset: 0xC0,
         size: 0x40 })
-    let encoded = unwrap(encode_offset_table(rows.view_of(), 0, true))?
+    let encoded = unwrap(OffsetTable.encode(rows.view_of(), 0, true))?
     let encoded_block_size = encoded.len()
     assert encoded_block_size == OFFSET_TABLE_FIXED_HEADER_SIZE + OFFSET_TABLE_ENTRY_SIZE.to_u64()
     let swapped_data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
@@ -577,7 +573,6 @@ test "offset table overflow chain" {
     data = write_table_row(data, OVERFLOW_HEADER_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
         ['t', 'e', 'x', 't'], 0, 0x40, 0x18, false)
     let table = unwrap(read_table(data.view_of(), TABLE_OFFSET, data.len()))?
-    assert table.present
     assert table.overflow_offset == OVERFLOW_HEADER_OFFSET
     assert table.end_offset == TABLE_OFFSET + OVERFLOW_HEADER_SIZE
     assert table.table_offsets.len() == 2
@@ -638,8 +633,8 @@ test "offset table rejections" {
         TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE + 16,
         ['i', 'm', 'a', 'p'], 0, 0x40, 0x10, false)
     let tight = libuasset.core.parse_limits.ParseLimits { max_section_entries: 1 }
-    assert error_code_of(read_offset_table(two_rows.view_of(), TABLE_OFFSET,
-        two_rows.len(), tight, 0, 0, false)) == .MalformedStructure
+    assert error_code_of(OffsetTable.read(two_rows.view_of(), OffsetTableReadOptions {
+        offset: TABLE_OFFSET, header_limit: two_rows.len(), limits: tight })) == .MalformedStructure
     let span_past_end = write_table_row(write_table_header(base_eighth, TABLE_OFFSET,
         OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 0, 32, false),
         TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE, ['n', 'm', 'a', 'p'], 0,
@@ -675,13 +670,11 @@ test "offset table physical range validation" {
     }
     let regions = Vec.with_capacity<(str, u64, u64)>(1)
     regions.push(("name table", PACKAGE_REGION_OFFSET, PACKAGE_REGION_END))
-    assert validate_offset_table_physical_ranges(table, bounds,
-        regions.view_of()).is_ok()
-    assert validate_offset_table_physical_ranges(OffsetTable {}, bounds,
-        regions.view_of()).is_ok()
+    assert table.validate_ranges(bounds, regions.view_of()).is_ok()
+    assert OffsetTable {}.validate_ranges(bounds, regions.view_of()).is_ok()
     let overlapping = Vec.with_capacity<(str, u64, u64)>(1)
     overlapping.push(("name table", TABLE_OFFSET + 8, TABLE_OFFSET + 24))
-    assert error_code_of(validate_offset_table_physical_ranges(table, bounds,
+    assert error_code_of(table.validate_ranges( bounds,
         overlapping.view_of())) == .MalformedStructure
     let summary_overlap = OffsetTableBounds {
         file_size: FILE_SIZE_BOUNDS,
@@ -689,7 +682,7 @@ test "offset table physical range validation" {
         trailer_start: TRAILER_START,
         summary_end: TABLE_OFFSET + 8,
     }
-    assert error_code_of(validate_offset_table_physical_ranges(table, summary_overlap,
+    assert error_code_of(table.validate_ranges( summary_overlap,
         regions.view_of())) == .MalformedStructure
     let trailer_overlap = OffsetTableBounds {
         file_size: FILE_SIZE_BOUNDS,
@@ -697,7 +690,7 @@ test "offset table physical range validation" {
         trailer_start: TABLE_OFFSET + 8,
         summary_end: 0,
     }
-    assert error_code_of(validate_offset_table_physical_ranges(table,
+    assert error_code_of(table.validate_ranges(
         trailer_overlap, regions.view_of())) == .MalformedStructure
     let end_tag_overlap = OffsetTableBounds {
         file_size: FILE_SIZE_BOUNDS,
@@ -705,7 +698,7 @@ test "offset table physical range validation" {
         trailer_start: TRAILER_START,
         summary_end: 0,
     }
-    assert error_code_of(validate_offset_table_physical_ranges(table,
+    assert error_code_of(table.validate_ranges(
         end_tag_overlap, regions.view_of())) == .MalformedStructure
     let exceeds_bounds = OffsetTableBounds {
         file_size: TABLE_OFFSET + 8,
@@ -713,6 +706,6 @@ test "offset table physical range validation" {
         trailer_start: 0,
         summary_end: 0,
     }
-    assert error_code_of(validate_offset_table_physical_ranges(table,
+    assert error_code_of(table.validate_ranges(
         exceeds_bounds, regions.view_of())) == .MalformedStructure
 }

@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package name/object lookups and canonical path resolution as Package methods,
+// mirroring src/package/package_lookup.cpp.
+
+namespace libuasset.package
+
+/// Classifies one raw package index against this package's table counts.
+pub fn Package.classify_reference(package: Package, raw_index: i32)
+    -> libuasset.package.paths.ReferenceClassification {
+    libuasset.package.paths.classify_reference(raw_index,
+        package.exports.len().to_i64(), package.imports.len().to_i64())
+}
+
+/// Resolves one package index to its canonical object path.
+pub fn Package.resolve_object_path(package: Package, raw_index: i32)
+    -> Result<str, libuasset.core.error.Error> {
+    libuasset.package.paths.resolve_object_path(package.names, package.imports,
+        package.exports, package.summary.package_name, raw_index)
+}
+
+/// Resolves one zero-based local export index to its canonical object path.
+pub fn Package.resolve_export_path(package: Package, export_index: u64)
+    -> Result<str, libuasset.core.error.Error> {
+    libuasset.package.paths.resolve_export_object_path(package.names, package.imports,
+        package.exports, package.summary.package_name, export_index)
+}
+
+/// Resolves one FName reference to its text.
+pub fn Package.resolve_name(package: Package, reference: libuasset.format.binary.NameRef)
+    -> Result<str, libuasset.core.error.Error> {
+    package.names.resolve_name(reference)
+}
+
+/// Returns one name table entry text by index.
+pub fn Package.name_at(package: Package, index: u64) -> Result<str, libuasset.core.error.Error> {
+    try {
+        if index >= package.names.len() {
+            fail malformed(ERROR_SECTION_NAME, "Name index is outside name table")
+        }
+        .Ok(package.names.entries()[index].name.clone())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Finds a name by exact comparison, preserving first index and total match count.
+pub fn Package.find_name(package: Package, name: str) -> LookupMatch {
+    let match_result = LookupMatch {}
+    for position in 0..package.names.len() {
+        if package.names.entries()[position].name == name {
+            if match_result.match_count == 0 {
+                match_result.index = position
+            }
+            match_result.match_count += 1
+        }
+    }
+    match_result.found = match_result.match_count > 0
+    match_result
+}
+
+/// Returns one import table entry by index.
+pub fn Package.import_at(package: Package, index: u64)
+    -> Result<libuasset.package.tables.ImportEntry, libuasset.core.error.Error> {
+    package.imports.get(index)
+}
+
+/// Returns one export table entry by index.
+pub fn Package.export_at(package: Package, index: u64)
+    -> Result<libuasset.package.tables.ExportEntry, libuasset.core.error.Error> {
+    package.exports.get(index)
+}
+
+/// Finds the first import or export whose resolved object name equals name exactly.
+pub fn Package.find_object_by_name(package: Package, name: str)
+    -> Result<LookupMatch, libuasset.core.error.Error> {
+    try {
+        let import_match = libuasset.package.paths.find_object_name_matches(
+            package.names, package.imports, package.exports, name)?
+        .Ok(LookupMatch {
+            found: import_match.match_count > 0,
+            is_export: import_match.is_export,
+            index: import_match.index,
+            match_count: import_match.match_count,
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Finds the first import or export whose canonical path equals path case-insensitively.
+pub fn Package.find_object_by_path(package: Package, path: str)
+    -> Result<LookupMatch, libuasset.core.error.Error> {
+    try {
+        let match_result = LookupMatch {}
+        let package_segment = package.summary.package_name.clone()
+        for position in 0..package.imports.len() {
+            let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
+            let resolved = libuasset.package.paths.resolve_object_path(package.names,
+                package.imports, package.exports, package_segment, raw_index)?
+            if libuasset.package.paths.object_paths_equal(resolved, path) {
+                if match_result.match_count == 0 {
+                    match_result.is_export = false
+                    match_result.index = position
+                }
+                match_result.match_count += 1
+            }
+        }
+        for position in 0..package.exports.len() {
+            let resolved = libuasset.package.paths.resolve_export_object_path(package.names,
+                package.imports, package.exports, package_segment, position)?
+            if libuasset.package.paths.object_paths_equal(resolved, path) {
+                if match_result.match_count == 0 {
+                    match_result.is_export = true
+                    match_result.index = position
+                }
+                match_result.match_count += 1
+            }
+        }
+        match_result.found = match_result.match_count > 0
+        .Ok(match_result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves object metadata for one import or export index.
+pub fn Package.object_metadata(package: Package, kind: ObjectKind, index: u64)
+    -> Result<ObjectMetadata, libuasset.core.error.Error> {
+    try {
+        let package_segment = package.summary.package_name.clone()
+        if kind == .Import {
+            if index >= package.imports.len() {
+                fail libuasset.core.error.Error.new(.InvalidArgument, "Import object index is out of range")
+            }
+            let entry = package.imports.entries()[index]
+            let name = package.names.resolve_name(entry.object_name)?
+            let raw_index = (-(index.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
+            let path = libuasset.package.paths.resolve_object_path(package.names,
+                package.imports, package.exports, package_segment, raw_index)?
+            let class_package = package.names.resolve_name(entry.class_package)?
+            let class_name = package.names.resolve_name(entry.class_name)?
+            let has_package = !package.names.is_none(entry.class_package) && !class_package.is_empty()
+            let has_name = !package.names.is_none(entry.class_name) && !class_name.is_empty()
+            let class_path = ""
+            if has_package && has_name {
+                class_path = "${class_package}${PATH_SEPARATOR}${class_name}"
+            }
+            return .Ok(ObjectMetadata { name, path, class_path })
+        }
+        if index >= package.exports.len() {
+            fail libuasset.core.error.Error.new(.InvalidArgument, "Export object index is out of range")
+        }
+        let entry = package.exports.entries()[index]
+        let name = package.names.resolve_name(entry.object_name)?
+        let path = libuasset.package.paths.resolve_export_object_path(package.names,
+            package.imports, package.exports, package_segment, index)?
+        let class_path = ""
+        if entry.class_index != 0 {
+            class_path = libuasset.package.paths.resolve_object_path(package.names,
+                package.imports, package.exports, package_segment, entry.class_index)?
+        }
+        .Ok(ObjectMetadata { name, path, class_path })
+    } catch {
+        error => .Err(error)
+    }
+}

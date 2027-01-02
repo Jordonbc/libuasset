@@ -238,7 +238,7 @@ pub fn check_split_segments(path_utf8: str) -> Result<(), libuasset.core.error.E
 }
 
 /// Rejects destination paths whose extension is not a standalone package target.
-priv fn classify_write_path(path_utf8: str) -> Result<(), libuasset.core.error.Error> {
+pub fn classify_write_path(path_utf8: str) -> Result<(), libuasset.core.error.Error> {
     match classify_package_path(path_utf8) {
         .Err(error) => .Err(error)
         .Ok(classification) => {
@@ -249,59 +249,5 @@ priv fn classify_write_path(path_utf8: str) -> Result<(), libuasset.core.error.E
             .Err(classification_error(.InvalidArgument,
                 "Package output path must name a .uasset or .umap file", path_utf8))
         }
-    }
-}
-
-/// Classifies a package file path, checks companion split segments, then reads and opens it.
-pub fn open_package_file_classified(path_utf8: str, move options: libuasset.package.OpenOptions)
-    -> Result<libuasset.package.Package, libuasset.core.error.Error> needs { std.sys.Fs } {
-    let source_name = if options.source_name.is_empty() {
-        path_utf8.clone()
-    } else {
-        options.source_name.clone()
-    }
-    match classify_package_path(path_utf8) {
-        .Err(error) => return .Err(error)
-        .Ok(_) => {}
-    }
-    match check_split_segments(path_utf8) {
-        .Err(error) => return .Err(error)
-        .Ok(_) => {}
-    }
-    let bytes = std.sys.Fs.read(path_utf8) catch {
-        std.sys.IoError { .. } => return .Err(libuasset.core.error.Error.with_section(
-            libuasset.core.error.Error.new(.Io, "${source_name}: Unable to open package file for reading"),
-            PACKAGE_FILE_SECTION))
-    }
-    let resolved = libuasset.package.OpenOptions {
-        verify_saved_hash: options.verify_saved_hash,
-        require_compatible_engine: options.require_compatible_engine,
-        validation_mode: options.validation_mode,
-        target_engine: options.target_engine,
-        limits: options.limits,
-        source_name,
-    }
-    libuasset.package.open_package_memory(bytes, resolved)
-}
-
-/// Reads and opens a package file with path classification and split-segment checks.
-pub fn read_package_file(path_utf8: str, move options: libuasset.package.OpenOptions)
-    -> Result<libuasset.package.Package, libuasset.core.error.Error> needs { std.sys.Fs } {
-    open_package_file_classified(path_utf8, options)
-}
-
-/// Serializes a package before atomically replacing the destination package file.
-pub fn write_package_file(path_utf8: str, package: libuasset.package.Package,
-    options: libuasset.package.WriteOptions) -> ()
-    needs { std.sys.Fs } fails { libuasset.core.error.Error } {
-    match classify_write_path(path_utf8) {
-        .Err(error) => fail error
-        .Ok(_) => {}
-    }
-    let bytes = libuasset.package.write_package_memory(package, options)?
-    std.sys.Fs.write(path_utf8, bytes) catch {
-        std.sys.IoError { .. } => fail libuasset.core.error.Error.with_section(
-            libuasset.core.error.Error.new(.Io, "${path_utf8}: Unable to write package file"),
-            PACKAGE_FILE_SECTION)
     }
 }

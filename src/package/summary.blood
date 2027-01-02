@@ -27,6 +27,9 @@ const ABSENT_SENTINEL: i32 = -1
 const PACKAGE_END_TAG_SIZE: u64 = 4
 const COUNT_OFFSET_PAIR_COUNT: u64 = 8
 const COUNT_OFFSET_PAIR_WIDTH: u64 = 2
+const LEGACY_COMPATIBLE_MAJOR: u16 = 4
+const LEGACY_COMPATIBLE_MINOR: u16 = 0
+const LEGACY_COMPATIBLE_PATCH: u16 = 0
 const GUID_WORD_BYTES: u64 = 4
 const MAX_COLLECTION_ENTRIES: i32 = 2_147_483_647
 
@@ -184,8 +187,22 @@ pub struct PackageSummary {
 }
 
 /// Returns package flags with transient editor bits masked off.
-pub fn PackageSummary.effective_package_flags(summary: PackageSummary) -> u32 {
+pub fn PackageSummary.effective_flags(summary: PackageSummary) -> u32 {
     summary.package_flags & ~PKG_TRANSIENT_MASK
+}
+
+/// Reconstructs the legacy 4.0.0 compatible engine version for pre-336 packages.
+pub fn PackageSummary.effective_compatible_engine_version(summary: PackageSummary)
+    -> libuasset.core.versioning.EngineVersion {
+    if !summary.has_compatible_with_engine_version && summary.has_legacy_engine_changelist &&
+        summary.engine_changelist != 0 {
+        return libuasset.core.versioning.EngineVersion.new(
+            LEGACY_COMPATIBLE_MAJOR,
+            LEGACY_COMPATIBLE_MINOR,
+            LEGACY_COMPATIBLE_PATCH,
+            summary.engine_changelist.to_u32(), "")
+    }
+    summary.compatible_with_engine_version.clone()
 }
 
 /// Returns true when PKG_FilterEditorOnly is set.
@@ -478,7 +495,7 @@ priv fn filter_fields_present(mut reader: libuasset.format.binary.Reader, minimu
 
 /// Reads and validates a package summary header starting at the package tag.
 /// Advances the reader to the end of the summary and applies its byte order.
-pub fn read_summary(mut reader: libuasset.format.binary.Reader) -> PackageSummary
+pub fn PackageSummary.read(mut reader: libuasset.format.binary.Reader) -> PackageSummary
     fails { libuasset.core.error.Error } {
     let summary = PackageSummary {
         custom_versions: libuasset.core.versioning.CustomVersionContainer.new(),
@@ -767,334 +784,10 @@ pub fn read_summary(mut reader: libuasset.format.binary.Reader) -> PackageSummar
     check_ceiling(reader, ceiling)?
     summary.summary_end_offset = reader.position()
 
-    validate_summary(summary, input_size)?
+    summary.validate(input_size)?
     summary
 }
 
-/// Writes an FEngineVersion (u16/u16/u16/u32 plus branch FString).
-priv fn write_engine_version(mut writer: libuasset.format.binary.Writer,
-    version: libuasset.core.versioning.EngineVersion)
-    -> () fails { libuasset.core.error.Error } {
-    writer.write_u16(version.major)
-    writer.write_u16(version.minor)
-    writer.write_u16(version.patch)
-    writer.write_u32(version.changelist)
-    writer.write_fstring(version.branch)?
-}
 
-/// Serializes the custom version container in legacy, tagged or optimized layout.
-priv fn write_custom_versions(mut writer: libuasset.format.binary.Writer,
-    container: libuasset.core.versioning.CustomVersionContainer, legacy: i32)
-    -> () fails { libuasset.core.error.Error } {
-    if legacy == LEGACY_NO_CUSTOM_VERSIONS {
-        return
-    }
-    if legacy > LEGACY_TAGGED_CUSTOM_VERSIONS {
-        fail libuasset.core.error.Error.new(.InvalidArgument,
-            "Cannot serialize custom versions for legacy version")
-    }
-    let sorted = container.sorted_entries()
-    if sorted.len() > MAX_COLLECTION_ENTRIES.to_u64() {
-        fail libuasset.core.error.Error.new(.InvalidArgument, "Too many custom version entries")
-    }
-    writer.write_i32(sorted.len().to_i32())
-    if legacy <= LEGACY_FIRST_GUID_ONLY_CUSTOM_VERSIONS {
-        for entry in sorted {
-            writer.write_guid(to_binary_guid(entry.key))
-            writer.write_i32(entry.version)
-        }
-        return
-    }
-    if legacy == LEGACY_TAGGED_CUSTOM_VERSIONS {
-        for entry in sorted {
-            if entry.key.a != 0 || entry.key.b != 0 || entry.key.c != 0 {
-                fail libuasset.core.error.Error.new(.InvalidArgument,
-                    "Legacy -2 custom versions require GUID key with zero A/B/C words")
-            }
-            writer.write_u32(entry.key.d)
-            writer.write_i32(entry.version)
-        }
-        return
-    }
-    for entry in sorted {
-        writer.write_guid(to_binary_guid(entry.key))
-        writer.write_i32(entry.version)
-        let friendly_name = if entry.has_friendly_name { entry.friendly_name } else { "" }
-        writer.write_fstring(friendly_name)?
-    }
-}
 
-/// Serializes a package summary header in the same field order and version
-/// gates as read_summary, mirroring the C++ write_package_summary layout.
-pub fn write_summary(mut writer: libuasset.format.binary.Writer, summary: PackageSummary)
-    -> () fails { libuasset.core.error.Error } {
-    writer.write_u32(libuasset.core.versioning.FILE_TAG)
 
-    let legacy = summary.versions.legacy_file_version
-    let raw_legacy = libuasset.core.versioning.pack_legacy_file_version(
-        legacy, summary.legacy_unpacked.offset_table_offset)?
-    writer.write_i32(raw_legacy)
-
-    if legacy != LEGACY_WITHOUT_UE3_FIELD {
-        writer.write_i32(summary.versions.legacy_ue3_version)
-    }
-    writer.write_i32(summary.versions.ue4)
-    if legacy <= LEGACY_FIRST_WITH_UE5_FIELD {
-        writer.write_i32(summary.versions.ue5)
-    }
-    writer.write_i32(summary.versions.licensee)
-
-    let saved_hash_gate = summary.versions.ue5 >= libuasset.core.versioning.UE5_PACKAGE_SAVED_HASH
-    if saved_hash_gate {
-        writer.write_bytes(summary.saved_hash)
-        writer.write_i32(summary.total_header_size)
-    }
-
-    write_custom_versions(mut writer, summary.custom_versions, legacy)?
-
-    if !saved_hash_gate {
-        writer.write_i32(summary.total_header_size)
-    }
-
-    writer.write_fstring(summary.package_name)?
-    writer.write_u32(summary.effective_package_flags())
-    writer.write_i32(summary.name_count)
-    writer.write_i32(summary.name_offset)
-    if summary.versions.ue5 >= UE5_ADD_SOFT_OBJECT_PATH_LIST {
-        writer.write_i32(summary.soft_object_paths_count)
-        writer.write_i32(summary.soft_object_paths_offset)
-    }
-
-    let omit_filtered_fields = summary.is_filter_editor_only()
-    if !omit_filtered_fields && summary.versions.ue4 >= UE4_LOCALIZATION_ID {
-        writer.write_fstring(summary.localization_id)?
-    }
-    if summary.versions.ue4 >= UE4_SERIALIZE_TEXT_IN_PACKAGES {
-        writer.write_i32(summary.gatherable_text_data_count)
-        writer.write_i32(summary.gatherable_text_data_offset)
-    }
-    writer.write_i32(summary.export_count)
-    writer.write_i32(summary.export_offset)
-    writer.write_i32(summary.import_count)
-    writer.write_i32(summary.import_offset)
-    if summary.versions.ue5 >= UE5_VERSE_CELLS {
-        writer.write_i32(summary.cell_export_count)
-        writer.write_i32(summary.cell_export_offset)
-        writer.write_i32(summary.cell_import_count)
-        writer.write_i32(summary.cell_import_offset)
-    }
-    if summary.versions.ue5 >= UE5_METADATA_SERIALIZATION_OFFSET {
-        writer.write_i32(summary.metadata_offset)
-    }
-    writer.write_i32(summary.depends_offset)
-    if summary.versions.ue4 >= UE4_SOFT_PACKAGE_REFERENCES {
-        writer.write_i32(summary.soft_package_references_count)
-        writer.write_i32(summary.soft_package_references_offset)
-    }
-    if summary.versions.ue4 >= UE4_SEARCHABLE_NAMES {
-        writer.write_i32(summary.searchable_names_offset)
-    }
-    writer.write_i32(summary.thumbnail_table_offset)
-    if summary.versions.ue5 >= UE5_IMPORT_TYPE_HIERARCHIES {
-        writer.write_i32(summary.import_type_hierarchies_count)
-        writer.write_i32(summary.import_type_hierarchies_offset)
-    }
-
-    if !saved_hash_gate {
-        writer.write_guid(summary.legacy_guid)
-    }
-    if !omit_filtered_fields && summary.versions.ue4 >= UE4_PACKAGE_OWNER {
-        writer.write_guid(summary.persistent_guid)
-        if summary.versions.ue4 < UE4_NON_OUTER_PACKAGE_IMPORT {
-            writer.write_guid(summary.owner_persistent_guid)
-        }
-    }
-
-    if summary.generations.len() > MAX_COLLECTION_ENTRIES.to_u64() {
-        fail libuasset.core.error.Error.new(.InvalidArgument, "Too many generation records")
-    }
-    writer.write_i32(summary.generations.len().to_i32())
-    for generation in summary.generations {
-        writer.write_i32(generation.export_count)
-        writer.write_i32(generation.name_count)
-    }
-
-    if summary.versions.ue4 >= libuasset.core.versioning.UE4_ENGINE_VERSION_OBJECT {
-        let saved_version = if summary.has_raw_saved_by_engine_version {
-            summary.raw_saved_by_engine_version.clone()
-        } else {
-            summary.saved_by_engine_version.clone()
-        }
-        write_engine_version(mut writer, saved_version)?
-        if summary.versions.ue4 >= libuasset.core.versioning.UE4_COMPATIBLE_ENGINE_VERSION {
-            let compatible_version = if summary.has_raw_compatible_with_engine_version {
-                summary.raw_compatible_with_engine_version.clone()
-            } else {
-                summary.compatible_with_engine_version.clone()
-            }
-            write_engine_version(mut writer, compatible_version)?
-        }
-    } else {
-        writer.write_i32(summary.engine_changelist)
-    }
-
-    writer.write_u32(summary.compression_flags)
-    // Non-empty legacy compressed chunks are unsupported for serialization.
-    writer.write_i32(0)
-    writer.write_u32(summary.package_source)
-    if summary.additional_packages_to_cook.len() > MAX_COLLECTION_ENTRIES.to_u64() {
-        fail libuasset.core.error.Error.new(.InvalidArgument,
-            "Too many AdditionalPackagesToCook entries")
-    }
-    writer.write_i32(summary.additional_packages_to_cook.len().to_i32())
-    for package_entry in summary.additional_packages_to_cook {
-        writer.write_fstring(package_entry)?
-    }
-
-    if legacy > LEGACY_WITHOUT_TEXTURE_ALLOCATIONS {
-        writer.write_i32(summary.num_texture_allocations)
-    }
-    writer.write_i32(summary.asset_registry_data_offset)
-    writer.write_i64(summary.bulk_data_start_offset)
-    if summary.versions.ue4 >= libuasset.core.versioning.UE4_WORLD_LEVEL_INFO {
-        writer.write_i32(summary.world_tile_info_data_offset)
-    }
-    if summary.versions.ue4 >= UE4_CHUNK_IDS_ARRAY {
-        if summary.chunk_ids.len() > MAX_COLLECTION_ENTRIES.to_u64() {
-            fail libuasset.core.error.Error.new(.InvalidArgument, "Too many ChunkIDs")
-        }
-        writer.write_i32(summary.chunk_ids.len().to_i32())
-        for chunk_id in summary.chunk_ids {
-            writer.write_i32(chunk_id)
-        }
-    } else if summary.versions.ue4 >= UE4_ADDED_CHUNK_ID {
-        let legacy_chunk_id = if summary.has_legacy_chunk_id {
-            summary.legacy_chunk_id
-        } else {
-            0
-        }
-        writer.write_i32(legacy_chunk_id)
-    }
-    if summary.versions.ue4 >= UE4_PRELOAD_DEPENDENCIES {
-        writer.write_i32(summary.preload_dependency_count)
-        writer.write_i32(summary.preload_dependency_offset)
-    }
-    if summary.versions.ue5 >= UE5_NAMES_REFERENCED {
-        writer.write_i32(summary.names_referenced_from_export_data_count)
-    }
-    if summary.versions.ue5 >= UE5_PAYLOAD_TOC {
-        writer.write_i64(summary.payload_toc_offset)
-    }
-    if summary.versions.ue5 >= UE5_DATA_RESOURCES {
-        writer.write_i32(summary.data_resource_offset)
-    }
-}
-
-/// Header section offsets checked against the summary end and header size.
-priv fn validate_header_offset(summary: PackageSummary, offset: i32, field: str)
-    -> () fails { libuasset.core.error.Error } {
-    if offset < 0 {
-        fail malformed("Negative ${field}")
-    }
-    if offset == 0 {
-        return
-    }
-    let value = offset.to_u64()
-    if value < summary.summary_end_offset ||
-        value > summary.total_header_size.to_u64() {
-        fail malformed("${field} is outside the header section bounds")
-    }
-}
-
-/// Structural and unsupported-input validation at package open.
-priv fn validate_summary(summary: PackageSummary, file_size: u64)
-    -> () fails { libuasset.core.error.Error } {
-    if summary.summary_end_offset > file_size ||
-        summary.total_header_size < 0 ||
-        summary.total_header_size.to_u64() > file_size ||
-        summary.summary_end_offset > summary.total_header_size.to_u64() {
-        fail malformed("TotalHeaderSize is outside file size or before summary end")
-    }
-
-    let forbidden = summary.package_flags & PKG_FORBIDDEN_MASK
-    if forbidden != 0 {
-        fail libuasset.core.error.Error.new(flag_error_code(summary.package_flags),
-            "PackageFlags contains unsupported cooked or unversioned flags")
-    }
-
-    if summary.compression_flags != 0 || summary.compressed_chunks.len() > 0 {
-        fail libuasset.core.error.Error.new(.UnsupportedCompression,
-            "Legacy package-level compression flags or compressed chunks are unsupported")
-    }
-    if summary.cell_export_count != 0 || summary.cell_import_count != 0 {
-        fail libuasset.core.error.Error.new(.UnsupportedOperation,
-            "Non-empty Verse cell import/export tables are unsupported")
-    }
-    if summary.data_resource_offset < ABSENT_SENTINEL {
-        fail malformed("DataResourceOffset is below the -1 absent sentinel")
-    }
-    if summary.data_resource_offset >= 0 {
-        fail libuasset.core.error.Error.new(.UnsupportedCooked,
-            "DataResourceOffset is non-negative (cooked-only data resource table)")
-    }
-
-    if summary.name_count < 0 || summary.export_count < 0 || summary.import_count < 0 ||
-        summary.soft_object_paths_count < 0 || summary.gatherable_text_data_count < 0 ||
-        summary.soft_package_references_count < 0 || summary.import_type_hierarchies_count < 0 ||
-        summary.cell_export_count < 0 || summary.cell_import_count < 0 ||
-        summary.names_referenced_from_export_data_count < 0 ||
-        summary.names_referenced_from_export_data_count > summary.name_count ||
-        summary.preload_dependency_count < ABSENT_SENTINEL {
-        fail malformed("Summary contains an out-of-range table count")
-    }
-    let pairs: Vec<i32> = [
-        summary.name_count, summary.name_offset,
-        summary.soft_object_paths_count, summary.soft_object_paths_offset,
-        summary.gatherable_text_data_count, summary.gatherable_text_data_offset,
-        summary.export_count, summary.export_offset,
-        summary.import_count, summary.import_offset,
-        summary.soft_package_references_count, summary.soft_package_references_offset,
-        summary.import_type_hierarchies_count, summary.import_type_hierarchies_offset,
-        summary.preload_dependency_count, summary.preload_dependency_offset,
-    ]
-    for pair_index in 0..COUNT_OFFSET_PAIR_COUNT {
-        let count_index = pair_index * COUNT_OFFSET_PAIR_WIDTH
-        if pairs[count_index] > 0 && pairs[count_index + 1] == 0 {
-            fail malformed("Positive summary table count has a zero offset")
-        }
-    }
-
-    if summary.bulk_data_start_offset < 0 ||
-        summary.bulk_data_start_offset.to_u64() > file_size ||
-        (summary.bulk_data_start_offset != 0 &&
-         summary.bulk_data_start_offset.to_u64() < summary.total_header_size.to_u64()) {
-        fail malformed("BulkDataStartOffset is outside file bounds or precedes header end")
-    }
-    let offsets: Vec<i32> = [
-        summary.name_offset, summary.soft_object_paths_offset,
-        summary.gatherable_text_data_offset, summary.export_offset, summary.import_offset,
-        summary.cell_export_offset, summary.cell_import_offset, summary.metadata_offset,
-        summary.depends_offset, summary.soft_package_references_offset,
-        summary.searchable_names_offset, summary.thumbnail_table_offset,
-        summary.import_type_hierarchies_offset, summary.asset_registry_data_offset,
-        summary.world_tile_info_data_offset,
-    ]
-    for offset_index in 0..offsets.len() {
-        validate_header_offset(summary, offsets[offset_index], "HeaderOffset")?
-    }
-    if summary.preload_dependency_count > 0 {
-        validate_header_offset(summary, summary.preload_dependency_offset,
-            "PreloadDependencyOffset")?
-    }
-    if summary.payload_toc_offset > 0 {
-        let trailer = summary.payload_toc_offset.to_u64()
-        let minimum = summary.total_header_size.to_u64() + PACKAGE_END_TAG_SIZE
-        if trailer > file_size || trailer < minimum {
-            fail malformed("PayloadTocOffset is outside file bounds or overlaps the header")
-        }
-    }
-    if summary.has_saved_hash &&
-        summary.saved_hash_offset + SAVED_HASH_SIZE > summary.total_header_size.to_u64() {
-        fail malformed("SavedHash field lies outside header")
-    }
-}

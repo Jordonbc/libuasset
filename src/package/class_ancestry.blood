@@ -166,7 +166,7 @@ pub fn resolve_class_ancestry(package: libuasset.package.Package, class_ref: i32
         if !valid_base_class_path(base_class_path) {
             fail invalid_argument_error("Base class path is not canonical")
         }
-        let classification = libuasset.package.classify_reference(package, class_ref)
+        let classification = package.classify_reference(class_ref)
         if !classification.valid || classification.kind == .Null {
             fail invalid_argument_error("Starting class reference is invalid")
         }
@@ -258,7 +258,7 @@ pub fn classify_class_node(package: libuasset.package.Package,
     entry: libuasset.package.tables.ExportEntry)
     -> Result<bool, libuasset.core.error.Error> {
     try {
-        let classified = libuasset.package.classify_reference(package, entry.class_index)
+        let classified = package.classify_reference(entry.class_index)
         if !classified.valid {
             fail reference_error("Export class index is out of range")
         }
@@ -438,7 +438,7 @@ pub fn resolve_export_chain(package: libuasset.package.Package, start_export: u6
             return matched
         }
         let table_super = entry.super_index
-        let super_classified = libuasset.package.classify_reference(package, table_super)
+        let super_classified = package.classify_reference(table_super)
         if !super_classified.valid {
             return result_with(.Unresolved, .MalformedReference, depth, current)
         }

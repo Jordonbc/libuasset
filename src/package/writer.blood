@@ -74,7 +74,7 @@ pub fn encode_summary_with_updated_layout(
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
-        libuasset.package.summary.write_summary(mut writer, summary)?
+        libuasset.package.summary.PackageSummary.write(mut writer, summary)?
         .Ok(writer.take_bytes().into_vec())
     } catch {
         error => .Err(error)
@@ -93,19 +93,19 @@ priv fn validate_canonical_supported(package: libuasset.package.Package,
         if summary.versions.ue5 < MIN_UE5_VERSION_WITH_TRAILER {
             fail unsupported_error("Package version predates PayloadTocOffset")
         }
-        if package.has_trailer {
-            let trailer = package.trailer
-            if trailer.version != EMPTY_TRAILER_VERSION || trailer.num_payloads != 0 ||
-                trailer.payloads_data_length != 0 ||
-                trailer.header_length.to_u64() != EMPTY_TRAILER_HEADER_SIZE ||
-                trailer.trailer_length != EMPTY_TRAILER_LENGTH {
+        let trailer = package.trailer()
+        if trailer is .Some(info) {
+            if info.version != EMPTY_TRAILER_VERSION || info.num_payloads != 0 ||
+                info.payloads_data_length != 0 ||
+                info.header_length.to_u64() != EMPTY_TRAILER_HEADER_SIZE ||
+                info.trailer_length != EMPTY_TRAILER_LENGTH {
                 fail unsupported_error(
                     "Canonical writer preserves only empty version-2 package trailers")
             }
             if summary.payload_toc_offset <= 0 ||
-                summary.payload_toc_offset.to_u64() != trailer.offset {
+                summary.payload_toc_offset.to_u64() != info.offset {
                 fail preservation_error("Summary PayloadTocOffset disagrees with trailer offset",
-                    trailer.offset)
+                    info.offset)
             }
         } else if summary.payload_toc_offset > 0 {
             fail unsupported_error("Canonical writer refuses an unparsed package trailer")
@@ -195,31 +195,31 @@ priv fn collect_gaps(ranges: Vec<ByteRange>, lower_bound: u64, upper_bound: u64,
 /// Rejects unknown nonzero bytes in the original header gaps or tail gaps.
 priv fn check_unknown_gaps(package: libuasset.package.Package)
     -> () fails { libuasset.core.error.Error } {
-    let original = package.original_bytes.view_of()
+    let original = package.bytes()
     if package.summary.total_header_size < 0 {
         fail preservation_error("TotalHeaderSize is negative", 0)
     }
     let header_size = package.summary.total_header_size.to_u64()
-    if header_size > package.file_size || package.file_size > original.len() {
+    if header_size > package.file_size() || package.file_size() > original.len() {
         fail preservation_error("Header bounds exceed the loaded package buffer", 0)
     }
-    if package.summary_end_offset > header_size {
-        fail preservation_error("Summary end exceeds TotalHeaderSize", package.summary_end_offset)
+    if package.summary_end_offset() > header_size {
+        fail preservation_error("Summary end exceeds TotalHeaderSize", package.summary_end_offset())
     }
     let header_ranges: Vec<ByteRange> = []
-    if package.summary_end_offset > 0 {
-        header_ranges.push(ByteRange { start: 0, end: package.summary_end_offset })
+    if package.summary_end_offset() > 0 {
+        header_ranges.push(ByteRange { start: 0, end: package.summary_end_offset() })
     }
-    add_known_range(mut header_ranges, package.name_range_start, package.name_range_end,
-        header_size, "name table")?
-    add_known_range(mut header_ranges, package.import_range_start, package.import_range_end,
-        header_size, "import table")?
-    add_known_range(mut header_ranges, package.export_range_start, package.export_range_end,
-        header_size, "export table")?
+    let name_range = package.name_range()
+    add_known_range(mut header_ranges, name_range.0, name_range.1, header_size, "name table")?
+    let import_range = package.import_range()
+    add_known_range(mut header_ranges, import_range.0, import_range.1, header_size, "import table")?
+    let export_range = package.export_range()
+    add_known_range(mut header_ranges, export_range.0, export_range.1, header_size, "export table")?
     collect_gaps(header_ranges, 0, header_size, "header gap", original)?
 
-    let end_tag_offset = package.end_tag_offset
-    if header_size > end_tag_offset || end_tag_offset > package.file_size {
+    let end_tag_offset = package.end_tag_offset()
+    if header_size > end_tag_offset || end_tag_offset > package.file_size() {
         fail preservation_error("Original tail layout is invalid", header_size)
     }
     let tail_ranges: Vec<ByteRange> = []
@@ -246,8 +246,8 @@ priv fn encode_names(package: libuasset.package.Package, byte_swapped: bool)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
-        libuasset.package.tables.write_name_table(mut writer, package.names.entries(),
-            package.summary.versions.ue4)?
+        package.names.write(mut writer, libuasset.package.tables.TableVersions {
+            ue4: package.summary.versions.ue4, ue5: package.summary.versions.ue5 })?
         .Ok(writer.take_bytes().into_vec())
     } catch {
         error => .Err(error)
@@ -258,8 +258,8 @@ priv fn encode_names(package: libuasset.package.Package, byte_swapped: bool)
 priv fn encode_imports(package: libuasset.package.Package, byte_swapped: bool)
     -> Vec<u8> {
     let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
-    libuasset.package.tables.write_import_table(mut writer, package.imports.entries(),
-        package.summary.versions.ue4, package.summary.versions.ue5)
+    package.imports.write(mut writer, libuasset.package.tables.TableVersions {
+        ue4: package.summary.versions.ue4, ue5: package.summary.versions.ue5 })
     writer.take_bytes().into_vec()
 }
 
@@ -268,38 +268,12 @@ priv fn encode_exports(entries: [libuasset.package.tables.ExportEntry], ue4_vers
     ue5_version: i32, byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
-        libuasset.package.tables.write_export_table(mut writer, entries, ue4_version,
-            ue5_version)?
+        libuasset.package.tables.ExportTable.write_entries(mut writer, entries,
+            libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: ue5_version })?
         .Ok(writer.take_bytes().into_vec())
     } catch {
         error => .Err(error)
     }
-}
-
-/// Serializes a loaded package into a fresh canonical layout.
-pub fn write_package_canonical(package: libuasset.package.Package,
-    options: libuasset.package.WriteOptions)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    write_canonical_layout(package, options, false, false)
-}
-
-/// Serializes a simple canonical package with an empty version-2 trailer
-/// appended after the end tag. Existing empty version-2 trailers are re-emitted;
-/// nonempty trailers are refused rather than silently dropped.
-pub fn write_package_canonical_with_empty_trailer(package: libuasset.package.Package,
-    options: libuasset.package.WriteOptions)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    write_canonical_layout(package, options, true, false)
-}
-
-/// Serializes a simple stock UE 5.9 canonical package with a primary SPOT
-/// offset table placed at align4(summary end), before the name table. The
-/// table offset is packed into LegacyFileVersion; existing offset tables and
-/// package trailers are refused.
-pub fn write_package_canonical_with_primary_offset_table(package: libuasset.package.Package,
-    options: libuasset.package.WriteOptions)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    write_canonical_layout(package, options, false, true)
 }
 
 /// Validates that the source package can have a canonical primary offset table
@@ -308,7 +282,7 @@ pub fn write_package_canonical_with_primary_offset_table(package: libuasset.pack
 priv fn validate_primary_offset_table_source(package: libuasset.package.Package)
     -> () fails { libuasset.core.error.Error } {
     let summary = package.summary.clone()
-    if package.has_trailer || summary.payload_toc_offset > 0 {
+    if package.trailer is .Some(_) || summary.payload_toc_offset > 0 {
         fail preservation_error("Primary offset table requires a package without a trailer", 0)
     }
     if summary.versions.legacy_file_version != libuasset.core.versioning.CURRENT_LEGACY ||
@@ -321,7 +295,7 @@ priv fn validate_primary_offset_table_source(package: libuasset.package.Package)
         fail unsupported_error(
             "Primary offset table requires a package without cooked, filtered or unversioned flags")
     }
-    if package.has_offset_table || summary.legacy_unpacked.offset_table_offset != 0 ||
+    if package.offset_table is .Some(_) || summary.legacy_unpacked.offset_table_offset != 0 ||
         summary.legacy_unpacked.had_packed_offset {
         fail preservation_error("Primary offset table cannot replace an existing offset table", 0)
     }
@@ -349,17 +323,17 @@ priv fn add_offset_table_row(mut rows: Vec<libuasset.package.trailer.OffsetTable
     })
 }
 
-/// Shared canonical layout builder, optionally appending an empty v2 trailer
-/// and/or emitting a primary offset table.
-priv fn write_canonical_layout(package: libuasset.package.Package,
-    options: libuasset.package.WriteOptions, emit_empty_trailer: bool,
-    emit_primary_offset_table: bool)
+/// Shared canonical layout builder selecting trailer/offset-table treatment by enum.
+pub fn write_canonical_layout(package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions, layout: libuasset.package.CanonicalLayout)
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-        if !package.loaded_from_source {
+        let emit_empty_trailer = layout == .EmptyTrailer
+        let emit_primary_offset_table = layout == .PrimaryOffsetTable
+        if !package.loaded_from_source() {
             fail preservation_error("Canonical serialization requires a loaded package", 0)
         }
-        if package.original_bytes.len() != package.file_size {
+        if package.bytes().len() != package.file_size() {
             fail preservation_error("Loaded package buffer length does not match its file size", 0)
         }
         if emit_primary_offset_table {
@@ -368,7 +342,7 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
         validate_canonical_supported(package, emit_empty_trailer)?
         check_unknown_gaps(package)?
 
-        let byte_swapped = package.byte_swapped
+        let byte_swapped = package.is_byte_swapped()
         let summary = package.summary.clone()
         let ue4_version = summary.versions.ue4
         let ue5_version = summary.versions.ue5
@@ -441,7 +415,7 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
         let export_count_i32 = checked_i32(package.exports.len(), "ExportCount")?
 
         // Serialize export payloads sequentially immediately after the header.
-        let original = package.original_bytes.view_of()
+        let original = package.bytes()
         let payload_sources: Vec<ByteRange> = []
         let updated_exports: Vec<libuasset.package.tables.ExportEntry> = []
         let payload_cursor = header_size
@@ -515,7 +489,7 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
             updated_summary.legacy_unpacked.had_packed_offset = true
         }
         let table_bytes = if emit_primary_offset_table {
-            libuasset.package.trailer.encode_offset_table(table_rows.view_of(), 0, byte_swapped)?
+            libuasset.package.trailer.OffsetTable.encode(table_rows.view_of(), 0, byte_swapped)?
         } else {
             let none: Vec<u8> = []
             none
@@ -582,7 +556,7 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
             // shortcut: swapped-trailer self-verification awaits core's LE-only end-tag check.
             let entries: Vec<libuasset.package.trailer.TrailerLookupEntry> = []
             let payload: Vec<u8> = []
-            libuasset.package.trailer.encode_package_trailer(EMPTY_TRAILER_VERSION,
+            libuasset.package.trailer.PackageTrailerInfo.encode(EMPTY_TRAILER_VERSION,
                 entries.view_of(), payload.view_of(), byte_swapped)?
         } else {
             let none: Vec<u8> = []
@@ -618,22 +592,24 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
                 // shortcut: core reads the final end tag little-endian; verify the
                 // swapped summary and offset table codecs directly until then.
                 let reader = libuasset.format.binary.Reader.from_vec(output.clone())
-                let parsed = libuasset.package.summary.read_summary(mut reader)?
+                let parsed = libuasset.package.summary.PackageSummary.read(mut reader)?
                 if emit_primary_offset_table {
-                    let table = libuasset.package.trailer.read_offset_table(
+                    let table = libuasset.package.trailer.OffsetTable.read(
                         output.view_of(),
-                        parsed.legacy_unpacked.offset_table_offset.to_u64(),
-                        parsed.total_header_size.to_u64(),
-                        libuasset.core.parse_limits.ParseLimits.new(), 0,
-                        parsed.summary_end_offset, byte_swapped)?
+                        libuasset.package.trailer.OffsetTableReadOptions {
+                            offset: parsed.legacy_unpacked.offset_table_offset.to_u64(),
+                            header_limit: parsed.total_header_size.to_u64(),
+                            overflow_lower_limit: parsed.summary_end_offset,
+                            byte_swapped,
+                        })?
                     let regions: Vec<(str, u64, u64)> = [
                         ("name table", name_offset, import_offset),
                         ("import table", import_offset, export_offset),
                         ("export table", export_offset, header_size),
                         ("export payload", header_size, exports_end),
                     ]
-                    libuasset.package.trailer.validate_offset_table_physical_ranges(
-                        table, libuasset.package.trailer.OffsetTableBounds {
+                    table.validate_ranges(
+                        libuasset.package.trailer.OffsetTableBounds {
                             file_size: output.len(),
                             end_tag_offset: exports_end,
                             trailer_start: 0,
@@ -647,27 +623,28 @@ priv fn write_canonical_layout(package: libuasset.package.Package,
                     }
                 }
             } else {
-                let reopened = match libuasset.package.open_package_memory(output.clone(),
-                    libuasset.package.OpenOptions {
-                        verify_saved_hash: options.verify_saved_hash,
-                        validation_mode: package.validation_mode,
-                        source_name: package.source_name.clone(),
-                    }) {
-                    .Ok(reopened_package) => reopened_package
-                    .Err(error) => fail libuasset.core.error.Error.with_section(
+                let reopened = try {
+                    libuasset.package.Package.open_memory(output.clone(),
+                        libuasset.package.OpenOptions {
+                            verify_saved_hash: options.verify_saved_hash,
+                            validation_mode: package.validation_mode(),
+                            source_name: package.source_name(),
+                        })?
+                } catch {
+                    libuasset.core.error.Error { message, .. } => fail libuasset.core.error.Error.with_section(
                         libuasset.core.error.Error.new(.Internal,
-                            "Canonical package failed self-validation: ${error.message}"),
+                            "Canonical package failed self-validation: ${message}"),
                         ERROR_SECTION)
                 }
-                if reopened.file_size != output.len() {
+                if reopened.file_size() != output.len() {
                     fail libuasset.core.error.Error.with_section(
                         libuasset.core.error.Error.new(.Internal,
                             "Canonical package size changed during self-verification"),
                         ERROR_SECTION)
                 }
                 if emit_primary_offset_table &&
-                    (!reopened.has_offset_table ||
-                     reopened.summary.legacy_unpacked.offset_table_offset !=
+                    (reopened.offset_table() is .None ||
+                     reopened.summary_view().legacy_unpacked.offset_table_offset !=
                         table_offset.to_i64()) {
                     fail libuasset.core.error.Error.with_section(
                         libuasset.core.error.Error.new(.Internal,

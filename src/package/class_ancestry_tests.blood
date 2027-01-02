@@ -186,19 +186,19 @@ priv fn build_package(move exports: Vec<ExportSpec>, package_name: str)
         let name_entries = fixture_names()
         let import_entries = fixture_imports()
         let names_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, name_entries.view_of(),
+            libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
         let names_size = names_writer.len()
 
         let summary_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_writer,
+        libuasset.package.summary.PackageSummary.write(mut summary_writer,
             libuasset.package.summary.PackageSummary { package_name: package_name.clone() })?
         let summary_size = summary_writer.len()
 
         let import_writer = libuasset.format.binary.Writer.new()
         for import_entry in import_entries {
-            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
-                UE4_CURRENT, UE5_CURRENT)
+            libuasset.package.tables.ImportEntry.write(mut import_writer, import_entry,
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })
         }
         let import_size = import_writer.len()
         let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
@@ -220,7 +220,7 @@ priv fn build_package(move exports: Vec<ExportSpec>, package_name: str)
             names_referenced_from_export_data_count: name_entries.len().to_i32(),
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         out.write_bytes(names_writer.view())
         out.write_bytes(import_writer.view())
         for index in 0..exports.len() {
@@ -236,12 +236,12 @@ priv fn build_package(move exports: Vec<ExportSpec>, package_name: str)
                 script_serialization_end_offset: 0,
             }
             let export_writer = libuasset.format.binary.Writer.new()
-            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
-                UE5_CURRENT)?
+            libuasset.package.tables.ExportEntry.write(mut export_writer, entry,
+                libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
             out.write_bytes(export_writer.view())
         }
         out.write_u32(PACKAGE_FILE_TAG)
-        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        .Ok(libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?)
     } catch {
         error => .Err(error)

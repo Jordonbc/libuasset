@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package file open/write entry points exposed as Package methods, using the
+// path-classification and split-segment checks in libuasset.package.file.
+
+namespace libuasset.package
+
+const ERROR_SECTION_PACKAGE_FILE: str = "package-file"
+
+/// Classifies a package file path, checks companion split segments, then reads and opens it.
+pub fn Package.open_file(path_utf8: str, move options: OpenOptions)
+    -> Result<Package, libuasset.core.error.Error> needs { std.sys.Fs } {
+    let source_name = if options.source_name.is_empty() {
+        path_utf8.clone()
+    } else {
+        options.source_name.clone()
+    }
+    let _classification = libuasset.package.file.classify_package_path(path_utf8)?
+    libuasset.package.file.check_split_segments(path_utf8)?
+    let bytes = std.sys.Fs.read(path_utf8) catch {
+        std.sys.IoError { .. } => return .Err(libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.Io,
+                "${source_name}: Unable to open package file for reading"),
+            ERROR_SECTION_PACKAGE_FILE))
+    }
+    let resolved = OpenOptions {
+        verify_saved_hash: options.verify_saved_hash,
+        require_compatible_engine: options.require_compatible_engine,
+        validation_mode: options.validation_mode,
+        target_engine: options.target_engine,
+        limits: options.limits,
+        source_name,
+    }
+    Package.open_memory(bytes, resolved)
+}
+
+/// Serializes a package before atomically replacing the destination package file.
+pub fn Package.write_file(package: Package, path_utf8: str, options: WriteOptions) -> ()
+    needs { std.sys.Fs } fails { libuasset.core.error.Error } {
+    libuasset.package.file.classify_write_path(path_utf8)?
+    let bytes = package.write_memory(options)?
+    std.sys.Fs.write(path_utf8, bytes) catch {
+        std.sys.IoError { .. } => fail libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.Io, "${path_utf8}: Unable to write package file"),
+            ERROR_SECTION_PACKAGE_FILE)
+    }
+}

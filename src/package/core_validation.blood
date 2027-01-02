@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package structural, range and object-graph validation, split from core.blood
+// to stay within the per-file line budget.
+
+namespace libuasset.package
+
+/// Validates header offsets and summary coherence against package bounds.
+priv fn validate_structure(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let header_size = package.header_limit
+    let end_tag_offset = package.end_tag_offset
+    let file_size = package.file_size
+    if header_size > end_tag_offset {
+        fail malformed(ERROR_SECTION_BOUNDS, "TotalHeaderSize exceeds package data end")
+    }
+    if end_tag_offset > file_size {
+        fail malformed(ERROR_SECTION_BOUNDS, "Package data end exceeds file size")
+    }
+    if package.summary_end_offset > header_size || header_size > file_size {
+        fail malformed(ERROR_SECTION_BOUNDS, "Summary end or header size is outside file bounds")
+    }
+    if package.summary.bulk_data_start_offset != 0 {
+        let bulk_start = package.summary.bulk_data_start_offset.to_u64()
+        if bulk_start < header_size || bulk_start > end_tag_offset {
+            fail malformed(ERROR_SECTION_BOUNDS,
+                "BulkDataStartOffset is inconsistent with the package layout")
+        }
+    }
+    validate_summary_ranges(package)?
+    validate_trailer_ranges(package)?
+    ()
+}
+
+/// Validates the decoded package trailer against the package end tag and header.
+priv fn validate_trailer_ranges(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let trailer = match package.trailer {
+        .None => return,
+        .Some(info) => info,
+    }
+    if trailer.offset < package.header_limit ||
+        trailer.offset < package.end_tag_offset + PACKAGE_END_TAG_SIZE {
+        fail malformed(ERROR_SECTION_TRAILER,
+            "Package trailer offset overlaps the header or end tag")
+    }
+    if trailer.trailer_length > package.file_size ||
+        trailer.offset > package.file_size - trailer.trailer_length {
+        fail malformed(ERROR_SECTION_TRAILER, "Package trailer length exceeds file bounds")
+    }
+    ()
+}
+
+/// Validates offset table physical ranges against known package regions.
+priv fn validate_offset_table_ranges(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let table = match package.offset_table {
+        .None => return,
+        .Some(found) => found,
+    }
+    let bounds = libuasset.package.trailer.OffsetTableBounds {
+        file_size: package.file_size,
+        end_tag_offset: package.end_tag_offset,
+        trailer_start: if package.trailer is .Some(info) { info.offset } else { 0 },
+        summary_end: package.summary_end_offset,
+    }
+    let regions: Vec<(str, u64, u64)> = []
+    let name_start = package.summary.name_offset.to_u64()
+    let name_end = package.names.end_offset()
+    if name_end > name_start {
+        regions.push(("name table", name_start, name_end))
+    }
+    let import_start = package.summary.import_offset.to_u64()
+    let import_end = package.imports.end_offset()
+    if import_end > import_start {
+        regions.push(("import table", import_start, import_end))
+    }
+    let export_start = package.summary.export_offset.to_u64()
+    let export_end = package.exports.end_offset()
+    if export_end > export_start {
+        regions.push(("export table", export_start, export_end))
+    }
+    let entries = package.exports.entries()
+    for export_index in 0..entries.len() {
+        let entry = entries[export_index]
+        if entry.serial_offset < 0 || entry.serial_size <= 0 {
+            continue
+        }
+        let start = entry.serial_offset.to_u64()
+        let end = start + entry.serial_size.to_u64()
+        if end >= start {
+            regions.push(("export payload", start, end))
+        }
+    }
+    table.validate_ranges(bounds, regions.view_of())?
+    ()
+}
+
+/// Validates summary section locators against the header limit.
+priv fn validate_summary_ranges(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let summary = package.summary.clone()
+    let header_limit = package.header_limit
+    let offsets: [i32; 15] = [
+        summary.name_offset, summary.soft_object_paths_offset,
+        summary.gatherable_text_data_offset, summary.export_offset, summary.import_offset,
+        summary.cell_export_offset, summary.cell_import_offset, summary.metadata_offset,
+        summary.depends_offset, summary.soft_package_references_offset,
+        summary.searchable_names_offset, summary.thumbnail_table_offset,
+        summary.import_type_hierarchies_offset, summary.asset_registry_data_offset,
+        summary.world_tile_info_data_offset,
+    ]
+    for position in 0..offsets.len() {
+        let offset = offsets[position]
+        if offset < 0 || (offset > 0 && offset.to_u64() > header_limit) {
+            fail malformed(ERROR_SECTION_SUMMARY, "Header offset is outside header bounds")
+        }
+    }
+    if summary.preload_dependency_count > 0 {
+        let preload_offset = summary.preload_dependency_offset
+        if preload_offset < 0 || preload_offset.to_u64() > header_limit {
+            fail malformed(ERROR_SECTION_SUMMARY, "PreloadDependencyOffset is outside header bounds")
+        }
+    }
+    ()
+}
+
+/// One export payload range for overlap checks.
+@derive(Copy, Eq)
+priv struct PayloadRange {
+    pub start: u64 = 0
+    pub end: u64 = 0
+    pub index: u64 = 0
+}
+
+/// Validates export payload bounds, header separation, script spans and overlaps.
+priv fn validate_export_payloads(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let header_size = package.header_limit
+    let data_end = package.end_tag_offset
+    let bulk_start = if package.summary.bulk_data_start_offset > 0 {
+        package.summary.bulk_data_start_offset.to_u64()
+    } else {
+        0
+    }
+    let stores_script_offsets =
+        package.summary.versions.ue5_at_least(libuasset.core.versioning.UE5_IMPORT_TYPE_HIERARCHIES)
+    let ranges: Vec<PayloadRange> = []
+    let entries = package.exports.entries()
+    for position in 0..entries.len() {
+        let entry = entries[position]
+        if entry.serial_size < 0 || entry.serial_offset < 0 {
+            fail malformed(ERROR_SECTION_EXPORT, "Export serial size/offset is negative")
+        }
+        let start = entry.serial_offset.to_u64()
+        let size = entry.serial_size.to_u64()
+        if start < header_size {
+            fail malformed(ERROR_SECTION_EXPORT, "Export payload overlaps the package header")
+        }
+        if start > data_end || size > data_end - start {
+            fail malformed(ERROR_SECTION_EXPORT, "Export payload exceeds package bounds")
+        }
+        let end = start + size
+        if bulk_start != 0 && end > bulk_start {
+            fail malformed(ERROR_SECTION_EXPORT, "Export payload overlaps the bulk data region")
+        }
+        if stores_script_offsets {
+            let script_start = entry.script_serialization_start_offset
+            let script_end = entry.script_serialization_end_offset
+            if script_start < 0 || script_end < script_start || script_end > entry.serial_size {
+                fail malformed(ERROR_SECTION_EXPORT, "Export script offsets are out of range")
+            }
+        }
+        if size > 0 {
+            ranges.push(PayloadRange { start, end, index: position })
+        }
+    }
+    ranges.sort_by { (left_range: PayloadRange, right_range: PayloadRange) -> Ordering =>
+        if left_range.start != right_range.start {
+            left_range.start.cmp(right_range.start)
+        } else {
+            left_range.end.cmp(right_range.end)
+        } }
+    let max_end = 0
+    for range in ranges {
+        if range.start < max_end {
+            fail malformed(ERROR_SECTION_EXPORT, "Export payloads overlap")
+        }
+        max_end = range.end
+    }
+    ()
+}
+
+/// Validates table, FName and package-index references plus outer chains.
+priv fn validate_object_graph(package: Package)
+    -> () fails { libuasset.core.error.Error } {
+    let export_count = package.exports.len().to_i64()
+    let import_count = package.imports.len().to_i64()
+    let names = package.names
+    let has_import_package_name = package.summary.versions.ue4 >= IMPORT_PACKAGE_NAME_GATE
+    for import_entry in package.imports.entries() {
+        validate_name_ref(names, import_entry.class_package)?
+        validate_name_ref(names, import_entry.class_name)?
+        validate_name_ref(names, import_entry.object_name)?
+        if has_import_package_name {
+            validate_name_ref(names, import_entry.package_name)?
+        }
+        validate_outer_index(import_entry.outer_index, export_count, import_count, "import OuterIndex")?
+    }
+    for export_entry in package.exports.entries() {
+        validate_name_ref(names, export_entry.object_name)?
+        validate_outer_index(export_entry.class_index, export_count, import_count, "export ClassIndex")?
+        validate_outer_index(export_entry.super_index, export_count, import_count, "export SuperIndex")?
+        validate_outer_index(export_entry.template_index, export_count, import_count, "export TemplateIndex")?
+        validate_outer_index(export_entry.outer_index, export_count, import_count, "export OuterIndex")?
+    }
+    for position in 0..package.imports.len() {
+        let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
+        validate_outer_chain(package, raw_index)?
+    }
+    for position in 0..package.exports.len() {
+        let raw_index = (position.to_i64() + EXPORT_INDEX_BASE).to_i32()
+        validate_outer_chain(package, raw_index)?
+    }
+    ()
+}
+
+/// Validates one FName reference against the name table.
+priv fn validate_name_ref(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> () fails { libuasset.core.error.Error } {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        fail malformed(ERROR_SECTION_NAME, "FName index is outside name table")
+    }
+    ()
+}
+
+/// Validates one package index against the import and export table counts.
+priv fn validate_outer_index(raw_index: i32, export_count: i64, import_count: i64, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    if raw_index == 0 {
+        return
+    }
+    if raw_index > 0 {
+        if raw_index.to_i64() > export_count {
+            fail malformed(ERROR_SECTION_GRAPH, "$field package index is out of range")
+        }
+        return
+    }
+    let import_index = -(raw_index.to_i64()) - IMPORT_INDEX_BIAS
+    if import_index >= import_count {
+        fail malformed(ERROR_SECTION_GRAPH, "$field package index is out of range")
+    }
+    ()
+}
+
+/// Walks an outer chain detecting invalid indices and cycles.
+priv fn validate_outer_chain(package: Package, start_index: i32)
+    -> () fails { libuasset.core.error.Error } {
+    let visited: Vec<str> = []
+    let current = start_index
+    while current != 0 {
+        if visited.len() >= MAX_OUTER_WALK_DEPTH {
+            fail malformed(ERROR_SECTION_GRAPH, "Outer chain exceeds supported depth")
+        }
+        let classification = libuasset.package.paths.classify_reference(current,
+            package.exports.len().to_i64(), package.imports.len().to_i64())
+        if !classification.valid {
+            fail malformed(ERROR_SECTION_GRAPH, "Outer chain contains an out-of-range package index")
+        }
+        let node = if classification.kind == .Export {
+            "${OUTER_NODE_EXPORT_MARKER}${classification.resolved_index.to_u64()}"
+        } else {
+            "${OUTER_NODE_IMPORT_MARKER}${classification.resolved_index.to_u64()}"
+        }
+        if visited.contains(node.clone()) {
+            fail malformed(ERROR_SECTION_GRAPH, "Invalid or cyclic outer chain")
+        }
+        visited.push(node)
+        if classification.kind == .Export {
+            current = package.exports.entries()[classification.resolved_index.to_u64()].outer_index
+        } else {
+            current = package.imports.entries()[classification.resolved_index.to_u64()].outer_index
+        }
+    }
+    ()
+}

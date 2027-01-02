@@ -29,9 +29,6 @@ const ERROR_SECTION_BOUNDS: str = "package-bounds"
 const ERROR_SECTION_EXPORT: str = "export-table"
 const ERROR_SECTION_GRAPH: str = "object-reference"
 const ERROR_SECTION_NAME: str = "name-table"
-const LEGACY_COMPATIBLE_MAJOR: u16 = 4
-const LEGACY_COMPATIBLE_MINOR: u16 = 0
-const LEGACY_COMPATIBLE_PATCH: u16 = 0
 
 /// Severity of one non-fatal package diagnostic.
 @derive(Copy, Eq, Show)
@@ -141,12 +138,35 @@ pub enum ObjectKind {
 
 /// Parsed, validated package retaining the original bytes for preservation.
 pub struct Package {
+    priv original_bytes: Vec<u8> = []
+    priv summary: libuasset.package.summary.PackageSummary =
+        libuasset.package.summary.PackageSummary {}
+    priv names: libuasset.package.tables.NameTable
+    priv imports: libuasset.package.tables.ImportTable
+    priv exports: libuasset.package.tables.ExportTable
+    priv byte_swapped: bool = false
+    priv loaded_from_source: bool = false
+    priv summary_end_offset: u64 = 0
+    priv header_limit: u64 = 0
+    priv file_size: u64 = 0
+    priv end_tag_offset: u64 = 0
+    priv payload_toc_offset: i64 = 0
+    priv trailer: Option<libuasset.package.trailer.PackageTrailerInfo> = .None
+    priv offset_table: Option<libuasset.package.trailer.OffsetTable> = .None
+    priv diagnostics: Vec<Diagnostic> = []
+    priv source_name: str = ""
+    priv validation_mode: ValidationMode = .Lenient
+    priv saved_hash_verified: bool = false
+}
+
+/// Parsed components of a Package for deliberate construction and editing.
+pub struct PackageParts {
     pub original_bytes: Vec<u8> = []
     pub summary: libuasset.package.summary.PackageSummary =
         libuasset.package.summary.PackageSummary {}
-    pub names: libuasset.package.tables.NameTable
-    pub imports: libuasset.package.tables.ImportTable
-    pub exports: libuasset.package.tables.ExportTable
+    pub names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable.new()
+    pub imports: libuasset.package.tables.ImportTable = libuasset.package.tables.ImportTable.new()
+    pub exports: libuasset.package.tables.ExportTable = libuasset.package.tables.ExportTable.new()
     pub byte_swapped: bool = false
     pub loaded_from_source: bool = false
     pub summary_end_offset: u64 = 0
@@ -154,22 +174,12 @@ pub struct Package {
     pub file_size: u64 = 0
     pub end_tag_offset: u64 = 0
     pub payload_toc_offset: i64 = 0
-    pub has_trailer: bool = false
-    pub trailer: libuasset.package.trailer.PackageTrailerInfo =
-        libuasset.package.trailer.PackageTrailerInfo {}
-    pub has_offset_table: bool = false
-    pub offset_table: libuasset.package.trailer.OffsetTable =
-        libuasset.package.trailer.OffsetTable {}
+    pub trailer: Option<libuasset.package.trailer.PackageTrailerInfo> = .None
+    pub offset_table: Option<libuasset.package.trailer.OffsetTable> = .None
     pub diagnostics: Vec<Diagnostic> = []
     pub source_name: str = ""
     pub validation_mode: ValidationMode = .Lenient
     pub saved_hash_verified: bool = false
-    pub name_range_start: u64 = 0
-    pub name_range_end: u64 = 0
-    pub import_range_start: u64 = 0
-    pub import_range_end: u64 = 0
-    pub export_range_start: u64 = 0
-    pub export_range_end: u64 = 0
 }
 
 /// Builds a malformed-structure error with section and optional offset.
@@ -194,11 +204,14 @@ priv fn add_source_context(error: libuasset.core.error.Error, source_name: str)
     }
 }
 
-/// Returns a copy of the error with an offset attached when one is provided.
-priv fn with_context(error: libuasset.core.error.Error, section: str, offset: u64, use_offset: bool)
+/// Attaches section/offset context to a failure when absent.
+priv fn contextualize(error: libuasset.core.error.Error, section: str, offset: u64)
     -> libuasset.core.error.Error {
-    let with_section = libuasset.core.error.Error.with_section(error, section)
-    if use_offset { libuasset.core.error.Error.with_offset(with_section, offset) } else { with_section }
+    if !error.section.is_empty() {
+        return error.clone()
+    }
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(error, section), offset)
 }
 
 /// True when every byte of the SavedHash field is zero.
@@ -217,7 +230,7 @@ const BYTE_32_SHIFT_3: u32 = 24
 const U32_BYTE_COUNT: u64 = 4
 
 /// Reads a little-endian uint32 from four raw bytes.
-priv fn read_u32_le_at(bytes: Vec<u8>) -> Result<u32, libuasset.core.error.Error> {
+priv fn read_u32_le_at(bytes: [u8]) -> Result<u32, libuasset.core.error.Error> {
     try {
         if bytes.len() < U32_BYTE_COUNT {
             fail malformed(ERROR_SECTION_END_TAG, "end tag is truncated")
@@ -243,66 +256,14 @@ priv fn describe_engine_version(version: libuasset.core.versioning.EngineVersion
     text
 }
 
-/// Reconstructs the legacy 4.0.0 compatible engine version for pre-336 packages.
-priv fn effective_compatible_engine_version(summary: libuasset.package.summary.PackageSummary)
-    -> libuasset.core.versioning.EngineVersion {
-    if !summary.has_compatible_with_engine_version && summary.has_legacy_engine_changelist &&
-        summary.engine_changelist != 0 {
-        return libuasset.core.versioning.EngineVersion.new(
-            LEGACY_COMPATIBLE_MAJOR, LEGACY_COMPATIBLE_MINOR, LEGACY_COMPATIBLE_PATCH,
-            summary.engine_changelist.to_u32(), "")
-    }
-    summary.compatible_with_engine_version.clone()
-}
-
-/// Returns an empty name table using the public table reader.
-priv fn empty_name_table() -> libuasset.package.tables.NameTable
-    fails { libuasset.core.error.Error } {
-    let reader = libuasset.format.binary.Reader.from_bytes([])
-    match libuasset.package.tables.read_name_table(mut reader, 0, 0,
-        libuasset.core.versioning.CURRENT_UE4, 0) {
-        .Ok(table) => table
-        .Err(error) => fail error
-    }
-}
-
-/// Returns an empty import table using the public table reader.
-priv fn empty_import_table(names: libuasset.package.tables.NameTable)
-    -> libuasset.package.tables.ImportTable fails { libuasset.core.error.Error } {
-    let reader = libuasset.format.binary.Reader.from_bytes([])
-    match libuasset.package.tables.read_import_table(mut reader, 0, 0,
-        libuasset.core.versioning.CURRENT_UE4, libuasset.core.versioning.CURRENT_UE5,
-        0, names, 0) {
-        .Ok(table) => table
-        .Err(error) => fail error
-    }
-}
-
-/// Returns an empty export table using the public table reader.
-priv fn empty_export_table(names: libuasset.package.tables.NameTable)
-    -> libuasset.package.tables.ExportTable fails { libuasset.core.error.Error } {
-    let reader = libuasset.format.binary.Reader.from_bytes([])
-    match libuasset.package.tables.read_export_table(mut reader, 0, 0,
-        libuasset.core.versioning.CURRENT_UE4, libuasset.core.versioning.CURRENT_UE5,
-        0, names, 0, 0) {
-        .Ok(table) => table
-        .Err(error) => fail error
-    }
-}
-
 /// Builds a fresh package with all parsed ranges cleared.
-priv fn empty_package(move bytes: Vec<u8>) -> Package
-    fails { libuasset.core.error.Error } {
-    let names = empty_name_table()?
-    let imports = empty_import_table(names)?
-    let exports = empty_export_table(names)?
-    let package = Package {
+priv fn empty_package(move bytes: Vec<u8>) -> Package {
+    Package {
         original_bytes: bytes,
-        names,
-        imports,
-        exports,
+        names: libuasset.package.tables.NameTable.new(),
+        imports: libuasset.package.tables.ImportTable.new(),
+        exports: libuasset.package.tables.ExportTable.new(),
     }
-    package
 }
 
 /// Reads the summary and locates the end tag, validating bounds and compatibility.
@@ -312,7 +273,7 @@ priv fn parse_prefix(move package: Package, options: OpenOptions) -> Package
     let saved_input_size = reader.size()
     assert saved_input_size >= MINIMUM_PACKAGE_SIZE
 
-    let summary = libuasset.package.summary.read_summary(mut reader)?
+    let summary = libuasset.package.summary.PackageSummary.read(mut reader)?
     package.byte_swapped = summary.byte_swapped
     package.summary_end_offset = summary.summary_end_offset
     package.header_limit = summary.total_header_size.to_u64()
@@ -337,13 +298,13 @@ priv fn parse_prefix(move package: Package, options: OpenOptions) -> Package
                 "Ordinary package end tag precedes trailer but has invalid value")
         }
         let trailer_bytes = package.original_bytes.view_of()
-        let trailer_info = match libuasset.package.trailer.read_package_trailer(
-            trailer_bytes, trailer_offset, package.byte_swapped, options.limits) {
-            .Ok(info) => info
-            .Err(error) => fail error
-        }
-        package.trailer = trailer_info
-        package.has_trailer = package.trailer.present
+        let trailer_info = libuasset.package.trailer.PackageTrailerInfo.read(trailer_bytes,
+            libuasset.package.trailer.TrailerReadOptions {
+                offset: trailer_offset,
+                byte_swapped: package.byte_swapped,
+                limits: options.limits.clone(),
+            })?
+        package.trailer = .Some(trailer_info)
     } else {
         if saved_input_size < PACKAGE_END_TAG_SIZE {
             fail malformed(ERROR_SECTION_END_TAG, "Package has no end tag")
@@ -375,18 +336,20 @@ priv fn parse_prefix(move package: Package, options: OpenOptions) -> Package
                     ERROR_SECTION_OFFSET_TABLE), table_offset)
         }
         let table_bytes = package.original_bytes.view_of()
-        let table = match libuasset.package.trailer.read_offset_table(
-            table_bytes, table_offset, package.header_limit, options.limits,
-            package.end_tag_offset, summary.summary_end_offset, package.byte_swapped) {
-            .Ok(parsed) => parsed
-            .Err(error) => fail error
-        }
-        package.offset_table = table
-        package.has_offset_table = package.offset_table.present
+        let table = libuasset.package.trailer.OffsetTable.read(table_bytes,
+            libuasset.package.trailer.OffsetTableReadOptions {
+                offset: table_offset,
+                header_limit: package.header_limit,
+                overflow_limit: package.end_tag_offset,
+                overflow_lower_limit: summary.summary_end_offset,
+                byte_swapped: package.byte_swapped,
+                limits: options.limits.clone(),
+            })?
+        package.offset_table = .Some(table)
     }
 
     if options.require_compatible_engine {
-        let compatible_version = effective_compatible_engine_version(summary)
+        let compatible_version = summary.effective_compatible_engine_version()
         if !libuasset.core.versioning.engine_version_is_compatible(
             compatible_version, options.target_engine) {
             let compatible_text = describe_engine_version(compatible_version)
@@ -417,45 +380,52 @@ priv fn load_core_tables(move package: Package) -> Package
     let reader = libuasset.format.binary.Reader.from_vec(package.original_bytes.clone())
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
 
-    let names_result = match libuasset.package.tables.read_name_table(mut reader,
-        summary.name_count.to_i64(), summary.name_offset.to_u64(), ue4_version, header_limit) {
+    let versions = libuasset.package.tables.TableVersions { ue4: ue4_version, ue5: ue5_version }
+    let names_result = match libuasset.package.tables.NameTable.read(mut reader,
+        libuasset.package.tables.NameTableReadOptions {
+            count: summary.name_count,
+            offset: summary.name_offset.to_u64(),
+            versions,
+            header_limit,
+        }) {
         .Ok(table) => table
         .Err(error) => fail contextualize(error, "name-table", summary.name_offset.to_u64())
     }
-    let name_end = names_result.end_offset
     package.names = names_result
-    package.name_range_start = summary.name_offset.to_u64()
-    package.name_range_end = name_end
 
-    let imports_result = match libuasset.package.tables.read_import_table(mut reader,
-        summary.import_count.to_i64(), summary.import_offset.to_u64(),
-        ue4_version, ue5_version, header_limit, package.names,
-        summary.export_count.to_i64()) {
+    let imports_result = match libuasset.package.tables.ImportTable.read(mut reader,
+        libuasset.package.tables.ImportTableReadOptions {
+            count: summary.import_count,
+            offset: summary.import_offset.to_u64(),
+            versions,
+            header_limit,
+            names: package.names.clone(),
+        }) {
         .Ok(table) => table
         .Err(error) => fail contextualize(error, "import-table", summary.import_offset.to_u64())
     }
-    let import_end = imports_result.end_offset
     package.imports = imports_result
-    package.import_range_start = summary.import_offset.to_u64()
-    package.import_range_end = import_end
 
-    let exports_result = match libuasset.package.tables.read_export_table(mut reader,
-        summary.export_count.to_i64(), summary.export_offset.to_u64(),
-        ue4_version, ue5_version, header_limit, package.names,
-        summary.import_count.to_i64(), package.file_size) {
+    let exports_result = match libuasset.package.tables.ExportTable.read(mut reader,
+        libuasset.package.tables.ExportTableReadOptions {
+            count: summary.export_count,
+            offset: summary.export_offset.to_u64(),
+            versions,
+            header_limit,
+            names: package.names.clone(),
+            import_count: summary.import_count.to_i64(),
+            file_size: package.file_size,
+        }) {
         .Ok(table) => table
         .Err(error) => fail contextualize(error, "export-table", summary.export_offset.to_u64())
     }
-    let export_end = exports_result.end_offset
     package.exports = exports_result
-    package.export_range_start = summary.export_offset.to_u64()
-    package.export_range_end = export_end
 
     package
 }
 
 /// Opens and validates a package from an owned byte buffer.
-pub fn open_package_memory(move data: Vec<u8>, options: OpenOptions)
+pub fn Package.open_memory(move data: Vec<u8>, options: OpenOptions)
     -> Result<Package, libuasset.core.error.Error> {
     try {
         if data.len() < MINIMUM_PACKAGE_SIZE {
@@ -464,7 +434,7 @@ pub fn open_package_memory(move data: Vec<u8>, options: OpenOptions)
                     "Package is shorter than the advisory 32-byte minimum"),
                 ERROR_SECTION_SUMMARY)
         }
-        let package = empty_package(data)?
+        let package = empty_package(data)
         package.source_name = options.source_name.clone()
         package.validation_mode = options.validation_mode
         package.loaded_from_source = true
@@ -477,24 +447,247 @@ pub fn open_package_memory(move data: Vec<u8>, options: OpenOptions)
     }
 }
 
-/// Attaches section/offset context to a failure when absent.
-priv fn contextualize(error: libuasset.core.error.Error, section: str, offset: u64)
-    -> libuasset.core.error.Error {
-    if !error.section.is_empty() {
-        return error.clone()
-    }
-    libuasset.core.error.Error.with_offset(
-        libuasset.core.error.Error.with_section(error, section), offset)
-}
-
 /// Opens and validates a package from a borrowed byte slice.
-pub fn open_package_bytes(data: [u8], options: OpenOptions)
+pub fn Package.open_bytes(data: [u8], options: OpenOptions)
     -> Result<Package, libuasset.core.error.Error> {
     let owned = Vec.with_capacity<u8>(data.len())
     for byte_value in data {
         owned.push(byte_value)
     }
-    open_package_memory(owned, options)
+    Package.open_memory(owned, options)
+}
+
+/// Validates an already parsed package without modifying it.
+pub fn Package.validate(package: Package, verify_saved_hash: bool)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        validate_structure(package)?
+        validate_export_payloads(package)?
+        validate_offset_table_ranges(package)?
+        validate_object_graph(package)?
+        let _verified = saved_hash_check_result(package, verify_saved_hash)?
+        .Ok(())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Borrows the original loaded package bytes.
+pub fn Package.bytes(package: Package) -> [u8] {
+    package.original_bytes.view_of()
+}
+
+/// Returns the parsed summary header.
+pub fn Package.summary_view(package: Package) -> libuasset.package.summary.PackageSummary {
+    package.summary.clone()
+}
+
+/// Borrows the parsed name table entries.
+pub fn Package.names_view(package: Package) -> [libuasset.package.tables.NameEntry] {
+    package.names.entries()
+}
+
+/// Borrows the parsed import table entries.
+pub fn Package.imports_view(package: Package) -> [libuasset.package.tables.ImportEntry] {
+    package.imports.entries()
+}
+
+/// Borrows the parsed export table entries.
+pub fn Package.exports_view(package: Package) -> [libuasset.package.tables.ExportEntry] {
+    package.exports.entries()
+}
+
+/// Borrows the non-fatal package diagnostics.
+pub fn Package.diagnostics_view(package: Package) -> [Diagnostic] {
+    package.diagnostics.view_of()
+}
+
+/// Borrows the decoded package trailer when present.
+pub fn Package.trailer(package: Package)
+    -> Option<libuasset.package.trailer.PackageTrailerInfo> {
+    match package.trailer {
+        .None => .None,
+        .Some(info) => .Some(info.clone()),
+    }
+}
+
+/// Borrows the decoded legacy offset table when present.
+pub fn Package.offset_table(package: Package)
+    -> Option<libuasset.package.trailer.OffsetTable> {
+    match package.offset_table {
+        .None => .None,
+        .Some(table) => .Some(table.clone()),
+    }
+}
+
+/// True when the package was decoded with swapped multi-byte fields.
+pub fn Package.is_byte_swapped(package: Package) -> bool {
+    package.byte_swapped
+}
+
+/// True when the package was loaded from source bytes.
+pub fn Package.loaded_from_source(package: Package) -> bool {
+    package.loaded_from_source
+}
+
+/// Total header size derived from the summary.
+pub fn Package.header_size(package: Package) -> u64 {
+    package.header_limit
+}
+
+/// Offset where the summary header ends.
+pub fn Package.summary_end_offset(package: Package) -> u64 {
+    package.summary_end_offset
+}
+
+/// Offset of the package end tag.
+pub fn Package.end_tag_offset(package: Package) -> u64 {
+    package.end_tag_offset
+}
+
+/// Size of the loaded package in bytes.
+pub fn Package.file_size(package: Package) -> u64 {
+    package.file_size
+}
+
+/// Payload TOC offset from the summary (-1 when absent).
+pub fn Package.payload_toc_offset(package: Package) -> i64 {
+    package.payload_toc_offset
+}
+
+/// Diagnostic source name supplied at open.
+pub fn Package.source_name(package: Package) -> str {
+    package.source_name.clone()
+}
+
+/// Validation mode used when the package was opened.
+pub fn Package.validation_mode(package: Package) -> ValidationMode {
+    package.validation_mode
+}
+
+/// True when the stored SavedHash was verified during open.
+pub fn Package.saved_hash_verified(package: Package) -> bool {
+    package.saved_hash_verified
+}
+
+/// Computes the half-open name table byte range from summary and table end.
+pub fn Package.name_range(package: Package) -> (u64, u64) {
+    (package.summary.name_offset.to_u64(), package.names.end_offset())
+}
+
+/// Computes the half-open import table byte range from summary and table end.
+pub fn Package.import_range(package: Package) -> (u64, u64) {
+    (package.summary.import_offset.to_u64(), package.imports.end_offset())
+}
+
+/// Computes the half-open export table byte range from summary and table end.
+pub fn Package.export_range(package: Package) -> (u64, u64) {
+    (package.summary.export_offset.to_u64(), package.exports.end_offset())
+}
+
+/// Returns the stored package name.
+pub fn Package.package_name(package: Package) -> str {
+    package.summary.package_name.clone()
+}
+
+/// Returns the stored package flags.
+pub fn Package.package_flags(package: Package) -> u32 {
+    package.summary.package_flags
+}
+
+/// Returns package flags with transient editor bits masked off.
+pub fn Package.effective_flags(package: Package) -> u32 {
+    package.summary.effective_flags()
+}
+
+/// Returns the number of names in the name table.
+pub fn Package.name_count(package: Package) -> u64 {
+    package.names.len()
+}
+
+/// Returns the number of imports in the import table.
+pub fn Package.import_count(package: Package) -> u64 {
+    package.imports.len()
+}
+
+/// Returns the number of exports in the export table.
+pub fn Package.export_count(package: Package) -> u64 {
+    package.exports.len()
+}
+
+/// Validates that the package bytes round-trip through the byte-preserving writer.
+pub fn Package.write_memory(package: Package, options: WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if options.verify_after_write {
+            let reopened = Package.open_memory(package.original_bytes.clone(),
+                OpenOptions {
+                    verify_saved_hash: options.verify_saved_hash,
+                    validation_mode: package.validation_mode,
+                    source_name: package.source_name.clone(),
+                })?
+            if reopened.file_size != package.file_size {
+                fail libuasset.core.error.Error.new(.Internal,
+                    "written package size changed during self-verification")
+            }
+        }
+        .Ok(package.original_bytes.clone())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Organizes serialization as an explicit request.
+pub struct WriteRequest {
+    pub options: WriteOptions = WriteOptions {}
+}
+
+/// Constructs a package from parsed components; preserves caller-supplied invariants.
+pub fn Package.from_parts(move parts: PackageParts) -> Package {
+    Package {
+        original_bytes: parts.original_bytes,
+        summary: parts.summary,
+        names: parts.names,
+        imports: parts.imports,
+        exports: parts.exports,
+        byte_swapped: parts.byte_swapped,
+        loaded_from_source: parts.loaded_from_source,
+        summary_end_offset: parts.summary_end_offset,
+        header_limit: parts.header_limit,
+        file_size: parts.file_size,
+        end_tag_offset: parts.end_tag_offset,
+        payload_toc_offset: parts.payload_toc_offset,
+        trailer: parts.trailer,
+        offset_table: parts.offset_table,
+        diagnostics: parts.diagnostics,
+        source_name: parts.source_name,
+        validation_mode: parts.validation_mode,
+        saved_hash_verified: parts.saved_hash_verified,
+    }
+}
+
+/// Moves the package's parsed state into an explicit parts record for editing.
+pub fn Package.into_parts(move package: Package) -> PackageParts {
+    PackageParts {
+        original_bytes: package.original_bytes,
+        summary: package.summary,
+        names: package.names,
+        imports: package.imports,
+        exports: package.exports,
+        byte_swapped: package.byte_swapped,
+        loaded_from_source: package.loaded_from_source,
+        summary_end_offset: package.summary_end_offset,
+        header_limit: package.header_limit,
+        file_size: package.file_size,
+        end_tag_offset: package.end_tag_offset,
+        payload_toc_offset: package.payload_toc_offset,
+        trailer: package.trailer,
+        offset_table: package.offset_table,
+        diagnostics: package.diagnostics,
+        source_name: package.source_name,
+        validation_mode: package.validation_mode,
+        saved_hash_verified: package.saved_hash_verified,
+    }
 }
 
 /// Validates the stored SavedHash when requested, returning whether it was verified.
@@ -525,27 +718,12 @@ priv fn saved_hash_check_result(package: Package, verify_saved_hash: bool) -> bo
     false
 }
 
-/// Validates an already parsed package without modifying it.
-pub fn validate_package(package: Package, verify_saved_hash: bool)
-    -> Result<(), libuasset.core.error.Error> {
-    try {
-        validate_package_structure(package)?
-        validate_export_ranges(package)?
-        validate_offset_table_ranges(package)?
-        validate_object_graph(package)?
-        let _verified = saved_hash_check_result(package, verify_saved_hash)?
-        .Ok(())
-    } catch {
-        error => .Err(error)
-    }
-}
-
 /// Validates the package structure, object graph and export ranges, then
 /// verifies the SavedHash when requested, returning the annotated package.
 priv fn validate_package_loaded(move package: Package, options: OpenOptions)
     -> Package fails { libuasset.core.error.Error } {
-    validate_package_structure(package)?
-    validate_export_ranges(package)?
+    validate_structure(package)?
+    validate_export_payloads(package)?
     validate_offset_table_ranges(package)?
     validate_object_graph(package)?
     let verified = saved_hash_check_result(package, options.verify_saved_hash)?
@@ -562,524 +740,4 @@ priv fn validate_package_loaded(move package: Package, options: OpenOptions)
     package
 }
 
-/// Validates header offsets and summary coherence against package bounds.
-priv fn validate_package_structure(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    let header_size = package.header_limit
-    let end_tag_offset = package.end_tag_offset
-    let file_size = package.file_size
-    if header_size > end_tag_offset {
-        fail malformed(ERROR_SECTION_BOUNDS, "TotalHeaderSize exceeds package data end")
-    }
-    if end_tag_offset > file_size {
-        fail malformed(ERROR_SECTION_BOUNDS, "Package data end exceeds file size")
-    }
-    if package.summary_end_offset > header_size || header_size > file_size {
-        fail malformed(ERROR_SECTION_BOUNDS, "Summary end or header size is outside file bounds")
-    }
-    if package.summary.bulk_data_start_offset != 0 {
-        let bulk_start = package.summary.bulk_data_start_offset.to_u64()
-        if bulk_start < header_size || bulk_start > end_tag_offset {
-            fail malformed(ERROR_SECTION_BOUNDS,
-                "BulkDataStartOffset is inconsistent with the package layout")
-        }
-    }
-    validate_summary_ranges(package)?
-    validate_trailer_ranges(package)?
-    ()
-}
 
-/// Validates the decoded package trailer against the package end tag and header.
-priv fn validate_trailer_ranges(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    if !package.has_trailer {
-        return
-    }
-    let trailer = package.trailer.clone()
-    if trailer.offset < package.header_limit ||
-        trailer.offset < package.end_tag_offset + PACKAGE_END_TAG_SIZE {
-        fail malformed(ERROR_SECTION_TRAILER,
-            "Package trailer offset overlaps the header or end tag")
-    }
-    if trailer.trailer_length > package.file_size ||
-        trailer.offset > package.file_size - trailer.trailer_length {
-        fail malformed(ERROR_SECTION_TRAILER, "Package trailer length exceeds file bounds")
-    }
-    ()
-}
-
-/// Validates offset table physical ranges against known package regions.
-priv fn validate_offset_table_ranges(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    if !package.has_offset_table {
-        return
-    }
-    let bounds = libuasset.package.trailer.OffsetTableBounds {
-        file_size: package.file_size,
-        end_tag_offset: package.end_tag_offset,
-        trailer_start: if package.has_trailer { package.trailer.offset } else { 0 },
-        summary_end: package.summary_end_offset,
-    }
-    let regions: Vec<(str, u64, u64)> = []
-    if package.name_range_end > package.name_range_start {
-        regions.push(("name table", package.name_range_start, package.name_range_end))
-    }
-    if package.import_range_end > package.import_range_start {
-        regions.push(("import table", package.import_range_start, package.import_range_end))
-    }
-    if package.export_range_end > package.export_range_start {
-        regions.push(("export table", package.export_range_start, package.export_range_end))
-    }
-    let entries = package.exports.entries()
-    for export_index in 0..entries.len() {
-        let entry = entries[export_index]
-        if entry.serial_offset < 0 || entry.serial_size <= 0 {
-            continue
-        }
-        let start = entry.serial_offset.to_u64()
-        let end = start + entry.serial_size.to_u64()
-        if end >= start {
-            regions.push(("export payload", start, end))
-        }
-    }
-    libuasset.package.trailer.validate_offset_table_physical_ranges(
-        package.offset_table, bounds, regions.view_of())?
-    ()
-}
-
-/// Validates summary section locators against the header limit.
-priv fn validate_summary_ranges(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    let summary = package.summary.clone()
-    let header_limit = package.header_limit
-    let offsets: [i32; 15] = [
-        summary.name_offset, summary.soft_object_paths_offset,
-        summary.gatherable_text_data_offset, summary.export_offset, summary.import_offset,
-        summary.cell_export_offset, summary.cell_import_offset, summary.metadata_offset,
-        summary.depends_offset, summary.soft_package_references_offset,
-        summary.searchable_names_offset, summary.thumbnail_table_offset,
-        summary.import_type_hierarchies_offset, summary.asset_registry_data_offset,
-        summary.world_tile_info_data_offset,
-    ]
-    for position in 0..offsets.len() {
-        let offset = offsets[position]
-        if offset < 0 || (offset > 0 && offset.to_u64() > header_limit) {
-            fail malformed(ERROR_SECTION_SUMMARY, "Header offset is outside header bounds")
-        }
-    }
-    if summary.preload_dependency_count > 0 {
-        let preload_offset = summary.preload_dependency_offset
-        if preload_offset < 0 || preload_offset.to_u64() > header_limit {
-            fail malformed(ERROR_SECTION_SUMMARY, "PreloadDependencyOffset is outside header bounds")
-        }
-    }
-    ()
-}
-
-/// One export payload range for overlap checks.
-@derive(Copy, Eq)
-priv struct PayloadRange {
-    pub start: u64 = 0
-    pub end: u64 = 0
-    pub index: u64 = 0
-}
-
-/// Validates export payload bounds, header separation, script spans and overlaps.
-priv fn validate_export_ranges(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    let header_size = package.header_limit
-    let data_end = package.end_tag_offset
-    let bulk_start = if package.summary.bulk_data_start_offset > 0 {
-        package.summary.bulk_data_start_offset.to_u64()
-    } else {
-        0
-    }
-    let stores_script_offsets =
-        package.summary.versions.ue5_at_least(libuasset.core.versioning.UE5_IMPORT_TYPE_HIERARCHIES)
-    let ranges: Vec<PayloadRange> = []
-    let entries = package.exports.entries()
-    for position in 0..entries.len() {
-        let entry = entries[position]
-        if entry.serial_size < 0 || entry.serial_offset < 0 {
-            fail malformed(ERROR_SECTION_EXPORT, "Export serial size/offset is negative")
-        }
-        let start = entry.serial_offset.to_u64()
-        let size = entry.serial_size.to_u64()
-        if start < header_size {
-            fail malformed(ERROR_SECTION_EXPORT, "Export payload overlaps the package header")
-        }
-        if start > data_end || size > data_end - start {
-            fail malformed(ERROR_SECTION_EXPORT, "Export payload exceeds package bounds")
-        }
-        let end = start + size
-        if bulk_start != 0 && end > bulk_start {
-            fail malformed(ERROR_SECTION_EXPORT, "Export payload overlaps the bulk data region")
-        }
-        if stores_script_offsets {
-            let script_start = entry.script_serialization_start_offset
-            let script_end = entry.script_serialization_end_offset
-            if script_start < 0 || script_end < script_start || script_end > entry.serial_size {
-                fail malformed(ERROR_SECTION_EXPORT, "Export script offsets are out of range")
-            }
-        }
-        if size > 0 {
-            ranges.push(PayloadRange { start, end, index: position })
-        }
-    }
-    ranges.sort_by { (left_range: PayloadRange, right_range: PayloadRange) -> Ordering =>
-        if left_range.start != right_range.start {
-            left_range.start.cmp(right_range.start)
-        } else {
-            left_range.end.cmp(right_range.end)
-        } }
-    let max_end = 0
-    for range in ranges {
-        if range.start < max_end {
-            fail malformed(ERROR_SECTION_EXPORT, "Export payloads overlap")
-        }
-        max_end = range.end
-    }
-    ()
-}
-
-/// Validates table, FName and package-index references plus outer chains.
-priv fn validate_object_graph(package: Package)
-    -> () fails { libuasset.core.error.Error } {
-    let export_count = package.exports.len().to_i64()
-    let import_count = package.imports.len().to_i64()
-    let names = package.names.clone()
-    let has_import_package_name = package.summary.versions.ue4 >= IMPORT_PACKAGE_NAME_GATE
-    for import_entry in package.imports.entries() {
-        validate_name_ref(names, import_entry.class_package)?
-        validate_name_ref(names, import_entry.class_name)?
-        validate_name_ref(names, import_entry.object_name)?
-        if has_import_package_name {
-            validate_name_ref(names, import_entry.package_name)?
-        }
-        validate_outer_index(import_entry.outer_index, export_count, import_count, "import OuterIndex")?
-    }
-    for export_entry in package.exports.entries() {
-        validate_name_ref(names, export_entry.object_name)?
-        validate_outer_index(export_entry.class_index, export_count, import_count, "export ClassIndex")?
-        validate_outer_index(export_entry.super_index, export_count, import_count, "export SuperIndex")?
-        validate_outer_index(export_entry.template_index, export_count, import_count, "export TemplateIndex")?
-        validate_outer_index(export_entry.outer_index, export_count, import_count, "export OuterIndex")?
-    }
-    for position in 0..package.imports.len() {
-        let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
-        validate_outer_chain(package, raw_index)?
-    }
-    for position in 0..package.exports.len() {
-        let raw_index = (position.to_i64() + EXPORT_INDEX_BASE).to_i32()
-        validate_outer_chain(package, raw_index)?
-    }
-    ()
-}
-
-/// Validates one FName reference against the name table.
-priv fn validate_name_ref(names: libuasset.package.tables.NameTable,
-    reference: libuasset.format.binary.NameRef) -> () fails { libuasset.core.error.Error } {
-    if !names.is_valid_index(reference.index.to_i32()) {
-        fail malformed(ERROR_SECTION_NAME, "FName index is outside name table")
-    }
-    ()
-}
-
-/// Validates one package index against the import and export table counts.
-priv fn validate_outer_index(raw_index: i32, export_count: i64, import_count: i64, field: str)
-    -> () fails { libuasset.core.error.Error } {
-    if raw_index == 0 {
-        return
-    }
-    if raw_index > 0 {
-        if raw_index.to_i64() > export_count {
-            fail malformed(ERROR_SECTION_GRAPH, "$field package index is out of range")
-        }
-        return
-    }
-    let import_index = -(raw_index.to_i64()) - IMPORT_INDEX_BIAS
-    if import_index >= import_count {
-        fail malformed(ERROR_SECTION_GRAPH, "$field package index is out of range")
-    }
-    ()
-}
-
-/// Walks an outer chain detecting invalid indices and cycles.
-priv fn validate_outer_chain(package: Package, start_index: i32)
-    -> () fails { libuasset.core.error.Error } {
-    let visited: Vec<str> = []
-    let current = start_index
-    while current != 0 {
-        if visited.len() >= MAX_OUTER_WALK_DEPTH {
-            fail malformed(ERROR_SECTION_GRAPH, "Outer chain exceeds supported depth")
-        }
-        let classification = libuasset.package.paths.classify_reference(current,
-            package.exports.len().to_i64(), package.imports.len().to_i64())
-        if !classification.valid {
-            fail malformed(ERROR_SECTION_GRAPH, "Outer chain contains an out-of-range package index")
-        }
-        let node = if classification.kind == .Export {
-            "${OUTER_NODE_EXPORT_MARKER}${classification.resolved_index.to_u64()}"
-        } else {
-            "${OUTER_NODE_IMPORT_MARKER}${classification.resolved_index.to_u64()}"
-        }
-        if visited.contains(node.clone()) {
-            fail malformed(ERROR_SECTION_GRAPH, "Invalid or cyclic outer chain")
-        }
-        visited.push(node)
-        if classification.kind == .Export {
-            current = package.exports.entries()[classification.resolved_index.to_u64()].outer_index
-        } else {
-            current = package.imports.entries()[classification.resolved_index.to_u64()].outer_index
-        }
-    }
-    ()
-}
-
-/// Opens and validates a package from a file path using the host filesystem.
-/// shortcut: no extension or companion split-segment classification here; add it when the Blood core exposes path helpers.
-pub fn open_package_file(path_utf8: str, move options: OpenOptions)
-    -> Result<Package, libuasset.core.error.Error> needs { std.sys.Fs } {
-    let source_name = if options.source_name.is_empty() {
-        path_utf8.clone()
-    } else {
-        options.source_name.clone()
-    }
-    let bytes = std.sys.Fs.read(path_utf8) catch {
-        _ => return .Err(libuasset.core.error.Error.with_section(
-            libuasset.core.error.Error.new(.Io, "Unable to read package file"), "package-file"))
-    }
-    let resolved = OpenOptions {
-        verify_saved_hash: options.verify_saved_hash,
-        require_compatible_engine: options.require_compatible_engine,
-        validation_mode: options.validation_mode,
-        target_engine: options.target_engine,
-        limits: options.limits,
-        source_name,
-    }
-    open_package_memory(bytes, resolved)
-}
-
-/// Classifies one raw package index against this package's table counts.
-pub fn classify_reference(package: Package, raw_index: i32)
-    -> libuasset.package.paths.ReferenceClassification {
-    libuasset.package.paths.classify_reference(raw_index,
-        package.exports.len().to_i64(), package.imports.len().to_i64())
-}
-
-/// Resolves one package index to its canonical object path.
-pub fn resolve_object_path(package: Package, raw_index: i32)
-    -> Result<str, libuasset.core.error.Error> {
-    libuasset.package.paths.resolve_object_path(package.names, package.imports,
-        package.exports, package.summary.package_name, raw_index)
-}
-
-/// Resolves one zero-based local export index to its canonical object path.
-pub fn resolve_export_path(package: Package, export_index: u64)
-    -> Result<str, libuasset.core.error.Error> {
-    libuasset.package.paths.resolve_export_object_path(package.names, package.imports,
-        package.exports, package.summary.package_name, export_index)
-}
-
-/// Returns the package name from the summary.
-pub fn package_name(package: Package) -> str {
-    package.summary.package_name.clone()
-}
-
-/// Returns the stored package flags.
-pub fn package_flags(package: Package) -> u32 {
-    package.summary.package_flags
-}
-
-/// Returns package flags with transient editor bits masked off.
-pub fn effective_package_flags(package: Package) -> u32 {
-    package.summary.effective_package_flags()
-}
-
-/// Returns the number of names in the name table.
-pub fn name_count(package: Package) -> u64 {
-    package.names.len()
-}
-
-/// Returns the number of imports in the import table.
-pub fn import_count(package: Package) -> u64 {
-    package.imports.len()
-}
-
-/// Returns the number of exports in the export table.
-pub fn export_count(package: Package) -> u64 {
-    package.exports.len()
-}
-
-/// Resolves one FName reference to its text.
-pub fn resolve_name(package: Package, reference: libuasset.format.binary.NameRef)
-    -> Result<str, libuasset.core.error.Error> {
-    package.names.resolve_name(reference)
-}
-
-/// Returns one name table entry text by index.
-pub fn name_at(package: Package, index: u64) -> Result<str, libuasset.core.error.Error> {
-    try {
-        if index >= package.names.len() {
-            fail malformed(ERROR_SECTION_NAME, "Name index is outside name table")
-        }
-        .Ok(package.names.entries()[index].name.clone())
-    } catch {
-        error => .Err(error)
-    }
-}
-
-/// Finds a name by exact comparison, preserving first index and total match count.
-pub fn find_name(package: Package, name: str) -> LookupMatch {
-    let match_result = LookupMatch {}
-    for position in 0..package.names.len() {
-        if package.names.entries()[position].name == name {
-            if match_result.match_count == 0 {
-                match_result.index = position
-            }
-            match_result.match_count += 1
-        }
-    }
-    match_result.found = match_result.match_count > 0
-    match_result
-}
-
-/// Returns one import table entry by index.
-pub fn import_at(package: Package, index: u64)
-    -> Result<libuasset.package.tables.ImportEntry, libuasset.core.error.Error> {
-    try {
-        if index >= package.imports.len() {
-            fail libuasset.core.error.Error.new(.InvalidArgument, "Import object index is out of range")
-        }
-        .Ok(package.imports.entries()[index])
-    } catch {
-        error => .Err(error)
-    }
-}
-
-/// Returns one export table entry by index.
-pub fn export_at(package: Package, index: u64)
-    -> Result<libuasset.package.tables.ExportEntry, libuasset.core.error.Error> {
-    try {
-        if index >= package.exports.len() {
-            fail libuasset.core.error.Error.new(.InvalidArgument, "Export object index is out of range")
-        }
-        .Ok(package.exports.entries()[index].clone())
-    } catch {
-        error => .Err(error)
-    }
-}
-
-/// Finds the first import or export whose resolved object name equals name exactly.
-pub fn find_object_by_name(package: Package, name: str)
-    -> Result<LookupMatch, libuasset.core.error.Error> {
-    let import_match = libuasset.package.paths.find_object_name_matches(
-        package.names, package.imports, package.exports, name)?
-    let match_result = LookupMatch {
-        found: import_match.match_count > 0,
-        is_export: import_match.is_export,
-        index: import_match.index,
-        match_count: import_match.match_count,
-    }
-    Result.Ok(match_result)
-}
-
-/// Finds the first import or export whose canonical path equals path case-insensitively.
-pub fn find_object_by_path(package: Package, path: str)
-    -> Result<LookupMatch, libuasset.core.error.Error> {
-    let match_result = LookupMatch {}
-    let package_segment = package.summary.package_name.clone()
-    for position in 0..package.imports.len() {
-        let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
-        let resolved = libuasset.package.paths.resolve_object_path(package.names,
-            package.imports, package.exports, package_segment, raw_index)?
-        if libuasset.package.paths.object_paths_equal(resolved, path) {
-            if match_result.match_count == 0 {
-                match_result.is_export = false
-                match_result.index = position
-            }
-            match_result.match_count += 1
-        }
-    }
-    for position in 0..package.exports.len() {
-        let resolved = libuasset.package.paths.resolve_export_object_path(package.names,
-            package.imports, package.exports, package_segment, position)?
-        if libuasset.package.paths.object_paths_equal(resolved, path) {
-            if match_result.match_count == 0 {
-                match_result.is_export = true
-                match_result.index = position
-            }
-            match_result.match_count += 1
-        }
-    }
-    match_result.found = match_result.match_count > 0
-    Result.Ok(match_result)
-}
-
-/// Resolves object metadata for one import or export index.
-pub fn object_metadata(package: Package, kind: ObjectKind, index: u64)
-    -> Result<ObjectMetadata, libuasset.core.error.Error> {
-    try {
-        let package_segment = package.summary.package_name.clone()
-        if kind == .Import {
-            if index >= package.imports.len() {
-                fail libuasset.core.error.Error.new(.InvalidArgument, "Import object index is out of range")
-            }
-            let entry = package.imports.entries()[index]
-            let name = package.names.resolve_name(entry.object_name)?
-            let raw_index = (-(index.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
-            let path = libuasset.package.paths.resolve_object_path(package.names,
-                package.imports, package.exports, package_segment, raw_index)?
-            let class_package = package.names.resolve_name(entry.class_package)?
-            let class_name = package.names.resolve_name(entry.class_name)?
-            let has_package = !package.names.is_none(entry.class_package) && !class_package.is_empty()
-            let has_name = !package.names.is_none(entry.class_name) && !class_name.is_empty()
-            let class_path = ""
-            if has_package && has_name {
-                class_path = "${class_package}${PATH_SEPARATOR}${class_name}"
-            }
-            return .Ok(ObjectMetadata { name, path, class_path })
-        }
-        if index >= package.exports.len() {
-            fail libuasset.core.error.Error.new(.InvalidArgument, "Export object index is out of range")
-        }
-        if index >= package.exports.len() {
-            fail libuasset.core.error.Error.new(.InvalidArgument, "Export object index is out of range")
-        }
-        let entry = package.exports.entries()[index]
-        let name = package.names.resolve_name(entry.object_name)?
-        let path = libuasset.package.paths.resolve_export_object_path(package.names,
-            package.imports, package.exports, package_segment, index)?
-        let class_path = ""
-        if entry.class_index != 0 {
-            class_path = libuasset.package.paths.resolve_object_path(package.names,
-                package.imports, package.exports, package_segment, entry.class_index)?
-        }
-        .Ok(ObjectMetadata { name, path, class_path })
-    } catch {
-        error => .Err(error)
-    }
-}
-
-/// Returns a copy of the original loaded bytes for a byte-identical round trip.
-/// shortcut: no canonical rewrite of modified packages; add full section/layout rewriting when edits are supported.
-pub fn write_package_memory(package: Package, options: WriteOptions)
-    -> Result<Vec<u8>, libuasset.core.error.Error> {
-    try {
-        if options.verify_after_write {
-            let reopened = open_package_memory(package.original_bytes.clone(),
-                OpenOptions {
-                    verify_saved_hash: options.verify_saved_hash,
-                    validation_mode: package.validation_mode,
-                    source_name: package.source_name.clone(),
-                })?
-            if reopened.file_size != package.file_size {
-                fail libuasset.core.error.Error.new(.Internal,
-                    "written package size changed during self-verification")
-            }
-        }
-        .Ok(package.original_bytes.clone())
-    } catch {
-        error => .Err(error)
-    }
-}

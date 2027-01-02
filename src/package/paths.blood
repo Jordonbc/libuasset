@@ -185,8 +185,7 @@ pub fn derive_object_path(
                     package_text = names.resolve_name(entry.package_name)?
                 }
                 let root_package_import = entry.outer_index == 0
-                let placeholder_none =
-                    names.is_none(entry.object_name) && entry.object_name.number == 0
+                let placeholder_none = names.is_none(entry.object_name)
                 if root_package_import && placeholder_none {
                     placeholder_root_import = true
                     current = 0

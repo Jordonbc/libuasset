@@ -53,12 +53,12 @@ priv fn stray_large_package_bytes() -> Vec<u8>
     summary.versions.ue4 = TEST_UE4_VERSION
     summary.versions.ue5 = TEST_UE5_VERSION
     let probe = libuasset.format.binary.Writer.with_byte_swapped(false)
-    libuasset.package.summary.write_summary(mut probe, summary)?
+    libuasset.package.summary.PackageSummary.write(mut probe, summary)?
     let end_offset = probe.len()
     let sized_summary = summary.clone()
     sized_summary.total_header_size = end_offset.to_i32()
     let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
-    libuasset.package.summary.write_summary(mut writer, sized_summary)?
+    libuasset.package.summary.PackageSummary.write(mut writer, sized_summary)?
     let padding = TEST_LARGE_PACKAGE_BYTES - writer.len() - TEST_TRAILER_PADDING_BYTES
     for _byte in 0..padding {
         writer.write_u8(TEST_ZERO_OFFSET)
@@ -74,12 +74,12 @@ priv fn minimal_package_bytes() -> Vec<u8>
     fails { libuasset.core.error.Error } {
     let summary = libuasset.package.summary.PackageSummary {}
     let probe = libuasset.format.binary.Writer.with_byte_swapped(false)
-    libuasset.package.summary.write_summary(mut probe, summary)?
+    libuasset.package.summary.PackageSummary.write(mut probe, summary)?
     let sized_summary = libuasset.package.summary.PackageSummary {
         total_header_size: probe.len().to_i32(),
     }
     let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
-    libuasset.package.summary.write_summary(mut writer, sized_summary)?
+    libuasset.package.summary.PackageSummary.write(mut writer, sized_summary)?
     writer.write_u32(TEST_MAGIC_WORD)
     let owned = writer.take_bytes().into_vec()
     let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
@@ -214,7 +214,7 @@ priv fn check_companion_detection(path_utf8: str) -> bool
                 !error.has_offset
         }
     }
-    let classified_rejected = match open_package_file_classified(path_utf8,
+    let classified_rejected = match libuasset.package.Package.open_file(path_utf8,
         libuasset.package.OpenOptions.new()) {
         .Ok(_) => false
         .Err(error) => error.code == .UnsupportedSegment && error.section == "split-segments"
@@ -226,7 +226,7 @@ priv fn check_companion_detection(path_utf8: str) -> bool
 
 /// Verifies a missing package path with no companions reports an IO error.
 priv fn check_missing_package_io(path_utf8: str) -> bool needs { std.sys.Fs } {
-    let result = match open_package_file_classified(path_utf8,
+    let result = match libuasset.package.Package.open_file(path_utf8,
         libuasset.package.OpenOptions.new()) {
         .Ok(_) => false
         .Err(error) => error.code == .Io && error.section == "package-file"
@@ -258,7 +258,7 @@ test "companion split segments are checked on disk" {
 
 test "classified open rejects bad paths before reading and opens valid memory" {
     provide { std.sys.Host } {
-        let missing = open_package_file_classified("/nonexistent/dir/Asset.utxt",
+        let missing = libuasset.package.Package.open_file("/nonexistent/dir/Asset.utxt",
             libuasset.package.OpenOptions.new())
         match missing {
             .Ok(_) => assert false
@@ -267,20 +267,20 @@ test "classified open rejects bad paths before reading and opens valid memory" {
                 assert error.section == "path-classification"
             }
         }
-        let sibling_missing = open_package_file_classified("/nonexistent/dir/Asset.uexp",
+        let sibling_missing = libuasset.package.Package.open_file("/nonexistent/dir/Asset.uexp",
             libuasset.package.OpenOptions.new())
         match sibling_missing {
             .Ok(_) => assert false
             .Err(error) => assert error.code == .UnsupportedSegment
         }
     }
-    let opened = libuasset.package.open_package_memory(stray_package_bytes(),
+    let opened = libuasset.package.Package.open_memory(stray_package_bytes(),
         libuasset.package.OpenOptions.new())
     match opened {
         .Ok(_) => assert false
         .Err(error) => assert error.code != .Io
     }
-    let large_bad = libuasset.package.open_package_memory(stray_large_package_bytes()?,
+    let large_bad = libuasset.package.Package.open_memory(stray_large_package_bytes()?,
         libuasset.package.OpenOptions.new())
     match large_bad {
         .Ok(_) => assert false
@@ -293,33 +293,33 @@ test "write and read package file roundtrip with source_name and overwrite" {
         let temp = std.test.TempDir.with_prefix("libuasset-file-rw")?
         defer std.test.TempDir.close_quiet(move temp)
         let source = minimal_package_bytes()?
-        let package = libuasset.package.open_package_memory(source.clone(),
+        let package = libuasset.package.Package.open_memory(source.clone(),
             libuasset.package.OpenOptions.new())?
 
         let destination = temp.join("Asset.uasset")?
         std.sys.write_text(destination, "stale")?
-        write_package_file(destination, package, libuasset.package.WriteOptions.new())?
+        package.write_file(destination, libuasset.package.WriteOptions.new())?
         let disk = std.sys.Fs.read(destination)?
         assert disk.len() == source.len()
         for position in 0..source.len() {
             assert disk[position] == source[position]
         }
 
-        let reopened = read_package_file(destination,
+        let reopened = libuasset.package.Package.open_file(destination,
             libuasset.package.OpenOptions.new())?
         assert reopened.source_name == destination
         assert reopened.file_size == source.len()
-        let verified = read_package_file(destination,
+        let verified = libuasset.package.Package.open_file(destination,
             libuasset.package.OpenOptions { verify_saved_hash: true })?
         assert verified.saved_hash_verified
 
-        let custom = read_package_file(destination,
+        let custom = libuasset.package.Package.open_file(destination,
             libuasset.package.OpenOptions { source_name: TEST_CUSTOM_SOURCE_NAME })?
         assert custom.source_name == TEST_CUSTOM_SOURCE_NAME
 
         let map_destination = temp.join("Level.umap")?
-        write_package_file(map_destination, package, libuasset.package.WriteOptions.new())?
-        let map_package = read_package_file(map_destination,
+        package.write_file(map_destination, libuasset.package.WriteOptions.new())?
+        let map_package = libuasset.package.Package.open_file(map_destination,
             libuasset.package.OpenOptions.new())?
         assert map_package.file_size == source.len()
     }
@@ -329,7 +329,7 @@ test "write package file rejects unsupported output extensions without creating 
     provide { std.sys.Host } {
         let temp = std.test.TempDir.with_prefix("libuasset-file-ext")?
         defer std.test.TempDir.close_quiet(move temp)
-        let package = libuasset.package.open_package_memory(minimal_package_bytes()?,
+        let package = libuasset.package.Package.open_memory(minimal_package_bytes()?,
             libuasset.package.OpenOptions.new())?
         let invalid_names: [str; 5] = [
             "Asset.utxt", "Asset.uexp", "Asset.pak", "Asset.bin", "Asset",
@@ -337,7 +337,7 @@ test "write package file rejects unsupported output extensions without creating 
         for name in invalid_names {
             let destination = temp.join(name)?
             let failed = try {
-                write_package_file(destination, package,
+                package.write_file(destination,
                     libuasset.package.WriteOptions.new())?
                 false
             } catch {
@@ -357,7 +357,7 @@ test "read package file reports missing and classified bad paths" {
         defer std.test.TempDir.close_quiet(move temp)
         let missing = temp.join("Missing.uasset")?
         let missing_rejected = try {
-            let _opened = read_package_file(missing,
+            let _opened = libuasset.package.Package.open_file(missing,
                 libuasset.package.OpenOptions.new())?
             false
         } catch {
@@ -367,7 +367,7 @@ test "read package file reports missing and classified bad paths" {
         assert missing_rejected
         let bad_text = temp.join("Bad.utxt")?
         let text_rejected = try {
-            let _opened = read_package_file(bad_text,
+            let _opened = libuasset.package.Package.open_file(bad_text,
                 libuasset.package.OpenOptions.new())?
             false
         } catch {
@@ -377,7 +377,7 @@ test "read package file reports missing and classified bad paths" {
         assert text_rejected
         let bad_segment = temp.join("Bad.uexp")?
         let segment_rejected = try {
-            let _opened = read_package_file(bad_segment,
+            let _opened = libuasset.package.Package.open_file(bad_segment,
                 libuasset.package.OpenOptions.new())?
             false
         } catch {
@@ -394,16 +394,18 @@ test "write package file leaves destination intact when serialization fails" {
         defer std.test.TempDir.close_quiet(move temp)
         let source = minimal_package_bytes()?
         let destination = temp.join("Asset.uasset")?
-        let package = libuasset.package.open_package_memory(source.clone(),
+        let package = libuasset.package.Package.open_memory(source.clone(),
             libuasset.package.OpenOptions.new())?
-        write_package_file(destination, package, libuasset.package.WriteOptions.new())?
+        package.write_file(destination, libuasset.package.WriteOptions.new())?
         let before = std.sys.Fs.read(destination)?
 
-        let broken = libuasset.package.open_package_memory(source.clone(),
+        let broken = libuasset.package.Package.open_memory(source.clone(),
             libuasset.package.OpenOptions.new())?
-        broken.original_bytes = stray_package_bytes()
+        let broken_parts = broken.into_parts()
+        broken_parts.original_bytes = stray_package_bytes()
+        let broken_edit = libuasset.package.Package.from_parts(broken_parts)
         let failed = try {
-            write_package_file(destination, broken, libuasset.package.WriteOptions.new())?
+            broken.write_file(destination, libuasset.package.WriteOptions.new())?
             false
         } catch {
             libuasset.core.error.Error { .. } => true
