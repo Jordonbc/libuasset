@@ -623,18 +623,17 @@ pub fn write_canonical_layout(package: libuasset.package.Package,
                     }
                 }
             } else {
-                let reopened = try {
-                    libuasset.package.Package.open_memory(output.clone(),
-                        libuasset.package.OpenOptions {
-                            verify_saved_hash: options.verify_saved_hash,
-                            validation_mode: package.validation_mode(),
-                            source_name: package.source_name(),
-                        })?
-                } catch {
-                    libuasset.core.error.Error { message, .. } => fail libuasset.core.error.Error.with_section(
+                let reopened = match libuasset.package.Package.open_memory(output.clone(),
+                    libuasset.package.OpenOptions {
+                        verify_saved_hash: options.verify_saved_hash,
+                        validation_mode: package.validation_mode(),
+                        source_name: package.source_name(),
+                    }) {
+                    .Ok(value) => value,
+                    .Err(error) => fail libuasset.core.error.Error.with_section(
                         libuasset.core.error.Error.new(.Internal,
-                            "Canonical package failed self-validation: ${message}"),
-                        ERROR_SECTION)
+                            "Canonical package failed self-validation: ${error.message}"),
+                        ERROR_SECTION),
                 }
                 if reopened.file_size() != output.len() {
                     fail libuasset.core.error.Error.with_section(

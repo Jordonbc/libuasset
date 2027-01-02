@@ -80,8 +80,12 @@ priv fn sample_package() -> Result<libuasset.package.Package, libuasset.core.err
             SAMPLE_UE4)?
         let names_blob = name_writer.take_bytes().into_vec()
         let name_reader = libuasset.format.binary.Reader.from_vec(names_blob.clone())
-        let names = libuasset.package.tables.read_name_table(mut name_reader,
-            names_vec.len().to_i64(), TABLE_PREFIX_BYTES, SAMPLE_UE4, names_blob.len())?
+        let names = libuasset.package.tables.NameTable.read(mut name_reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: names_vec.len().to_i64().to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                header_limit: names_blob.len(),
+            })?
 
         let import_writer = libuasset.format.binary.Writer.new()
         for _prefix in 0..TABLE_PREFIX_BYTES { import_writer.write_u8(ZERO_U8) }
@@ -90,9 +94,15 @@ priv fn sample_package() -> Result<libuasset.package.Package, libuasset.core.err
             SAMPLE_UE4, SAMPLE_UE5_MAIN)
         let imports_blob = import_writer.take_bytes().into_vec()
         let import_reader = libuasset.format.binary.Reader.from_vec(imports_blob.clone())
-        let imports = libuasset.package.tables.read_import_table(mut import_reader,
-            ZERO_EXPORTS, TABLE_PREFIX_BYTES, SAMPLE_UE4, SAMPLE_UE5_MAIN, imports_blob.len(),
-            names, TWO_EXPORTS);
+        let imports = libuasset.package.tables.ImportTable.read(mut import_reader,
+            libuasset.package.tables.ImportTableReadOptions {
+                count: ZERO_EXPORTS.to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions {
+                    ue4: SAMPLE_UE4, ue5: SAMPLE_UE5_MAIN },
+                header_limit: imports_blob.len(),
+                names,
+            });
         let imports = match imports {
             .Ok(value) => value
             .Err(error) => { dbg(error.message.clone()); fail error }
@@ -109,14 +119,22 @@ priv fn sample_package() -> Result<libuasset.package.Package, libuasset.core.err
             export_entries.view_of(), SAMPLE_UE4, SAMPLE_UE5_MAIN)?
         let exports_blob = export_writer.take_bytes().into_vec()
         let export_reader = libuasset.format.binary.Reader.from_vec(exports_blob.clone())
-        let exports = libuasset.package.tables.read_export_table(mut export_reader,
-            TWO_EXPORTS, TABLE_PREFIX_BYTES, SAMPLE_UE4, SAMPLE_UE5_MAIN, exports_blob.len(),
-            names, ZERO_EXPORTS, 0);
+        let exports = libuasset.package.tables.ExportTable.read(mut export_reader,
+            libuasset.package.tables.ExportTableReadOptions {
+                count: TWO_EXPORTS.to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions {
+                    ue4: SAMPLE_UE4, ue5: SAMPLE_UE5_MAIN },
+                header_limit: exports_blob.len(),
+                names,
+                import_count: ZERO_EXPORTS,
+                file_size: 0,
+            });
         let exports = match exports {
             .Ok(value) => value
             .Err(error) => { dbg(error.message.clone()); fail error }
         };
-        .Ok(libuasset.package.Package {
+        .Ok(libuasset.package.Package.from_parts(libuasset.package.PackageParts {
             summary: libuasset.package.summary.PackageSummary {
                 package_name: "/Game/Tests/LinkEdit",
             },
@@ -124,7 +142,7 @@ priv fn sample_package() -> Result<libuasset.package.Package, libuasset.core.err
             imports,
             exports,
             loaded_from_source: true,
-        })
+        }))
     } catch {
         error => { dbg(error.message.clone()); .Err(error) }
     }

@@ -59,8 +59,12 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
         let bytes = writer.take_bytes()
         let size = bytes.len()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
-        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
-            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+        .Ok(libuasset.package.tables.NameTable.read(mut reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: entries.len().to_i64().to_i32(),
+                offset: NAME_PREFIX_BYTES,
+                header_limit: size,
+            })?)
     } catch {
         parse_error => .Err(parse_error)
     }

@@ -226,9 +226,13 @@ priv fn build_package(move builder: TestBuilder)
             TEST_UE4)?
         let names_blob = name_writer.take_bytes().into_vec()
         let name_reader = libuasset.format.binary.Reader.from_vec(names_blob.clone())
-        let names = libuasset.package.tables.read_name_table(mut name_reader,
-            builder.name_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4,
-            names_blob.len())?
+        let names = libuasset.package.tables.NameTable.read(mut name_reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: builder.name_entries.len().to_i64().to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 },
+                header_limit: names_blob.len(),
+            })?
 
         let import_writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..TABLE_PREFIX_BYTES { import_writer.write_u8(ZERO_U8) }
@@ -236,9 +240,14 @@ priv fn build_package(move builder: TestBuilder)
             builder.import_entries.view_of(), TEST_UE4, TEST_UE5)
         let imports_blob = import_writer.take_bytes().into_vec()
         let import_reader = libuasset.format.binary.Reader.from_vec(imports_blob.clone())
-        let imports = libuasset.package.tables.read_import_table(mut import_reader,
-            builder.import_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4, TEST_UE5,
-            imports_blob.len(), names, builder.export_entries.len().to_i64())?
+        let imports = libuasset.package.tables.ImportTable.read(mut import_reader,
+            libuasset.package.tables.ImportTableReadOptions {
+                count: builder.import_entries.len().to_i64().to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 },
+                header_limit: imports_blob.len(),
+                names,
+            })?
 
         let export_writer = libuasset.format.binary.Writer.new()
         for _ignored in 0..TABLE_PREFIX_BYTES { export_writer.write_u8(ZERO_U8) }
@@ -246,12 +255,18 @@ priv fn build_package(move builder: TestBuilder)
             builder.export_entries.view_of(), TEST_UE4, TEST_UE5)?
         let exports_blob = export_writer.take_bytes().into_vec()
         let export_reader = libuasset.format.binary.Reader.from_vec(exports_blob.clone())
-        let exports = libuasset.package.tables.read_export_table(mut export_reader,
-            builder.export_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4, TEST_UE5,
-            exports_blob.len(), names, builder.import_entries.len().to_i64(),
-            builder.payload.len())?
+        let exports = libuasset.package.tables.ExportTable.read(mut export_reader,
+            libuasset.package.tables.ExportTableReadOptions {
+                count: builder.export_entries.len().to_i64().to_i32(),
+                offset: TABLE_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions { ue4: TEST_UE4, ue5: TEST_UE5 },
+                header_limit: exports_blob.len(),
+                names,
+                import_count: builder.import_entries.len().to_i64(),
+                file_size: builder.payload.len(),
+            })?
 
-        let package = libuasset.package.Package {
+        let package = libuasset.package.Package.from_parts(libuasset.package.PackageParts {
             original_bytes: builder.payload,
             summary: libuasset.package.summary.PackageSummary {
                 package_name: "/Game/Tests/BlueprintObject",
@@ -260,7 +275,7 @@ priv fn build_package(move builder: TestBuilder)
             imports,
             exports,
             loaded_from_source: true,
-        }
+        })
         .Ok(package)
     } catch {
         error => .Err(error)

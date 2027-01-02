@@ -13,6 +13,7 @@ pub enum CanonicalLayout {
 }
 
 /// Request describing the canonical layout and verification options.
+@derive(Copy)
 pub struct CanonicalWriteRequest {
     pub layout: CanonicalLayout = .Plain
     pub options: WriteOptions = WriteOptions {}

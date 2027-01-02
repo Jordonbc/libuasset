@@ -198,17 +198,6 @@ pub struct ScriptCodecOptions {
     pub script_buffer_image: bool = false
 }
 
-/// How one operand is encoded inside the script buffer.
-@derive(Copy, Eq)
-enum SlotWidth {
-    /// Read from the archive without consuming a script slot.
-    ArchiveOnly { bytes: u64 }
-    /// The read consumes exactly its own width of script slots.
-    Inline { bytes: u64 }
-    /// A pointer slot: archive payload read plus an eight-byte script slot.
-    Pointer { bytes: u64, slot: u64 }
-}
-
 /// Expected number of child expressions terminated by one terminator token.
 @derive(Copy, Eq)
 enum SequenceShape {

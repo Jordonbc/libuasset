@@ -74,54 +74,46 @@ pub fn Package.export_at(package: Package, index: u64)
 /// Finds the first import or export whose resolved object name equals name exactly.
 pub fn Package.find_object_by_name(package: Package, name: str)
     -> Result<LookupMatch, libuasset.core.error.Error> {
-    try {
-        let import_match = libuasset.package.paths.find_object_name_matches(
-            package.names, package.imports, package.exports, name)?
-        .Ok(LookupMatch {
-            found: import_match.match_count > 0,
-            is_export: import_match.is_export,
-            index: import_match.index,
-            match_count: import_match.match_count,
-        })
-    } catch {
-        error => .Err(error)
-    }
+    let import_match = libuasset.package.paths.find_object_name_matches(
+        package.names, package.imports, package.exports, name)?
+    .Ok(LookupMatch {
+        found: import_match.match_count > 0,
+        is_export: import_match.is_export,
+        index: import_match.index,
+        match_count: import_match.match_count,
+    })
 }
 
 /// Finds the first import or export whose canonical path equals path case-insensitively.
 pub fn Package.find_object_by_path(package: Package, path: str)
     -> Result<LookupMatch, libuasset.core.error.Error> {
-    try {
-        let match_result = LookupMatch {}
-        let package_segment = package.summary.package_name.clone()
-        for position in 0..package.imports.len() {
-            let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
-            let resolved = libuasset.package.paths.resolve_object_path(package.names,
-                package.imports, package.exports, package_segment, raw_index)?
-            if libuasset.package.paths.object_paths_equal(resolved, path) {
-                if match_result.match_count == 0 {
-                    match_result.is_export = false
-                    match_result.index = position
-                }
-                match_result.match_count += 1
+    let match_result = LookupMatch {}
+    let package_segment = package.summary.package_name.clone()
+    for position in 0..package.imports.len() {
+        let raw_index = (-(position.to_i64()) - IMPORT_INDEX_BIAS).to_i32()
+        let resolved = libuasset.package.paths.resolve_object_path(package.names,
+            package.imports, package.exports, package_segment, raw_index)?
+        if libuasset.package.paths.object_paths_equal(resolved, path) {
+            if match_result.match_count == 0 {
+                match_result.is_export = false
+                match_result.index = position
             }
+            match_result.match_count += 1
         }
-        for position in 0..package.exports.len() {
-            let resolved = libuasset.package.paths.resolve_export_object_path(package.names,
-                package.imports, package.exports, package_segment, position)?
-            if libuasset.package.paths.object_paths_equal(resolved, path) {
-                if match_result.match_count == 0 {
-                    match_result.is_export = true
-                    match_result.index = position
-                }
-                match_result.match_count += 1
-            }
-        }
-        match_result.found = match_result.match_count > 0
-        .Ok(match_result)
-    } catch {
-        error => .Err(error)
     }
+    for position in 0..package.exports.len() {
+        let resolved = libuasset.package.paths.resolve_export_object_path(package.names,
+            package.imports, package.exports, package_segment, position)?
+        if libuasset.package.paths.object_paths_equal(resolved, path) {
+            if match_result.match_count == 0 {
+                match_result.is_export = true
+                match_result.index = position
+            }
+            match_result.match_count += 1
+        }
+    }
+    match_result.found = match_result.match_count > 0
+    .Ok(match_result)
 }
 
 /// Resolves object metadata for one import or export index.

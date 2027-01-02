@@ -538,7 +538,7 @@ pub fn PackageTrailerInfo.empty_v2() -> Vec<u8> {
     let entries: Vec<TrailerLookupEntry> = []
     let payload: Vec<u8> = []
     PackageTrailerInfo.encode(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
-        false) catch { _ => [] }
+        false) catch { libuasset.core.error.Error { .. } => [] }
 }
 
 /// Re-assembles a decoded trailer in the same field order as the C++ writer.

@@ -457,20 +457,22 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
     try {
         let names_entries = fixture_names()
         let name_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
-            TEST_UE4)?
+        libuasset.package.tables.NameTable.write_entries(mut name_writer,
+            names_entries.view_of(), libuasset.package.tables.TableVersions {
+                ue4: TEST_UE4, ue5: TEST_UE5 })?
         let names_blob = name_writer.take_bytes().into_vec()
 
         let import_entries = fixture_imports()
         let import_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
-            TEST_UE4, TEST_UE5)
+        libuasset.package.tables.ImportTable.write_entries(mut import_writer,
+            import_entries.view_of(), libuasset.package.tables.TableVersions {
+                ue4: TEST_UE4, ue5: TEST_UE5 })
         let imports_blob = import_writer.take_bytes().into_vec()
 
         let template_summary = make_summary(names_entries.len(), import_entries.len(),
             exports.len(), 0, 0, 0, 0, 0)
         let measure_summary = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+        libuasset.package.summary.PackageSummary.write(mut measure_summary, template_summary)?
         let summary_length = measure_summary.len()
 
         let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
@@ -481,8 +483,9 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
             measure_exports.push(entry)
         }
         let measure_export_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_export_table(mut measure_export_writer,
-            measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+        libuasset.package.tables.ExportTable.write_entries(mut measure_export_writer,
+            measure_exports.view_of(), libuasset.package.tables.TableVersions {
+                ue4: TEST_UE4, ue5: TEST_UE5 })?
         let exports_length = measure_export_writer.len()
 
         let name_offset = summary_length
@@ -502,15 +505,16 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
         let end_tag_offset = payload_offset
 
         let export_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
-            TEST_UE4, TEST_UE5)?
+        libuasset.package.tables.ExportTable.write_entries(mut export_writer,
+            export_entries.view_of(), libuasset.package.tables.TableVersions {
+                ue4: TEST_UE4, ue5: TEST_UE5 })?
         let exports_blob = export_writer.take_bytes().into_vec()
 
         let final_summary = make_summary(names_entries.len(), import_entries.len(),
             exports.len(), name_offset.to_i32(), import_offset.to_i32(),
             export_offset.to_i32(), header_size.to_i32(), end_tag_offset.to_i64())
         let summary_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+        libuasset.package.summary.PackageSummary.write(mut summary_writer, final_summary)?
         let summary_blob = summary_writer.take_bytes().into_vec()
 
         let out = libuasset.format.binary.Writer.new()
@@ -531,7 +535,7 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
 priv fn open_fixture(exports: Vec<ExportSpec>)
     -> Result<libuasset.package.Package, libuasset.core.error.Error> {
     let bytes = build_package(exports)?
-    libuasset.package.open_package_memory(bytes, libuasset.package.OpenOptions.new())
+    libuasset.package.Package.open_memory(bytes, libuasset.package.OpenOptions.new())
 }
 
 priv fn graph_export(node_refs: [i32], mode: i32) -> ExportSpec {
@@ -1018,20 +1022,22 @@ fn payload_fixture(exports: Vec<ExportSpec>) -> Result<Vec<u8>, libuasset.core.e
     try {
     let names_entries = payload_fixture_names()
     let name_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
-        TEST_UE4)?
+    libuasset.package.tables.NameTable.write_entries(mut name_writer,
+        names_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     let names_blob = name_writer.take_bytes().into_vec()
 
     let import_entries = payload_fixture_imports()
     let import_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
-        TEST_UE4, TEST_UE5)
+    libuasset.package.tables.ImportTable.write_entries(mut import_writer,
+        import_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })
     let imports_blob = import_writer.take_bytes().into_vec()
 
     let template_summary = make_summary(names_entries.len(), import_entries.len(),
         exports.len(), 0, 0, 0, 0, 0)
     let measure_summary = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+    libuasset.package.summary.PackageSummary.write(mut measure_summary, template_summary)?
     let summary_length = measure_summary.len()
 
     let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
@@ -1042,8 +1048,9 @@ fn payload_fixture(exports: Vec<ExportSpec>) -> Result<Vec<u8>, libuasset.core.e
         measure_exports.push(entry)
     }
     let measure_export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut measure_export_writer,
-        measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut measure_export_writer,
+        measure_exports.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     let exports_length = measure_export_writer.len()
 
     let name_offset = summary_length
@@ -1063,15 +1070,16 @@ fn payload_fixture(exports: Vec<ExportSpec>) -> Result<Vec<u8>, libuasset.core.e
     let end_tag_offset = payload_offset
 
     let export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
-        TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut export_writer,
+        export_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     let exports_blob = export_writer.take_bytes().into_vec()
 
     let final_summary = make_summary(names_entries.len(), import_entries.len(),
         exports.len(), name_offset.to_i32(), import_offset.to_i32(), export_offset.to_i32(),
         header_size.to_i32(), end_tag_offset.to_i64())
     let summary_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+    libuasset.package.summary.PackageSummary.write(mut summary_writer, final_summary)?
     let summary_blob = summary_writer.take_bytes().into_vec()
 
     let out = libuasset.format.binary.Writer.new()
@@ -1188,7 +1196,7 @@ test "native class payloads decode user pins, pure state, opaque tail and traili
     let exports_with_graph = exports
     exports_with_graph.push(graph_export(refs.view_of(), MODE_PRESENT))
     let bytes = payload_fixture(exports_with_graph)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let network = decode_graph_network(package, PAYLOAD_TRIGGER_INDEX, test_format())?
     assert network.nodes.len() == 11
@@ -1377,7 +1385,7 @@ test "legacy FString user pin name gate and malformed user pin arrays" {
         graph_export([1, 2, 3, 4, 5, 6, 7, 8, 9], MODE_PRESENT),
     ]
     let bytes = payload_fixture(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let network = match decode_graph_network(package, PAYLOAD_TRIGGER_INDEX, legacy_format()) {
         .Ok(value) => value

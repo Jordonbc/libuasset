@@ -364,7 +364,7 @@ priv fn validate_fstring_utf8(value: str)
 }
 
 /// Classifies a USoundWave Flags word without allocation.
-pub fn AudioFlagsInfo.classify(flags: u32) -> AudioFlagsInfo {
+pub fn AudioFlagsInfo.from_flags(flags: u32) -> AudioFlagsInfo {
     let unknown_flags = flags & ~AUDIO_FLAG_KNOWN_MASK
     AudioFlagsInfo {
         flags,
@@ -557,7 +557,7 @@ pub fn StreamedChunk.decode(swapped: bool, data: [u8])
 }
 
 /// Encodes one FStreamedAudioChunk record.
-pub fn StreamedChunkWrite.encode(swapped: bool, chunk: StreamedChunkWrite)
+pub fn StreamedChunkWrite.encode(chunk: StreamedChunkWrite, swapped: bool)
     -> Vec<u8> fails { libuasset.core.error.Error } {
     let cooked = (chunk.packed_flags & CHUNK_FLAG_COOKED) != 0
     let seek_flag = (chunk.packed_flags & CHUNK_FLAG_HAS_SEEK_OFFSET) != 0

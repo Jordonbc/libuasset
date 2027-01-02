@@ -460,8 +460,8 @@ priv fn build_fixture(config: FixtureConfig)
             libuasset.package.tables.ExportTableReadOptions {
                 count: parsed_summary.export_count,
                 offset: parsed_summary.export_offset.to_u64(),
-                versions: table_versions, header_limit, names: parsed_names,
-                names: parsed_names.clone(), import_count: parsed_summary.import_count.to_i64(), file_size })?
+                versions: table_versions, header_limit, names: parsed_names.clone(),
+                import_count: parsed_summary.import_count.to_i64(), file_size })?
         let byte_swapped = parsed_summary.byte_swapped
         let package = libuasset.package.Package.from_parts(
             libuasset.package.PackageParts {
@@ -660,7 +660,7 @@ test "malformed depends and soft section errors" {
             count: entries.len().to_i32(), offset: IMPORT_TABLE_PREFIX,
             versions: libuasset.package.tables.TableVersions { ue4: UE4_522, ue5: UE5_1018 },
             header_limit: cyclic_bytes.len(),
-            names: cyclic_imports.package.names })?
+            names: cyclic_imports.package.names.clone() })?
     let cyclic_parts = cyclic_imports.package.into_parts()
     cyclic_parts.imports = cyclic_table
     cyclic_imports.package = libuasset.package.Package.from_parts(cyclic_parts)

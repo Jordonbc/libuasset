@@ -57,32 +57,36 @@ const F64_BIAS: i64 = 1023
 const F64_SUBNORMAL_EXPONENT: i64 = -1022
 const POW2_BASE: f64 = 2.0
 
-/// Frame and parsed root stream of one export payload.
+/// Frame and parsed root stream of one export payload, viewing the package
+/// bytes in place.
 pub struct PropertyAccessor {
-    pub export_index: u64 = 0
-    pub payload_offset: u64 = 0
-    pub payload_size: u64 = 0
-    pub stream_offset: u64 = 0
-    pub stream_length: u64 = 0
-    pub payload: Vec<u8> = []
-    pub parsed: libuasset.property.tags.TaggedPropertyStream =
+    priv export_index: u64 = 0
+    priv payload_offset: u64 = 0
+    priv payload_size: u64 = 0
+    priv stream_offset: u64 = 0
+    priv stream_length: u64 = 0
+    priv package: Option<libuasset.package.Package> = .None
+    priv parsed: libuasset.property.tags.TaggedPropertyStream =
         libuasset.property.tags.TaggedPropertyStream {}
-    pub byte_swapped: bool = false
+    priv byte_swapped: bool = false
+}
+
+/// Package plus export selector scanned for one top-level tagged property.
+pub struct PropertyLookup {
+    pub export_index: u64 = 0
+    pub name: str = ""
 }
 
 /// Exact top-level raw property lookup result.
 pub struct RawPropertyLookup {
-    pub found: bool = false
-    pub has_value_bytes: bool = false
     pub value_offset_in_payload: u64 = 0
     pub value_offset_in_stream: u64 = 0
     pub value_size: u64 = 0
     pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
 }
 
-/// Decoded named field result; found is false when the name is absent.
+/// Decoded named field result.
 pub struct DecodedField {
-    pub found: bool = false
     pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
     pub value: libuasset.property.values.ValueTree = libuasset.property.values.ValueTree {}
 }
@@ -93,6 +97,14 @@ pub struct Vector3 {
     pub x: f64 = 0.0
     pub y: f64 = 0.0
     pub z: f64 = 0.0
+}
+
+/// Byte order, version and limit inputs for wire-vector extraction.
+@derive(Copy, Eq)
+pub struct VectorDecodeContext {
+    pub package: libuasset.package.Package = libuasset.package.Package {}
+    pub byte_swapped: bool = false
+    pub wide_coordinates: bool = false
 }
 
 @derive(Copy, Eq)
@@ -119,14 +131,6 @@ priv fn invalid_argument(message: str, section: str) -> libuasset.core.error.Err
 priv fn unsupported_operation(message: str, section: str) -> libuasset.core.error.Error {
     libuasset.core.error.Error.with_section(
         libuasset.core.error.Error.new(.UnsupportedOperation, message), section)
-}
-
-priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
-    let copied = Vec.with_capacity<u8>(bytes.len())
-    for byte_value in bytes {
-        copied.push(byte_value)
-    }
-    copied
 }
 
 priv fn power_of_two(exponent: i64) -> f64 {
@@ -193,35 +197,98 @@ priv fn read_wire_f64(mut reader: libuasset.format.binary.Reader) -> f64
     f64_bits_to_f64(bits)
 }
 
-priv fn parse_stream_slice(stream_bytes: [u8], stream_offset: u64, class_stream: bool,
-    package: libuasset.package.Package) -> Result<libuasset.property.tags.TaggedPropertyStream,
-    libuasset.core.error.Error> {
-    try {
-        let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
-        reader.set_byte_swapped(package.byte_swapped)
-        let ue4 = package.summary.versions.ue4
-        let ue5 = package.summary.versions.ue5
-        let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader,
-            package.names, ue4, ue5, class_stream, MAX_PROPERTY_TAGS) {
-            .Ok(stream) => stream
-            .Err(parse_error) => {
-                if parse_error.code == .MalformedStructure && parse_error.has_offset &&
-                    parse_error.offset >= stream_bytes.len() {
-                    fail malformed_property("tagged stream is missing its None terminator",
-                        SECTION_OBJECT_PROPERTIES)
-                }
-                fail parse_error
-            }
-        }
-        if parsed.properties.len() == 0 ||
-            !parsed.properties[parsed.properties.len() - 1].terminator {
-            fail malformed_property("tagged stream is missing its None terminator",
-                SECTION_OBJECT_PROPERTIES)
-        }
-        .Ok(parsed)
-    } catch {
-        error => .Err(error)
+priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let copied = Vec.with_capacity<u8>(bytes.len())
+    for byte_value in bytes {
+        copied.push(byte_value)
     }
+    copied
+}
+
+/// Borrows the raw export payload bytes.
+pub fn PropertyAccessor.payload(accessor: PropertyAccessor) -> [u8] {
+    match accessor.package {
+        .Some(package) => {
+            let bytes = package.bytes()
+            bytes[accessor.payload_offset..accessor.payload_offset + accessor.payload_size]
+        }
+        .None => []
+    }
+}
+
+/// Borrows the parsed root tagged property stream.
+pub fn PropertyAccessor.parsed(accessor: PropertyAccessor)
+    -> libuasset.property.tags.TaggedPropertyStream {
+    accessor.parsed
+}
+
+pub fn PropertyAccessor.export_index(accessor: PropertyAccessor) -> u64 {
+    accessor.export_index
+}
+
+pub fn PropertyAccessor.payload_offset(accessor: PropertyAccessor) -> u64 {
+    accessor.payload_offset
+}
+
+pub fn PropertyAccessor.payload_size(accessor: PropertyAccessor) -> u64 {
+    accessor.payload_size
+}
+
+pub fn PropertyAccessor.stream_offset(accessor: PropertyAccessor) -> u64 {
+    accessor.stream_offset
+}
+
+pub fn PropertyAccessor.stream_length(accessor: PropertyAccessor) -> u64 {
+    accessor.stream_length
+}
+
+pub fn PropertyAccessor.byte_swapped(accessor: PropertyAccessor) -> bool {
+    accessor.byte_swapped
+}
+
+/// Borrows `value_size` payload bytes starting at `value_offset`.
+pub fn PropertyAccessor.payload_slice(accessor: PropertyAccessor, value_offset: u64,
+    value_size: u64) -> Option<[u8]> {
+    let payload = accessor.payload()
+    if value_offset > payload.len() || value_size > payload.len() - value_offset {
+        return .None
+    }
+    .Some(payload[value_offset..value_offset + value_size])
+}
+
+/// Copies `value_size` payload bytes starting at `value_offset`.
+pub fn PropertyAccessor.source_bytes(accessor: PropertyAccessor, value_offset: u64,
+    value_size: u64) -> Option<Vec<u8>> {
+    match accessor.payload_slice(value_offset, value_size) {
+        .Some(slice) => .Some(copy_bytes(slice))
+        .None => .None
+    }
+}
+
+priv fn parse_stream_slice(stream_bytes: [u8], package: libuasset.package.Package)
+    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
+    let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
+    reader.set_byte_swapped(package.is_byte_swapped())
+    let versions = package.summary_view().versions
+    let parsed = try {
+        libuasset.property.tags.parse_tagged_property_stream(mut reader,
+            package.names(), versions.ue4, versions.ue5, true, MAX_PROPERTY_TAGS)?
+    } catch {
+        parse_error => {
+            if parse_error.code == .MalformedStructure && parse_error.has_offset &&
+                parse_error.offset >= stream_bytes.len() {
+                fail malformed_property("tagged stream is missing its None terminator",
+                    SECTION_OBJECT_PROPERTIES)
+            }
+            fail parse_error
+        }
+    }
+    let properties = parsed.properties
+    if properties.len() == 0 || !properties[properties.len() - 1].terminator {
+        fail malformed_property("tagged stream is missing its None terminator",
+            SECTION_OBJECT_PROPERTIES)
+    }
+    .Ok(parsed)
 }
 
 /// Locates one export's payload and parses its root tagged property frame.
@@ -231,162 +298,142 @@ priv fn parse_stream_slice(stream_bytes: [u8], stream_offset: u64, class_stream:
 /// are needed.
 pub fn open_export_properties(package: libuasset.package.Package, export_index: u64)
     -> Result<PropertyAccessor, libuasset.core.error.Error> {
-    try {
-        let export_count = package.exports.len()
-        if export_index >= export_count {
-            fail invalid_argument("Export index is out of range", SECTION_OBJECT_PROPERTIES)
-        }
-        let entry = package.exports.entries()[export_index]
-        if entry.serial_offset < 0 || entry.serial_size < 0 {
-            fail malformed_property("Export serial offset or size is negative",
-                SECTION_OBJECT_PROPERTIES)
-        }
-        let payload_offset = entry.serial_offset.to_u64()
-        let payload_size = entry.serial_size.to_u64()
-        let source_bytes = package.original_bytes.view_of()
-        if payload_offset > source_bytes.len() ||
-            payload_size > source_bytes.len() - payload_offset {
-            fail malformed_property("Export payload range exceeds package bounds",
-                SECTION_OBJECT_PROPERTIES)
-        }
-        let payload = copy_bytes(
-            source_bytes[payload_offset..payload_offset + payload_size])
-
-        let has_script_offsets_gate =
-            package.summary.versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET)
-        let stream_offset: u64 = 0
-        let stream_length: u64 = 0
-        let parsed = if has_script_offsets_gate {
-            let start = entry.script_serialization_start_offset
-            let end = entry.script_serialization_end_offset
-            if start == 0 && end == 0 {
-                fail unsupported_operation("Export has no authoritative tagged script range",
-                    SECTION_OBJECT_PROPERTIES)
-            }
-            if start < 0 || end <= start || end.to_u64() > payload.len() {
-                fail malformed_property(
-                    "Export script bounds do not define a nonempty payload range",
-                    SECTION_OBJECT_PROPERTIES)
-            }
-            stream_offset = start.to_u64()
-            stream_length = (end - start).to_u64()
-            let stream_slice = payload[stream_offset..stream_offset + stream_length]
-            let stream = parse_stream_slice(stream_slice, stream_offset, true, package)?
-            if stream.consumed_size != stream_length {
-                fail malformed_property("Tagged stream length does not end at None",
-                    SECTION_OBJECT_PROPERTIES)
-            }
-            stream
-        } else {
-            // Below the script-offset gate parse from payload start and stop at None.
-            let stream = parse_stream_slice(payload.view_of(), 0, true, package)?
-            stream_offset = 0
-            stream_length = stream.consumed_size
-            stream
-        }
-
-        .Ok(PropertyAccessor {
-            export_index,
-            payload_offset,
-            payload_size,
-            stream_offset,
-            stream_length,
-            payload,
-            parsed,
-            byte_swapped: package.byte_swapped,
-        })
-    } catch {
-        error => .Err(error)
+    let exports = package.exports_view()
+    if export_index >= exports.len() {
+        return .Err(invalid_argument("Export index is out of range", SECTION_OBJECT_PROPERTIES))
     }
+    let entry = exports[export_index]
+    if entry.serial_offset < 0 || entry.serial_size < 0 {
+        return .Err(malformed_property("Export serial offset or size is negative",
+            SECTION_OBJECT_PROPERTIES))
+    }
+    let payload_offset = entry.serial_offset.to_u64()
+    let payload_size = entry.serial_size.to_u64()
+    let source_bytes = package.bytes()
+    if payload_offset > source_bytes.len() ||
+        payload_size > source_bytes.len() - payload_offset {
+        return .Err(malformed_property("Export payload range exceeds package bounds",
+            SECTION_OBJECT_PROPERTIES))
+    }
+    let payload = source_bytes[payload_offset..payload_offset + payload_size]
+
+    let versions = package.summary_view().versions
+    let has_script_offsets_gate = versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET)
+    let stream_offset: u64 = 0
+    let stream_length: u64 = 0
+    let parsed = if has_script_offsets_gate {
+        let start = entry.script_serialization_start_offset
+        let end = entry.script_serialization_end_offset
+        if start == 0 && end == 0 {
+            return .Err(unsupported_operation(
+                "Export has no authoritative tagged script range", SECTION_OBJECT_PROPERTIES))
+        }
+        if start < 0 || end <= start || end.to_u64() > payload.len() {
+            return .Err(malformed_property(
+                "Export script bounds do not define a nonempty payload range",
+                SECTION_OBJECT_PROPERTIES))
+        }
+        stream_offset = start.to_u64()
+        stream_length = (end - start).to_u64()
+        let stream = parse_stream_slice(
+            payload[stream_offset..stream_offset + stream_length], package)?
+        if stream.consumed_size != stream_length {
+            return .Err(malformed_property("Tagged stream length does not end at None",
+                SECTION_OBJECT_PROPERTIES))
+        }
+        stream
+    } else {
+        // Below the script-offset gate parse from payload start and stop at None.
+        let stream = parse_stream_slice(payload, package)?
+        stream_offset = 0
+        stream_length = stream.consumed_size
+        stream
+    }
+
+    .Ok(PropertyAccessor {
+        export_index,
+        payload_offset,
+        payload_size,
+        stream_offset,
+        stream_length,
+        package: .Some(package),
+        parsed,
+        byte_swapped: package.is_byte_swapped(),
+    })
 }
 
 priv fn locate_property(accessor: PropertyAccessor, package: libuasset.package.Package, name: str)
     -> Result<LocatedProperty, libuasset.core.error.Error> {
-    try {
-        let located = LocatedProperty {}
-        let tag_count = accessor.parsed.properties.len()
-        let ordinal: u64 = 0
-        while ordinal < tag_count {
-            let ordinal_snapshot = ordinal
-            ordinal += 1
-            let tag = accessor.parsed.properties[ordinal_snapshot]
-            if tag.terminator { break }
-            let resolved = package.names.resolve_name(tag.name_ref)?
-            if resolved != name { continue }
-            if located.found {
-                fail malformed_property("Duplicate top-level property name",
-                    SECTION_LEVEL_FIELDS)
-            }
-            located.found = true
-            located.ordinal = ordinal_snapshot
+    let located = LocatedProperty {}
+    let tags = accessor.parsed.properties
+    let tag_count = tags.len()
+    let ordinal: u64 = 0
+    while ordinal < tag_count {
+        let ordinal_snapshot = ordinal
+        ordinal += 1
+        let tag = tags[ordinal_snapshot]
+        if tag.terminator { break }
+        let resolved = package.resolve_name(tag.name_ref)?
+        if resolved != name { continue }
+        if located.found {
+            return .Err(malformed_property("Duplicate top-level property name",
+                SECTION_LEVEL_FIELDS))
         }
-        .Ok(located)
-    } catch {
-        error => .Err(error)
+        located.found = true
+        located.ordinal = ordinal_snapshot
     }
+    .Ok(located)
 }
 
 /// Finds a top-level property by exact name and returns its raw value range.
 pub fn find_raw_property(accessor: PropertyAccessor, package: libuasset.package.Package, name: str)
-    -> Result<RawPropertyLookup, libuasset.core.error.Error> {
-    try {
-        let located = locate_property(accessor, package, name)?
-        if !located.found {
-            return .Ok(RawPropertyLookup {})
-        }
-        let tag = accessor.parsed.properties[located.ordinal]
-        if !tag.has_value_bytes {
-            fail malformed_property("Property has no serialized value bytes",
-                SECTION_LEVEL_FIELDS)
-        }
-        let value_offset = accessor.stream_offset + tag.value_offset
-        if value_offset > accessor.payload.len() ||
-            tag.value_size > accessor.payload.len() - value_offset {
-            fail malformed_property("Property value exceeds the export payload",
-                SECTION_LEVEL_FIELDS)
-        }
-        .Ok(RawPropertyLookup {
-            found: true,
-            has_value_bytes: true,
-            value_offset_in_payload: value_offset,
-            value_offset_in_stream: tag.value_offset,
-            value_size: tag.value_size,
-            tag: tag.clone(),
-        })
-    } catch {
-        error => .Err(error)
+    -> Result<Option<RawPropertyLookup>, libuasset.core.error.Error> {
+    let located = locate_property(accessor, package, name)?
+    if !located.found {
+        return .Ok(.None)
     }
+    let tag = accessor.parsed.properties[located.ordinal]
+    if !tag.has_value_bytes {
+        return .Err(malformed_property("Property has no serialized value bytes",
+            SECTION_LEVEL_FIELDS))
+    }
+    let value_offset = accessor.stream_offset + tag.value_offset
+    let payload_size = accessor.payload_size
+    if value_offset > payload_size || tag.value_size > payload_size - value_offset {
+        return .Err(malformed_property("Property value exceeds the export payload",
+            SECTION_LEVEL_FIELDS))
+    }
+    .Ok(.Some(RawPropertyLookup {
+        value_offset_in_payload: value_offset,
+        value_offset_in_stream: tag.value_offset,
+        value_size: tag.value_size,
+        tag: tag.clone(),
+    }))
 }
 
 /// Decodes one top-level property by exact name into a value tree.
 pub fn decode_field(accessor: PropertyAccessor, package: libuasset.package.Package, name: str,
-    limits: libuasset.property.values.ValueDecodeLimits) -> Result<DecodedField,
+    limits: libuasset.property.values.ValueDecodeLimits) -> Result<Option<DecodedField>,
     libuasset.core.error.Error> {
-    try {
-        let located = locate_property(accessor, package, name)?
-        if !located.found {
-            return .Ok(DecodedField {})
-        }
-        let tag = accessor.parsed.properties[located.ordinal]
-        let value_bytes: Vec<u8> = if tag.has_value_bytes {
-            let value_offset = accessor.stream_offset + tag.value_offset
-            if value_offset > accessor.payload.len() ||
-                tag.value_size > accessor.payload.len() - value_offset {
-                fail malformed_property("Selected property value exceeds its export payload",
-                    SECTION_LEVEL_FIELDS)
-            }
-            copy_bytes(accessor.payload[value_offset..value_offset + tag.value_size])
-        } else {
-            []
-        }
-        let ue4 = package.summary.versions.ue4
-        let ue5 = package.summary.versions.ue5
-        let decoded = libuasset.property.values.decode_property_value(tag, value_bytes.view_of(),
-            package.names, ue4, ue5, limits)?
-        .Ok(DecodedField { found: true, tag: tag.clone(), value: decoded })
-    } catch {
-        error => .Err(error)
+    let located = locate_property(accessor, package, name)?
+    if !located.found {
+        return .Ok(.None)
     }
+    let tag = accessor.parsed.properties[located.ordinal]
+    let value_bytes: Vec<u8> = if tag.has_value_bytes {
+        let value_offset = accessor.stream_offset + tag.value_offset
+        match accessor.source_bytes(value_offset, tag.value_size) {
+            .Some(bytes) => bytes
+            .None => return .Err(malformed_property(
+                "Selected property value exceeds its export payload", SECTION_LEVEL_FIELDS))
+        }
+    } else {
+        []
+    }
+    let versions = package.summary_view().versions
+    let decoded = libuasset.property.values.decode_property_value(tag, value_bytes.view_of(),
+        package.names(), versions.ue4, versions.ue5, limits)?
+    .Ok(.Some(DecodedField { tag: tag.clone(), value: decoded }))
 }
 
 /// True when the named property exists in an export's root tagged stream.
@@ -403,18 +450,15 @@ pub fn has_export_property(package: libuasset.package.Package, export_index: u64
 /// class ancestry proof is deferred to a later lane.
 pub fn export_class_path(package: libuasset.package.Package, export_index: u64)
     -> Result<str, libuasset.core.error.Error> {
-    try {
-        if export_index >= package.exports.len() {
-            fail invalid_argument("Export index is out of range", SECTION_LEVEL_FIELDS)
-        }
-        let entry = package.exports.entries()[export_index]
-        if entry.class_index == 0 {
-            return .Ok("")
-        }
-        .Ok(libuasset.package.resolve_object_path(package, entry.class_index)?)
-    } catch {
-        error => .Err(error)
+    let exports = package.exports_view()
+    if export_index >= exports.len() {
+        return .Err(invalid_argument("Export index is out of range", SECTION_LEVEL_FIELDS))
     }
+    let entry = exports[export_index]
+    if entry.class_index == 0 {
+        return .Ok("")
+    }
+    .Ok(package.resolve_object_path(entry.class_index)?)
 }
 
 /// Compares an export's resolved class path against a canonical base class path.
@@ -445,137 +489,106 @@ pub fn node_at(tree: libuasset.property.values.ValueTree, node_index: u32)
 /// Decodes a bool root node.
 pub fn value_bool(tree: libuasset.property.values.ValueTree)
     -> Result<bool, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category != .Bool {
-            fail malformed_property("Property value is not a boolean", SECTION_LEVEL_FIELDS)
-        }
-        .Ok(root.bool_value)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    if root.category != .Bool {
+        return .Err(malformed_property("Property value is not a boolean", SECTION_LEVEL_FIELDS))
     }
+    .Ok(root.bool_value)
 }
 
 /// Decodes an exact signed integer root node.
 pub fn value_integer(tree: libuasset.property.values.ValueTree)
     -> Result<i64, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category != .Integer {
-            fail malformed_property("Property value is not a signed integer", SECTION_LEVEL_FIELDS)
-        }
-        .Ok(root.signed_value)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    if root.category != .Integer {
+        return .Err(malformed_property("Property value is not a signed integer",
+            SECTION_LEVEL_FIELDS))
     }
+    .Ok(root.signed_value)
 }
 
 /// Decodes an exact unsigned integer root node.
 pub fn value_unsigned(tree: libuasset.property.values.ValueTree)
     -> Result<u64, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category != .Unsigned {
-            fail malformed_property("Property value is not an unsigned integer",
-                SECTION_LEVEL_FIELDS)
-        }
-        .Ok(root.unsigned_value)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    if root.category != .Unsigned {
+        return .Err(malformed_property("Property value is not an unsigned integer",
+            SECTION_LEVEL_FIELDS))
     }
+    .Ok(root.unsigned_value)
 }
 
 /// Decodes an exact floating-point root node.
 pub fn value_float(tree: libuasset.property.values.ValueTree)
     -> Result<f64, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category != .Float {
-            fail malformed_property("Property value is not floating-point", SECTION_LEVEL_FIELDS)
-        }
-        .Ok(root.float_value)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    if root.category != .Float {
+        return .Err(malformed_property("Property value is not floating-point",
+            SECTION_LEVEL_FIELDS))
     }
+    .Ok(root.float_value)
 }
 
 /// Decodes any numeric root node into a double.
 pub fn value_number(tree: libuasset.property.values.ValueTree)
     -> Result<f64, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category == .Integer { return .Ok(root.signed_value.to_f64()) }
-        if root.category == .Unsigned { return .Ok(root.unsigned_value.to_f64()) }
-        if root.category == .Float { return .Ok(root.float_value) }
-        fail malformed_property("Property value is not numeric", SECTION_LEVEL_FIELDS)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    match numeric_node_value(root) {
+        .Some(number) => .Ok(number)
+        .None => .Err(malformed_property("Property value is not numeric", SECTION_LEVEL_FIELDS))
     }
 }
 
 /// Decodes an integer root node with checked numeric conversions.
 pub fn value_int(tree: libuasset.property.values.ValueTree)
     -> Result<i64, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if root.category == .Integer { return .Ok(root.signed_value) }
-        if root.category == .Unsigned {
-            if root.unsigned_value > std.i64.MAX.to_u64() {
-                fail malformed_property("Unsigned integer value exceeds int64 range",
-                    SECTION_LEVEL_FIELDS)
-            }
-            return .Ok(root.unsigned_value.to_i64())
+    let root = value_root(tree)?
+    if root.category == .Integer { return .Ok(root.signed_value) }
+    if root.category == .Unsigned {
+        if root.unsigned_value > std.i64.MAX.to_u64() {
+            return .Err(malformed_property("Unsigned integer value exceeds int64 range",
+                SECTION_LEVEL_FIELDS))
         }
-        if root.category == .Float {
-            let number = root.float_value
-            if number != number || number < INT64_MIN_AS_DOUBLE ||
-                number >= INT64_MAX_EXCLUSIVE_AS_DOUBLE {
-                fail malformed_property(
-                    "Floating-point value is not an exact in-range int64",
-                    SECTION_LEVEL_FIELDS)
-            }
-            let truncated = number.to_i64()
-            if truncated.to_f64() != number {
-                fail malformed_property(
-                    "Floating-point value is not an exact in-range int64",
-                    SECTION_LEVEL_FIELDS)
-            }
-            return .Ok(truncated)
-        }
-        fail malformed_property("Property value is not numeric", SECTION_LEVEL_FIELDS)
-    } catch {
-        error => .Err(error)
+        return .Ok(root.unsigned_value.to_i64())
     }
+    if root.category == .Float {
+        let number = root.float_value
+        if number != number || number < INT64_MIN_AS_DOUBLE ||
+            number >= INT64_MAX_EXCLUSIVE_AS_DOUBLE {
+            return .Err(malformed_property(
+                "Floating-point value is not an exact in-range int64", SECTION_LEVEL_FIELDS))
+        }
+        let truncated = number.to_i64()
+        if truncated.to_f64() != number {
+            return .Err(malformed_property(
+                "Floating-point value is not an exact in-range int64", SECTION_LEVEL_FIELDS))
+        }
+        return .Ok(truncated)
+    }
+    .Err(malformed_property("Property value is not numeric", SECTION_LEVEL_FIELDS))
 }
 
 /// Extracts an FName reference from the root node.
 pub fn value_name_ref(tree: libuasset.property.values.ValueTree)
     -> Result<libuasset.format.binary.NameRef, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        if !root.has_name_ref {
-            fail malformed_property("Property value does not carry an FName reference",
-                SECTION_LEVEL_FIELDS)
-        }
-        .Ok(root.name_ref)
-    } catch {
-        error => .Err(error)
+    let root = value_root(tree)?
+    if !root.has_name_ref {
+        return .Err(malformed_property("Property value does not carry an FName reference",
+            SECTION_LEVEL_FIELDS))
     }
+    .Ok(root.name_ref)
 }
 
 /// Resolves a name reference into text; empty on failure.
 pub fn resolved_name_text(package: libuasset.package.Package, name: libuasset.format.binary.NameRef) -> str {
-    match package.names.resolve_name(name) {
-        .Ok(text) => text
-        .Err(_) => ""
-    }
+    package.resolve_name(name) ?? ""
 }
 
 /// Resolves the root node's FName reference into text.
 pub fn value_name_text(package: libuasset.package.Package, tree: libuasset.property.values.ValueTree)
     -> Result<str, libuasset.core.error.Error> {
     let reference = value_name_ref(tree)?
-    .Ok(package.names.resolve_name(reference)?)
+    .Ok(package.resolve_name(reference)?)
 }
 
 /// Extracts a package index from an object/class reference node.
@@ -588,56 +601,50 @@ pub fn value_object_ref(node: libuasset.property.values.ValueNode)
     .Ok(node.package_index)
 }
 
+priv fn node_unavailable_error() -> libuasset.core.error.Error {
+    malformed_property("Property value node is unavailable", SECTION_LEVEL_FIELDS)
+}
+
 /// Returns the child node index at the given ordinal under a parent node.
 pub fn child_at(tree: libuasset.property.values.ValueTree, parent_index: u32, ordinal: u64)
     -> Result<Option<u32>, libuasset.core.error.Error> {
-    try {
-        let parent = node_at(tree, parent_index)?
-        let remaining_ordinal: u64 = ordinal
-        let current = parent.first_child
-        let visited: u64 = 0
-        while current != libuasset.property.values.NO_NODE_INDEX {
-            if current.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
-                fail malformed_property("Property value node is unavailable",
-                    SECTION_LEVEL_FIELDS)
-            }
-            let node = tree.nodes[current.to_u64()]
-            if remaining_ordinal == 0 {
-                return .Ok(.Some(current))
-            }
-            remaining_ordinal -= 1
-            visited += 1
-            current = node.next_sibling
+    let parent = node_at(tree, parent_index)?
+    let remaining_ordinal: u64 = ordinal
+    let current = parent.first_child
+    let visited: u64 = 0
+    while current != libuasset.property.values.NO_NODE_INDEX {
+        if current.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
+            return .Err(node_unavailable_error())
         }
-        .Ok(.None)
-    } catch {
-        error => .Err(error)
+        let node = tree.nodes[current.to_u64()]
+        if remaining_ordinal == 0 {
+            return .Ok(.Some(current))
+        }
+        remaining_ordinal -= 1
+        visited += 1
+        current = node.next_sibling
     }
+    .Ok(.None)
 }
 
 /// Finds a named child field of the root struct node.
 pub fn find_struct_field(tree: libuasset.property.values.ValueTree, field_name: str)
     -> Result<Option<u32>, libuasset.core.error.Error> {
-    try {
-        let parent = value_root(tree)?
-        let current = parent.first_child
-        let visited: u64 = 0
-        while current != libuasset.property.values.NO_NODE_INDEX {
-            if current.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
-                fail malformed_property("Property value node is unavailable",
-                    SECTION_LEVEL_FIELDS)
-            }
-            let node = tree.nodes[current.to_u64()]
-            if node.property_name == field_name {
-                return .Ok(.Some(current))
-            }
-            visited += 1
-            current = node.next_sibling
+    let parent = value_root(tree)?
+    let current = parent.first_child
+    let visited: u64 = 0
+    while current != libuasset.property.values.NO_NODE_INDEX {
+        if current.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
+            return .Err(node_unavailable_error())
         }
-        .Ok(.None)
-    } catch {
-        error => .Err(error)
+        let node = tree.nodes[current.to_u64()]
+        if node.property_name == field_name {
+            return .Ok(.Some(current))
+        }
+        visited += 1
+        current = node.next_sibling
     }
+    .Ok(.None)
 }
 
 priv fn numeric_node_value(node: libuasset.property.values.ValueNode) -> Option<f64> {
@@ -647,77 +654,69 @@ priv fn numeric_node_value(node: libuasset.property.values.ValueNode) -> Option<
     .None
 }
 
-/// Decodes a vector from wire bytes or named X/Y/Z child fields.
-pub fn value_vector(package: libuasset.package.Package, tree: libuasset.property.values.ValueTree)
-    -> Result<Vector3, libuasset.core.error.Error> {
-    try {
-        let root = value_root(tree)?
-        let wide = package.summary.versions.ue5_at_least(
-            libuasset.core.versioning.UE5_LARGE_WORLD_COORDINATES)
-        let expected_size = if wide { WIDE_VECTOR_BYTES } else { NARROW_VECTOR_BYTES }
-        if root.value_size == expected_size &&
-            root.value_offset <= tree.value_bytes.len() &&
-            root.value_size <= tree.value_bytes.len() - root.value_offset {
-            let value_end = root.value_offset + root.value_size
-            let reader = libuasset.format.binary.Reader.from_bytes(
-                tree.value_bytes[root.value_offset..value_end])
-            reader.set_byte_swapped(package.byte_swapped)
-            let x = if wide {
-                read_wire_f64(mut reader)?
-            } else {
-                read_wire_f32(mut reader)?
-            }
-            let y = if wide {
-                read_wire_f64(mut reader)?
-            } else {
-                read_wire_f32(mut reader)?
-            }
-            let z = if wide {
-                read_wire_f64(mut reader)?
-            } else {
-                read_wire_f32(mut reader)?
-            }
-            return .Ok(Vector3 { x, y, z })
-        }
+priv fn read_axis(reader: libuasset.format.binary.Reader, wide: bool) -> Result<f64,
+    libuasset.core.error.Error> {
+    let mut_reader = reader
+    if wide { read_wire_f64(mut mut_reader)? } else { read_wire_f32(mut mut_reader)? }
+}
 
-        let values: [f64; 3] = [0.0, 0.0, 0.0]
-        let found: [bool; 3] = [false, false, false]
-        let current_child = root.first_child
-        let visited: u64 = 0
-        while current_child != libuasset.property.values.NO_NODE_INDEX {
-            if current_child.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
-                fail malformed_property("Property value node is unavailable",
-                    SECTION_LEVEL_FIELDS)
-            }
-            let child = tree.nodes[current_child.to_u64()]
-            let label_text = if !child.property_name.is_empty() {
-                child.property_name.clone()
-            } else {
-                resolved_name_text(package, child.name_ref)
-            }
-            let numeric = numeric_node_value(child)
-            if numeric is .Some(number) {
-                if label_text == VECTOR_AXIS_X {
-                    values[0] = number
-                    found[0] = true
-                } else if label_text == VECTOR_AXIS_Y {
-                    values[1] = number
-                    found[1] = true
-                } else if label_text == VECTOR_AXIS_Z {
-                    values[2] = number
-                    found[2] = true
-                }
-            }
-            visited += 1
-            current_child = child.next_sibling
-        }
-        if root.category == .Struct && (found[0] || found[1] || found[2]) {
-            return .Ok(Vector3 { x: values[0], y: values[1], z: values[2] })
-        }
-        fail unsupported_operation("Vector struct layout is not decodable", SECTION_LEVEL_FIELDS)
-    } catch {
-        error => .Err(error)
+/// Decodes a vector from wire bytes or named X/Y/Z child fields.
+pub fn value_vector(context: VectorDecodeContext, tree: libuasset.property.values.ValueTree)
+    -> Result<Vector3, libuasset.core.error.Error> {
+    let root = value_root(tree)?
+    let expected_size = if context.wide_coordinates {
+        WIDE_VECTOR_BYTES
+    } else {
+        NARROW_VECTOR_BYTES
     }
+    if root.value_size == expected_size &&
+        root.value_offset <= tree.value_bytes.len() &&
+        root.value_size <= tree.value_bytes.len() - root.value_offset {
+        let value_end = root.value_offset + root.value_size
+        let reader = libuasset.format.binary.Reader.from_bytes(
+            tree.value_bytes[root.value_offset..value_end])
+        reader.set_byte_swapped(context.byte_swapped)
+        let mutated = reader
+        let x_value = read_axis(mutated, context.wide_coordinates)?
+        let y_value = read_axis(mutated, context.wide_coordinates)?
+        let z_value = read_axis(mutated, context.wide_coordinates)?
+        return .Ok(Vector3 { x: x_value, y: y_value, z: z_value })
+    }
+
+    let values: [f64; 3] = [0.0, 0.0, 0.0]
+    let found: [bool; 3] = [false, false, false]
+    let current_child = root.first_child
+    let visited: u64 = 0
+    while current_child != libuasset.property.values.NO_NODE_INDEX {
+        if current_child.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
+            return .Err(node_unavailable_error())
+        }
+        let child = tree.nodes[current_child.to_u64()]
+        let label_text = if !child.property_name.is_empty() {
+            child.property_name
+        } else {
+            resolved_name_text(context.package?, child.name_ref)
+        }
+        let numeric = numeric_node_value(child)
+        if numeric is .Some(number) {
+            if label_text == VECTOR_AXIS_X {
+                values[0] = number
+                found[0] = true
+            } else if label_text == VECTOR_AXIS_Y {
+                values[1] = number
+                found[1] = true
+            } else if label_text == VECTOR_AXIS_Z {
+                values[2] = number
+                found[2] = true
+            }
+        }
+        visited += 1
+        current_child = child.next_sibling
+    }
+    if root.category == .Struct && (found[0] || found[1] || found[2]) {
+        return .Ok(Vector3 { x: values[0], y: values[1], z: values[2] })
+    }
+    .Err(unsupported_operation("Vector struct layout is not decodable", SECTION_LEVEL_FIELDS))
 }
 
 /// Decodes `count` float components from a named child struct wire region.
@@ -727,6 +726,7 @@ pub fn decode_component_wire(package: libuasset.package.Package, tree: libuasset
     let narrow_size = count * FLOAT32_WIRE_BYTES
     let node_count = tree.nodes.len()
     let node_index: u64 = 0
+    let swapped = package.is_byte_swapped()
     while node_index < node_count {
         let node = tree.nodes[node_index]
         node_index += 1
@@ -743,15 +743,16 @@ pub fn decode_component_wire(package: libuasset.package.Package, tree: libuasset
         let value_end = node.value_offset + node.value_size
         let reader = libuasset.format.binary.Reader.from_bytes(
             tree.value_bytes[node.value_offset..value_end])
-        reader.set_byte_swapped(package.byte_swapped)
+        reader.set_byte_swapped(swapped)
+        let mut_reader = reader
         let values: Vec<f64> = []
         let component_index: u64 = 0
         while component_index < count {
             component_index += 1
             let number = if wide {
-                read_wire_f64(mut reader) ?? 0.0
+                read_wire_f64(mut mut_reader) ?? 0.0
             } else {
-                read_wire_f32(mut reader) ?? 0.0
+                read_wire_f32(mut mut_reader) ?? 0.0
             }
             values.push(number)
         }
@@ -763,18 +764,14 @@ pub fn decode_component_wire(package: libuasset.package.Package, tree: libuasset
 /// Reads a GUID wire region as four words.
 pub fn decode_guid_wire(package: libuasset.package.Package, wire: [u8])
     -> Result<libuasset.format.binary.Guid, libuasset.core.error.Error> {
-    try {
-        if wire.len() != GUID_WIRE_BYTES {
-            fail malformed_property("FGuid struct value is not sixteen wire bytes",
-                SECTION_REFLECTED_GUID)
-        }
-        let reader = libuasset.format.binary.Reader.from_bytes(wire)
-        reader.set_byte_swapped(package.byte_swapped)
-        let guid = reader.read_guid() catch {
-            _ => fail malformed_structure("FGuid value is truncated", SECTION_REFLECTED_GUID)
-        }
-        .Ok(guid)
-    } catch {
-        error => .Err(error)
+    if wire.len() != GUID_WIRE_BYTES {
+        return .Err(malformed_property("FGuid struct value is not sixteen wire bytes",
+            SECTION_REFLECTED_GUID))
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(wire)
+    reader.set_byte_swapped(package.is_byte_swapped())
+    match reader.read_guid() {
+        .Ok(guid) => .Ok(guid)
+        .Err(_) => .Err(malformed_structure("FGuid value is truncated", SECTION_REFLECTED_GUID))
     }
 }

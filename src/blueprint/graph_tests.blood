@@ -384,19 +384,21 @@ priv fn build_package_parts(mut names_entries: Vec<libuasset.package.tables.Name
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
     let name_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
-        TEST_UE4)?
+    libuasset.package.tables.NameTable.write_entries(mut name_writer,
+        names_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     let names_blob = name_writer.take_bytes().into_vec()
 
     let import_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
-        TEST_UE4, TEST_UE5)
+    libuasset.package.tables.ImportTable.write_entries(mut import_writer,
+        import_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })
     let imports_blob = import_writer.take_bytes().into_vec()
 
     let template_summary = make_summary(names_entries.len(), import_entries.len(),
         exports.len(), 0, 0, 0, 0, 0)
     let measure_summary = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+    libuasset.package.summary.PackageSummary.write(mut measure_summary, template_summary)?
     let summary_length = measure_summary.len()
 
     let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
@@ -405,8 +407,9 @@ priv fn build_package_parts(mut names_entries: Vec<libuasset.package.tables.Name
     }
     apply_class_supers(mut measure_exports, class_supers, first_class_export_count)
     let measure_export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut measure_export_writer,
-        measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut measure_export_writer,
+        measure_exports.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     let exports_length = measure_export_writer.len()
 
     let name_offset = summary_length
@@ -424,8 +427,9 @@ priv fn build_package_parts(mut names_entries: Vec<libuasset.package.tables.Name
     let end_tag_offset = payload_offset
 
     let export_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
-        TEST_UE4, TEST_UE5)?
+    libuasset.package.tables.ExportTable.write_entries(mut export_writer,
+        export_entries.view_of(), libuasset.package.tables.TableVersions {
+            ue4: TEST_UE4, ue5: TEST_UE5 })?
     assert export_writer.len() == exports_length
     let exports_blob = export_writer.take_bytes().into_vec()
 
@@ -433,7 +437,7 @@ priv fn build_package_parts(mut names_entries: Vec<libuasset.package.tables.Name
         exports.len(), name_offset.to_i32(), import_offset.to_i32(),
         export_offset.to_i32(), header_size.to_i32(), end_tag_offset.to_i64())
     let summary_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+    libuasset.package.summary.PackageSummary.write(mut summary_writer, final_summary)?
     assert summary_writer.len() == summary_length
     let summary_blob = summary_writer.take_bytes().into_vec()
 
@@ -489,7 +493,7 @@ test "decode graph metadata extracts reflected fields and node metadata" {
         class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_A,
         payload: node_payload_bytes })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let format = test_format()
 
@@ -560,7 +564,7 @@ test "absent Nodes tag yields empty node list" {
     exports.push(ExportSpec {
         class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
     assert !metadata.has_nodes_property()
@@ -577,7 +581,7 @@ test "present empty Nodes array yields zero references" {
     exports.push(ExportSpec {
         class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
     assert metadata.has_nodes_property()
@@ -592,7 +596,7 @@ test "wrong graph root class is unsupported" {
     exports.push(ExportSpec {
         class_index: OBJECT_SCHEMA_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let result = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())
     assert decode_error_code(result) == .UnsupportedOperation
@@ -605,7 +609,7 @@ test "wrong Nodes array type is unsupported" {
     exports.push(ExportSpec {
         class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let result = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())
     assert decode_error_code(result) == .UnsupportedOperation
@@ -632,7 +636,7 @@ test "node states distinguish unsupported class, malformed payload and invalid r
         class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_C,
         payload: node_payload(false, false) })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
     assert metadata.node_count() == 4
@@ -665,7 +669,7 @@ test "invalid export index and truncated graph payload are errors" {
         class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET,
         payload: graph_payload.clone() })
     let bytes = build_package(exports)?
-    let package = libuasset.package.open_package_memory(bytes.clone(),
+    let package = libuasset.package.Package.open_memory(bytes.clone(),
         libuasset.package.OpenOptions.new())?
     let invalid = decode_graph_metadata(package, MISSING_EXPORT_INDEX, test_format())
     assert decode_error_code(invalid) == .InvalidArgument
@@ -675,7 +679,7 @@ test "invalid export index and truncated graph payload are errors" {
         class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET,
         payload: truncate_last_byte(graph_payload) })
     let truncated_bytes = build_package(truncated_exports)?
-    let truncated_package = libuasset.package.open_package_memory(truncated_bytes,
+    let truncated_package = libuasset.package.Package.open_memory(truncated_bytes,
         libuasset.package.OpenOptions.new())?
     let truncated = decode_graph_metadata(truncated_package, EXPORT_GRAPH_INDEX, test_format())
     let truncated_code = decode_error_code(truncated)
@@ -809,7 +813,7 @@ test "derived graph and node classes classify through ancestry and decode" {
     exports[4].class_index = 1
     let supers: Vec<i32> = [CLASS_ED_GRAPH_REF, CLASS_ED_GRAPH_NODE_REF, 2]
     let bytes = ancestry_fixture(exports, 0, supers.view_of())?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
 
     let derived_graph = classify_class_reference(package, 1)?
@@ -839,7 +843,7 @@ test "documented native K2Node fallback admits only verified BlueprintGraph clas
     let node_refs: Vec<i32> = [1, 2]
     exports.push(graph_with_refs(node_refs.view_of()))
     let bytes = ancestry_fixture(exports, 0, [])?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
 
     let call_node = classify_export_class(package, 0)?
@@ -868,7 +872,7 @@ test "unrelated, incompatible and cyclic classes are unsupported" {
     exports.push(graph_with_refs(node_refs.view_of()))
     let supers: Vec<i32> = [CLASS_ACTOR_REF, 3, 2]
     let bytes = ancestry_fixture(exports, 0, supers.view_of())?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
 
     let incompatible = classify_class_reference(package, 1)?
@@ -890,7 +894,7 @@ test "wrong root family and malformed class references report errors" {
     let node_refs: Vec<i32> = []
     exports.push(graph_with_refs(node_refs.view_of()))
     let bytes = ancestry_fixture(exports, 0, [])?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
 
     let wrong_root = decode_graph_metadata(package, 0, test_format())
@@ -914,7 +918,7 @@ test "malformed super references propagate for a graph root" {
     broken_exports[1].class_index = 1
     let broken_supers: Vec<i32> = [CLASS_MALFORMED_SUPER_REF]
     let broken_bytes = ancestry_fixture(broken_exports, 0, broken_supers.view_of())?
-    let broken_package = libuasset.package.open_package_memory(broken_bytes,
+    let broken_package = libuasset.package.Package.open_memory(broken_bytes,
         libuasset.package.OpenOptions.new())?
     let root_malformed = decode_graph_metadata(broken_package, 1, test_format())
     match root_malformed {
@@ -928,7 +932,7 @@ test "malformed super references propagate for a graph root" {
     let unresolved_supers: Vec<i32> = [CLASS_ACTOR_REF]
     let unresolved_bytes = ancestry_fixture(unresolved_exports, 0,
         unresolved_supers.view_of())?
-    let unresolved_package = libuasset.package.open_package_memory(unresolved_bytes,
+    let unresolved_package = libuasset.package.Package.open_memory(unresolved_bytes,
         libuasset.package.OpenOptions.new())?
     let unresolved = decode_graph_metadata(unresolved_package, 1, test_format())
     assert decode_error_code(unresolved) == .UnsupportedOperation
@@ -943,7 +947,7 @@ test "malformed and cyclic node class ancestry stays per-node" {
         graph_with_refs(node_refs.view_of())]
     let supers: Vec<i32> = [CLASS_MALFORMED_SUPER_REF, 2]
     let bytes = ancestry_fixture(exports, 0, supers.view_of())?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
     let metadata = decode_graph_metadata(package, 4, test_format())?
     assert metadata.node_count() == 2
@@ -971,7 +975,7 @@ test "payload kind mapping integrates with classification and node metadata" {
     let node_refs: Vec<i32> = [1]
     exports.push(graph_with_refs(node_refs.view_of()))
     let bytes = ancestry_fixture(exports, 0, [])?
-    let package = libuasset.package.open_package_memory(bytes,
+    let package = libuasset.package.Package.open_memory(bytes,
         libuasset.package.OpenOptions.new())?
 
     let classification = classify_export_class(package, 0)?

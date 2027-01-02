@@ -48,6 +48,7 @@ pub struct TableVersions {
 }
 
 /// Locators and limits for reading a name table.
+@derive(Copy)
 pub struct NameTableReadOptions {
     pub count: i32 = 0
     pub offset: u64 = 0

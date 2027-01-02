@@ -637,11 +637,6 @@ pub fn Package.write_memory(package: Package, options: WriteOptions)
     }
 }
 
-/// Organizes serialization as an explicit request.
-pub struct WriteRequest {
-    pub options: WriteOptions = WriteOptions {}
-}
-
 /// Constructs a package from parsed components; preserves caller-supplied invariants.
 pub fn Package.from_parts(move parts: PackageParts) -> Package {
     Package {

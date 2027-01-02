@@ -177,16 +177,16 @@ priv fn sample_cooked_sequence(swapped: bool) -> Vec<u8> {
 }
 
 test "audio flags classify and preserve unknown high bits" {
-    let info = classify_audio_flags(SAMPLE_FLAGS)
+    let info = AudioFlagsInfo.from_flags(SAMPLE_FLAGS)
     assert info.flags == SAMPLE_FLAGS
     assert info.is_cooked
     assert !info.has_owner_loading_behavior
     assert info.loading_behavior == SAMPLE_LOADING_BEHAVIOR_ONE
     assert info.unknown_flags == SAMPLE_UNKNOWN_HIGH
-    assert info.has_unknown_flags
-    let known = classify_audio_flags(SAMPLE_FLAGS_KNOWN)
+    assert info.has_unknown_flags()
+    let known = AudioFlagsInfo.from_flags(SAMPLE_FLAGS_KNOWN)
     assert known.unknown_flags == 0
-    assert !known.has_unknown_flags
+    assert !known.has_unknown_flags()
     assert known.is_cooked
     assert known.has_owner_loading_behavior
     assert known.loading_behavior == (SAMPLE_FLAGS_KNOWN >> SAMPLE_LOADING_SHIFT).to_u8()
@@ -194,8 +194,8 @@ test "audio flags classify and preserve unknown high bits" {
 
 test "cue points encode decode round trip and malformed label" {
     for swapped in [false, true] {
-        let encoded = encode_cue_points(swapped, sample_cue_points())?
-        let decoded = decode_cue_points(swapped, encoded.view_of())?
+        let encoded = CuePoint.encode_all(swapped, sample_cue_points())?
+        let decoded = CuePointsInfo.decode(swapped, encoded.view_of())?
         assert decoded.points.len() == SAMPLE_CUE_COUNT
         assert decoded.consumed == encoded.len()
         let first = decoded.points[0]
@@ -212,13 +212,13 @@ test "cue points encode decode round trip and malformed label" {
         assert second.label.is_empty()
     }
     let truncated: Result<CuePointsInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_cue_points(false, [1])?)
+        Result.Ok(CuePointsInfo.decode(false, [1])?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(truncated) == .MalformedStructure
     let negative_count: Result<CuePointsInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_cue_points(false, [0xFF, 0xFF, 0xFF, 0xFF])?)
+        Result.Ok(CuePointsInfo.decode(false, [0xFF, 0xFF, 0xFF, 0xFF])?)
     } catch {
         error => Result.Err(error)
     }
@@ -226,8 +226,8 @@ test "cue points encode decode round trip and malformed label" {
 }
 
 test "cue points reject invalid loop bool and empty count round trips" {
-    let empty = encode_cue_points(false, [])?
-    let decoded = decode_cue_points(false, empty.view_of())?
+    let empty = CuePoint.encode_all(false, [])?
+    let decoded = CuePointsInfo.decode(false, empty.view_of())?
     assert decoded.points.is_empty() && decoded.consumed == SAMPLE_EMPTY_CUE_POINTS_LEN
     let writer = libuasset.format.binary.Writer.new()
     writer.write_i32(1)
@@ -238,7 +238,7 @@ test "cue points reject invalid loop bool and empty count round trips" {
     writer.write_u32(SAMPLE_CUE_BAD_LOOP_BOOL)
     let bytes = writer.take_bytes().into_vec()
     let bad_bool: Result<CuePointsInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_cue_points(false, bytes.view_of())?)
+        Result.Ok(CuePointsInfo.decode(false, bytes.view_of())?)
     } catch {
         error => Result.Err(error)
     }
@@ -255,7 +255,7 @@ test "cue points reject invalid loop bool and empty count round trips" {
     invalid_label.write_u32(0)
     let label_bytes = invalid_label.take_bytes().into_vec()
     let bad_label: Result<CuePointsInfo, libuasset.core.error.Error> = try {
-        Result.Ok(decode_cue_points(false, label_bytes.view_of())?)
+        Result.Ok(CuePointsInfo.decode(false, label_bytes.view_of())?)
     } catch {
         error => Result.Err(error)
     }
@@ -263,9 +263,9 @@ test "cue points reject invalid loop bool and empty count round trips" {
 }
 
 test "seek table empty constant and variable round trips" {
-    let empty = decode_seek_table(false, [])?
+    let empty = SeekTable.decode(false, [])?
     assert empty.empty && empty.consumed == 0
-    let encoded_empty = encode_seek_table(false, empty)?
+    let encoded_empty = empty.encode(false)?
     assert encoded_empty.is_empty()
     let nonempty_empty: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let invalid_empty = SeekTable {
@@ -273,7 +273,7 @@ test "seek table empty constant and variable round trips" {
             mode: SEEK_MODE_CONSTANT,
             values: [SAMPLE_SEEK_VALUE_ZERO],
         }
-        Result.Ok(encode_seek_table(false, invalid_empty)?)
+        Result.Ok(invalid_empty.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -281,8 +281,8 @@ test "seek table empty constant and variable round trips" {
 
     for swapped in [false, true] {
         let constant = sample_seek_constant()
-        let encoded = encode_seek_table(swapped, constant)?
-        let decoded = decode_seek_table(swapped, encoded.view_of())?
+        let encoded = constant.encode(swapped)?
+        let decoded = SeekTable.decode(swapped, encoded.view_of())?
         assert !decoded.empty
         assert decoded.mode == SEEK_MODE_CONSTANT
         assert decoded.audio_frames_per_entry == SAMPLE_SEEK_FRAMES_PER_ENTRY
@@ -291,12 +291,12 @@ test "seek table empty constant and variable round trips" {
         assert decoded.values[SAMPLE_SEEK_LAST_INDEX] == SAMPLE_SEEK_VALUE_END
         assert decoded.consumed == encoded.len()
         assert decoded.values.get_view(SAMPLE_SEEK_OOB_INDEX).is_none()
-        assert seek_table_constant_get_at(decoded, SAMPLE_SEEK_LAST_INDEX) ==
+        assert decoded.constant_get_at(SAMPLE_SEEK_LAST_INDEX) ==
             SAMPLE_SEEK_FRAMES_PER_ENTRY.to_u32() * SAMPLE_SEEK_LAST_INDEX.to_u32()
 
         let variable = sample_seek_variable()
-        let encoded_variable = encode_seek_table(swapped, variable)?
-        let decoded_variable = decode_seek_table(swapped, encoded_variable.view_of())?
+        let encoded_variable = variable.encode(swapped)?
+        let decoded_variable = SeekTable.decode(swapped, encoded_variable.view_of())?
         assert decoded_variable.mode == SEEK_MODE_VARIABLE
         assert decoded_variable.first_time_item == SAMPLE_SEEK_FIRST_TIME
         assert decoded_variable.offset_values.len() == SAMPLE_CUE_COUNT
@@ -307,7 +307,7 @@ test "seek table empty constant and variable round trips" {
         'S', 'E', 'E', 'K', 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0
     ]
     let malformed: Result<SeekTable, libuasset.core.error.Error> = try {
-        Result.Ok(decode_seek_table(false, bad_variable)?)
+        Result.Ok(SeekTable.decode(false, bad_variable)?)
     } catch {
         error => Result.Err(error)
     }
@@ -316,21 +316,21 @@ test "seek table empty constant and variable round trips" {
 
 test "seek table rejects bad magic nonmonotonic and invalid header" {
     let bad_magic: Result<SeekTable, libuasset.core.error.Error> = try {
-        Result.Ok(decode_seek_table(false, [0, 0, 0, 0, 0, 0, 0, 0])?)
+        Result.Ok(SeekTable.decode(false, [0, 0, 0, 0, 0, 0, 0, 0])?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(bad_magic) == .MalformedStructure
     let bad_mode_bytes: [u8; 5] = ['S', 'E', 'E', 'K', SAMPLE_SEEK_MODE_INVALID]
     let bad_mode: Result<SeekTable, libuasset.core.error.Error> = try {
-        Result.Ok(decode_seek_table(false, bad_mode_bytes)?)
+        Result.Ok(SeekTable.decode(false, bad_mode_bytes)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(bad_mode) == .MalformedStructure
     let truncated_header: [u8; 5] = ['S', 'E', 'E', 'K', 0]
     let truncated: Result<SeekTable, libuasset.core.error.Error> = try {
-        Result.Ok(decode_seek_table(false, truncated_header)?)
+        Result.Ok(SeekTable.decode(false, truncated_header)?)
     } catch {
         error => Result.Err(error)
     }
@@ -341,7 +341,7 @@ test "seek table rejects bad magic nonmonotonic and invalid header" {
             mode: SEEK_MODE_CONSTANT,
             values: [SAMPLE_SEEK_VALUE_MID, SAMPLE_SEEK_VALUE_ZERO],
         }
-        Result.Ok(encode_seek_table(false, bad_table)?)
+        Result.Ok(bad_table.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -350,8 +350,8 @@ test "seek table rejects bad magic nonmonotonic and invalid header" {
 
 test "streamed chunk encoded cooked round trip" {
     for swapped in [false, true] {
-        let encoded = encode_streamed_chunk(swapped, sample_chunk_write())?
-        let decoded = decode_streamed_chunk(swapped, encoded.view_of())?
+        let encoded = sample_chunk_write().encode(swapped)?
+        let decoded = StreamedChunk.decode(swapped, encoded.view_of())?
         assert decoded.cooked
         assert decoded.data_size == SAMPLE_CHUNK_DATA_SIZE
         assert decoded.audio_data_size == SAMPLE_CHUNK_AUDIO_SIZE
@@ -362,7 +362,7 @@ test "streamed chunk encoded cooked round trip" {
     let bad_sizes: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let write = sample_chunk_write()
         write.audio_data_size = SAMPLE_CHUNK_DATA_SIZE_PLUS_ONE
-        Result.Ok(encode_streamed_chunk(false, write)?)
+        Result.Ok(write.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -370,7 +370,7 @@ test "streamed chunk encoded cooked round trip" {
     let seek_mismatch: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let write = sample_chunk_write()
         write.packed_flags = CHUNK_FLAG_COOKED | CHUNK_FLAG_HAS_SEEK_OFFSET
-        Result.Ok(encode_streamed_chunk(false, write)?)
+        Result.Ok(write.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -379,7 +379,7 @@ test "streamed chunk encoded cooked round trip" {
         let write = sample_chunk_write()
         write.has_derived_data_key = true
         write.derived_data_key = "key"
-        Result.Ok(encode_streamed_chunk(false, write)?)
+        Result.Ok(write.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -387,7 +387,7 @@ test "streamed chunk encoded cooked round trip" {
     let uncooked_missing: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let write = sample_chunk_write()
         write.packed_flags = 0
-        Result.Ok(encode_streamed_chunk(false, write)?)
+        Result.Ok(write.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
@@ -411,8 +411,8 @@ test "streamed chunk uncooked inline payload round trip" {
             has_derived_data_key: true,
             derived_data_key: "key",
         }
-        let encoded = encode_streamed_chunk(swapped, write)?
-        let decoded = decode_streamed_chunk(swapped, encoded.view_of())?
+        let encoded = write.encode(swapped)?
+        let decoded = StreamedChunk.decode(swapped, encoded.view_of())?
         assert !decoded.cooked
         assert decoded.has_inline_payload
         assert decoded.inline_payload_size == SAMPLE_INLINE_SIZE.to_u64()
@@ -426,9 +426,9 @@ test "streamed chunk uncooked inline payload round trip" {
             payload_view[1] == SAMPLE_INLINE_BYTE_TWO
         assert decoded.consumed == encoded.len()
     }
-    let encoded = encode_streamed_chunk(false, sample_chunk_write())?
+    let encoded = sample_chunk_write().encode(false)?
     let truncated: Result<StreamedChunk, libuasset.core.error.Error> = try {
-        Result.Ok(decode_streamed_chunk(false, encoded.view_of()[0..10])?)
+        Result.Ok(StreamedChunk.decode(false, encoded.view_of()[0..10])?)
     } catch {
         error => Result.Err(error)
     }
@@ -441,16 +441,18 @@ test "curve table prefix round trip gate and validation" {
             num_rows: SAMPLE_CURVE_NUM_ROWS,
             mode: SAMPLE_CURVE_MODE_SIMPLE,
         }
-        let prefix = encode_curve_table_prefix(swapped, base, true)?
+        let prefix = base.encode(CurveTableOptions { byte_swapped: swapped, shrink_curve_table_size_gate: true })?
         assert prefix.len() == SAMPLE_CURVE_PREFIX_LEN
-        let decoded = decode_curve_table_prefix(swapped, prefix.view_of(), true)?
+        let decoded = CurveTablePrefix.decode(prefix.view_of(), CurveTableOptions {
+            byte_swapped: swapped, shrink_curve_table_size_gate: true })?
         assert decoded.num_rows == SAMPLE_CURVE_NUM_ROWS
         assert decoded.mode == SAMPLE_CURVE_MODE_SIMPLE
         assert decoded.mode_byte_present
         assert !decoded.legacy_mode_inferred
         assert decoded.rows_offset == SAMPLE_CURVE_ROWS_OFFSET
         assert decoded.rows_size == 0
-        let legacy = decode_curve_table_prefix(swapped, prefix.view_of()[0..4], false)?
+        let legacy = CurveTablePrefix.decode(prefix.view_of()[0..4], CurveTableOptions {
+            byte_swapped: swapped })?
         assert legacy.mode == CURVE_MODE_RICH && legacy.legacy_mode_inferred
         assert !legacy.mode_byte_present
     }
@@ -459,14 +461,14 @@ test "curve table prefix round trip gate and validation" {
             num_rows: SAMPLE_CURVE_NUM_ROWS,
             mode: SAMPLE_CURVE_MODE_INVALID,
         }
-        Result.Ok(encode_curve_table_prefix(false, base, true)?)
+        Result.Ok(base.encode(CurveTableOptions { shrink_curve_table_size_gate: true })?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(invalid_mode) == .InvalidArgument
     let negative_rows: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let base = CurveTablePrefix { num_rows: SAMPLE_NEGATIVE_ROWS, mode: CURVE_MODE_EMPTY }
-        Result.Ok(encode_curve_table_prefix(false, base, true)?)
+        Result.Ok(base.encode(CurveTableOptions { shrink_curve_table_size_gate: true })?)
     } catch {
         error => Result.Err(error)
     }
@@ -476,20 +478,22 @@ test "curve table prefix round trip gate and validation" {
             num_rows: SAMPLE_CURVE_NUM_ROWS,
             mode: SAMPLE_CURVE_MODE_SIMPLE,
         }
-        Result.Ok(encode_curve_table_prefix(false, base, false)?)
+        Result.Ok(base.encode(CurveTableOptions {})?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(legacy_mismatch) == .InvalidArgument
     let truncated: Result<CurveTablePrefix, libuasset.core.error.Error> = try {
-        Result.Ok(decode_curve_table_prefix(false, [1, 0, 0], true)?)
+        Result.Ok(CurveTablePrefix.decode([1, 0, 0], CurveTableOptions {
+            shrink_curve_table_size_gate: true })?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(truncated) == .MalformedStructure
     let bad_mode_bytes: [u8; 5] = [1, 0, 0, 0, SAMPLE_CURVE_MODE_INVALID]
     let bad_mode_decode: Result<CurveTablePrefix, libuasset.core.error.Error> = try {
-        Result.Ok(decode_curve_table_prefix(false, bad_mode_bytes, true)?)
+        Result.Ok(CurveTablePrefix.decode(bad_mode_bytes, CurveTableOptions {
+            shrink_curve_table_size_gate: true })?)
     } catch {
         error => Result.Err(error)
     }
@@ -501,7 +505,7 @@ test "sound wave sequence cooked decode and validation" {
         let cooked = sample_cooked_sequence(swapped)
         assert cooked.len() == SAMPLE_COOKED_SEQUENCE_LEN
         let options = sample_sequence_options()
-        let info = decode_sound_wave_sequence(swapped, cooked.view_of(), options)?
+        let info = SoundWaveSequence.decode(swapped, cooked.view_of(), options)?
         assert info.flags.is_cooked
         assert info.has_cue_points
         assert info.cue_point_count == 0
@@ -520,7 +524,7 @@ test "sound wave sequence cooked decode and validation" {
         trailing_writer.write_u8(SAMPLE_TRAILING_BYTE)
         let trailing = trailing_writer.take_bytes().into_vec()
         let trailing_result: Result<SoundWaveSequence, libuasset.core.error.Error> = try {
-            Result.Ok(decode_sound_wave_sequence(swapped, trailing.view_of(), options)?)
+            Result.Ok(SoundWaveSequence.decode(swapped, trailing.view_of(), options)?)
         } catch {
             error => Result.Err(error)
         }
@@ -528,7 +532,7 @@ test "sound wave sequence cooked decode and validation" {
 
         let truncated = cooked.view_of()[0..cooked.len() - 1]
         let truncated_result: Result<SoundWaveSequence, libuasset.core.error.Error> = try {
-            Result.Ok(decode_sound_wave_sequence(swapped, truncated, options)?)
+            Result.Ok(SoundWaveSequence.decode(swapped, truncated, options)?)
         } catch {
             error => Result.Err(error)
         }
@@ -542,21 +546,21 @@ test "sound wave sequence cooked decode and validation" {
         reserved: [1, 0, 0],
     }
     let rejected: Result<SoundWaveSequence, libuasset.core.error.Error> = try {
-        Result.Ok(decode_sound_wave_sequence(false, cooked.view_of(), bad_options)?)
+        Result.Ok(SoundWaveSequence.decode(false, cooked.view_of(), bad_options)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(rejected) == .InvalidArgument
     let cooked_validate: Result<(), libuasset.core.error.Error> = try {
-        Result.Ok(validate_sound_wave_uncooked(
-            decode_sound_wave_sequence(false, cooked.view_of(),
+        Result.Ok(SoundWaveSequence.validate_uncooked(
+            SoundWaveSequence.decode(false, cooked.view_of(),
                 sample_sequence_options())?)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(cooked_validate) == .UnsupportedCooked
     let uncooked = SoundWaveSequence {}
-    validate_sound_wave_uncooked(uncooked)?
+    SoundWaveSequence.validate_uncooked(uncooked)?
 }
 
 test "sound wave sequence cooked streaming offsets" {
@@ -583,7 +587,7 @@ test "sound wave sequence cooked streaming offsets" {
             is_streaming_sound: true,
             should_stream_sound: true,
         }
-        let info = decode_sound_wave_sequence(swapped, bytes.view_of(), options)?
+        let info = SoundWaveSequence.decode(swapped, bytes.view_of(), options)?
         assert info.has_streamed_platform_data
         assert info.streamed_chunk_count == 1
         assert !info.has_cooked_format_container
@@ -597,7 +601,7 @@ test "sound wave sequence cooked streaming offsets" {
 
         let no_stream = SoundWaveSequenceOptions { serialize_cue_points: true }
         let trailing_result: Result<SoundWaveSequence, libuasset.core.error.Error> = try {
-            Result.Ok(decode_sound_wave_sequence(swapped, bytes.view_of(), no_stream)?)
+            Result.Ok(SoundWaveSequence.decode(swapped, bytes.view_of(), no_stream)?)
         } catch {
             error => Result.Err(error)
         }
@@ -606,7 +610,7 @@ test "sound wave sequence cooked streaming offsets" {
 }
 
 test "gates nne version and enhanced input save version" {
-    let gates = derive_gates(sample_version_inputs())
+    let gates = ConformanceGates.from_versions(sample_version_inputs())
     assert gates.sound_wave_legacy_compression_name
     assert !gates.sound_wave_editor_bulk_data
     assert gates.widget_bgc_legacy_named_slots
@@ -654,15 +658,15 @@ test "bulk record encodes and decodes extensions" {
             element_count: SAMPLE_BULK_ELEMENT_COUNT,
             size_on_disk: SAMPLE_BULK_SIZE,
             offset: SAMPLE_OFFSET,
-            has_bad_data_version: true,
-            bad_data_version: SAMPLE_BAD_VERSION,
-            has_duplicate: true,
-            duplicate_flags: SAMPLE_DUPLICATE_FLAGS,
-            duplicate_size_on_disk: SAMPLE_DUPLICATE_SIZE,
-            duplicate_offset: SAMPLE_DUPLICATE_OFFSET,
+            bad_data_version: .Some(SAMPLE_BAD_VERSION),
+            duplicate: .Some(BulkDuplicate {
+                flags: SAMPLE_DUPLICATE_FLAGS,
+                size_on_disk: SAMPLE_DUPLICATE_SIZE,
+                offset: SAMPLE_DUPLICATE_OFFSET,
+            }),
         }
-        let encoded = encode_bulk_record(swapped, record)?
-        let decoded_result = decode_bulk_record(swapped, encoded.view_of())?
+        let encoded = record.encode(swapped)?
+        let decoded_result = BulkRecord.decode(swapped, encoded.view_of())?
         let decoded = decoded_result.0
         let consumed = decoded_result.1
         assert consumed == encoded.len()
@@ -670,27 +674,26 @@ test "bulk record encodes and decodes extensions" {
         assert decoded.element_count == record.element_count
         assert decoded.size_on_disk == record.size_on_disk
         assert decoded.offset == record.offset
-        assert decoded.has_bad_data_version && decoded.bad_data_version == SAMPLE_BAD_VERSION
-        assert decoded.has_duplicate && decoded.duplicate_flags == SAMPLE_DUPLICATE_FLAGS
-        assert decoded.duplicate_size_on_disk == SAMPLE_DUPLICATE_SIZE
-        assert decoded.duplicate_offset == SAMPLE_DUPLICATE_OFFSET
+        assert decoded.bad_data_version == .Some(SAMPLE_BAD_VERSION)
+        assert decoded.duplicate is .Some(ext) && ext.flags == SAMPLE_DUPLICATE_FLAGS &&
+            ext.size_on_disk == SAMPLE_DUPLICATE_SIZE && ext.offset == SAMPLE_DUPLICATE_OFFSET
     }
     let runtime_bits: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let record = BulkRecord { flags: BULK_FLAG_USES_IO_DISPATCHER }
-        Result.Ok(encode_bulk_record(false, record)?)
+        Result.Ok(record.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(runtime_bits) == .MalformedStructure
     let negative: Result<Vec<u8>, libuasset.core.error.Error> = try {
         let record = BulkRecord { element_count: -1 }
-        Result.Ok(encode_bulk_record(false, record)?)
+        Result.Ok(record.encode(false)?)
     } catch {
         error => Result.Err(error)
     }
     assert error_code(negative) == .InvalidArgument
     let pending: Result<(BulkRecord, u64), libuasset.core.error.Error> = try {
-        Result.Ok(decode_bulk_record(false, [1, 0])?)
+        Result.Ok(BulkRecord.decode(false, [1, 0])?)
     } catch {
         error => Result.Err(error)
     }

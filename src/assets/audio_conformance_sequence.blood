@@ -124,7 +124,7 @@ pub fn SoundWaveSequence.decode(swapped: bool, data: [u8], options: SoundWaveSeq
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let flags_raw = reader.read_u32()?
-    let flags = AudioFlagsInfo.classify(flags_raw)
+    let flags = AudioFlagsInfo.from_flags(flags_raw)
     let cooked = flags.is_cooked
     let legacy_compression_name = if options.has_legacy_compression_name {
         reader.read_fname()?
