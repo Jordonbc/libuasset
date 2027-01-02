@@ -335,7 +335,7 @@ priv fn decode_snapshot_ordinal(handle: u64, snapshot_handle: u64, ordinal: u32)
         Result<libuasset.property.values.ValueTree, libuasset.core.error.Error>>(handle, {
         package => {
             let context = snapshot_context(package)
-            let names = package.names
+            let names = package_names_table(package)
             let versions = libuasset.core.versioning.PackageFileVersion {
                 ue4: context.ue4,
                 ue5: context.ue5,
@@ -447,29 +447,31 @@ priv fn value_node_has_array_index(node: libuasset.property.values.ValueNode) ->
 /// Builds package-derived value decode limits mirroring the C++ decode gates.
 priv fn value_decode_limits(package: libuasset.package.Package)
     -> libuasset.property.values.ValueDecodeLimits {
-    let view = libuasset.core.versioning.VersionView.new(package.summary.versions,
-        package.summary.custom_versions.clone())
+    let summary = package.summary_view()
+    let view = libuasset.core.versioning.VersionView.new(summary.versions,
+        summary.custom_versions.clone())
     let limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
         libuasset.core.parse_limits.ParseLimits.new())
-    limits.byte_swapped = package.byte_swapped
+    limits.byte_swapped = package.is_byte_swapped()
     limits.ftext_serialize_dev_notes = view.add_dev_notes_to_ftext() &&
-        !package.summary.is_filter_editor_only()
+        !summary.is_filter_editor_only()
     limits.ftext_culture_invariant_marker_serialized = view.editor_at_least(
         EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY)
     limits.soft_path_utf8_subpaths = view.soft_object_path_utf8_subpaths()
     limits.soft_path_trailing_nuls_maintained = view.soft_object_path_trailing_nuls_maintained()
     limits.field_path_owner_serialized = view.field_path_owner_serialized()
     limits.delegate_payload_version = view.delegate_payload_version()
-    limits.export_count = package.exports.len().to_i64()
-    limits.import_count = package.imports.len().to_i64()
+    limits.export_count = package.export_count().to_i64()
+    limits.import_count = package.import_count().to_i64()
     limits
 }
 
 /// Snapshot framing context derived from the originating package.
 priv fn snapshot_context(package: libuasset.package.Package) -> SnapshotContext {
+    let summary = package.summary_view()
     SnapshotContext {
-        ue4: package.summary.versions.ue4,
-        ue5: package.summary.versions.ue5,
+        ue4: summary.versions.ue4,
+        ue5: summary.versions.ue5,
         limits: value_decode_limits(package),
     }
 }
@@ -478,7 +480,7 @@ priv fn snapshot_context(package: libuasset.package.Package) -> SnapshotContext 
 @export("uasset_package_open_memory")
 pub fn uasset_package_open_memory(data: [u8], verify_saved_hash: u8, validation_mode: u8,
     mut out_handle: u64, mut out_status: u32, mut message: [u8]) -> u32 {
-    let opened = libuasset.package.open_package_bytes(data,
+    let opened = libuasset.package.Package.open_bytes(data,
         libuasset.package.OpenOptions {
             verify_saved_hash: verify_saved_hash != 0,
             validation_mode: validation_mode_of(validation_mode),
