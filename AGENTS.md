@@ -33,6 +33,7 @@
 - `just build` emits the static library to `build/`; `just test` runs the workspace test suite, including path-dependency packages such as `cityhash`.
 - Add sibling `*_tests.blood` files; tests are auto-discovered. Keep normal tests fast, deterministic and memory-only/synthetic; avoid duplicate names or manual registrations.
 - Verify against independent known-answer vectors from specs/C++ reference tests; never weaken validation to make a test pass. Final verification uses `just verify`.
+- Never stall, poll or wait for workspace-wide tests while other lanes are broken. Finish edits, check owned files with `just _check_file`, and report unrelated load blockers immediately.
 
 ## Dependencies
 
