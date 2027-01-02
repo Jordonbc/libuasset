@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Tests for package file path classification, companion split-segment checks
+// and classified open, mirroring classify_package_path, check_split_segments
+// and load_package_from_file in src/package/package_file.cpp.
+
+namespace libuasset.package.file
+
+const TEST_PACKAGE_BYTES: u64 = 32
+const TEST_LARGE_PACKAGE_BYTES: u64 = 600
+const TEST_MAGIC_WORD: u32 = libuasset.core.versioning.FILE_TAG
+const TEST_UE4_VERSION: i32 = libuasset.core.versioning.CURRENT_UE4
+const TEST_UE5_VERSION: i32 = libuasset.core.versioning.CURRENT_UE5
+const TEST_ZERO_OFFSET: u8 = 0
+const TEST_PATTERN_BYTE: u8 = 0x41
+const TEST_HEADER_PADDING_BYTES: u64 = 28
+const TEST_TRAILER_PADDING_BYTES: u64 = 8
+const TEST_END_GAP_CODE: libuasset.core.error.ErrorCode = .MalformedStructure
+const TEST_SAVED_HASH_FIELD_OFFSET: u64 = 24
+const TEST_SAVED_HASH_LENGTH: u64 = 20
+const TEST_END_TAG_BYTES: u64 = 4
+const TEST_CUSTOM_SOURCE_NAME: str = "CustomSource"
+
+/// Uppercases ASCII letters in a test suffix without relying on std.text.
+priv fn upper_ascii_suffix(suffix: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(suffix.len())
+    for position in 0..suffix.len() {
+        let byte_value = suffix.byte(position)
+        if byte_value >= 'a' && byte_value <= 'z' {
+            out.push_byte(byte_value - ASCII_LOWER_OFFSET)
+        } else {
+            out.push_byte(byte_value)
+        }
+    }
+    out.to_str() ?? suffix.clone()
+}
+
+/// Builds a minimal 32-byte unsupported-looking package with the correct tag.
+priv fn stray_package_bytes() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    writer.write_u32(TEST_MAGIC_WORD)
+    for _byte in 0..TEST_HEADER_PADDING_BYTES {
+        writer.write_u8(TEST_PATTERN_BYTE)
+    }
+    writer.write_u32(TEST_MAGIC_WORD)
+    writer.take_bytes().into_vec()
+}
+
+/// Produces a 600-byte buffer with a valid summary and a wrong end tag.
+priv fn stray_large_package_bytes() -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    let summary = libuasset.package.summary.PackageSummary {}
+    summary.versions.ue4 = TEST_UE4_VERSION
+    summary.versions.ue5 = TEST_UE5_VERSION
+    let probe = libuasset.format.binary.Writer.with_byte_swapped(false)
+    libuasset.package.summary.write_summary(mut probe, summary)?
+    let end_offset = probe.len()
+    let sized_summary = summary.clone()
+    sized_summary.total_header_size = end_offset.to_i32()
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    libuasset.package.summary.write_summary(mut writer, sized_summary)?
+    let padding = TEST_LARGE_PACKAGE_BYTES - writer.len() - TEST_TRAILER_PADDING_BYTES
+    for _byte in 0..padding {
+        writer.write_u8(TEST_ZERO_OFFSET)
+    }
+    for _byte in 0..TEST_TRAILER_PADDING_BYTES {
+        writer.write_u8(TEST_PATTERN_BYTE)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Builds a minimal valid empty UE 5.9 package with a computed SavedHash.
+priv fn minimal_package_bytes() -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    let summary = libuasset.package.summary.PackageSummary {}
+    let probe = libuasset.format.binary.Writer.with_byte_swapped(false)
+    libuasset.package.summary.write_summary(mut probe, summary)?
+    let sized_summary = libuasset.package.summary.PackageSummary {
+        total_header_size: probe.len().to_i32(),
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    libuasset.package.summary.write_summary(mut writer, sized_summary)?
+    writer.write_u32(TEST_MAGIC_WORD)
+    let owned = writer.take_bytes().into_vec()
+    let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
+        owned.view_of(), TEST_SAVED_HASH_FIELD_OFFSET, owned.len())
+    for position in 0..TEST_SAVED_HASH_LENGTH {
+        owned[TEST_SAVED_HASH_FIELD_OFFSET + position] = digest[position]
+    }
+    owned
+}
+
+/// Returns the classification result for one path expectation helper.
+priv fn expect_rejected(path_utf8: str, expected_code: libuasset.core.error.ErrorCode,
+    expected_limit: str, expected_trigger: str) -> bool {
+    match classify_package_path(path_utf8) {
+        .Ok(_) => false
+        .Err(error) => {
+            let code_matches = error.code == expected_code
+            let section_matches = error.section == "path-classification"
+            let message_matches = error.message.contains(expected_trigger)
+            let prefix_matches = error.message.starts_with(path_utf8)
+            let limit_matches = classification_limit(path_utf8) == expected_limit
+            code_matches && section_matches && message_matches && prefix_matches && limit_matches
+        }
+    }
+}
+
+test "classifies accepted extensions and leaves unknown extensions unclassified" {
+    let accepted = classify_package_path("/Game/Example/Asset.uasset")?
+    assert accepted.kind == .Accepted
+    assert accepted.accepted_extension == ".uasset"
+    assert accepted.matched_suffix == ".uasset"
+
+    let map = classify_package_path("/Game/Maps/Level.umap")?
+    assert map.kind == .Accepted
+    assert map.accepted_extension == ".umap"
+
+    let upper = classify_package_path("/Game/Example/Asset.UASSET")?
+    assert upper.kind == .Accepted
+    assert upper.accepted_extension == ".uasset"
+
+    let mixed_map = classify_package_path("Level.UMap")?
+    assert mixed_map.accepted_extension == ".umap"
+
+    let unknown = classify_package_path("/Game/Example/Asset.txt")?
+    assert unknown.kind == .Accepted
+    assert unknown.accepted_extension == ".txt"
+    assert unknown.matched_suffix.is_empty()
+
+    let no_extension = classify_package_path("/Game/Example/Asset")?
+    assert no_extension.kind == .Accepted
+    assert no_extension.accepted_extension.is_empty()
+
+    let dot_path = classify_package_path("/Game/Example/My.Asset.Name")?
+    assert dot_path.kind == .Accepted
+    assert dot_path.accepted_extension == ".name"
+
+    let trailing_dot = classify_package_path("/Game/Example/Asset.")?
+    assert trailing_dot.kind == .Accepted
+    assert trailing_dot.accepted_extension == "."
+
+    let hidden_dotfile = classify_package_path("/Game/Example/.uasset")? 
+    assert hidden_dotfile.kind == .Accepted
+    assert hidden_dotfile.accepted_extension.is_empty()
+
+    let empty_path = classify_package_path("")?
+    assert empty_path.kind == .Accepted
+    assert empty_path.accepted_extension.is_empty()
+}
+
+test "rejects every cooked split segment suffix in any case" {
+    let segments: [str; 4] = [".uexp", ".ubulk", ".uptnl", ".m.ubulk"]
+    for suffix in segments {
+        let lower = "/Game/Asset${suffix}"
+        assert expect_rejected(lower, .UnsupportedSegment, suffix, "cooked split")
+        let upper = "/Game/Asset.${upper_ascii_suffix(suffix)}"
+        assert expect_rejected(upper, .UnsupportedSegment, suffix, "cooked split")
+        assert split_segment_suffix_for(lower) == suffix
+    }
+    let mixed = "/Game/Asset.UEnoEXP"
+    assert classify_package_path(mixed)?.kind == .Accepted
+    let mixed_m_ubulk = "/Game/Asset.M.UBULK"
+    assert expect_rejected(mixed_m_ubulk, .UnsupportedSegment, ".m.ubulk", "memory-mapped bulk")
+    let dir_with_suffix = "/Game/uexp.d/Asset"
+    assert classify_package_path(dir_with_suffix)?.kind == .Accepted
+}
+
+test "rejects text formats, containers and sidecars with C++ limits" {
+    assert expect_rejected("/Game/Asset.utxt", .UnsupportedTextFormat, ".utxt",
+        "text structured-archive")
+    assert expect_rejected("/Game/Asset.UTXTMAP", .UnsupportedTextFormat, ".utxtmap",
+        "grammar is unresolved")
+    assert expect_rejected("/Game/Asset.pak", .UnsupportedContainer, ".pak",
+        "unsupported packaged-game container")
+    assert expect_rejected("/Game/Asset.UTOC", .UnsupportedContainer, ".utoc",
+        "unsupported packaged-game container")
+    assert expect_rejected("/Game/Asset.ucas", .UnsupportedContainer, ".ucas",
+        "unsupported packaged-game container")
+    assert expect_rejected("/Game/Asset.UPAYLOAD", .UnsupportedContainer,
+        "requires-package-companion", "sidecar")
+    assert expect_rejected("/Game/Asset.Bin", .UnsupportedContainer,
+        "sidecar-not-package", "asset-registry state sidecar")
+    assert expect_rejected("/Game/Asset.BIN", .UnsupportedContainer,
+        "sidecar-not-package", "asset-registry state sidecar")
+}
+
+test "sibling path derivation replaces the final extension like C++" {
+    assert sibling_path_for("/Game/Example/Asset.uasset", ".uexp") ==
+        "/Game/Example/Asset.uexp"
+    assert sibling_path_for("/Game/Example/Asset.s0.uasset", ".m.ubulk") ==
+        "/Game/Example/Asset.s0.m.ubulk"
+    assert sibling_path_for("/Game/Example/Asset", ".uexp") == "/Game/Example/Asset.uexp"
+    assert sibling_path_for("/Game/Example/My.Asset.Name", ".ubulk") ==
+        "/Game/Example/My.Asset.ubulk"
+    assert sibling_path_for("Asset.uasset", ".uexp") == "Asset.uexp"
+    assert sibling_path_for("/Game/Example/Asset.", ".uexp") == "/Game/Example/Asset.uexp"
+}
+
+/// Writes dummy package and sibling files, checks detection, and cleans them up.
+priv fn check_companion_detection(path_utf8: str) -> bool
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path_utf8, "package")?
+    let sibling = sibling_path_for(path_utf8, ".uexp")
+    std.sys.write_text(sibling, "x")?
+    let detected = match check_split_segments(path_utf8) {
+        .Ok(_) => false
+        .Err(error) => {
+            error.code == .UnsupportedSegment &&
+                error.section == "split-segments" &&
+                error.message.contains(sibling) &&
+                error.message.contains(path_utf8) &&
+                error.message.contains("split cooked layouts are unsupported") &&
+                !error.has_offset
+        }
+    }
+    let classified_rejected = match open_package_file_classified(path_utf8,
+        libuasset.package.OpenOptions.new()) {
+        .Ok(_) => false
+        .Err(error) => error.code == .UnsupportedSegment && error.section == "split-segments"
+    }
+    let _sibling_removed = std.sys.Fs.remove(sibling)?
+    let _package_removed = std.sys.Fs.remove(path_utf8)?
+    detected && classified_rejected
+}
+
+/// Verifies a missing package path with no companions reports an IO error.
+priv fn check_missing_package_io(path_utf8: str) -> bool needs { std.sys.Fs } {
+    let result = match open_package_file_classified(path_utf8,
+        libuasset.package.OpenOptions.new()) {
+        .Ok(_) => false
+        .Err(error) => error.code == .Io && error.section == "package-file"
+    }
+    result
+}
+
+/// Verifies a path with no companions passes the split-segment check.
+priv fn check_no_companions(path_utf8: str) -> bool needs { std.sys.Fs } {
+    match check_split_segments(path_utf8) {
+        .Ok(_) => true
+        .Err(_) => false
+    }
+}
+
+test "companion split segments are checked on disk" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("libuasset-file")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let package_path = temp.join("Asset.uasset")?
+        assert check_no_companions(package_path)
+        let detected = check_companion_detection(package_path)?
+        assert detected
+        assert check_no_companions(package_path)
+        let missing = temp.join("Missing.uasset")?
+        assert check_missing_package_io(missing)
+    }
+}
+
+test "classified open rejects bad paths before reading and opens valid memory" {
+    provide { std.sys.Host } {
+        let missing = open_package_file_classified("/nonexistent/dir/Asset.utxt",
+            libuasset.package.OpenOptions.new())
+        match missing {
+            .Ok(_) => assert false
+            .Err(error) => {
+                assert error.code == .UnsupportedTextFormat
+                assert error.section == "path-classification"
+            }
+        }
+        let sibling_missing = open_package_file_classified("/nonexistent/dir/Asset.uexp",
+            libuasset.package.OpenOptions.new())
+        match sibling_missing {
+            .Ok(_) => assert false
+            .Err(error) => assert error.code == .UnsupportedSegment
+        }
+    }
+    let opened = libuasset.package.open_package_memory(stray_package_bytes(),
+        libuasset.package.OpenOptions.new())
+    match opened {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code != .Io
+    }
+    let large_bad = libuasset.package.open_package_memory(stray_large_package_bytes()?,
+        libuasset.package.OpenOptions.new())
+    match large_bad {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == TEST_END_GAP_CODE
+    }
+}
+
+test "write and read package file roundtrip with source_name and overwrite" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("libuasset-file-rw")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let source = minimal_package_bytes()?
+        let package = libuasset.package.open_package_memory(source.clone(),
+            libuasset.package.OpenOptions.new())?
+
+        let destination = temp.join("Asset.uasset")?
+        std.sys.write_text(destination, "stale")?
+        write_package_file(destination, package, libuasset.package.WriteOptions.new())?
+        let disk = std.sys.Fs.read(destination)?
+        assert disk.len() == source.len()
+        for position in 0..source.len() {
+            assert disk[position] == source[position]
+        }
+
+        let reopened = read_package_file(destination,
+            libuasset.package.OpenOptions.new())?
+        assert reopened.source_name == destination
+        assert reopened.file_size == source.len()
+        let verified = read_package_file(destination,
+            libuasset.package.OpenOptions { verify_saved_hash: true })?
+        assert verified.saved_hash_verified
+
+        let custom = read_package_file(destination,
+            libuasset.package.OpenOptions { source_name: TEST_CUSTOM_SOURCE_NAME })?
+        assert custom.source_name == TEST_CUSTOM_SOURCE_NAME
+
+        let map_destination = temp.join("Level.umap")?
+        write_package_file(map_destination, package, libuasset.package.WriteOptions.new())?
+        let map_package = read_package_file(map_destination,
+            libuasset.package.OpenOptions.new())?
+        assert map_package.file_size == source.len()
+    }
+}
+
+test "write package file rejects unsupported output extensions without creating files" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("libuasset-file-ext")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let package = libuasset.package.open_package_memory(minimal_package_bytes()?,
+            libuasset.package.OpenOptions.new())?
+        let invalid_names: [str; 5] = [
+            "Asset.utxt", "Asset.uexp", "Asset.pak", "Asset.bin", "Asset",
+        ]
+        for name in invalid_names {
+            let destination = temp.join(name)?
+            let failed = try {
+                write_package_file(destination, package,
+                    libuasset.package.WriteOptions.new())?
+                false
+            } catch {
+                libuasset.core.error.Error { code, section, .. } =>
+                    code == .InvalidArgument || code == .UnsupportedTextFormat ||
+                        code == .UnsupportedSegment || code == .UnsupportedContainer
+            }
+            assert failed
+            assert !(std.sys.Fs.exists(destination)?)
+        }
+    }
+}
+
+test "read package file reports missing and classified bad paths" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("libuasset-file-read")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let missing = temp.join("Missing.uasset")?
+        let missing_rejected = try {
+            let _opened = read_package_file(missing,
+                libuasset.package.OpenOptions.new())?
+            false
+        } catch {
+            libuasset.core.error.Error { code, section, message, .. } =>
+                code == .Io && section == "package-file" && message.contains(missing)
+        }
+        assert missing_rejected
+        let bad_text = temp.join("Bad.utxt")?
+        let text_rejected = try {
+            let _opened = read_package_file(bad_text,
+                libuasset.package.OpenOptions.new())?
+            false
+        } catch {
+            libuasset.core.error.Error { code, section, .. } =>
+                code == .UnsupportedTextFormat && section == "path-classification"
+        }
+        assert text_rejected
+        let bad_segment = temp.join("Bad.uexp")?
+        let segment_rejected = try {
+            let _opened = read_package_file(bad_segment,
+                libuasset.package.OpenOptions.new())?
+            false
+        } catch {
+            libuasset.core.error.Error { code, section, .. } =>
+                code == .UnsupportedSegment && section == "path-classification"
+        }
+        assert segment_rejected
+    }
+}
+
+test "write package file leaves destination intact when serialization fails" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("libuasset-file-atomic")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let source = minimal_package_bytes()?
+        let destination = temp.join("Asset.uasset")?
+        let package = libuasset.package.open_package_memory(source.clone(),
+            libuasset.package.OpenOptions.new())?
+        write_package_file(destination, package, libuasset.package.WriteOptions.new())?
+        let before = std.sys.Fs.read(destination)?
+
+        let broken = libuasset.package.open_package_memory(source.clone(),
+            libuasset.package.OpenOptions.new())?
+        broken.original_bytes = stray_package_bytes()
+        let failed = try {
+            write_package_file(destination, broken, libuasset.package.WriteOptions.new())?
+            false
+        } catch {
+            libuasset.core.error.Error { .. } => true
+        }
+        assert failed
+        let after = std.sys.Fs.read(destination)?
+        assert after.len() == before.len()
+        for position in 0..before.len() {
+            assert after[position] == before[position]
+        }
+        let entries = std.sys.Fs.list(temp.path())?
+        assert entries.len() == 1
+    }
+}

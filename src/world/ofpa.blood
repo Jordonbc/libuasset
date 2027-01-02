@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent OFPA path, scheme and actor-key utilities mirroring
+// src/world/world_partition_naming.cpp,
+// src/world/world_partition_ofpa_references.cpp and
+// src/api/advanced/world/c_api_world_partition_ofpa.cpp.
+
+namespace libuasset.world.ofpa
+
+const CLASSIFICATION_SECTION: str = "ofpa"
+const VALIDATION_SECTION: str = "ofpa-validation"
+const INFER_SECTION: str = "world-partition"
+
+pub const EXTERNAL_ACTORS_ROOT: str = "__ExternalActors__"
+pub const EXTERNAL_OBJECTS_ROOT: str = "__ExternalObjects__"
+pub const CONTENT_BUNDLE_TAG: str = "ContentBundle"
+pub const EDL_TAG: str = "EDL"
+pub const ORIGINAL_FILENAME_LENGTH: u64 = 21
+pub const REDUCED_FILENAME_LENGTH: u64 = 22
+pub const BASE36_ALPHABET: str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+pub const BASE36_DIGITS: u64 = 25
+pub const BASE36_RADIX: u64 = 36
+pub const DONT_LOAD_EXTERNAL_OBJECTS_TAG: str = "DontLoadExternalObjectsTag"
+pub const DONT_LOAD_EXTERNAL_FOLDERS_TAG: str = "DontLoadExternalFoldersTag"
+pub const KEEP_REF_CLASS_PATH: str = "/Script/Engine.WorldDataLayers"
+
+const WORD_BITS: u32 = 32
+const BYTE_BITS: u32 = 8
+const BYTE_BITS_16: u32 = 16
+const BYTE_BITS_24: u32 = 24
+const WORD_BYTES: u64 = 4
+const GUID_WORD_COUNT: u64 = 4
+const LOW_BYTE_MASK: u32 = 0xff
+const LOW_WORD_MASK: u64 = 0xffffffff
+const ASCII_CASE_OFFSET: u32 = 32
+const MAX_FSTRING_TEXT_LENGTH: u64 = 2_147_483_646
+const UTF16_NUL: u16 = 0
+const UTF16_CODE_UNIT_BYTES: u64 = 2
+const UTF16_MAX_BMP_CODE_UNIT: u32 = 0xffff
+const SUPPLEMENTARY_BASE: u32 = 0x10000
+const SURROGATE_SHIFT: u32 = 10
+const SURROGATE_MASK: u32 = 0x3ff
+const HIGH_SURROGATE_BASE: u32 = 0xd800
+const LOW_SURROGATE_BASE: u32 = 0xdc00
+const SLASH: str = "/"
+const SLASH_BYTE: u8 = 47
+const NOT_FOUND_POSITION: i64 = -1
+const ORIGINAL_FOLDER_END: u64 = 2
+const ORIGINAL_MID_END: u64 = 4
+const REDUCED_FOLDER_END: u64 = 1
+const REDUCED_MID_END: u64 = 3
+const KEY_MISMATCH_MESSAGE: str = "External package key does not match the actor path"
+
+/// Actor packaging scheme persisted on ULevel (EActorPackagingScheme).
+@derive(Copy, Eq, Show)
+pub enum PackagingScheme {
+    Original
+    Reduced
+}
+
+/// OFPA package kind matching uasset_ofpa_package_kind.
+@derive(Copy, Eq, Show)
+pub enum PackageKind {
+    None
+    ExternalActors
+    ExternalObjects
+    ContentBundle
+    Edl
+}
+
+/// Full classification of one OFPA package path with owned string components.
+pub struct PathClassification {
+    pub kind: PackageKind = .None
+    pub scheme: PackagingScheme = .Original
+    pub has_scheme: bool = false
+    pub prefix: str = ""
+    pub base_filename: str = ""
+    pub is_external_objects: bool = false
+    pub has_edl_guid: bool = false
+    pub edl_guid: str = ""
+    pub has_content_bundle_guid: bool = false
+    pub content_bundle_guid: str = ""
+    pub malformed_prefix_guid: bool = false
+}
+
+/// Result of validating one external package path against a canonical actor path.
+pub struct ExternalPackageValidation {
+    pub classification: PathClassification = PathClassification {}
+    pub matches: bool = false
+}
+
+/// Allowed external loading flags derived from tag presence.
+@derive(Copy, Eq, Show)
+pub struct LoadingAllowance {
+    pub allow_external_objects: bool = true
+    pub allow_external_folders: bool = true
+}
+
+priv fn error(code: libuasset.core.error.ErrorCode, section: str, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), section)
+}
+
+/// Infers the packaging scheme from an external actor base filename length.
+pub fn infer_scheme(base_filename: str)
+    -> Result<PackagingScheme, libuasset.core.error.Error> {
+    if base_filename.len() == ORIGINAL_FILENAME_LENGTH {
+        return .Ok(.Original)
+    }
+    if base_filename.len() == REDUCED_FILENAME_LENGTH {
+        return .Ok(.Reduced)
+    }
+    .Err(error(.MalformedStructure, INFER_SECTION,
+        "External actor filename length is neither 21 nor 22"))
+}
+
+/// Finds one slash-delimited segment, returning its byte offset or -1.
+priv fn find_segment(path: str, segment: str) -> i64 {
+    let position: u64 = 0
+    loop {
+        let found = std.text.find_from(path, segment, position) catch {
+            std.NotFound { .. } => return NOT_FOUND_POSITION
+        }
+        let left = found == 0 || std.text.byte(path, found - 1) == SLASH_BYTE
+        let after = found + segment.len()
+        let right = after == path.len() || std.text.byte(path, after) == SLASH_BYTE
+        if left && right { return found.to_i64() }
+        position = found + 1
+    }
+}
+
+/// Copies the character slice of `text` between `begin` and `end`.
+priv fn slice_text(text: str, begin: u64, end: u64) -> str {
+    text[begin..end].clone()
+}
+
+/// Classifies one OFPA package path into kind, scheme and owned components.
+pub fn classify_package_path(path: str)
+    -> Result<PathClassification, libuasset.core.error.Error> {
+    let actors_pos = find_segment(path, EXTERNAL_ACTORS_ROOT)
+    let objects_pos = find_segment(path, EXTERNAL_OBJECTS_ROOT)
+    if actors_pos < 0 && objects_pos < 0 {
+        return .Err(error(.InvalidArgument, CLASSIFICATION_SECTION,
+            "Path is not an OFPA external package"))
+    }
+    let external_objects = objects_pos >= 0 &&
+        (actors_pos < 0 || objects_pos < actors_pos)
+    let root_pos = if external_objects { objects_pos } else { actors_pos }
+    let root_len = if external_objects {
+        EXTERNAL_OBJECTS_ROOT.len()
+    } else {
+        EXTERNAL_ACTORS_ROOT.len()
+    }
+
+    let last_slash = std.text.rfind(path, SLASH) catch {
+        std.NotFound { .. } => return .Err(error(.MalformedStructure, CLASSIFICATION_SECTION,
+            "OFPA package path has no base filename"))
+    }
+    if last_slash + 1 >= path.len() {
+        return .Err(error(.MalformedStructure, CLASSIFICATION_SECTION,
+            "OFPA package path has no base filename"))
+    }
+    let base = slice_text(path, last_slash + 1, path.len())
+    let scheme = match infer_scheme(base) {
+        .Ok(value) => value
+        .Err(_) => return .Err(error(.MalformedStructure, CLASSIFICATION_SECTION,
+            "OFPA base filename length is neither 21 nor 22"))
+    }
+
+    let classification = PathClassification {
+        kind: if external_objects { .ExternalObjects } else { .ExternalActors },
+        scheme,
+        has_scheme: true,
+        prefix: slice_text(path, 0, last_slash),
+        base_filename: base,
+        is_external_objects: external_objects,
+    }
+    let after_root = root_pos.to_u64() + root_len
+    if !external_objects && after_root < path.len() &&
+        std.text.byte(path, after_root) == SLASH_BYTE {
+        let next = after_root + 1
+        let is_bundle = slice_text(path, next, std.num.min(next + CONTENT_BUNDLE_TAG.len(), path.len())) ==
+            CONTENT_BUNDLE_TAG && next + CONTENT_BUNDLE_TAG.len() < path.len() &&
+            std.text.byte(path, next + CONTENT_BUNDLE_TAG.len()) == SLASH_BYTE
+        let is_edl = slice_text(path, next, std.num.min(next + EDL_TAG.len(), path.len())) ==
+            EDL_TAG && next + EDL_TAG.len() < path.len() &&
+            std.text.byte(path, next + EDL_TAG.len()) == SLASH_BYTE
+        if is_bundle {
+            classification.kind = .ContentBundle
+            let guid_begin = next + CONTENT_BUNDLE_TAG.len() + 1
+            let guid_end = std.text.find_from(path, SLASH, guid_begin) catch {
+                std.NotFound { .. } => path.len()
+            }
+            if guid_end == path.len() || guid_end == guid_begin || guid_end + 1 >= path.len() {
+                classification.malformed_prefix_guid = true
+            } else {
+                classification.has_content_bundle_guid = true
+                classification.content_bundle_guid = slice_text(path, guid_begin, guid_end)
+            }
+        } else if is_edl {
+            classification.kind = .Edl
+            let guid_begin = next + EDL_TAG.len() + 1
+            let guid_end = std.text.find_from(path, SLASH, guid_begin) catch {
+                std.NotFound { .. } => path.len()
+            }
+            if guid_end == path.len() || guid_end == guid_begin || guid_end + 1 >= path.len() {
+                classification.malformed_prefix_guid = true
+            } else {
+                classification.has_edl_guid = true
+                classification.edl_guid = slice_text(path, guid_begin, guid_end)
+            }
+        }
+    }
+    .Ok(classification)
+}
+
+/// Appends a slash-separated scheme-specific key split.
+pub fn append_key_split(mut out: str, key: str, scheme: PackagingScheme) {
+    if scheme == .Original {
+        out.push(slice_text(key, 0, ORIGINAL_FOLDER_END))
+        out.push(SLASH)
+        out.push(slice_text(key, ORIGINAL_FOLDER_END, ORIGINAL_MID_END))
+        out.push(SLASH)
+        out.push(slice_text(key, ORIGINAL_MID_END, key.len()))
+    } else {
+        out.push(slice_text(key, 0, REDUCED_FOLDER_END))
+        out.push(SLASH)
+        out.push(slice_text(key, REDUCED_FOLDER_END, REDUCED_MID_END))
+        out.push(SLASH)
+        out.push(slice_text(key, REDUCED_MID_END, key.len()))
+    }
+}
+
+/// Lowercases ASCII code units while leaving non-ASCII code units unchanged.
+priv fn ascii_lower_code_unit(unit: u32) -> u32 {
+    if unit >= 'A' && unit <= 'Z' {
+        unit + ASCII_CASE_OFFSET
+    } else {
+        unit
+    }
+}
+
+/// Serializes ASCII-lowercased UTF-16LE FString bytes including the trailing NUL.
+pub fn serialize_lower_wide_fstring(text: str)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    let out = std.bytes.Bytes.new()
+    for codepoint in text.chars() {
+        let lowered = ascii_lower_code_unit(codepoint)
+        if lowered <= UTF16_MAX_BMP_CODE_UNIT {
+            out.push_u16_le(lowered.to_u16())
+        } else {
+            let surrogate_base = lowered - SUPPLEMENTARY_BASE
+            let high = HIGH_SURROGATE_BASE + (surrogate_base >> SURROGATE_SHIFT)
+            let low = LOW_SURROGATE_BASE + (surrogate_base & SURROGATE_MASK)
+            out.push_u16_le(high.to_u16())
+            out.push_u16_le(low.to_u16())
+        }
+    }
+    let code_unit_count = out.len() / UTF16_CODE_UNIT_BYTES + 1
+    if code_unit_count > MAX_FSTRING_TEXT_LENGTH + 1 {
+        return .Err(error(.InvalidArgument, INFER_SECTION,
+            "Lowercased wide string length exceeds the positive FString length range"))
+    }
+    let framed = std.bytes.Bytes.new()
+    framed.push_u32_le(code_unit_count.to_u32())
+    framed.push_bytes(out.view_of())
+    framed.push_u16_le(UTF16_NUL)
+    .Ok(framed.into_vec())
+}
+
+/// Reads four little-endian uint32 words from a 16-byte MD5 digest.
+priv fn digest_words(digest: [u8; 16]) -> libuasset.format.binary.Guid {
+    let words = libuasset.format.binary.Guid {}
+    let word_index: u64 = 0
+    while word_index < GUID_WORD_COUNT {
+        let offset = word_index * WORD_BYTES
+        let value = digest[offset].to_u32() |
+            (digest[offset + 1].to_u32() << BYTE_BITS) |
+            (digest[offset + 2].to_u32() << BYTE_BITS_16) |
+            (digest[offset + 3].to_u32() << BYTE_BITS_24)
+        if word_index == 0 { words.a = value }
+        if word_index == 1 { words.b = value }
+        if word_index == 2 { words.c = value }
+        if word_index == 3 { words.d = value }
+        word_index += 1
+    }
+    words
+}
+
+/// Derives the raw FGuid words A, B, C, D for one canonical actor path.
+pub fn actor_path_guid(actor_path: str)
+    -> Result<libuasset.format.binary.Guid, libuasset.core.error.Error> {
+    let serialized = serialize_lower_wide_fstring(actor_path)?
+    .Ok(digest_words(std.crypto.md5(serialized.view_of())))
+}
+
+/// Formats four FGuid words as the zero-padded 25-character uppercase Base36 key.
+pub fn guid_base36(words: libuasset.format.binary.Guid) -> str {
+    let hi = (words.a.to_u64() << WORD_BITS.to_u64()) | words.b.to_u64()
+    let lo = (words.c.to_u64() << WORD_BITS.to_u64()) | words.d.to_u64()
+    let digits = ""
+    if hi == 0 && lo == 0 {
+        digits.push("0")
+    }
+    while hi != 0 || lo != 0 {
+        let current_hi = hi
+        let remainder = current_hi % BASE36_RADIX
+        hi = current_hi / BASE36_RADIX
+        let current = (remainder << WORD_BITS.to_u64()) | (lo >> WORD_BITS.to_u64())
+        let mid = current / BASE36_RADIX
+        remainder = current % BASE36_RADIX
+        let quotient_lo = mid << WORD_BITS.to_u64()
+        current = (remainder << WORD_BITS.to_u64()) | (lo & LOW_WORD_MASK)
+        let low = current / BASE36_RADIX
+        remainder = current % BASE36_RADIX
+        quotient_lo |= low
+        digits.push(slice_text(BASE36_ALPHABET, remainder, remainder + 1))
+        lo = quotient_lo
+    }
+    let reversed = ""
+    for position in 0..digits.len() {
+        reversed.push(slice_text(digits, digits.len() - 1 - position, digits.len() - position))
+    }
+    if reversed.len() < BASE36_DIGITS {
+        let padded = std.text.repeat("0", BASE36_DIGITS - reversed.len())
+        padded.push(reversed)
+        padded
+    } else {
+        reversed
+    }
+}
+
+/// Derives the 25-character uppercase Base36 key for one canonical actor path.
+pub fn actor_key_base36(actor_path: str) -> str {
+    // shortcut: the FString length error is unreachable for in-memory paths;
+    // switch to a Result-returning signature if gigabyte actor paths matter.
+    match actor_path_guid(actor_path) {
+        .Ok(words) => guid_base36(words)
+        .Err(_) => guid_base36(libuasset.format.binary.Guid {})
+    }
+}
+
+/// Reconstructs the canonical actor path from a classified package path.
+priv fn reconstruct_actor_path(classification: PathClassification)
+    -> Result<str, libuasset.core.error.Error> {
+    let prefix = classification.prefix
+    let root = if classification.is_external_objects {
+        EXTERNAL_OBJECTS_ROOT
+    } else {
+        EXTERNAL_ACTORS_ROOT
+    }
+    let root_pos = find_segment(prefix, root)
+    if root_pos < 0 || root_pos.to_u64() + root.len() >= prefix.len() ||
+        std.text.byte(prefix, root_pos.to_u64() + root.len()) != SLASH_BYTE {
+        return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+            "External package prefix has no root segment"))
+    }
+    let mount = slice_text(prefix, 0, root_pos.to_u64())
+    let after_root = slice_text(prefix, root_pos.to_u64() + root.len() + 1, prefix.len())
+    let relative = after_root.clone()
+    if classification.kind == .ContentBundle {
+        if !classification.has_content_bundle_guid {
+            return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+                "Content-bundle path has no GUID segment"))
+        }
+        let skip = CONTENT_BUNDLE_TAG.len() + 1 + classification.content_bundle_guid.len() + 1
+        relative = slice_text(after_root, std.num.min(skip, after_root.len()), after_root.len())
+    } else if classification.kind == .Edl {
+        if !classification.has_edl_guid {
+            return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+                "EDL path has no GUID segment"))
+        }
+        let skip = EDL_TAG.len() + 1 + classification.edl_guid.len() + 1
+        relative = slice_text(after_root, std.num.min(skip, after_root.len()), after_root.len())
+    }
+    if relative.is_empty() {
+        return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+            "External package relative path is empty"))
+    }
+    let actor_path = ""
+    if classification.kind == .ContentBundle {
+        actor_path.push(SLASH)
+        actor_path.push(relative)
+        actor_path.push(".")
+    } else {
+        actor_path.push(mount)
+        actor_path.push(root)
+        actor_path.push(SLASH)
+        actor_path.push(after_root)
+        actor_path.push(".")
+    }
+    actor_path.push(classification.base_filename)
+    .Ok(actor_path)
+}
+
+/// Private-layer validation returning the structured key mismatch error.
+pub fn validate_external_package_path(package_path: str, expected_actor_path: str)
+    -> Result<PathClassification, libuasset.core.error.Error> {
+    let classification = classify_package_path(package_path)?
+    if classification.malformed_prefix_guid {
+        return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+            "Content-bundle/EDL path GUID segment is missing"))
+    }
+    if classification.is_external_objects && classification.scheme != .Reduced {
+        return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+            "External object packages must use the Reduced scheme"))
+    }
+    let actor_path = if expected_actor_path.is_empty() {
+        reconstruct_actor_path(classification)?
+    } else {
+        expected_actor_path
+    }
+    let key = actor_key_base36(actor_path)
+    let expected = SLASH
+    append_key_split(mut expected, key, classification.scheme)
+    if package_path.len() < expected.len() ||
+        slice_text(package_path, package_path.len() - expected.len(), package_path.len()) != expected {
+        return .Err(error(.MalformedStructure, VALIDATION_SECTION,
+            "External package key does not match the actor path"))
+    }
+    .Ok(classification)
+}
+
+/// Public C API validation semantics: a key mismatch reports matches = false.
+pub fn validate_external_package_name(package_path: str, expected_actor_path: str)
+    -> Result<ExternalPackageValidation, libuasset.core.error.Error> {
+    let classification = classify_package_path(package_path)?
+    if classification.is_external_objects && classification.scheme != .Reduced {
+        return .Err(error(.MalformedStructure, CLASSIFICATION_SECTION,
+            "External object packages must use the Reduced scheme"))
+    }
+    if classification.malformed_prefix_guid {
+        return .Err(error(.MalformedStructure, CLASSIFICATION_SECTION,
+            "Content-bundle/EDL path GUID segment is missing"))
+    }
+    let validated = match validate_external_package_path(package_path, expected_actor_path) {
+        .Ok(value) => value
+        .Err(e) => {
+            if e.code == .InvalidArgument || e.message == KEY_MISMATCH_MESSAGE {
+                return .Ok(ExternalPackageValidation { classification, matches: false })
+            }
+            return .Err(e)
+        }
+    }
+    .Ok(ExternalPackageValidation { classification: validated, matches: true })
+}
+
+/// Evaluates load-tag allowances, defaulting both to true.
+pub fn loading_tags_allow_external(tags: [str]) -> LoadingAllowance {
+    let allowance = LoadingAllowance {}
+    for tag in tags {
+        if tag == DONT_LOAD_EXTERNAL_OBJECTS_TAG {
+            allowance.allow_external_objects = false
+        } else if tag == DONT_LOAD_EXTERNAL_FOLDERS_TAG {
+            allowance.allow_external_folders = false
+        }
+    }
+    allowance
+}
+
+/// True for the one class path that overrides ShouldLevelKeepRefIfExternal.
+pub fn should_level_keep_ref_if_external(class_path: str) -> bool {
+    class_path == KEEP_REF_CLASS_PATH
+}

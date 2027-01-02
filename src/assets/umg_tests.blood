@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only UMG widget-holder and UWidgetTree decode tests mirroring
+// tests/unit/assets/umg_widget_tests.cpp using synthetic UE5 packages
+// with tagged script streams.
+
+namespace libuasset.assets.umg
+
+const UE4_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE4
+const UE5_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE5
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const TEST_PACKAGE_NAME: str = "/Game/TestUMG"
+const IMPORT_INDEX_BIAS: u64 = 1
+const ROOT_CONTROL_NONE: u8 = 0
+const MODERN_LEAF_INNER_COUNT: i32 = 0
+const MODERN_ARRAY_ROOT_INNER_COUNT: i32 = 1
+const OBJECT_REF_WIRE_BYTES: u64 = 4
+const ARRAY_COUNT_WIRE_BYTES: u64 = 4
+const LAZY_GUID_MARKER_FALSE: u32 = 0
+const TARGET_PAYLOAD_BYTE: u8 = 0
+const ARRAY_INDEX_ONE: i32 = 1
+const ZERO_REF: i32 = 0
+const SELF_EXPORT_REF: i32 = 1
+const INVALID_REF: i32 = 99
+const EMPTY_STREAM_LENGTH: u64 = 0
+const TARGET_EXPORT_PAYLOAD_SIZE: i64 = 1
+const OUT_OF_RANGE_EXPORT_INDEX: u64 = 9
+const TEST_INT_VALUE: i32 = 0x12345678
+
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_CORE_OBJECT: u32 = 1
+const NAME_INDEX_CLASS: u32 = 2
+const NAME_INDEX_UMG: u32 = 3
+const NAME_INDEX_WIDGET_TREE: u32 = 4
+const NAME_INDEX_WIDGET_BLUEPRINT: u32 = 5
+const NAME_INDEX_WIDGET_BGC: u32 = 6
+const NAME_INDEX_USER_WIDGET: u32 = 7
+const NAME_INDEX_EXPORT: u32 = 8
+const NAME_INDEX_TARGET: u32 = 9
+const NAME_INDEX_ROOT_WIDGET: u32 = 10
+const NAME_INDEX_ALL_WIDGETS: u32 = 11
+const NAME_INDEX_OBJECT_PROPERTY: u32 = 12
+const NAME_INDEX_ARRAY_PROPERTY: u32 = 13
+const NAME_INDEX_INT_PROPERTY: u32 = 14
+const NAME_INDEX_FUTURE: u32 = 15
+const NAME_TABLE_ENTRY_COUNT: u64 = 16
+
+const IMPORT_WIDGET_TREE: u64 = 0
+const IMPORT_WIDGET_BLUEPRINT: u64 = 1
+const IMPORT_WIDGET_BGC: u64 = 2
+const IMPORT_USER_WIDGET: u64 = 3
+const IMPORT_ENTRY_COUNT: i64 = 4
+
+const EXPORT_UNDER_TEST: u64 = 0
+const EXPORT_TARGET: u64 = 1
+const EXPORT_ENTRY_COUNT: i64 = 2
+
+const FLAGS_NONE: u8 = 0
+const FLAGS_SKIPPED: u8 = libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE
+const FLAGS_ARRAY_INDEX: u8 = libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX
+const FLAGS_BINARY_NATIVE: u8 = libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE
+const FLAGS_UNKNOWN: u8 = libuasset.property.tags.TAG_FLAG_UNKNOWN_MASK
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_name_entries() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/UMG"))
+    entries.push(name_entry("WidgetTree"))
+    entries.push(name_entry("WidgetBlueprint"))
+    entries.push(name_entry("WidgetBlueprintGeneratedClass"))
+    entries.push(name_entry("UserWidget"))
+    entries.push(name_entry("UMGExport"))
+    entries.push(name_entry("Target"))
+    entries.push(name_entry("RootWidget"))
+    entries.push(name_entry("AllWidgets"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("Future"))
+    entries
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn import_class_index(import_index: u64) -> i32 {
+    -((import_index + IMPORT_INDEX_BIAS).to_i64()).to_i32()
+}
+
+priv fn write_modern_tag_header(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_size: u64, flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(type_index))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_size.to_i32())
+    writer.write_u8(flags)
+}
+
+priv fn write_none_tag(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_INDEX_NONE))
+}
+
+priv fn object_ref_bytes(reference: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(reference)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_object_property(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    reference: i32, flags: u8) {
+    let value = object_ref_bytes(reference)
+    write_modern_tag_header(mut writer, property_index, NAME_INDEX_OBJECT_PROPERTY,
+        value.len(), flags)
+    writer.write_bytes(value.view_of())
+}
+
+priv fn write_skipped_property(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32) {
+    write_modern_tag_header(mut writer, property_index, type_index, EMPTY_STREAM_LENGTH,
+        FLAGS_SKIPPED)
+}
+
+priv fn write_empty_object_property(mut writer: libuasset.format.binary.Writer,
+    property_index: u32) {
+    write_modern_tag_header(mut writer, property_index, NAME_INDEX_OBJECT_PROPERTY,
+        EMPTY_STREAM_LENGTH, FLAGS_NONE)
+}
+
+priv fn write_indexed_object_property(mut writer: libuasset.format.binary.Writer,
+    property_index: u32, reference: i32, array_index: i32) {
+    let value = object_ref_bytes(reference)
+    write_modern_tag_header(mut writer, property_index, NAME_INDEX_OBJECT_PROPERTY, value.len(),
+        FLAGS_ARRAY_INDEX)
+    writer.write_i32(array_index)
+    writer.write_bytes(value.view_of())
+}
+
+priv fn write_int_property(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    value: i32) {
+    let value_bytes = object_ref_bytes(value)
+    write_modern_tag_header(mut writer, property_index, NAME_INDEX_INT_PROPERTY,
+        value_bytes.len(), FLAGS_NONE)
+    writer.write_bytes(value_bytes.view_of())
+}
+
+priv fn write_object_array_property(mut writer: libuasset.format.binary.Writer,
+    property_index: u32, refs: [i32]) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(refs.len().to_i32())
+    for reference in refs {
+        value_writer.write_i32(reference)
+    }
+    let value_bytes = value_writer.take_bytes()
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(NAME_INDEX_ARRAY_PROPERTY))
+    writer.write_i32(MODERN_ARRAY_ROOT_INNER_COUNT)
+    writer.write_fname(name_ref(NAME_INDEX_OBJECT_PROPERTY))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(FLAGS_NONE)
+    writer.write_bytes(value_bytes.view_of())
+}
+
+priv fn build_payload(script: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_bytes(script)
+    writer.write_u32(LAZY_GUID_MARKER_FALSE)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_fixture_package(class_import: u64, script: [u8])
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_name_entries()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME })?
+        let summary_size = summary_probe.len()
+
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT) * IMPORT_ENTRY_COUNT.to_u64()
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT) * EXPORT_ENTRY_COUNT.to_u64()
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let payload = build_payload(script)
+        let script_length = script.len()
+        let target_payload: Vec<u8> = [TARGET_PAYLOAD_BYTE]
+        let export_under_test = libuasset.package.tables.ExportEntry {
+            class_index: import_class_index(class_import),
+            object_name: name_ref(NAME_INDEX_EXPORT),
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_limit.to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: script_length.to_i64(),
+        }
+        let target_export = libuasset.package.tables.ExportEntry {
+            class_index: import_class_index(IMPORT_WIDGET_TREE),
+            object_name: name_ref(NAME_INDEX_TARGET),
+            serial_size: TARGET_EXPORT_PAYLOAD_SIZE,
+            serial_offset: (header_limit + payload.len()).to_i64(),
+        }
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: TEST_PACKAGE_NAME,
+            name_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: EXPORT_ENTRY_COUNT.to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: IMPORT_ENTRY_COUNT.to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        let class_imports: [u32; 4] = [NAME_INDEX_WIDGET_TREE, NAME_INDEX_WIDGET_BLUEPRINT,
+            NAME_INDEX_WIDGET_BGC, NAME_INDEX_USER_WIDGET]
+        for object_name_index in class_imports {
+            let import_entry = libuasset.package.tables.ImportEntry {
+                class_package: name_ref(NAME_INDEX_CORE_OBJECT),
+                class_name: name_ref(NAME_INDEX_CLASS),
+                outer_index: 0,
+                object_name: name_ref(object_name_index),
+                package_name: name_ref(NAME_INDEX_UMG),
+                import_optional: false,
+            }
+            libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
+                UE5_CURRENT)
+        }
+        libuasset.package.tables.write_export_entry(mut out, export_under_test, UE4_CURRENT,
+            UE5_CURRENT)?
+        libuasset.package.tables.write_export_entry(mut out, target_export, UE4_CURRENT,
+            UE5_CURRENT)?
+        out.write_bytes(payload.view_of())
+        out.write_bytes(target_payload.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn error_code<T>(result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn widget_tree_stream(widget_tree_ref: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut writer, NAME_INDEX_WIDGET_TREE, widget_tree_ref, FLAGS_NONE)
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn assert_holder_class(class_import: u64, expected_kind: WidgetHolderKind)
+    -> Result<(), libuasset.core.error.Error> {
+    let stream = widget_tree_stream(SELF_EXPORT_REF)
+    let package = build_fixture_package(class_import, stream.view_of())?
+    let info = decode_widget_tree_ref(package, EXPORT_UNDER_TEST)?
+    assert info.holder_kind == expected_kind
+    assert info.has_widget_tree
+    assert info.widget_tree_ref == SELF_EXPORT_REF
+    .Ok(())
+}
+
+test "decodes WidgetTree reference for each supported UMG holder" {
+    assert_holder_class(IMPORT_WIDGET_BLUEPRINT, .WidgetBlueprint)?
+    assert_holder_class(IMPORT_WIDGET_BGC, .WidgetBlueprintGeneratedClass)?
+    assert_holder_class(IMPORT_USER_WIDGET, .UserWidget)?
+
+    let null_stream = widget_tree_stream(ZERO_REF)
+    let null_package = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, null_stream.view_of())?
+    let null_info = decode_widget_tree_ref(null_package, EXPORT_UNDER_TEST)?
+    assert null_info.has_widget_tree
+    assert null_info.widget_tree_ref == ZERO_REF
+}
+
+test "missing and skipped WidgetTree fields succeed as absent" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    write_int_property(mut writer, NAME_INDEX_FUTURE, TEST_INT_VALUE)
+    write_none_tag(mut writer)
+    let missing = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, writer.view())?
+    let missing_info = decode_widget_tree_ref(missing, EXPORT_UNDER_TEST)?
+    assert missing_info.holder_kind == .WidgetBlueprint
+    assert !missing_info.has_widget_tree
+    assert missing_info.widget_tree_ref == ZERO_REF
+
+    let skipped_writer = libuasset.format.binary.Writer.new()
+    skipped_writer.write_u8(ROOT_CONTROL_NONE)
+    write_skipped_property(mut skipped_writer, NAME_INDEX_WIDGET_TREE,
+        NAME_INDEX_OBJECT_PROPERTY)
+    write_none_tag(mut skipped_writer)
+    let skipped = build_fixture_package(IMPORT_WIDGET_BGC, skipped_writer.view())?
+    let skipped_info = decode_widget_tree_ref(skipped, EXPORT_UNDER_TEST)?
+    assert skipped_info.holder_kind == .WidgetBlueprintGeneratedClass
+    assert !skipped_info.has_widget_tree
+    assert skipped_info.widget_tree_ref == ZERO_REF
+}
+
+test "rejects unsupported holders, duplicates, flags, bad types and bad refs" {
+    let empty_writer = libuasset.format.binary.Writer.new()
+    empty_writer.write_u8(ROOT_CONTROL_NONE)
+    write_none_tag(mut empty_writer)
+    let wrong_holder = build_fixture_package(IMPORT_WIDGET_TREE, empty_writer.view())?
+    assert error_code(decode_widget_tree_ref(wrong_holder, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+    assert error_code(decode_widget_tree_ref(wrong_holder, OUT_OF_RANGE_EXPORT_INDEX)) ==
+        .InvalidArgument
+    assert error_code(decode_widget_tree_ref(wrong_holder, EXPORT_TARGET)) ==
+        .UnsupportedOperation
+    let holder_package = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, empty_writer.view())?
+    assert error_code(decode_widget_tree(holder_package, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+    assert error_code(decode_widget_tree(holder_package, OUT_OF_RANGE_EXPORT_INDEX)) ==
+        .InvalidArgument
+
+    let duplicate_writer = libuasset.format.binary.Writer.new()
+    duplicate_writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut duplicate_writer, NAME_INDEX_WIDGET_TREE, SELF_EXPORT_REF,
+        FLAGS_NONE)
+    write_object_property(mut duplicate_writer, NAME_INDEX_WIDGET_TREE, SELF_EXPORT_REF,
+        FLAGS_NONE)
+    write_none_tag(mut duplicate_writer)
+    let duplicate = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, duplicate_writer.view())?
+    assert error_code(decode_widget_tree_ref(duplicate, EXPORT_UNDER_TEST)) ==
+        .MalformedProperty
+
+    let indexed_writer = libuasset.format.binary.Writer.new()
+    indexed_writer.write_u8(ROOT_CONTROL_NONE)
+    write_indexed_object_property(mut indexed_writer, NAME_INDEX_WIDGET_TREE, SELF_EXPORT_REF,
+        ARRAY_INDEX_ONE)
+    write_none_tag(mut indexed_writer)
+    let indexed = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, indexed_writer.view())?
+    assert error_code(decode_widget_tree_ref(indexed, EXPORT_UNDER_TEST)) == .MalformedProperty
+
+    let unknown_writer = libuasset.format.binary.Writer.new()
+    unknown_writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut unknown_writer, NAME_INDEX_WIDGET_TREE, SELF_EXPORT_REF,
+        FLAGS_UNKNOWN)
+    write_none_tag(mut unknown_writer)
+    let unknown = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, unknown_writer.view())?
+    assert error_code(decode_widget_tree_ref(unknown, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let binary_writer = libuasset.format.binary.Writer.new()
+    binary_writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut binary_writer, NAME_INDEX_WIDGET_TREE, SELF_EXPORT_REF,
+        FLAGS_BINARY_NATIVE)
+    write_none_tag(mut binary_writer)
+    let binary = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, binary_writer.view())?
+    assert error_code(decode_widget_tree_ref(binary, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let wrong_type_writer = libuasset.format.binary.Writer.new()
+    wrong_type_writer.write_u8(ROOT_CONTROL_NONE)
+    write_int_property(mut wrong_type_writer, NAME_INDEX_WIDGET_TREE, ZERO_REF)
+    write_none_tag(mut wrong_type_writer)
+    let wrong_type = build_fixture_package(IMPORT_WIDGET_BGC, wrong_type_writer.view())?
+    assert error_code(decode_widget_tree_ref(wrong_type, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let skipped_wrong_type = libuasset.format.binary.Writer.new()
+    skipped_wrong_type.write_u8(ROOT_CONTROL_NONE)
+    write_skipped_property(mut skipped_wrong_type, NAME_INDEX_WIDGET_TREE,
+        NAME_INDEX_INT_PROPERTY)
+    write_none_tag(mut skipped_wrong_type)
+    let skipped_type_package = build_fixture_package(IMPORT_WIDGET_BGC,
+        skipped_wrong_type.view())?
+    assert error_code(decode_widget_tree_ref(skipped_type_package, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let bad_ref_stream = widget_tree_stream(INVALID_REF)
+    let bad_ref = build_fixture_package(IMPORT_USER_WIDGET, bad_ref_stream.view_of())?
+    assert error_code(decode_widget_tree_ref(bad_ref, EXPORT_UNDER_TEST)) == .MalformedProperty
+
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    truncated_writer.write_u8(ROOT_CONTROL_NONE)
+    write_empty_object_property(mut truncated_writer, NAME_INDEX_WIDGET_TREE)
+    write_none_tag(mut truncated_writer)
+    let truncated = build_fixture_package(IMPORT_WIDGET_BLUEPRINT, truncated_writer.view())?
+    assert error_code(decode_widget_tree_ref(truncated, EXPORT_UNDER_TEST)) ==
+        .MalformedStructure
+}
+
+test "decodes WidgetTree RootWidget and AllWidgets in stored order" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut writer, NAME_INDEX_ROOT_WIDGET, SELF_EXPORT_REF, FLAGS_NONE)
+    let widgets: [i32; 3] = [SELF_EXPORT_REF, ZERO_REF, SELF_EXPORT_REF]
+    write_object_array_property(mut writer, NAME_INDEX_ALL_WIDGETS, widgets)
+    write_none_tag(mut writer)
+    let package = build_fixture_package(IMPORT_WIDGET_TREE, writer.view())?
+    let tree = decode_widget_tree(package, EXPORT_UNDER_TEST)?
+    assert tree.has_root
+    assert tree.root_widget == SELF_EXPORT_REF
+    assert tree.has_all_widgets
+    assert tree.all_widgets.len() == widgets.len()
+    assert tree.all_widgets[0] == SELF_EXPORT_REF
+    assert tree.all_widgets[1] == ZERO_REF
+    assert tree.all_widgets[2] == SELF_EXPORT_REF
+
+    let empty_writer = libuasset.format.binary.Writer.new()
+    empty_writer.write_u8(ROOT_CONTROL_NONE)
+    write_none_tag(mut empty_writer)
+    let empty = build_fixture_package(IMPORT_WIDGET_TREE, empty_writer.view())?
+    let empty_tree = decode_widget_tree(empty, EXPORT_UNDER_TEST)?
+    assert !empty_tree.has_root
+    assert empty_tree.root_widget == ZERO_REF
+    assert !empty_tree.has_all_widgets
+    assert empty_tree.all_widgets.len() == 0
+
+    let skipped_writer = libuasset.format.binary.Writer.new()
+    skipped_writer.write_u8(ROOT_CONTROL_NONE)
+    write_skipped_property(mut skipped_writer, NAME_INDEX_ROOT_WIDGET,
+        NAME_INDEX_OBJECT_PROPERTY)
+    write_skipped_property(mut skipped_writer, NAME_INDEX_ALL_WIDGETS,
+        NAME_INDEX_ARRAY_PROPERTY)
+    write_none_tag(mut skipped_writer)
+    let skipped = build_fixture_package(IMPORT_WIDGET_TREE, skipped_writer.view())?
+    let skipped_tree = decode_widget_tree(skipped, EXPORT_UNDER_TEST)?
+    assert !skipped_tree.has_root
+    assert !skipped_tree.has_all_widgets
+
+    let empty_array_writer = libuasset.format.binary.Writer.new()
+    empty_array_writer.write_u8(ROOT_CONTROL_NONE)
+    let no_widgets: [i32; 0] = []
+    write_object_array_property(mut empty_array_writer, NAME_INDEX_ALL_WIDGETS,
+        no_widgets)
+    write_none_tag(mut empty_array_writer)
+    let empty_array = build_fixture_package(IMPORT_WIDGET_TREE, empty_array_writer.view())?
+    let empty_array_tree = decode_widget_tree(empty_array, EXPORT_UNDER_TEST)?
+    assert empty_array_tree.has_all_widgets
+    assert empty_array_tree.all_widgets.len() == 0
+}
+
+test "rejects WidgetTree wrong types, bad refs and duplicate fields" {
+    let wrong_root = libuasset.format.binary.Writer.new()
+    wrong_root.write_u8(ROOT_CONTROL_NONE)
+    let no_widgets: [i32; 0] = []
+    write_object_array_property(mut wrong_root, NAME_INDEX_ROOT_WIDGET, no_widgets)
+    write_none_tag(mut wrong_root)
+    let wrong_root_package = build_fixture_package(IMPORT_WIDGET_TREE, wrong_root.view())?
+    assert error_code(decode_widget_tree(wrong_root_package, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let wrong_all = libuasset.format.binary.Writer.new()
+    wrong_all.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut wrong_all, NAME_INDEX_ALL_WIDGETS, SELF_EXPORT_REF, FLAGS_NONE)
+    write_none_tag(mut wrong_all)
+    let wrong_all_package = build_fixture_package(IMPORT_WIDGET_TREE, wrong_all.view())?
+    assert error_code(decode_widget_tree(wrong_all_package, EXPORT_UNDER_TEST)) ==
+        .UnsupportedOperation
+
+    let inner_int_writer = libuasset.format.binary.Writer.new()
+    inner_int_writer.write_i32(1)
+    inner_int_writer.write_i32(TEST_INT_VALUE)
+    let inner_int = inner_int_writer.take_bytes()
+    let wrong_inner = libuasset.format.binary.Writer.new()
+    wrong_inner.write_u8(ROOT_CONTROL_NONE)
+    wrong_inner.write_fname(name_ref(NAME_INDEX_ALL_WIDGETS))
+    wrong_inner.write_fname(name_ref(NAME_INDEX_ARRAY_PROPERTY))
+    wrong_inner.write_i32(MODERN_ARRAY_ROOT_INNER_COUNT)
+    wrong_inner.write_fname(name_ref(NAME_INDEX_INT_PROPERTY))
+    wrong_inner.write_i32(MODERN_LEAF_INNER_COUNT)
+    wrong_inner.write_i32(inner_int.len().to_i32())
+    wrong_inner.write_u8(FLAGS_NONE)
+    wrong_inner.write_bytes(inner_int.view_of())
+    write_none_tag(mut wrong_inner)
+    let wrong_inner_package = build_fixture_package(IMPORT_WIDGET_TREE, wrong_inner.view())?
+    assert error_code(decode_widget_tree(wrong_inner_package, EXPORT_UNDER_TEST)) ==
+        .MalformedProperty
+
+    let bad_refs: [i32; 2] = [SELF_EXPORT_REF, INVALID_REF]
+    let bad_array_writer = libuasset.format.binary.Writer.new()
+    bad_array_writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_array_property(mut bad_array_writer, NAME_INDEX_ALL_WIDGETS,
+        bad_refs)
+    write_none_tag(mut bad_array_writer)
+    let bad_array = build_fixture_package(IMPORT_WIDGET_TREE, bad_array_writer.view())?
+    assert error_code(decode_widget_tree(bad_array, EXPORT_UNDER_TEST)) == .MalformedProperty
+
+    let duplicate_writer = libuasset.format.binary.Writer.new()
+    duplicate_writer.write_u8(ROOT_CONTROL_NONE)
+    write_object_property(mut duplicate_writer, NAME_INDEX_ROOT_WIDGET, SELF_EXPORT_REF,
+        FLAGS_NONE)
+    write_object_property(mut duplicate_writer, NAME_INDEX_ROOT_WIDGET, SELF_EXPORT_REF,
+        FLAGS_NONE)
+    write_none_tag(mut duplicate_writer)
+    let duplicate = build_fixture_package(IMPORT_WIDGET_TREE, duplicate_writer.view())?
+    assert error_code(decode_widget_tree(duplicate, EXPORT_UNDER_TEST)) == .MalformedProperty
+
+    let indexed_writer = libuasset.format.binary.Writer.new()
+    indexed_writer.write_u8(ROOT_CONTROL_NONE)
+    write_indexed_object_property(mut indexed_writer, NAME_INDEX_ROOT_WIDGET, SELF_EXPORT_REF,
+        ARRAY_INDEX_ONE)
+    write_none_tag(mut indexed_writer)
+    let indexed = build_fixture_package(IMPORT_WIDGET_TREE, indexed_writer.view())?
+    assert error_code(decode_widget_tree(indexed, EXPORT_UNDER_TEST)) == .MalformedProperty
+}

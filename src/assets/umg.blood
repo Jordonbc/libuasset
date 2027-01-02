@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Blood mirror of UMG widget-holder and UWidgetTree tagged-reference decoding
+// in src/api/advanced/assets/c_api_umg.cpp (Specifications 21.2 section 5).
+// Only stored tagged object references are reported; no runtime duplication,
+// slot layout or instanced widget graph traversal is inferred.
+
+namespace libuasset.assets.umg
+
+const SECTION: str = "umg"
+
+/// Exact canonical class paths used by the C++ UMG reader.
+pub const WIDGET_BLUEPRINT_CLASS_PATH: str = "/Script/UMG.WidgetBlueprint"
+pub const WIDGET_BLUEPRINT_GENERATED_CLASS_PATH: str = "/Script/UMG.WidgetBlueprintGeneratedClass"
+pub const USER_WIDGET_CLASS_PATH: str = "/Script/UMG.UserWidget"
+pub const WIDGET_TREE_CLASS_PATH: str = "/Script/UMG.WidgetTree"
+
+/// Top-level tagged field names decoded from UMG exports.
+pub const WIDGET_TREE_FIELD: str = "WidgetTree"
+pub const ROOT_WIDGET_FIELD: str = "RootWidget"
+pub const ALL_WIDGETS_FIELD: str = "AllWidgets"
+
+/// Property type names accepted for the selected fields.
+pub const OBJECT_PROPERTY_TYPE: str = "ObjectProperty"
+pub const ARRAY_PROPERTY_TYPE: str = libuasset.property.tags.ARRAY_PROPERTY
+
+/// Upper bound on AllWidgets entries (c_api_umg.cpp GMaxUmgWidgets).
+pub const MAX_UMG_WIDGETS: u64 = 1 << 20
+
+/// Supported UMG widget-holder class kinds.
+@derive(Copy, Eq, Show)
+pub enum WidgetHolderKind {
+    Unknown
+    WidgetBlueprint
+    WidgetBlueprintGeneratedClass
+    UserWidget
+}
+
+/// Decoded WidgetTree object reference from one supported holder export.
+@derive(Copy, Eq, Show)
+pub struct WidgetTreeRefInfo {
+    pub holder_kind: WidgetHolderKind = .Unknown
+    pub has_widget_tree: bool = false
+    pub widget_tree_ref: i32 = 0
+}
+
+/// Decoded RootWidget and AllWidgets package indices from one UWidgetTree export.
+@derive(Eq, Show)
+pub struct WidgetTreeInfo {
+    pub root_widget: i32 = 0
+    pub has_root: bool = false
+    pub all_widgets: Vec<i32> = []
+    pub has_all_widgets: bool = false
+}
+
+priv struct SelectedField {
+    pub found: bool = false
+    pub ordinal: u64 = 0
+    pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
+}
+
+priv fn umg_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+/// Resolves one export's class path and classifies supported UMG holders.
+pub fn classify_holder(package: libuasset.package.Package, export_index: u64)
+    -> Result<WidgetHolderKind, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail umg_error(.InvalidArgument, "Export index is out of range")
+        }
+        let class_path = libuasset.world.property_access.export_class_path(package, export_index)?
+        if class_path == WIDGET_BLUEPRINT_CLASS_PATH { return .Ok(.WidgetBlueprint) }
+        if class_path == WIDGET_BLUEPRINT_GENERATED_CLASS_PATH {
+            return .Ok(.WidgetBlueprintGeneratedClass)
+        }
+        if class_path == USER_WIDGET_CLASS_PATH { return .Ok(.UserWidget) }
+        .Ok(.Unknown)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Finds one unique top-level reflected field by exact resolved name.
+priv fn find_named_field(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, name: str) -> Result<SelectedField,
+    libuasset.core.error.Error> {
+    try {
+        let selected = SelectedField {}
+        let ordinal: u64 = 0
+        while ordinal < accessor.parsed.properties.len() {
+            let ordinal_snapshot = ordinal
+            ordinal += 1
+            let tag = accessor.parsed.properties[ordinal_snapshot]
+            if tag.terminator { break }
+            let resolved = package.names.resolve_name(tag.name_ref)?
+            if resolved != name { continue }
+            if selected.found {
+                fail umg_error(.MalformedProperty, "Duplicate UMG tagged field identity")
+            }
+            if tag.array_index != 0 {
+                fail umg_error(.MalformedProperty, "Array-indexed UMG tagged field is unsupported")
+            }
+            selected.found = true
+            selected.ordinal = ordinal_snapshot
+            selected.tag = tag.clone()
+        }
+        .Ok(selected)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Validates that a selected field tag is a reflected property of one type.
+/// Returns true when the field is present but skipped during serialization.
+priv fn validate_field_tag(tag: libuasset.property.tags.PropertyTag, expected_type: str)
+    -> Result<bool, libuasset.core.error.Error> {
+    if tag.unknown_flags != 0 || tag.has_binary_or_native_serialize {
+        return .Err(umg_error(.UnsupportedOperation,
+            "Unsupported UMG field tag flags or serialization"))
+    }
+    if tag.root_type_name != expected_type {
+        return .Err(umg_error(.UnsupportedOperation,
+            "UMG field has an unexpected property type"))
+    }
+    if tag.skipped_serialize { return .Ok(true) }
+    if !tag.has_value_bytes {
+        return .Err(umg_error(.MalformedProperty, "UMG field has no serialized value bytes"))
+    }
+    .Ok(false)
+}
+
+/// Checks that a stored package index is classified by the package tables.
+priv fn validate_package_reference(package: libuasset.package.Package, reference: i32)
+    -> () fails { libuasset.core.error.Error } {
+    let classification = libuasset.package.classify_reference(package, reference)
+    if !classification.valid {
+        fail umg_error(.MalformedProperty, "UMG object reference package index is invalid")
+    }
+}
+
+/// Decodes the selected tagged property's value region into an owned value tree.
+priv fn decode_value_tree(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag)
+    -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
+    let value_bytes = tag.value.view_of()
+    let tag_copy = tag.clone()
+    let ue4 = package.summary.versions.ue4
+    let ue5 = package.summary.versions.ue5
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    .Ok(libuasset.property.values.decode_property_value(tag_copy, value_bytes,
+        package.names, ue4, ue5, limits)?)
+}
+
+/// Decodes one object-reference property value into its stored package index.
+priv fn decode_object_reference_value(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag)
+    -> Result<i32, libuasset.core.error.Error> {
+    try {
+        let tree = decode_value_tree(package, tag)?
+        if tree.nodes.len() == 0 {
+            fail umg_error(.MalformedProperty, "UMG field value is not an ordinary object reference")
+        }
+        let root = tree.nodes[0]
+        if root.category != .Reference || !root.has_package_index {
+            fail umg_error(.MalformedProperty, "UMG field value is not an ordinary object reference")
+        }
+        validate_package_reference(package, root.package_index)?
+        .Ok(root.package_index)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one ArrayProperty of object references in stored element order.
+priv fn decode_object_reference_array_value(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag)
+    -> Result<Vec<i32>, libuasset.core.error.Error> {
+    try {
+        let tree = decode_value_tree(package, tag)?
+        if tree.nodes.len() == 0 {
+            fail umg_error(.MalformedProperty, "UMG field value is not an ArrayProperty")
+        }
+        let root = tree.nodes[0]
+        if root.category != .Array {
+            fail umg_error(.MalformedProperty, "UMG field value is not an ArrayProperty")
+        }
+        if root.element_count > MAX_UMG_WIDGETS {
+            fail umg_error(.MalformedProperty,
+                "UMG object-reference array count exceeds configured bounds")
+        }
+        let refs: Vec<i32> = []
+        let child_index = root.first_child
+        let collected: u64 = 0
+        while child_index != libuasset.property.values.NO_NODE_INDEX {
+            if collected >= root.element_count || collected >= MAX_UMG_WIDGETS ||
+                child_index.to_u64() >= tree.nodes.len() {
+                fail umg_error(.MalformedProperty,
+                    "UMG object-reference array framing is inconsistent")
+            }
+            let child = tree.nodes[child_index.to_u64()]
+            if child.role != .Element || child.category != .Reference ||
+                !child.has_package_index {
+                fail umg_error(.MalformedProperty,
+                    "UMG array element is not an ordinary object reference")
+            }
+            validate_package_reference(package, child.package_index)?
+            refs.push(child.package_index)
+            collected += 1
+            child_index = child.next_sibling
+        }
+        if collected != root.element_count {
+            fail umg_error(.MalformedProperty,
+                "UMG object-reference array element count is inconsistent")
+        }
+        .Ok(refs)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads the tagged WidgetTree object reference from one UMG holder export.
+/// Missing or skipped WidgetTree succeeds with has_widget_tree false.
+pub fn decode_widget_tree_ref(package: libuasset.package.Package, export_index: u64)
+    -> Result<WidgetTreeRefInfo, libuasset.core.error.Error> {
+    try {
+        let holder_kind = classify_holder(package, export_index)?
+        if holder_kind == .Unknown {
+            fail umg_error(.UnsupportedOperation,
+                "Export class is not a supported UMG widget holder")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let selected = find_named_field(accessor, package, WIDGET_TREE_FIELD)?
+        let info = WidgetTreeRefInfo { holder_kind }
+        if selected.found {
+            let skipped = validate_field_tag(selected.tag, OBJECT_PROPERTY_TYPE)?
+            if !skipped {
+                info.widget_tree_ref = decode_object_reference_value(package, selected.tag)?
+                info.has_widget_tree = true
+            }
+        }
+        .Ok(info)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes tagged RootWidget and AllWidgets references from a UWidgetTree export.
+/// Missing or skipped fields succeed with their presence flags clear.
+pub fn decode_widget_tree(package: libuasset.package.Package, export_index: u64)
+    -> Result<WidgetTreeInfo, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail umg_error(.InvalidArgument, "Export index is out of range")
+        }
+        let class_path = libuasset.world.property_access.export_class_path(package, export_index)?
+        if class_path != WIDGET_TREE_CLASS_PATH {
+            fail umg_error(.UnsupportedOperation, "Export class is not /Script/UMG.WidgetTree")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let info = WidgetTreeInfo {}
+
+        let root_field = find_named_field(accessor, package, ROOT_WIDGET_FIELD)?
+        if root_field.found {
+            let skipped = validate_field_tag(root_field.tag, OBJECT_PROPERTY_TYPE)?
+            if !skipped {
+                info.root_widget = decode_object_reference_value(package, root_field.tag)?
+                info.has_root = true
+            }
+        }
+
+        let all_field = find_named_field(accessor, package, ALL_WIDGETS_FIELD)?
+        if all_field.found {
+            let skipped = validate_field_tag(all_field.tag, ARRAY_PROPERTY_TYPE)?
+            if !skipped {
+                info.all_widgets = decode_object_reference_array_value(package, all_field.tag)?
+                info.has_all_widgets = true
+            }
+        }
+        .Ok(info)
+    } catch {
+        error => .Err(error)
+    }
+}

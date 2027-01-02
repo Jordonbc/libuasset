@@ -1,0 +1,781 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Editor-metadata FProperties schema list decoder, mirroring
+// src/schema/schema_list.cpp and src/schema/schema_list_wire.h.
+
+namespace libuasset.schema.schema_list
+
+const SECTION: str = "schema-list"
+
+/// Maximum number of nodes accepted in one schema list.
+pub const MAX_SCHEMA_NODES: u64 = 65536
+/// Root node budget contribution.
+const ROOT_NODE_COUNT: u64 = 1
+/// Index of the synthetic root node in the node array.
+const ROOT_NODE_INDEX: u64 = 0
+/// Byte offset of the first input byte.
+const FIRST_BYTE_OFFSET: u64 = 0
+/// Nesting depth of top-level fields and nesting increment per level.
+const TOP_LEVEL_DEPTH: u64 = 1
+const NESTING_DEPTH_STEP: u64 = 1
+/// Maximum permitted schema nesting depth.
+pub const MAX_NESTING_DEPTH: u64 = 64
+
+const BOOL32_TRUE: u32 = 1
+const U32_UNSET: u32 = 4294967295
+const U32_WORD_BYTES: u64 = 4
+/// Minimum serialized bytes for one field entry (type FName + FField prefix + FProperty base).
+const MIN_FIELD_ENTRY_BYTES: u64 = 51
+/// Minimum serialized bytes for one metadata key/value pair.
+const MIN_METADATA_PAIR_BYTES: u64 = 12
+/// Minimum valid ArrayDim value.
+const MIN_ARRAY_DIM: i32 = 1
+/// Minimum valid ElementSize value.
+const MIN_ELEMENT_SIZE: i32 = 0
+/// Core FCoreObjectVersion threshold for the FProperties schema list.
+pub const CORE_FPROPERTIES: i32 = 4
+
+/// Absent node index sentinel (parent, first child, next sibling).
+pub const NO_NODE: u32 = U32_UNSET
+
+/// Kind of a schema tree node.
+@derive(Copy, Eq, Show)
+pub enum SchemaKind {
+    Root
+    Field
+    Metadata
+}
+
+/// Role of a schema tree node within its parent.
+@derive(Copy, Eq, Show)
+pub enum SchemaRole {
+    Root
+    Property
+    Metadata
+    Inner
+    Key
+    Value
+    Underlying
+}
+
+/// Concrete reflected property type decoded from the field type FName.
+@derive(Copy, Eq, Show)
+pub enum PropertyKind {
+    Unknown
+    Int8
+    Int16
+    Int32
+    Int64
+    UInt16
+    UInt32
+    UInt64
+    Float
+    Double
+    Bool
+    Byte
+    Enum
+    Name
+    Str
+    Utf8Str
+    AnsiStr
+    Text
+    Object
+    WeakObject
+    LazyObject
+    Interface
+    Class
+    SoftObject
+    SoftClass
+    Struct
+    Array
+    Set
+    Optional
+    Map
+    Delegate
+    MulticastInlineDelegate
+    MulticastSparseDelegate
+    FieldPath
+    VerseClass
+    VerseString
+    VerseDynamic
+    VerseCell
+    VerseValue
+    VerseRestValue
+}
+
+/// Trailing extras wire shape of a property kind.
+@derive(Copy, Eq)
+pub enum ExtrasShape {
+    None
+    PrimaryRef
+    EnumRefNested
+    BoolLayout
+    ClassRefs
+    NestedInner
+    MapKeyValue
+    DelegateRef
+    FieldPathName
+    VerseClass
+}
+
+/// One decoded schema node descriptor.
+pub struct SchemaNode {
+    pub kind: SchemaKind = .Field
+    pub role: SchemaRole = .Property
+    pub property_kind: PropertyKind = .Unknown
+    pub parent_index: u32 = NO_NODE
+    pub first_child: u32 = NO_NODE
+    pub next_sibling: u32 = NO_NODE
+    pub child_count: u32 = 0
+    pub property_count: u32 = 0
+    pub byte_offset: u64 = 0
+    pub byte_size: u64 = 0
+    pub type_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    /// Resolved field/property name text ("_<n>" suffix when number is nonzero).
+    pub name_text: str = ""
+    /// Resolved field type text.
+    pub type_name_text: str = ""
+    pub rep_notify_func: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub field_path_property_class: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub array_dim: i32 = 0
+    pub element_size: i32 = 0
+    pub property_flags: u64 = 0
+    pub field_flags_dummy: u32 = 0
+    pub default_rep_index: u16 = 0
+    pub blueprint_replication_condition: u8 = 0
+    pub has_metadata: bool = false
+    pub has_field_path_property_class: bool = false
+    pub object_ref: i32 = 0
+    pub has_object_ref: bool = false
+    pub secondary_object_ref: i32 = 0
+    pub has_secondary_object_ref: bool = false
+    pub bool_field_size: u8 = 0
+    pub bool_byte_offset: u8 = 0
+    pub bool_byte_mask: u8 = 0
+    pub bool_field_mask: u8 = 0
+    pub bool_bool_size: u8 = 0
+    pub bool_native_bool: u8 = 0
+    pub has_bool_layout: bool = false
+    pub verse_requires_concrete: bool = false
+    pub verse_requires_castable: bool = false
+    pub has_verse_flags: bool = false
+    /// Metadata value text; empty for non-metadata nodes.
+    pub metadata_value: str = ""
+}
+
+/// Decoded schema property list with its consumed byte count.
+pub struct SchemaList {
+    pub nodes: Vec<SchemaNode> = Vec.new<SchemaNode>()
+    pub consumed: u64 = 0
+}
+
+pub fn SchemaList.len(list: SchemaList) -> u64 { list.nodes.len() }
+
+pub fn SchemaList.root(list: SchemaList) -> SchemaNode {
+    list.nodes[ROOT_NODE_INDEX].clone()
+}
+
+/// One node by index; fails with InvalidArgument outside the node array.
+pub fn SchemaList.node_at(list: SchemaList, index: u64) -> Result<SchemaNode, libuasset.core.error.Error> {
+    if index >= list.nodes.len() {
+        return .Err(libuasset.core.error.Error.new(.InvalidArgument,
+            "schema node index is out of range").with_section(SECTION))
+    }
+    .Ok(list.nodes[index].clone())
+}
+
+/// Resolved text of the field type name for a node.
+pub fn SchemaList.type_name_text(list: SchemaList, index: u64) -> str {
+    if index >= list.nodes.len() { return "" }
+    list.nodes[index].type_name_text.clone()
+}
+
+/// Resolved text of the field name for a node.
+pub fn SchemaList.name_text(list: SchemaList, index: u64) -> str {
+    if index >= list.nodes.len() { return "" }
+    list.nodes[index].name_text.clone()
+}
+
+/// Child node indices of one node in sibling order.
+pub fn SchemaList.children(list: SchemaList, index: u64) -> Vec<u32> {
+    let result: Vec<u32> = []
+    if index >= list.nodes.len() { return result }
+    let cursor = list.nodes[index].first_child
+    while cursor != NO_NODE && result.len() < list.nodes.len() {
+        result.push(cursor)
+        cursor = list.nodes[cursor.to_u64()].next_sibling
+    }
+    result
+}
+
+/// Exact serialized field type FName text for a built-in property kind.
+pub fn type_name_from_kind(kind: PropertyKind) -> str {
+    match kind {
+        .Int8 => "Int8Property"
+        .Int16 => "Int16Property"
+        .Int32 => "IntProperty"
+        .Int64 => "Int64Property"
+        .UInt16 => "UInt16Property"
+        .UInt32 => "UInt32Property"
+        .UInt64 => "UInt64Property"
+        .Float => "FloatProperty"
+        .Double => "DoubleProperty"
+        .Bool => "BoolProperty"
+        .Byte => "ByteProperty"
+        .Enum => "EnumProperty"
+        .Name => "NameProperty"
+        .Str => "StrProperty"
+        .Utf8Str => "Utf8StrProperty"
+        .AnsiStr => "AnsiStrProperty"
+        .Text => "TextProperty"
+        .Object => "ObjectProperty"
+        .WeakObject => "WeakObjectProperty"
+        .LazyObject => "LazyObjectProperty"
+        .Interface => "InterfaceProperty"
+        .Class => "ClassProperty"
+        .SoftObject => "SoftObjectProperty"
+        .SoftClass => "SoftClassProperty"
+        .Struct => "StructProperty"
+        .Array => "ArrayProperty"
+        .Set => "SetProperty"
+        .Optional => "OptionalProperty"
+        .Map => "MapProperty"
+        .Delegate => "DelegateProperty"
+        .MulticastInlineDelegate => "MulticastInlineDelegateProperty"
+        .MulticastSparseDelegate => "MulticastSparseDelegateProperty"
+        .FieldPath => "FieldPathProperty"
+        .VerseClass => "VerseClassProperty"
+        .VerseString => "VerseStringProperty"
+        .VerseDynamic => "VerseDynamicProperty"
+        .VerseCell => "VCellProperty"
+        .VerseValue => "VValueProperty"
+        .VerseRestValue => "VRestValueProperty"
+        .Unknown => ""
+    }
+}
+
+/// Property kind for an exact serialized type FName; Unknown when absent.
+pub fn kind_from_type_name(name: str) -> PropertyKind {
+    match name {
+        "Int8Property" => .Int8
+        "Int16Property" => .Int16
+        "IntProperty" => .Int32
+        "Int64Property" => .Int64
+        "UInt16Property" => .UInt16
+        "UInt32Property" => .UInt32
+        "UInt64Property" => .UInt64
+        "FloatProperty" => .Float
+        "DoubleProperty" => .Double
+        "BoolProperty" => .Bool
+        "ByteProperty" => .Byte
+        "EnumProperty" => .Enum
+        "NameProperty" => .Name
+        "StrProperty" => .Str
+        "Utf8StrProperty" => .Utf8Str
+        "AnsiStrProperty" => .AnsiStr
+        "TextProperty" => .Text
+        "ObjectProperty" => .Object
+        "WeakObjectProperty" => .WeakObject
+        "LazyObjectProperty" => .LazyObject
+        "InterfaceProperty" => .Interface
+        "ClassProperty" => .Class
+        "SoftObjectProperty" => .SoftObject
+        "SoftClassProperty" => .SoftClass
+        "StructProperty" => .Struct
+        "ArrayProperty" => .Array
+        "SetProperty" => .Set
+        "OptionalProperty" => .Optional
+        "MapProperty" => .Map
+        "DelegateProperty" => .Delegate
+        "MulticastInlineDelegateProperty" => .MulticastInlineDelegate
+        "MulticastSparseDelegateProperty" => .MulticastSparseDelegate
+        "FieldPathProperty" => .FieldPath
+        "VerseClassProperty" => .VerseClass
+        "VerseStringProperty" => .VerseString
+        "VerseDynamicProperty" => .VerseDynamic
+        "VCellProperty" => .VerseCell
+        "VValueProperty" => .VerseValue
+        "VRestValueProperty" => .VerseRestValue
+        _ => .Unknown
+    }
+}
+
+/// Trailing extras wire shape for a property kind.
+pub fn extras_shape(kind: PropertyKind) -> ExtrasShape {
+    match kind {
+        .Byte => .PrimaryRef
+        .Enum => .EnumRefNested
+        .Bool => .BoolLayout
+        .Object => .PrimaryRef
+        .WeakObject => .PrimaryRef
+        .LazyObject => .PrimaryRef
+        .Interface => .PrimaryRef
+        .SoftObject => .PrimaryRef
+        .Struct => .PrimaryRef
+        .Class => .ClassRefs
+        .SoftClass => .ClassRefs
+        .Array => .NestedInner
+        .Set => .NestedInner
+        .Optional => .NestedInner
+        .VerseString => .NestedInner
+        .Map => .MapKeyValue
+        .Delegate => .DelegateRef
+        .MulticastInlineDelegate => .DelegateRef
+        .MulticastSparseDelegate => .DelegateRef
+        .FieldPath => .FieldPathName
+        .VerseClass => .VerseClass
+        _ => .None
+    }
+}
+
+/// True when a field type name is a built-in core descriptor type.
+pub fn is_builtin_schema_property_type(name: str) -> bool {
+    kind_from_type_name(name) != .Unknown
+}
+
+/// Convenience gate from a Core custom-version value: absent or >= 4 is supported.
+pub fn core_fproperties_gate(core_version: Option<i32>) -> bool {
+    if core_version is .Some(stored) {
+        return stored >= CORE_FPROPERTIES
+    }
+    true
+}
+
+/// Caller-provided package facts gating the schema list decode.
+@derive(Copy, Eq)
+pub struct SchemaListGate {
+    pub editor_metadata: bool = false
+    pub core_fproperties_supported: bool = true
+    pub filtered_package: bool = false
+    pub export_count: i64 = 0
+    pub import_count: i64 = 0
+}
+
+/// Parses an editor-metadata FProperties schema list over bytes.
+///
+/// Gates mirror decode_schema_list: editor_metadata, filtered_package and
+/// core_fproperties_supported are caller-provided package facts.
+pub fn parse_schema_list(reader: libuasset.format.binary.Reader,
+    names: libuasset.package.tables.NameTable,
+    limits: libuasset.core.parse_limits.ParseLimits,
+    gate: SchemaListGate)
+    -> Result<SchemaList, libuasset.core.error.Error> {
+    try {
+        if !gate.editor_metadata {
+            fail libuasset.core.error.Error.new(.UnsupportedOperation,
+                "Schema list decoding requires the editor metadata block").with_section(SECTION)
+        }
+        if gate.filtered_package {
+            fail libuasset.core.error.Error.new(.UnsupportedOperation,
+                "Filtered packages do not contain the schema metadata block").with_section(SECTION)
+        }
+        if !gate.core_fproperties_supported {
+            fail libuasset.core.error.Error.new(.UnsupportedOperation,
+                "Legacy pre-FProperties UStruct schema layout is unsupported").with_section(SECTION)
+        }
+        let parser = Parser {
+            reader: reader.clone(),
+            names: names.clone(),
+            limits: limits.clone(),
+            gate,
+            nodes: Vec.new<SchemaNode>(),
+            last_child: Vec.new<u32>(),
+        }
+        let list = parser.parse_list()?
+        .Ok(list)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Mutable state of one schema list parse.
+struct Parser {
+    reader: libuasset.format.binary.Reader
+    names: libuasset.package.tables.NameTable
+    limits: libuasset.core.parse_limits.ParseLimits
+    gate: SchemaListGate
+    nodes: Vec<SchemaNode>
+    last_child: Vec<u32>
+}
+
+priv fn malformed(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.MalformedProperty, message).with_section(SECTION).with_offset(offset)
+}
+
+priv fn wrap_reader(error: libuasset.core.error.Error, field: str, fallback_offset: u64)
+    -> libuasset.core.error.Error {
+    let at = if error.has_offset { error.offset } else { fallback_offset }
+    malformed("${field}: ${error.message}", at)
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader) -> bool
+    fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail libuasset.core.error.Error.new(.MalformedStructure,
+            "Generic 32-bit boolean has invalid value")
+    }
+    raw == BOOL32_TRUE
+}
+
+/// Resolves a validated NameRef to text; unreachable because check_name ran first.
+fn Parser.resolve(parser: Parser, reference: libuasset.format.binary.NameRef) -> str {
+    if !parser.names.is_valid_index(reference.index.to_i32()) {
+        return ""
+    }
+    let text = parser.names.entries[reference.index.to_u64()].name.clone()
+    if reference.number != 0 {
+        text.push("_")
+        std.text.push_u64(mut text, reference.number.to_u64())
+    }
+    text
+}
+
+fn Parser.check_name(parser: Parser, reference: libuasset.format.binary.NameRef, field: str,
+    offset: u64) -> () fails { libuasset.core.error.Error } {
+    if !parser.names.is_valid_index(reference.index.to_i32()) {
+        fail malformed("${field} FName index ${reference.index} is out of range for ${parser.names.len()} name entries",
+            offset)
+    }
+}
+
+fn Parser.read_name_ref(mut parser: Parser, field: str) -> libuasset.format.binary.NameRef
+    fails { libuasset.core.error.Error } {
+    let offset = parser.reader.position()
+    let reference = parser.reader.read_fname() catch { error => fail wrap_reader(error, field, offset) }
+    parser.check_name(reference, field, offset)?
+    reference
+}
+
+fn Parser.add_node(mut parser: Parser, parent: u32, move info: SchemaNode) -> u32
+    fails { libuasset.core.error.Error } {
+    if parser.nodes.len() >= MAX_SCHEMA_NODES {
+        fail malformed("Schema node budget exceeded", parser.reader.position())
+    }
+    let index = parser.nodes.len().to_u32()
+    info.parent_index = parent
+    info.first_child = NO_NODE
+    info.next_sibling = NO_NODE
+    parser.nodes.push(move info)
+    parser.last_child.push(NO_NODE)
+    if parent != NO_NODE {
+        if parser.nodes[parent].child_count == 0 {
+            parser.nodes[parent].first_child = index
+        } else {
+            let previous = parser.last_child[parent]
+            parser.nodes[previous].next_sibling = index
+        }
+        parser.last_child[parent] = index
+        parser.nodes[parent].child_count += 1
+    }
+    index
+}
+
+fn Parser.parse_list(mut parser: Parser) -> SchemaList fails { libuasset.core.error.Error } {
+    let count_offset = parser.reader.position()
+    let property_count = parser.reader.read_i32() catch { error =>
+        fail wrap_reader(error, "PropertyCount", count_offset)
+    }
+    if property_count < 0 {
+        fail malformed("PropertyCount is negative", FIRST_BYTE_OFFSET)
+    }
+    let count = property_count.to_u64()
+    if count > parser.limits.max_section_entries || count > MAX_SCHEMA_NODES {
+        fail malformed("PropertyCount exceeds configured limit", U32_WORD_BYTES)
+    }
+    if count > parser.reader.remaining() / MIN_FIELD_ENTRY_BYTES {
+        fail malformed("PropertyCount exceeds remaining input", U32_WORD_BYTES)
+    }
+    if count + ROOT_NODE_COUNT > MAX_SCHEMA_NODES {
+        fail malformed("Schema node budget exceeded", U32_WORD_BYTES)
+    }
+    let root = SchemaNode {
+        kind: .Root,
+        role: .Root,
+        property_kind: .Unknown,
+        byte_offset: FIRST_BYTE_OFFSET,
+        property_count: property_count.to_u32(),
+    }
+    let root_index = parser.add_node(NO_NODE, move root)?
+    for _property_index in 0..count {
+        let _field_index = parser.parse_field(root_index, .Property, TOP_LEVEL_DEPTH, false)?
+    }
+    let consumed = parser.reader.position()
+    parser.nodes[root_index].byte_size = consumed
+    SchemaList { nodes: parser.nodes.clone(), consumed }
+}
+
+fn Parser.validate_metadata_count(mut parser: Parser, pair_count: i32, count_offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if pair_count < 0 {
+        fail malformed("Metadata pair count is negative", count_offset)
+    }
+    let count = pair_count.to_u64()
+    if count > parser.limits.max_metadata_entries {
+        fail malformed("Metadata pair count exceeds configured limit", count_offset)
+    }
+    if count > parser.reader.remaining() / MIN_METADATA_PAIR_BYTES {
+        fail malformed("Metadata pair count exceeds remaining input", count_offset)
+    }
+    if parser.nodes.len() + count > MAX_SCHEMA_NODES {
+        fail malformed("Schema node budget exceeded", count_offset)
+    }
+}
+
+fn Parser.parse_metadata_map(mut parser: Parser, field_index: u32) -> () fails { libuasset.core.error.Error } {
+    let count_offset = parser.reader.position()
+    let pair_count = parser.reader.read_i32() catch { error =>
+        fail wrap_reader(error, "metadata pair count", count_offset)
+    }
+    parser.validate_metadata_count(pair_count, count_offset)?
+    for _pair_index in 0..pair_count.to_u64() {
+        let pair_start = parser.reader.position()
+        let key = parser.read_name_ref("metadata key")?
+        let value_start = parser.reader.position()
+        let wire = libuasset.property.fstring.read_fstring(mut parser.reader, 0) catch { error =>
+            fail wrap_reader(error, "metadata value", value_start)
+        }
+        let text = wire.text.clone()
+        let info = SchemaNode {
+            kind: .Metadata,
+            role: .Metadata,
+            property_kind: .Unknown,
+            name: key,
+            name_text: parser.resolve(key),
+            byte_offset: pair_start,
+            byte_size: parser.reader.position() - pair_start,
+            metadata_value: text,
+        }
+        let _ignored = parser.add_node(field_index, move info)?
+    }
+}
+
+fn Parser.parse_field(mut parser: Parser, parent: u32, role: SchemaRole, depth: u64, allow_none: bool)
+    -> u32 fails { libuasset.core.error.Error } {
+    let entry_start = parser.reader.position()
+    let max_depth = libuasset.core.parse_limits.bounded_limit(
+        parser.limits.max_nesting_depth, MAX_NESTING_DEPTH)
+    if depth > max_depth {
+        fail malformed("Schema nesting depth exceeds configured limit", entry_start)
+    }
+    let type_reference = parser.read_name_ref("field type")?
+    if parser.names.is_none(type_reference) {
+        if !allow_none {
+            fail malformed("Top-level field type FName is None", entry_start)
+        }
+        let info = SchemaNode {
+            kind: .Field,
+            role,
+            property_kind: .Unknown,
+            type_name: type_reference,
+            byte_offset: entry_start,
+        }
+        let index = parser.add_node(parent, move info)?
+        parser.nodes[index].byte_size = parser.reader.position() - entry_start
+        return index
+    }
+    let type_text = parser.resolve(type_reference)
+    let kind = kind_from_type_name(type_text)
+    if kind == .Unknown {
+        fail malformed("Unknown schema field type name", entry_start)
+    }
+    let info = SchemaNode {
+        kind: .Field,
+        role,
+        property_kind: kind,
+        type_name: type_reference,
+        type_name_text: type_text,
+        byte_offset: entry_start,
+    }
+    let index = parser.add_node(parent, move info)?
+    parser.parse_field_body(index, kind, depth)?
+    parser.nodes[index].byte_size = parser.reader.position() - entry_start
+    index
+}
+
+fn Parser.parse_field_body(mut parser: Parser, field_index: u32, kind: PropertyKind, depth: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let name_ref = parser.read_name_ref("field NamePrivate")?
+    parser.nodes[field_index].name = name_ref
+    parser.nodes[field_index].name_text = parser.resolve(name_ref)
+    let flags_offset = parser.reader.position()
+    let flags_dummy = parser.reader.read_u32() catch { error =>
+        fail wrap_reader(error, "FField FlagsPrivateDummy", flags_offset)
+    }
+    parser.nodes[field_index].field_flags_dummy = flags_dummy
+    let metadata_offset = parser.reader.position()
+    let has_metadata = read_bool32(mut parser.reader) catch { error =>
+        fail wrap_reader(error, "metadata presence", metadata_offset)
+    }
+    parser.nodes[field_index].has_metadata = has_metadata
+    if has_metadata {
+        parser.parse_metadata_map(field_index)?
+    }
+    parser.parse_fproperty_base(field_index)?
+    parser.parse_extras(field_index, kind, depth)?
+}
+
+fn Parser.parse_fproperty_base(mut parser: Parser, field_index: u32) -> () fails { libuasset.core.error.Error } {
+    let array_offset = parser.reader.position()
+    let array_dim = parser.reader.read_i32() catch { error =>
+        fail wrap_reader(error, "ArrayDim", array_offset)
+    }
+    if array_dim < MIN_ARRAY_DIM {
+        fail malformed("ArrayDim must be at least 1", array_offset)
+    }
+    let element_offset = parser.reader.position()
+    let element_size = parser.reader.read_i32() catch { error =>
+        fail wrap_reader(error, "ElementSize", element_offset)
+    }
+    if element_size < MIN_ELEMENT_SIZE {
+        fail malformed("ElementSize is negative", element_offset)
+    }
+    let flags_offset = parser.reader.position()
+    let property_flags = parser.reader.read_u64() catch { error =>
+        fail wrap_reader(error, "PropertyFlags", flags_offset)
+    }
+    let rep_index_offset = parser.reader.position()
+    let default_rep_index = parser.reader.read_u16() catch { error =>
+        fail wrap_reader(error, "DefaultRepIndex", rep_index_offset)
+    }
+    let rep_notify = parser.read_name_ref("RepNotifyFunc")?
+    let condition_offset = parser.reader.position()
+    let condition = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BlueprintReplicationCondition", condition_offset)
+    }
+    parser.nodes[field_index].array_dim = array_dim
+    parser.nodes[field_index].element_size = element_size
+    parser.nodes[field_index].property_flags = property_flags
+    parser.nodes[field_index].default_rep_index = default_rep_index
+    parser.nodes[field_index].rep_notify_func = rep_notify
+    parser.nodes[field_index].blueprint_replication_condition = condition
+}
+
+fn Parser.read_package_ref(mut parser: Parser, field: str) -> i32 fails { libuasset.core.error.Error } {
+    let offset = parser.reader.position()
+    let raw = parser.reader.read_i32() catch { error => fail wrap_reader(error, field, offset) }
+    let classification = libuasset.package.paths.classify_reference(raw,
+        parser.gate.export_count, parser.gate.import_count)
+    if !classification.valid {
+        fail malformed("${field} package index ${raw} is out of range for ${parser.gate.export_count} exports and ${parser.gate.import_count} imports",
+            offset)
+    }
+    raw
+}
+
+fn Parser.set_primary_ref(mut parser: Parser, field_index: u32, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    let raw = parser.read_package_ref(field)?
+    parser.nodes[field_index].object_ref = raw
+    parser.nodes[field_index].has_object_ref = true
+}
+
+fn Parser.set_secondary_ref(mut parser: Parser, field_index: u32, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    let raw = parser.read_package_ref(field)?
+    parser.nodes[field_index].secondary_object_ref = raw
+    parser.nodes[field_index].has_secondary_object_ref = true
+}
+
+fn Parser.parse_bool_layout(mut parser: Parser, field_index: u32) -> () fails { libuasset.core.error.Error } {
+    let field_size_offset = parser.reader.position()
+    let field_size = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty FieldSize", field_size_offset)
+    }
+    let byte_offset_pos = parser.reader.position()
+    let byte_offset = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty ByteOffset", byte_offset_pos)
+    }
+    let byte_mask_pos = parser.reader.position()
+    let byte_mask = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty ByteMask", byte_mask_pos)
+    }
+    let field_mask_pos = parser.reader.position()
+    let field_mask = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty FieldMask", field_mask_pos)
+    }
+    let bool_size_pos = parser.reader.position()
+    let bool_size = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty BoolSize", bool_size_pos)
+    }
+    let native_pos = parser.reader.position()
+    let native_bool = parser.reader.read_u8() catch { error =>
+        fail wrap_reader(error, "BoolProperty NativeBool", native_pos)
+    }
+    parser.nodes[field_index].bool_field_size = field_size
+    parser.nodes[field_index].bool_byte_offset = byte_offset
+    parser.nodes[field_index].bool_byte_mask = byte_mask
+    parser.nodes[field_index].bool_field_mask = field_mask
+    parser.nodes[field_index].bool_bool_size = bool_size
+    parser.nodes[field_index].bool_native_bool = native_bool
+    parser.nodes[field_index].has_bool_layout = true
+}
+
+fn Parser.parse_class_extras(mut parser: Parser, field_index: u32, verse: bool)
+    -> () fails { libuasset.core.error.Error } {
+    parser.set_primary_ref(field_index, "PropertyClass")?
+    parser.set_secondary_ref(field_index, "MetaClass")?
+    if verse {
+        let concrete_offset = parser.reader.position()
+        let concrete = read_bool32(mut parser.reader) catch { error =>
+            fail wrap_reader(error, "VerseClassProperty bRequiresConcrete", concrete_offset)
+        }
+        let castable_offset = parser.reader.position()
+        let castable = read_bool32(mut parser.reader) catch { error =>
+            fail wrap_reader(error, "VerseClassProperty bRequiresCastable", castable_offset)
+        }
+        parser.nodes[field_index].verse_requires_concrete = concrete
+        parser.nodes[field_index].verse_requires_castable = castable
+        parser.nodes[field_index].has_verse_flags = true
+    }
+}
+
+fn Parser.parse_nested(mut parser: Parser, field_index: u32, role: SchemaRole, depth: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let _child = parser.parse_field(field_index, role, depth + NESTING_DEPTH_STEP, true)?
+}
+
+fn Parser.parse_extras(mut parser: Parser, field_index: u32, kind: PropertyKind, depth: u64)
+    -> () fails { libuasset.core.error.Error } {
+    match extras_shape(kind) {
+        .PrimaryRef => {
+            let label = match kind {
+                .Byte => "ByteProperty Enum"
+                .WeakObject => "WeakObjectProperty PropertyClass"
+                .LazyObject => "LazyObjectProperty PropertyClass"
+                .Interface => "InterfaceProperty InterfaceClass"
+                .SoftObject => "SoftObjectProperty PropertyClass"
+                .Struct => "StructProperty Struct"
+                _ => "ObjectProperty PropertyClass"
+            }
+            parser.set_primary_ref(field_index, label)?
+        }
+        .EnumRefNested => {
+            parser.set_primary_ref(field_index, "EnumProperty Enum")?
+            parser.parse_nested(field_index, .Underlying, depth)?
+        }
+        .BoolLayout => parser.parse_bool_layout(field_index)?
+        .ClassRefs => parser.parse_class_extras(field_index, false)?
+        .NestedInner => parser.parse_nested(field_index, .Inner, depth)?
+        .MapKeyValue => {
+            parser.parse_nested(field_index, .Key, depth)?
+            parser.parse_nested(field_index, .Value, depth)?
+        }
+        .DelegateRef => {
+            let label = match kind {
+                .MulticastInlineDelegate => "MulticastInlineDelegateProperty SignatureFunction"
+                .MulticastSparseDelegate => "MulticastSparseDelegateProperty SignatureFunction"
+                _ => "DelegateProperty SignatureFunction"
+            }
+            parser.set_primary_ref(field_index, label)?
+        }
+        .FieldPathName => {
+            let property_class = parser.read_name_ref("FieldPathProperty PropertyClass")?
+            parser.nodes[field_index].field_path_property_class = property_class
+            parser.nodes[field_index].has_field_path_property_class = true
+        }
+        .VerseClass => parser.parse_class_extras(field_index, true)?
+        .None => ()
+    }
+}

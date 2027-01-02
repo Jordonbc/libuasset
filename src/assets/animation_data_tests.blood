@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.assets.animation_data
+
+// Memory-only handcrafted vectors mirroring test_anim_semantic_decode in
+// tests/c/assets/asset_types_tests.c plus name-table resolution and rejection cases.
+
+const INT32_SIZE: u64 = 4
+const TRACK_PAIR_SIZE: u64 = 8
+const NAME_TABLE_PREFIX_BYTES: u64 = 16
+const UE4_NAME_HASHES_VERSION: i32 = 522
+const NUL_BYTE: u8 = 0
+const TRAILING_BYTE: u8 = 0x7F
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const BOOL32_INVALID: u32 = 2
+const BOOL32_WIRE_BYTES: u64 = 4
+
+const DDC_RAW_SIZE: i32 = 64
+const INDEXED_RAW_SIZE: i32 = 50
+const ZERO_RAW_SIZE: i32 = 12
+const DDC_NUM_BYTES: i32 = 8
+const INDEXED_NUM_BYTES: i32 = 4
+const ZERO_NUM_BYTES: i32 = 0
+const DDC_STREAM: str = "12345678"
+const INDEXED_STREAM: str = "abcd"
+const CURVE_A: str = "curve1"
+const CURVE_B: str = "c2"
+const DDC_TWO_NAMES_BYTES: u64 = 22
+const DDC_TWO_TRACKS_OFFSET: u64 = 8
+const DDC_TWO_TRACKS_SIZE: u64 = 16
+const DDC_TWO_CURVES_OFFSET: u64 = 24
+const DDC_TWO_HEADER_END: u64 = 50
+const DDC_ONE_TRACK_TWO_CURVES_HEADER_END: u64 = 42
+const DDC_EMPTY_HEADER_END: u64 = 16
+const INDEXED_ONE_CURVES_OFFSET: u64 = 16
+const INDEXED_ONE_CURVES_SIZE: u64 = 20
+const INDEXED_ONE_HEADER_END: u64 = 40
+const EMPTY_TRACK_MAP_OFFSET: u64 = 8
+const TRACK_ONE_A: i32 = 0x01020304
+const TRACK_ONE_BONE_A: i32 = 0x11223344
+const TRACK_TWO_A: i32 = 0x0A0B0C0D
+const TRACK_TWO_BONE_A: i32 = 0x55667788
+const TRACK_INDEXED_A: i32 = 0x10203040
+const TRACK_INDEXED_BONE_A: i32 = 0x50607080
+const REF_A_INDEX: u32 = 4
+const REF_A_NUMBER: u32 = 0
+const REF_B_INDEX: u32 = 5
+const REF_B_NUMBER: u32 = 7
+const INVALID_REF_INDEX: u32 = 6
+const NEGATIVE_FIELD: i32 = -1
+const OVER_LIMIT_COUNT: i32 = (1 << 20) + 1
+const RAW_SIZE_LE_BYTE: u8 = 64
+const TWO_TRACKS: u64 = 2
+const ONE_TRACK: u64 = 1
+
+priv fn error_code<T>(move result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+/// Reads the decoded data through the shared decode entry point.
+priv fn decode_data(swapped: bool, data: [u8], ddc_curve_names: bool, has_gate: bool)
+    -> AnimationCompressedData fails { libuasset.core.error.Error } {
+    match decode_animation_compressed_data(swapped, data, ddc_curve_names, has_gate) {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+}
+
+priv fn build_ddc(swapped: bool, has_gate: bool, bulk_flag: u32, raw_size: i32,
+    track_pairs: [TrackSkeletonPair], curve_names: [str], num_bytes: i32, stream: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(raw_size)
+    writer.write_i32(track_pairs.len().to_i32())
+    for pair in track_pairs {
+        writer.write_i32(pair.track_index)
+        writer.write_i32(pair.bone_tree_index)
+    }
+    writer.write_i32(curve_names.len().to_i32())
+    for name in curve_names {
+        if name.len() == 0 {
+            writer.write_i32(0)
+        } else {
+            writer.write_i32((name.len() + 1).to_i32())
+            writer.write_bytes(std.bytes.of_str(name).view_of())
+            writer.write_u8(NUL_BYTE)
+        }
+    }
+    writer.write_i32(num_bytes)
+    if has_gate {
+        writer.write_u32(bulk_flag)
+    }
+    writer.write_bytes(std.bytes.of_str(stream).view_of())
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_indexed(swapped: bool, raw_size: i32, track_pairs: [TrackSkeletonPair],
+    curve_refs: [libuasset.format.binary.NameRef], num_bytes: i32, stream: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(raw_size)
+    writer.write_i32(track_pairs.len().to_i32())
+    for pair in track_pairs {
+        writer.write_i32(pair.track_index)
+        writer.write_i32(pair.bone_tree_index)
+    }
+    writer.write_i32(curve_refs.len().to_i32())
+    for reference in curve_refs {
+        writer.write_fname(reference)
+    }
+    writer.write_i32(num_bytes)
+    writer.write_bytes(std.bytes.of_str(stream).view_of())
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_gated(swapped: bool, bulk_flag: u32) -> Vec<u8> {
+    build_ddc(swapped, true, bulk_flag, DDC_RAW_SIZE,
+        [TrackSkeletonPair { track_index: TRACK_ONE_A, bone_tree_index: TRACK_ONE_BONE_A }],
+        [CURVE_A, CURVE_B], DDC_NUM_BYTES, DDC_STREAM)
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("Alpha"))
+        entries.push(name_entry("Beta"))
+        entries.push(name_entry("Gamma"))
+        entries.push(name_entry("Walk"))
+        entries.push(name_entry("Run"))
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..NAME_TABLE_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(),
+            UE4_NAME_HASHES_VERSION)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_TABLE_PREFIX_BYTES, UE4_NAME_HASHES_VERSION, size)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+test "DDC pairs FString curve names and ranges decode in both byte orders" {
+    let pairs = [
+        TrackSkeletonPair { track_index: TRACK_ONE_A, bone_tree_index: TRACK_ONE_BONE_A },
+        TrackSkeletonPair { track_index: TRACK_TWO_A, bone_tree_index: TRACK_TWO_BONE_A }
+    ]
+    let names = [CURVE_A, CURVE_B]
+    for swapped in [false, true] {
+        let fixture = build_ddc(swapped, false, BOOL32_FALSE, DDC_RAW_SIZE, pairs,
+            names, DDC_NUM_BYTES, DDC_STREAM)
+        assert fixture.len() == DDC_TWO_HEADER_END + DDC_NUM_BYTES.to_u64()
+        let decoded = decode_data(swapped, fixture.view_of(),
+            true, false)?
+        let info = decoded.header
+        assert info.header_end_offset == DDC_TWO_HEADER_END
+        assert decoded.has_opaque_stream
+        assert decoded.opaque_stream_offset == DDC_TWO_HEADER_END
+        assert decoded.opaque_stream_size == DDC_NUM_BYTES.to_u64()
+        assert info.compressed_raw_data_size == DDC_RAW_SIZE
+        assert info.track_map_count == TWO_TRACKS.to_u32()
+        assert info.curve_count == TWO_TRACKS.to_u32()
+        assert info.num_bytes == DDC_NUM_BYTES
+        assert info.curve_name_storage == .DdcFstring
+        assert info.track_map_offset == DDC_TWO_TRACKS_OFFSET
+        assert info.track_map_size == DDC_TWO_TRACKS_SIZE
+        assert info.curve_names_offset == DDC_TWO_CURVES_OFFSET
+        assert info.curve_names_size == DDC_TWO_NAMES_BYTES
+        assert info.header_end_offset == DDC_TWO_HEADER_END
+        assert info.byte_stream_offset == DDC_TWO_HEADER_END
+        assert !info.has_bulk_data_flag
+        assert !info.uses_bulk_data_for_load
+        assert !info.has_bulk_record
+        assert decoded.tracks.len() == TWO_TRACKS
+        assert decoded.tracks[0] == pairs[0]
+        assert decoded.tracks[1] == pairs[1]
+        assert decoded.curve_strings.len() == TWO_TRACKS
+        assert decoded.curve_strings[0] == CURVE_A
+        assert decoded.curve_strings[1] == CURVE_B
+        assert decoded.curve_name_refs.is_empty()
+        let name_table = sample_names()?
+        let resolved_names = resolve_animation_curve_names(decoded, name_table)?
+        assert resolved_names.len() == names.len()
+        assert resolved_names[0] == names[0]
+        assert resolved_names[1] == names[1]
+        if swapped {
+            assert fixture[3] == RAW_SIZE_LE_BYTE
+        } else {
+            assert fixture[0] == RAW_SIZE_LE_BYTE
+        }
+    }
+}
+
+test "indexed FName curve refs decode in both byte orders and resolve with NameTable" {
+    let pairs = [TrackSkeletonPair {
+        track_index: TRACK_INDEXED_A, bone_tree_index: TRACK_INDEXED_BONE_A }]
+    let refs = [
+        libuasset.format.binary.NameRef { index: REF_A_INDEX, number: REF_A_NUMBER },
+        libuasset.format.binary.NameRef { index: REF_B_INDEX, number: REF_B_NUMBER }
+    ]
+    let names = sample_names()?
+    for swapped in [false, true] {
+        let fixture = build_indexed(swapped, INDEXED_RAW_SIZE, pairs, refs,
+            INDEXED_NUM_BYTES, INDEXED_STREAM)
+        assert fixture.len() == INDEXED_ONE_HEADER_END + INDEXED_NUM_BYTES.to_u64()
+        let decoded = decode_data(swapped, fixture.view_of(),
+            false, false)?
+        let info = decoded.header
+        assert info.header_end_offset == INDEXED_ONE_HEADER_END
+        assert decoded.opaque_stream_size == INDEXED_NUM_BYTES.to_u64()
+        assert info.compressed_raw_data_size == INDEXED_RAW_SIZE
+        assert info.track_map_count == ONE_TRACK.to_u32()
+        assert info.curve_count == TWO_TRACKS.to_u32()
+        assert info.curve_name_storage == .IndexedFname
+        assert info.track_map_offset == DDC_TWO_TRACKS_OFFSET
+        assert info.track_map_size == TRACK_PAIR_SIZE
+        assert info.curve_names_offset == INDEXED_ONE_CURVES_OFFSET
+        assert info.curve_names_size == INDEXED_ONE_CURVES_SIZE
+        assert info.header_end_offset == INDEXED_ONE_HEADER_END
+        assert decoded.tracks.len() == ONE_TRACK
+        assert decoded.tracks[0] == pairs[0]
+        assert decoded.curve_name_refs.len() == TWO_TRACKS
+        assert decoded.curve_name_refs[0] == refs[0]
+        assert decoded.curve_name_refs[1] == refs[1]
+        assert decoded.curve_strings.is_empty()
+        let resolved_names = resolve_animation_curve_names(decoded, names)?
+        assert resolved_names.len() == TWO_TRACKS
+        assert resolved_names[0] == "Walk"
+        assert resolved_names[1] == "Run_7"
+    }
+}
+
+test "zero tracks and zero curves decode for both storage forms" {
+    let ddc = build_ddc(false, false, BOOL32_FALSE, ZERO_RAW_SIZE, [], [],
+        ZERO_NUM_BYTES, "")
+    let ddc_decoded = decode_data(false, ddc.view_of(), true, false)?
+    assert ddc_decoded.header.header_end_offset == DDC_EMPTY_HEADER_END
+    assert ddc_decoded.header.track_map_offset == EMPTY_TRACK_MAP_OFFSET
+    assert ddc_decoded.header.track_map_size == 0
+    assert ddc_decoded.header.curve_names_offset == EMPTY_TRACK_MAP_OFFSET
+    assert ddc_decoded.header.curve_names_size == INT32_SIZE
+    assert ddc_decoded.tracks.is_empty()
+    assert ddc_decoded.curve_strings.is_empty()
+    assert !ddc_decoded.has_opaque_stream
+
+    let indexed = build_indexed(true, ZERO_RAW_SIZE, [], [], ZERO_NUM_BYTES, "")
+    let indexed_decoded = decode_data(true, indexed.view_of(), false, false)?
+    assert indexed_decoded.header.header_end_offset == DDC_EMPTY_HEADER_END
+    assert indexed_decoded.tracks.is_empty()
+    assert indexed_decoded.curve_name_refs.is_empty()
+    assert indexed_decoded.header.curve_names_size == INT32_SIZE
+}
+
+test "bulk flag gate controls bulk rejection and invalid bool" {
+    let ungated = build_ddc(false, false, BOOL32_FALSE, DDC_RAW_SIZE, [], [],
+        DDC_NUM_BYTES, DDC_STREAM)
+    let false_gate = build_gated(false, BOOL32_FALSE)
+    let decoded = decode_data(false, false_gate.view_of(),
+        true, true)?
+    assert decoded.header.has_bulk_data_flag
+    assert !decoded.header.uses_bulk_data_for_load
+    let gated_header_end = DDC_ONE_TRACK_TWO_CURVES_HEADER_END + BOOL32_WIRE_BYTES
+    assert decoded.header.header_end_offset == gated_header_end
+    assert decoded.opaque_stream_offset == gated_header_end
+    assert decoded.opaque_stream_size == DDC_NUM_BYTES.to_u64()
+    assert decoded.tracks.len() == ONE_TRACK
+    assert decoded.curve_strings.len() == TWO_TRACKS
+    assert error_code(decode_animation_compressed_data(false, ungated.view_of(),
+        true, true)) == .MalformedStructure
+
+    let true_gate = build_gated(true, BOOL32_TRUE)
+    assert error_code(decode_animation_compressed_data(true, true_gate.view_of(),
+        true, true)) == .UnsupportedOperation
+    let invalid_gate = build_gated(false, BOOL32_INVALID)
+    assert error_code(decode_animation_compressed_data(false, invalid_gate.view_of(),
+        true, true)) == .MalformedStructure
+}
+
+test "malformed counts, truncation and wrong curve storage are rejected" {
+    let pairs = [TrackSkeletonPair {
+        track_index: TRACK_ONE_A, bone_tree_index: TRACK_ONE_BONE_A }]
+    let refs = [
+        libuasset.format.binary.NameRef { index: REF_A_INDEX, number: REF_A_NUMBER },
+        libuasset.format.binary.NameRef { index: REF_B_INDEX, number: REF_B_NUMBER }
+    ]
+    let indexed = build_indexed(false, INDEXED_RAW_SIZE, pairs, refs,
+        INDEXED_NUM_BYTES, INDEXED_STREAM)
+    let ddc = build_ddc(false, false, BOOL32_FALSE, DDC_RAW_SIZE, pairs,
+        [CURVE_A], DDC_NUM_BYTES, DDC_STREAM)
+    let negative_raw = build_ddc(false, false, BOOL32_FALSE, NEGATIVE_FIELD, pairs,
+        [CURVE_A], DDC_NUM_BYTES, DDC_STREAM)
+    let negative_num = build_ddc(false, false, BOOL32_FALSE, DDC_RAW_SIZE, pairs,
+        [CURVE_A], NEGATIVE_FIELD, DDC_STREAM)
+    let empty_tracks = build_ddc(false, false, BOOL32_FALSE, DDC_RAW_SIZE, [],
+        [CURVE_A], DDC_NUM_BYTES, DDC_STREAM)
+
+    assert error_code(decode_animation_compressed_data(false, [], true, false)) ==
+        .MalformedStructure
+    assert error_code(decode_animation_compressed_data(false, negative_raw.view_of(),
+        true, false)) == .MalformedStructure
+    assert error_code(decode_animation_compressed_data(false, negative_num.view_of(),
+        true, false)) == .MalformedStructure
+    // Patch the track count field in place via a fresh vector for the negative and overflow cases.
+    let writer_negative = libuasset.format.binary.Writer.new()
+    writer_negative.write_i32(DDC_RAW_SIZE)
+    writer_negative.write_i32(NEGATIVE_FIELD)
+    let negative_track_bytes = writer_negative.take_bytes()
+    assert error_code(decode_animation_compressed_data(false, negative_track_bytes.view_of(),
+        true, false)) == .MalformedStructure
+    // A zero-track header followed by curve data is valid.
+    assert decode_data(false, empty_tracks.view_of(),
+        true, false)?.tracks.is_empty()
+    // Wrong curve storage rejects both ways with a valid field layout.
+    assert error_code(decode_animation_compressed_data(false, empty_tracks.view_of(),
+        false, false)) == .MalformedStructure
+
+    let writer_overflow = libuasset.format.binary.Writer.new()
+    writer_overflow.write_i32(DDC_RAW_SIZE)
+    writer_overflow.write_i32(OVER_LIMIT_COUNT)
+    let overflow_track_bytes = writer_overflow.take_bytes()
+    assert error_code(decode_animation_compressed_data(false, overflow_track_bytes.view_of(),
+        true, false)) == .MalformedStructure
+
+    for cut in 0..indexed.len() {
+        assert error_code(decode_animation_compressed_data(false,
+            indexed.view_of()[0..cut], false, false)) == .MalformedStructure
+    }
+    // Both storage forms are rejected when the declared layout disagrees with
+    // the header counts and available bytes for curve-name entries.
+    assert error_code(decode_animation_compressed_data(false, indexed.view_of(),
+        true, false)) == .MalformedStructure
+    assert error_code(decode_animation_compressed_data(false, ddc.view_of(),
+        false, false)) == .MalformedStructure
+    let valid_indexed = decode_data(false, indexed.view_of(), false, false)?
+    let name_table = sample_names()?
+    assert error_code(resolve_animation_curve_names(valid_indexed, name_table)) ==
+        .Internal
+}
+
+test "out-of-range FName ref fails resolution and trailing bytes stay opaque" {
+    let refs = [libuasset.format.binary.NameRef {
+        index: INVALID_REF_INDEX, number: REF_A_NUMBER }]
+    let indexed = build_indexed(false, INDEXED_RAW_SIZE, [], refs, ZERO_NUM_BYTES, "")
+    let decoded = decode_data(false, indexed.view_of(),
+        false, false)?
+    let name_table = sample_names()?
+    assert error_code(resolve_animation_curve_names(decoded, name_table)) ==
+        .MalformedStructure
+
+    let ddc = build_ddc(false, false, BOOL32_FALSE, DDC_RAW_SIZE, [], [],
+        DDC_NUM_BYTES, DDC_STREAM)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_bytes(ddc.view_of())
+    writer.write_u8(TRAILING_BYTE)
+    let with_tail = writer.take_bytes()
+    let tail_decoded = decode_data(false, with_tail.view_of(),
+        true, false)?
+    assert tail_decoded.header.header_end_offset == DDC_EMPTY_HEADER_END
+    assert tail_decoded.opaque_stream_size == DDC_NUM_BYTES.to_u64()
+    assert with_tail.view_of()[tail_decoded.opaque_stream_offset +
+        tail_decoded.opaque_stream_size] == TRAILING_BYTE
+}

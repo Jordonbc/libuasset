@@ -1,0 +1,752 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for export property access, raw lookup, decoding and the
+// typed value extractors using minimal synthetic packages (memory only).
+
+namespace libuasset.world.property_access
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const UE5_BELOW_LARGE_WORLD_COORDINATES: i32 = 1000
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const IMPORT_INDEX_BIAS: u64 = 1
+
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_INT_VALUE: u32 = 1
+const NAME_INDEX_INT_PROPERTY: u32 = 2
+const NAME_INDEX_STR_VALUE: u32 = 3
+const NAME_INDEX_STR_PROPERTY: u32 = 4
+const NAME_INDEX_NAME_VALUE: u32 = 5
+const NAME_INDEX_NAME_PROPERTY: u32 = 6
+const NAME_INDEX_OBJECT_VALUE: u32 = 7
+const NAME_INDEX_OBJECT_PROPERTY: u32 = 8
+const NAME_INDEX_BOOL_VALUE: u32 = 9
+const NAME_INDEX_BOOL_PROPERTY: u32 = 10
+const NAME_INDEX_STRUCT_VALUE: u32 = 11
+const NAME_INDEX_STRUCT_PROPERTY: u32 = 12
+const NAME_INDEX_VECTOR: u32 = 13
+const NAME_INDEX_STRUCT_FIELD_X: u32 = 14
+const NAME_INDEX_STRUCT_FIELD_Y: u32 = 15
+const NAME_INDEX_FLOAT_PROPERTY: u32 = 16
+const NAME_INDEX_FLOAT_VALUE: u32 = 17
+const NAME_INDEX_DOUBLE_VALUE: u32 = 18
+const NAME_INDEX_DOUBLE_PROPERTY: u32 = 19
+const NAME_INDEX_UINT_VALUE: u32 = 20
+const NAME_INDEX_UINT_PROPERTY: u32 = 21
+const NAME_INDEX_ENGINE: u32 = 22
+const NAME_INDEX_ACTOR: u32 = 23
+const NAME_INDEX_CLASS: u32 = 24
+const NAME_INDEX_COREUOBJECT: u32 = 25
+const NAME_INDEX_TV01: u32 = 26
+const NAME_TABLE_ENTRY_COUNT: u64 = 27
+
+const TEST_INT_VALUE: i32 = 42
+const TEST_UINT_VALUE: u32 = 7
+const TEST_OBJECT_INDEX: i32 = -2
+const TEST_FLOAT_BITS: u32 = 0x3FC00000
+const TEST_FLOAT_VALUE: f64 = 1.5
+const TEST_DOUBLE_BITS: u64 = 0x4004000000000000
+const TEST_DOUBLE_VALUE: f64 = 2.5
+const TEST_STRUCT_X_BITS: u32 = 0x3F800000
+const TEST_STRUCT_Y_BITS: u32 = 0x40000000
+const TEST_STRUCT_X_VALUE: f64 = 1.0
+const TEST_STRUCT_Y_VALUE: f64 = 2.0
+const TEST_STRING_TEXT: str = "Hi"
+const TEST_PACKAGE_NAME: str = "/Game/Test"
+
+const ROOT_CONTROL_NONE: u8 = 0
+const MODERN_LEAF_INNER_COUNT: i32 = 0
+const MODERN_STRUCT_ROOT_INNER_COUNT: i32 = 1
+const TAG_FLAGS_NONE: u8 = 0
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_BYTES: u64 = 4
+const OUT_OF_RANGE_EXPORT_INDEX: u64 = 1
+
+const NARROW_VECTOR_X_BITS: u32 = 0x3FC00000
+const NARROW_VECTOR_Y_BITS: u32 = 0x40100000
+const NARROW_VECTOR_Z_BITS: u32 = 0x40800000
+const WIDE_VECTOR_X_BITS: u64 = 0x3FF8000000000000
+const WIDE_VECTOR_Y_BITS: u64 = 0xC002000000000000
+const WIDE_VECTOR_Z_BITS: u64 = 0x4010000000000000
+const VECTOR_X_VALUE: f64 = 1.5
+const VECTOR_Y_VALUE: f64 = -2.25
+const VECTOR_Z_VALUE: f64 = 4.0
+const NAMED_VECTOR_X: f64 = 1.0
+const NAMED_VECTOR_Y: f64 = 2.0
+const NAMED_VECTOR_Z: f64 = 3.0
+const COMPONENT_X_BITS: u32 = 0x3F800000
+const COMPONENT_Y_BITS: u32 = 0x40000000
+const COMPONENT_Z_BITS: u32 = 0x40400000
+const COMPONENT_COUNT: u64 = 3
+const COMPONENT_BAD_BYTES: u64 = 5
+const GUID_WORD_A: u32 = 0x11223344
+const GUID_WORD_B: u32 = 0x55667788
+const GUID_WORD_C: u32 = 0x99AABBCC
+const GUID_WORD_D: u32 = 0xDDEEFF00
+const GUID_SHORT_BYTES: u64 = 15
+const DUPLICATE_STREAM_TAG_COUNT: u64 = 2
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_name_entries() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("IntValue"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("StrValue"))
+    entries.push(name_entry("StrProperty"))
+    entries.push(name_entry("NameValue"))
+    entries.push(name_entry("NameProperty"))
+    entries.push(name_entry("ObjectValue"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("BoolValue"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("StructValue"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("Vector"))
+    entries.push(name_entry("X"))
+    entries.push(name_entry("Y"))
+    entries.push(name_entry("FloatProperty"))
+    entries.push(name_entry("FloatValue"))
+    entries.push(name_entry("DoubleValue"))
+    entries.push(name_entry("DoubleProperty"))
+    entries.push(name_entry("UIntValue"))
+    entries.push(name_entry("UInt32Property"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Actor"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("TV01"))
+    entries
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn write_modern_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_bytes: [u8], flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(type_index))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value_bytes)
+}
+
+priv fn write_struct_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    struct_name_index: u32, value_bytes: [u8]) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(NAME_INDEX_STRUCT_PROPERTY))
+    writer.write_i32(MODERN_STRUCT_ROOT_INNER_COUNT)
+    writer.write_fname(name_ref(struct_name_index))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags_none())
+    writer.write_bytes(value_bytes)
+}
+
+priv fn flags_none() -> u8 { TAG_FLAGS_NONE }
+
+priv fn write_bool_tag(mut writer: libuasset.format.binary.Writer, property_index: u32) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(NAME_INDEX_BOOL_PROPERTY))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(0)
+    writer.write_u8(libuasset.property.tags.TAG_FLAG_BOOL_TRUE)
+}
+
+priv fn write_none_tag(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_INDEX_NONE))
+}
+
+priv fn write_i32_value(value: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_u32_value(value: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_u64_value(value: u64) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u64(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_fstring_value(text: str) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.new()
+        writer.write_fstring(text)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn build_struct_field_stream() -> Vec<u8> {
+    let nested = libuasset.format.binary.Writer.new()
+    let x_bytes = write_u32_value(TEST_STRUCT_X_BITS)
+    let y_bytes = write_u32_value(TEST_STRUCT_Y_BITS)
+    write_modern_tag(mut nested, NAME_INDEX_STRUCT_FIELD_X, NAME_INDEX_FLOAT_PROPERTY,
+        x_bytes.view_of(), TAG_FLAGS_NONE)
+    write_modern_tag(mut nested, NAME_INDEX_STRUCT_FIELD_Y, NAME_INDEX_FLOAT_PROPERTY,
+        y_bytes.view_of(), TAG_FLAGS_NONE)
+    write_none_tag(mut nested)
+    nested.take_bytes().into_vec()
+}
+
+priv fn write_main_properties(mut stream: libuasset.format.binary.Writer)
+    -> Result<(), libuasset.core.error.Error> {
+        let int_bytes = write_i32_value(TEST_INT_VALUE)
+        write_modern_tag(mut stream, NAME_INDEX_INT_VALUE, NAME_INDEX_INT_PROPERTY,
+            int_bytes.view_of(), TAG_FLAGS_NONE)
+        let float_bytes = write_u32_value(TEST_FLOAT_BITS)
+        write_modern_tag(mut stream, NAME_INDEX_FLOAT_VALUE, NAME_INDEX_FLOAT_PROPERTY,
+            float_bytes.view_of(), TAG_FLAGS_NONE)
+        let double_bytes = write_u64_value(TEST_DOUBLE_BITS)
+        write_modern_tag(mut stream, NAME_INDEX_DOUBLE_VALUE, NAME_INDEX_DOUBLE_PROPERTY,
+            double_bytes.view_of(), TAG_FLAGS_NONE)
+        let uint_bytes = write_u32_value(TEST_UINT_VALUE)
+        write_modern_tag(mut stream, NAME_INDEX_UINT_VALUE, NAME_INDEX_UINT_PROPERTY,
+            uint_bytes.view_of(), TAG_FLAGS_NONE)
+        let string_bytes = write_fstring_value(TEST_STRING_TEXT)?
+        write_modern_tag(mut stream, NAME_INDEX_STR_VALUE, NAME_INDEX_STR_PROPERTY,
+            string_bytes.view_of(), TAG_FLAGS_NONE)
+        let name_bytes = write_fname_value(NAME_INDEX_ACTOR)
+        write_modern_tag(mut stream, NAME_INDEX_NAME_VALUE, NAME_INDEX_NAME_PROPERTY,
+            name_bytes.view_of(), TAG_FLAGS_NONE)
+        let object_bytes = write_i32_value(TEST_OBJECT_INDEX)
+        write_modern_tag(mut stream, NAME_INDEX_OBJECT_VALUE, NAME_INDEX_OBJECT_PROPERTY,
+            object_bytes.view_of(), TAG_FLAGS_NONE)
+        write_bool_tag(mut stream, NAME_INDEX_BOOL_VALUE)
+        let struct_bytes = build_struct_field_stream()
+        write_struct_tag(mut stream, NAME_INDEX_STRUCT_VALUE, NAME_INDEX_VECTOR,
+            struct_bytes.view_of())
+        write_none_tag(mut stream)
+        .Ok(())
+}
+
+priv fn write_fname_value(index: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(index))
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_main_stream() -> Result<Vec<u8>, libuasset.core.error.Error> {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(ROOT_CONTROL_NONE)
+    write_main_properties(mut stream)?
+    .Ok(stream.take_bytes().into_vec())
+}
+
+/// Writes a minimal UE5.9 package with one export and a raw property stream.
+priv fn build_fixture_package(stream: [u8], include_actor_import: bool,
+    include_script_offsets: bool) -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_name_entries()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+
+        let summary_probe_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe_writer,
+            libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME })?
+        let summary_size = summary_probe_writer.len()
+
+        let import_count: i32 = if include_actor_import { 1 } else { 0 }
+        let import_size = if include_actor_import {
+            libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT, UE5_CURRENT)
+        } else {
+            0
+        }
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+
+        let names_offset = summary_size
+        assert names_offset > 0
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let payload_writer = libuasset.format.binary.Writer.new()
+        payload_writer.write_bytes(stream)
+        payload_writer.write_u32(LAZY_MARKER_FALSE)
+        let payload = payload_writer.take_bytes().into_vec()
+        let payload_size = payload.len()
+
+        let script_end: i64 = if include_script_offsets { stream.len().to_i64() } else { 0 }
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: if include_actor_import {
+                -(IMPORT_INDEX_BIAS.to_i64()).to_i32()
+            } else {
+                0
+            },
+            object_name: name_ref(NAME_INDEX_TV01),
+            serial_size: payload_size.to_i64(),
+            serial_offset: header_limit.to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: script_end,
+        }
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: TEST_PACKAGE_NAME,
+            name_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: 1,
+            export_offset: export_offset.to_i32(),
+            import_count,
+            import_offset: if include_actor_import { import_offset.to_i32() } else { 0 },
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        }
+
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        if include_actor_import {
+            let import_entry = libuasset.package.tables.ImportEntry {
+                class_package: name_ref(NAME_INDEX_NONE),
+                class_name: name_ref(NAME_INDEX_CLASS),
+                outer_index: 0,
+                object_name: name_ref(NAME_INDEX_ACTOR),
+                package_name: name_ref(NAME_INDEX_ENGINE),
+                import_optional: false,
+            }
+            libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
+                UE5_CURRENT)
+        }
+        let export_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+            UE4_CURRENT, UE5_CURRENT)?
+        out.write_bytes(export_writer.view())
+        out.write_bytes(payload.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn build_duplicate_stream() -> Vec<u8> {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(ROOT_CONTROL_NONE)
+    let int_bytes = write_i32_value(TEST_INT_VALUE)
+    let tag_index: u64 = 0
+    while tag_index < DUPLICATE_STREAM_TAG_COUNT {
+        tag_index += 1
+        write_modern_tag(mut stream, NAME_INDEX_INT_VALUE, NAME_INDEX_INT_PROPERTY,
+            int_bytes.view_of(), TAG_FLAGS_NONE)
+    }
+    write_none_tag(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_unterminated_stream() -> Vec<u8> {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(ROOT_CONTROL_NONE)
+    let int_bytes = write_i32_value(TEST_INT_VALUE)
+    write_modern_tag(mut stream, NAME_INDEX_INT_VALUE, NAME_INDEX_INT_PROPERTY,
+        int_bytes.view_of(), TAG_FLAGS_NONE)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_truncated_value_stream() -> Vec<u8> {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(ROOT_CONTROL_NONE)
+    stream.write_fname(name_ref(NAME_INDEX_INT_VALUE))
+    stream.write_fname(name_ref(NAME_INDEX_INT_PROPERTY))
+    stream.write_i32(MODERN_LEAF_INNER_COUNT)
+    // Declares a 4-byte IntProperty but supplies only two value bytes before None.
+    stream.write_i32(libuasset.property.tags.INT32_WIRE_BYTES.to_i32())
+    stream.write_u8(TAG_FLAGS_NONE)
+    stream.write_u16(0)
+    write_none_tag(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_vector_tree(value_bytes: Vec<u8>, value_size: u64)
+    -> libuasset.property.values.ValueTree {
+    let nodes: Vec<libuasset.property.values.ValueNode> = []
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Struct,
+        value_offset: 0,
+        value_size,
+    })
+    libuasset.property.values.ValueTree { nodes, value_bytes: value_bytes.clone() }
+}
+
+priv fn build_named_axis_tree() -> libuasset.property.values.ValueTree {
+    let nodes: Vec<libuasset.property.values.ValueNode> = []
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Struct,
+        first_child: 1,
+    })
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Float,
+        role: .Field,
+        next_sibling: 2,
+        property_name: "X",
+        float_value: NAMED_VECTOR_X,
+    })
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Float,
+        role: .Field,
+        next_sibling: 3,
+        property_name: "Y",
+        float_value: NAMED_VECTOR_Y,
+    })
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Float,
+        role: .Field,
+        property_name: "Z",
+        float_value: NAMED_VECTOR_Z,
+    })
+    libuasset.property.values.ValueTree { nodes }
+}
+
+priv fn build_component_tree(value_bytes: Vec<u8>, value_size: u64)
+    -> libuasset.property.values.ValueTree {
+    let nodes: Vec<libuasset.property.values.ValueNode> = []
+    nodes.push(libuasset.property.values.ValueNode {
+        category: .Struct,
+        property_name: "RelativeLocation",
+        value_offset: 0,
+        value_size,
+    })
+    libuasset.property.values.ValueTree { nodes, value_bytes: value_bytes.clone() }
+}
+
+test "opens export property frame and extracts payload and stream bounds" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+    let accessor = open_export_properties(package, 0)?
+    assert accessor.export_index == 0
+    assert accessor.payload_offset == package.exports.entries()[0].serial_offset.to_u64()
+    assert accessor.payload_size == stream.len() + LAZY_MARKER_BYTES
+    assert accessor.payload.len() == accessor.payload_size
+    assert accessor.stream_offset == 0
+    assert accessor.stream_length == stream.len()
+    assert accessor.parsed.properties.len() == 10
+    assert accessor.parsed.properties[9].terminator
+    assert accessor.parsed.consumed_size == stream.len()
+
+    let out_of_range = match open_export_properties(package, OUT_OF_RANGE_EXPORT_INDEX) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert out_of_range == .InvalidArgument
+}
+
+test "finds raw properties by exact name with offsets and rejects duplicates" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+    let accessor = open_export_properties(package, 0)?
+
+    let raw = find_raw_property(accessor, package, "IntValue")?
+    assert raw.found
+    assert raw.has_value_bytes
+    assert raw.value_size == libuasset.property.tags.INT32_WIRE_BYTES
+    assert raw.value_offset_in_stream == raw.value_offset_in_payload - accessor.stream_offset
+    assert accessor.payload[raw.value_offset_in_payload..raw.value_offset_in_payload +
+        raw.value_size] == write_i32_value(TEST_INT_VALUE).view_of()
+    assert raw.tag.name_text == "IntValue"
+
+    let missing = find_raw_property(accessor, package, "Missing")?
+    assert !missing.found
+    assert !missing.has_value_bytes
+
+    let bool_raw_code = match find_raw_property(accessor, package, "BoolValue") {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert bool_raw_code == .MalformedProperty
+
+    assert has_export_property(package, 0, "IntValue")?
+    assert !has_export_property(package, 0, "Missing")?
+
+    let duplicate_stream = build_duplicate_stream()
+    let duplicate_package = build_fixture_package(duplicate_stream.view_of(), true, true)?
+    let duplicate_accessor = open_export_properties(duplicate_package, 0)?
+    let duplicate_code = match find_raw_property(duplicate_accessor, duplicate_package,
+        "IntValue") {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert duplicate_code == .MalformedProperty
+}
+
+test "decodes scalar string name object bool and struct fields" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+    let accessor = open_export_properties(package, 0)?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+
+    let int_field = decode_field(accessor, package, "IntValue", limits)?
+    assert int_field.found
+    assert value_integer(int_field.value)? == TEST_INT_VALUE.to_i64()
+    assert value_int(int_field.value)? == TEST_INT_VALUE.to_i64()
+    assert value_number(int_field.value)? == TEST_INT_VALUE.to_f64()
+
+    let float_field = decode_field(accessor, package, "FloatValue", limits)?
+    assert float_field.found
+    assert value_float(float_field.value)? == TEST_FLOAT_VALUE
+    assert value_number(float_field.value)? == TEST_FLOAT_VALUE
+
+    let double_field = decode_field(accessor, package, "DoubleValue", limits)?
+    assert double_field.found
+    assert value_float(double_field.value)? == TEST_DOUBLE_VALUE
+
+    let uint_field = decode_field(accessor, package, "UIntValue", limits)?
+    assert uint_field.found
+    assert value_unsigned(uint_field.value)? == TEST_UINT_VALUE.to_u64()
+    assert value_int(uint_field.value)? == TEST_UINT_VALUE.to_i64()
+
+    let string_field = decode_field(accessor, package, "StrValue", limits)?
+    assert string_field.found
+    let string_root = value_root(string_field.value)?
+    assert string_root.category == .String
+    assert string_root.text == TEST_STRING_TEXT
+
+    let name_field = decode_field(accessor, package, "NameValue", limits)?
+    assert name_field.found
+    assert value_name_ref(name_field.value)? == name_ref(NAME_INDEX_ACTOR)
+    assert value_name_text(package, name_field.value)? == "Actor"
+    assert resolved_name_text(package, name_ref(NAME_INDEX_ACTOR)) == "Actor"
+
+    let object_field = decode_field(accessor, package, "ObjectValue", limits)?
+    assert object_field.found
+    let object_root = value_root(object_field.value)?
+    assert value_object_ref(object_root)? == TEST_OBJECT_INDEX
+
+    let bool_field = decode_field(accessor, package, "BoolValue", limits)?
+    assert bool_field.found
+    assert value_bool(bool_field.value)?
+
+    let struct_field = decode_field(accessor, package, "StructValue", limits)?
+    assert struct_field.found
+    let struct_root = value_root(struct_field.value)?
+    assert struct_root.category == .Struct
+    let x_option = find_struct_field(struct_field.value, "X")?
+    let y_option = find_struct_field(struct_field.value, "Y")?
+    let x_index = x_option ?? 0
+    let y_index = y_option ?? 0
+    let x_node = node_at(struct_field.value, x_index)?
+    let y_node = node_at(struct_field.value, y_index)?
+    assert x_node.property_name == "X"
+    assert x_node.float_value == TEST_STRUCT_X_VALUE
+    assert y_node.property_name == "Y"
+    assert y_node.float_value == TEST_STRUCT_Y_VALUE
+    let first_child_option = child_at(struct_field.value, 0, 0)?
+    let first_child = first_child_option ?? 0
+    assert first_child == x_index
+    assert child_at(struct_field.value, 0, 2)?.is_none()
+
+    let missing_field = decode_field(accessor, package, "Missing", limits)?
+    assert !missing_field.found
+    assert missing_field.value.nodes.len() == 0
+}
+
+test "reports malformed duplicate unterminated and truncated property streams" {
+    let duplicate_stream = build_duplicate_stream()
+    let duplicate_package = build_fixture_package(duplicate_stream.view_of(), true, true)?
+    let duplicate_accessor = open_export_properties(duplicate_package, 0)?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let duplicate_code = match decode_field(duplicate_accessor, duplicate_package, "IntValue",
+        limits) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert duplicate_code == .MalformedProperty
+
+    let unterminated_stream = build_unterminated_stream()
+    let unterminated_package = build_fixture_package(unterminated_stream.view_of(), true,
+        true)?
+    let unterminated_code = match open_export_properties(unterminated_package, 0) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert unterminated_code == .MalformedProperty
+
+    let truncated_stream = build_truncated_value_stream()
+    let truncated_package = build_fixture_package(truncated_stream.view_of(), true, true)?
+    let truncated_code = match open_export_properties(truncated_package, 0) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert truncated_code == .MalformedStructure
+
+    let stream = build_main_stream()?
+    let no_offsets_package = build_fixture_package(stream.view_of(), true, false)?
+    let no_offsets_code = match open_export_properties(no_offsets_package, 0) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert no_offsets_code == .UnsupportedOperation
+}
+
+test "decodes narrow wide swapped and named axis vectors" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+
+    let narrow_package = package.clone()
+    narrow_package.summary.versions.ue5 = UE5_BELOW_LARGE_WORLD_COORDINATES
+    let narrow_writer = libuasset.format.binary.Writer.new()
+    narrow_writer.write_u32(NARROW_VECTOR_X_BITS)
+    narrow_writer.write_u32(NARROW_VECTOR_Y_BITS)
+    narrow_writer.write_u32(NARROW_VECTOR_Z_BITS)
+    let narrow_bytes = narrow_writer.take_bytes().into_vec()
+    let narrow_tree = build_vector_tree(narrow_bytes, NARROW_VECTOR_BYTES)
+    let narrow = value_vector(narrow_package, narrow_tree)?
+    assert narrow.x == VECTOR_X_VALUE
+    assert narrow.y == 2.25
+    assert narrow.z == VECTOR_Z_VALUE
+
+    let wide_writer = libuasset.format.binary.Writer.new()
+    wide_writer.write_u64(WIDE_VECTOR_X_BITS)
+    wide_writer.write_u64(WIDE_VECTOR_Y_BITS)
+    wide_writer.write_u64(WIDE_VECTOR_Z_BITS)
+    let wide_bytes = wide_writer.take_bytes().into_vec()
+    let wide_tree = build_vector_tree(wide_bytes, WIDE_VECTOR_BYTES)
+    let wide = value_vector(package, wide_tree)?
+    assert wide.x == VECTOR_X_VALUE
+    assert wide.y == VECTOR_Y_VALUE
+    assert wide.z == VECTOR_Z_VALUE
+
+    let swapped_package = package.clone()
+    swapped_package.byte_swapped = true
+    let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    swapped_writer.write_u64(WIDE_VECTOR_X_BITS)
+    swapped_writer.write_u64(WIDE_VECTOR_Y_BITS)
+    swapped_writer.write_u64(WIDE_VECTOR_Z_BITS)
+    let swapped_bytes = swapped_writer.take_bytes().into_vec()
+    let swapped_tree = build_vector_tree(swapped_bytes, WIDE_VECTOR_BYTES)
+    let swapped = value_vector(swapped_package, swapped_tree)?
+    assert swapped.x == VECTOR_X_VALUE
+    assert swapped.y == VECTOR_Y_VALUE
+    assert swapped.z == VECTOR_Z_VALUE
+
+    let named = value_vector(package, build_named_axis_tree())?
+    assert named.x == NAMED_VECTOR_X
+    assert named.y == NAMED_VECTOR_Y
+    assert named.z == NAMED_VECTOR_Z
+
+    let unsupported_nodes: Vec<libuasset.property.values.ValueNode> = []
+    unsupported_nodes.push(libuasset.property.values.ValueNode { category: .Integer })
+    let unsupported_tree = libuasset.property.values.ValueTree { nodes: unsupported_nodes }
+    let unsupported_code = match value_vector(package, unsupported_tree) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert unsupported_code == .UnsupportedOperation
+}
+
+test "decodes component wire and guid wire with byte swapping" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+
+    let narrow_writer = libuasset.format.binary.Writer.new()
+    narrow_writer.write_u32(COMPONENT_X_BITS)
+    narrow_writer.write_u32(COMPONENT_Y_BITS)
+    narrow_writer.write_u32(COMPONENT_Z_BITS)
+    let narrow_tree = build_component_tree(narrow_writer.take_bytes().into_vec(),
+        COMPONENT_COUNT * 4)
+    match decode_component_wire(package, narrow_tree, "RelativeLocation", COMPONENT_COUNT) {
+        .Some(values) => {
+            assert values.len() == COMPONENT_COUNT
+            assert values[0] == 1.0
+            assert values[1] == 2.0
+            assert values[2] == 3.0
+        }
+        .None => assert false
+    }
+    let wide_writer = libuasset.format.binary.Writer.new()
+    wide_writer.write_u64(0x3FF0000000000000)
+    wide_writer.write_u64(0x4000000000000000)
+    wide_writer.write_u64(0x4008000000000000)
+    let wide_tree = build_component_tree(wide_writer.take_bytes().into_vec(),
+        COMPONENT_COUNT * 8)
+    match decode_component_wire(package, wide_tree, "RelativeLocation", COMPONENT_COUNT) {
+        .Some(values) => {
+            assert values.len() == COMPONENT_COUNT
+            assert values[0] == 1.0
+            assert values[1] == 2.0
+            assert values[2] == 3.0
+        }
+        .None => assert false
+    }
+    assert decode_component_wire(package, narrow_tree, "OtherField", COMPONENT_COUNT).is_none()
+    assert decode_component_wire(package, narrow_tree, "RelativeLocation",
+        COMPONENT_BAD_BYTES).is_none()
+
+    let expected_guid = libuasset.format.binary.Guid {
+        a: GUID_WORD_A, b: GUID_WORD_B, c: GUID_WORD_C, d: GUID_WORD_D,
+    }
+    let guid_writer = libuasset.format.binary.Writer.new()
+    guid_writer.write_guid(expected_guid)
+    let guid_bytes = guid_writer.take_bytes().into_vec()
+    let guid = decode_guid_wire(package, guid_bytes.view_of())?
+    assert guid == expected_guid
+
+    let swapped_package = package.clone()
+    swapped_package.byte_swapped = true
+    let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    swapped_writer.write_guid(expected_guid)
+    let swapped_bytes = swapped_writer.take_bytes().into_vec()
+    let swapped_guid = decode_guid_wire(swapped_package, swapped_bytes.view_of())?
+    assert swapped_guid == expected_guid
+
+    let short_code = match decode_guid_wire(package,
+        guid_bytes[0..GUID_SHORT_BYTES]) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert short_code == .MalformedProperty
+}
+
+test "resolves export class path and compares canonical class paths" {
+    let stream = build_main_stream()?
+    let package = build_fixture_package(stream.view_of(), true, true)?
+    assert export_class_path(package, 0)? == ACTOR_CLASS_PATH
+    assert export_has_class_path(package, 0, ACTOR_CLASS_PATH)?
+    assert !export_has_class_path(package, 0, WORLD_CLASS_PATH)?
+
+    let null_class_package = build_fixture_package(stream.view_of(), false, true)?
+    assert export_class_path(null_class_package, 0)? == ""
+
+    let out_of_range_code = match export_class_path(package, OUT_OF_RANGE_EXPORT_INDEX) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert out_of_range_code == .InvalidArgument
+}
+
+test "rejects empty value trees and out-of-range node indexes" {
+    let empty_tree = libuasset.property.values.ValueTree {}
+    let root_code = match value_root(empty_tree) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert root_code == .MalformedProperty
+    let node_code = match node_at(empty_tree, 0) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert node_code == .MalformedProperty
+    let field_code = match find_struct_field(empty_tree, "X") {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert field_code == .MalformedProperty
+}

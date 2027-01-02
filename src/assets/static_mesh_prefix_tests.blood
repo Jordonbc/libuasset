@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.assets.static_mesh_prefix
+
+// Memory-only handcrafted vectors mirroring tests/c/assets/static_mesh_reader_tests.c.
+
+const SAMPLE_GLOBAL_STRIP: u8 = 0x04
+const SAMPLE_CLASS_STRIP: u8 = 0x08
+const SAMPLE_GLOBAL_ALL_KNOWN: u8 = 0x07
+const SAMPLE_GLOBAL_WITH_UNKNOWN: u8 = 0x0F
+const SAMPLE_UNKNOWN_GLOBAL_BITS: u8 = 0x08
+const SAMPLE_CLASS_OPAQUE: u8 = 0xA5
+const SAMPLE_BODY_SETUP_REF: i32 = -1
+const SAMPLE_NAV_COLLISION_REF: i32 = -7
+const SAMPLE_GUID_A: u32 = 0x11223344
+const SAMPLE_GUID_B: u32 = 0x55667788
+const SAMPLE_GUID_C: u32 = 0x99AABBCC
+const SAMPLE_GUID_D: u32 = 0xDDEEFF00
+const SAMPLE_TAIL_BYTE: u8 = 0xA5
+const SAMPLE_TAIL_SIZE: u64 = 10
+const SAMPLE_COOKED_TRUE: u32 = 1
+const SAMPLE_COOKED_INVALID: u32 = 2
+const ZERO_BYTE: u8 = 0
+const ZERO_U64: u64 = 0
+const ONE_U64: u64 = 1
+const NO_NAV_REF: i32 = 0
+
+priv fn sample_prefix(has_nav: bool) -> StaticMeshPrefix {
+    StaticMeshPrefix {
+        strip_flags: classify_strip_flags(SAMPLE_GLOBAL_WITH_UNKNOWN, SAMPLE_CLASS_OPAQUE),
+        b_cooked: false,
+        body_setup_ref: SAMPLE_BODY_SETUP_REF,
+        has_nav_collision_ref: has_nav,
+        nav_collision_ref: if has_nav { SAMPLE_NAV_COLLISION_REF } else { NO_NAV_REF },
+        lighting_guid: libuasset.format.binary.Guid {
+            a: SAMPLE_GUID_A,
+            b: SAMPLE_GUID_B,
+            c: SAMPLE_GUID_C,
+            d: SAMPLE_GUID_D,
+        },
+        prefix_size: if has_nav { PREFIX_NAV_BYTES } else { PREFIX_BASE_BYTES },
+        opaque_tail_offset: if has_nav { PREFIX_NAV_BYTES } else { PREFIX_BASE_BYTES },
+        opaque_tail_size: ZERO_U64,
+        has_opaque_tail: false,
+    }
+}
+
+priv fn build_fixture(swapped: bool, has_nav: bool, cooked: bool, tail_size: u64) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u8(SAMPLE_GLOBAL_STRIP)
+    writer.write_u8(SAMPLE_CLASS_STRIP)
+    writer.write_u32(if cooked { SAMPLE_COOKED_TRUE } else { 0 })
+    writer.write_i32(SAMPLE_BODY_SETUP_REF)
+    if has_nav {
+        writer.write_i32(SAMPLE_NAV_COLLISION_REF)
+    }
+    writer.write_guid(libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    })
+    for _tail_index in 0..tail_size {
+        writer.write_u8(SAMPLE_TAIL_BYTE)
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn error_code(result: Result<StaticMeshPrefix, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "little-endian uncooked fixture with tail" {
+    let fixture = build_fixture(false, true, false, SAMPLE_TAIL_SIZE)
+    assert fixture.len() == PREFIX_NAV_BYTES + SAMPLE_TAIL_SIZE
+    let prefix = decode_static_mesh_prefix(false, fixture.view_of(), true)?
+    assert prefix.strip_flags.global_strip_flags == SAMPLE_GLOBAL_STRIP
+    assert prefix.strip_flags.class_strip_flags == SAMPLE_CLASS_STRIP
+    assert prefix.strip_flags.editor_only_strip_flag == false
+    assert prefix.strip_flags.audio_visual_strip_flag == false
+    assert prefix.strip_flags.needed_for_cooking_strip_flag
+    assert prefix.strip_flags.unknown_global_bits == 0
+    assert prefix.strip_flags.has_unknown_global_bits == false
+    assert prefix.b_cooked == false
+    assert prefix.has_nav_collision_ref
+    assert prefix.body_setup_ref == SAMPLE_BODY_SETUP_REF
+    assert prefix.nav_collision_ref == SAMPLE_NAV_COLLISION_REF
+    assert prefix.lighting_guid.a == SAMPLE_GUID_A
+    assert prefix.lighting_guid.b == SAMPLE_GUID_B
+    assert prefix.lighting_guid.c == SAMPLE_GUID_C
+    assert prefix.lighting_guid.d == SAMPLE_GUID_D
+    assert prefix.prefix_size == PREFIX_NAV_BYTES
+    assert prefix_end(prefix) == PREFIX_NAV_BYTES
+    assert prefix.opaque_tail_offset == PREFIX_NAV_BYTES
+    assert prefix.opaque_tail_size == SAMPLE_TAIL_SIZE
+    assert prefix.has_opaque_tail
+    assert fixture[PREFIX_NAV_BYTES] == SAMPLE_TAIL_BYTE
+}
+
+test "big-endian handcrafted bytes decode and round trip" {
+    let fixture = build_fixture(true, true, false, 0)
+    // Header bytes 0..2, bCooked 00 00 00 00, BodySetup FF FF FF FF,
+    // NavCollision FF FF FF F9, GUID words 11 22 33 44 .. DD EE FF 00.
+    assert fixture[0] == SAMPLE_GLOBAL_STRIP
+    assert fixture[3] == ZERO_BYTE
+    assert fixture[6] == 0xFF
+    assert fixture[7] == 0xFF
+    assert fixture[13] == 0xF9
+    assert fixture[14] == 0x11
+    assert fixture[17] == 0x44
+    let prefix = decode_static_mesh_prefix(true, fixture.view_of(), true)?
+    assert prefix.prefix_size == PREFIX_NAV_BYTES
+    assert !prefix.has_opaque_tail
+    assert prefix.opaque_tail_size == 0
+    assert prefix.body_setup_ref == SAMPLE_BODY_SETUP_REF
+    assert prefix.nav_collision_ref == SAMPLE_NAV_COLLISION_REF
+    assert prefix.lighting_guid.a == SAMPLE_GUID_A
+    assert prefix.lighting_guid.b == SAMPLE_GUID_B
+    assert prefix.lighting_guid.c == SAMPLE_GUID_C
+    assert prefix.lighting_guid.d == SAMPLE_GUID_D
+}
+
+test "endian and nav gate variants round trip exactly" {
+    for swapped in [false, true] {
+        for has_nav in [false, true] {
+            let fixture = build_fixture(swapped, has_nav, false, SAMPLE_TAIL_SIZE)
+            let prefix = decode_static_mesh_prefix(swapped, fixture.view_of(), has_nav)?
+            assert prefix.prefix_size ==
+                (if has_nav { PREFIX_NAV_BYTES } else { PREFIX_BASE_BYTES })
+            assert prefix.nav_collision_ref ==
+                (if has_nav { SAMPLE_NAV_COLLISION_REF } else { NO_NAV_REF })
+            assert prefix.has_nav_collision_ref == has_nav
+            let encoded = encode_static_mesh_prefix(prefix, swapped)?
+            let expected_end = prefix.prefix_size
+            assert encoded.len() == expected_end
+            assert encoded.view_of() == fixture.view_of()[0..expected_end]
+            let bounds = opaque_tail_bounds(prefix, fixture.len())?
+            assert bounds.offset == expected_end
+            assert bounds.size == SAMPLE_TAIL_SIZE
+            assert bounds.has_tail
+        }
+    }
+}
+
+test "strip flags preserve raw bytes and report unknown global bits" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(SAMPLE_GLOBAL_WITH_UNKNOWN)
+    writer.write_u8(SAMPLE_CLASS_OPAQUE)
+    writer.write_u32(0)
+    writer.write_i32(SAMPLE_BODY_SETUP_REF)
+    writer.write_guid(libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    })
+    let bytes = writer.take_bytes()
+    let prefix = decode_static_mesh_prefix(false, bytes.view_of(), false)?
+    assert prefix.strip_flags.global_strip_flags == SAMPLE_GLOBAL_WITH_UNKNOWN
+    assert prefix.strip_flags.class_strip_flags == SAMPLE_CLASS_OPAQUE
+    assert prefix.strip_flags.editor_only_strip_flag
+    assert prefix.strip_flags.audio_visual_strip_flag
+    assert prefix.strip_flags.needed_for_cooking_strip_flag
+    assert prefix.strip_flags.unknown_global_bits == SAMPLE_UNKNOWN_GLOBAL_BITS
+    assert prefix.strip_flags.has_unknown_global_bits
+    assert prefix.prefix_size == PREFIX_BASE_BYTES
+    let encoded = encode_static_mesh_prefix(prefix, false)?
+    assert encoded.view_of() == bytes.view_of()
+    let all_known = classify_strip_flags(SAMPLE_GLOBAL_ALL_KNOWN, 0)
+    assert all_known.editor_only_strip_flag && all_known.audio_visual_strip_flag &&
+        all_known.needed_for_cooking_strip_flag
+    assert !all_known.has_unknown_global_bits
+}
+
+test "cooked prefixes decode but are rejected as uncooked" {
+    let fixture = build_fixture(false, false, true, SAMPLE_TAIL_SIZE)
+    let prefix = decode_static_mesh_prefix(false, fixture.view_of(), false)?
+    assert prefix.b_cooked
+    assert prefix.has_opaque_tail
+    let rejected = try { validate_uncooked(prefix)?; false } catch {
+        libuasset.core.error.Error { code, .. } => code == .UnsupportedCooked
+    }
+    assert rejected
+    let encode_rejected: bool = try {
+        let _encoded = encode_static_mesh_prefix(prefix, false)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .UnsupportedCooked
+    }
+    assert encode_rejected
+    validate_uncooked(sample_prefix(false))?
+}
+
+test "invalid generic bool32 value is malformed structure" {
+    for swapped in [false, true] {
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        writer.write_u8(SAMPLE_GLOBAL_STRIP)
+        writer.write_u8(SAMPLE_CLASS_STRIP)
+        writer.write_u32(SAMPLE_COOKED_INVALID)
+        writer.write_i32(SAMPLE_BODY_SETUP_REF)
+        writer.write_guid(libuasset.format.binary.Guid {})
+        let bytes = writer.take_bytes()
+        let result: Result<StaticMeshPrefix, libuasset.core.error.Error> = try {
+            Result.Ok(decode_static_mesh_prefix(swapped, bytes.view_of(), false)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert error_code(result) == .MalformedStructure
+    }
+}
+
+test "truncation at each field fails with field-named malformed structure" {
+    let full_fixture = build_fixture(false, true, false, 0)
+    assert full_fixture.len() == PREFIX_NAV_BYTES
+    for cut in 0..PREFIX_NAV_BYTES {
+        let slice = full_fixture.view_of()[0..cut]
+        let result: Result<StaticMeshPrefix, libuasset.core.error.Error> = try {
+            Result.Ok(decode_static_mesh_prefix(false, slice, true)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert error_code(result) == .MalformedStructure
+    }
+    // Prefix without optional NavCollision: a 30-byte input is insufficient when gated.
+    let no_nav = build_fixture(true, false, false, 0)
+    assert no_nav.len() == PREFIX_BASE_BYTES
+    let gated_result: Result<StaticMeshPrefix, libuasset.core.error.Error> = try {
+        Result.Ok(decode_static_mesh_prefix(true, no_nav.view_of(), true)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert error_code(gated_result) == .MalformedStructure
+    let ungated = decode_static_mesh_prefix(true, no_nav.view_of(), false)?
+    assert ungated.prefix_size == PREFIX_BASE_BYTES
+    assert ungated.opaque_tail_size == 0
+    assert !ungated.has_opaque_tail
+}
+
+test "inconsistent opaque tail bounds and encode argument checks" {
+    let inconsistent = sample_prefix(false)
+    inconsistent.opaque_tail_offset = PREFIX_BASE_BYTES + ONE_U64
+    inconsistent.opaque_tail_size = ONE_U64
+    inconsistent.has_opaque_tail = true
+    let bounds_rejected: bool = try {
+        validate_uncooked(inconsistent)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    }
+    assert bounds_rejected
+    let size_rejected: bool = try {
+        let _bounds = opaque_tail_bounds(sample_prefix(false), PREFIX_BASE_BYTES - ONE_U64)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    }
+    assert size_rejected
+
+    let bad_size = sample_prefix(false)
+    bad_size.prefix_size = PREFIX_BASE_BYTES + ONE_U64
+    bad_size.opaque_tail_offset = bad_size.prefix_size
+    let encode_size_rejected: bool = try {
+        let _encoded = encode_static_mesh_prefix(bad_size, false)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .InvalidArgument
+    }
+    assert encode_size_rejected
+
+    let stray_nav = sample_prefix(false)
+    stray_nav.nav_collision_ref = SAMPLE_NAV_COLLISION_REF
+    let encode_nav_rejected: bool = try {
+        let _encoded = encode_static_mesh_prefix(stray_nav, false)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .InvalidArgument
+    }
+    assert encode_nav_rejected
+
+    let empty: Result<StaticMeshPrefix, libuasset.core.error.Error> = try {
+        Result.Ok(decode_static_mesh_prefix(false, [], false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert error_code(empty) == .MalformedStructure
+}

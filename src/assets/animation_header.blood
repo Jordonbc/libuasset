@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Blood mirror of the package-independent UAnimSequence compressed-data
+// framing header in src/assets/asset_animation_decode.cpp
+// (decode_anim_compressed_framing) and the public wrapper fields in
+// include/libuasset/advanced/assets/asset_animation.h
+// (Specifications/21-Asset-Types/Media-Meshes-Audio-And-Interaction.md 3.1).
+//
+// Wire order: CompressedRawDataSize, track map count and raw
+// CompressedTrackToSkeletonMap pairs, curve-name count and either DDC
+// lowercased FStrings or indexed FName references, NumBytes, optional
+// bUseBulkDataForLoad bool32 when gated, then the inline compressed stream.
+// Inline stream bytes are opaque and only bounds-checked; bytes after the
+// stream are an opaque tail. The bulk-record path is not implemented here.
+
+namespace libuasset.assets.animation_header
+
+/// Curve-name wire storage form (uasset_curve_name_storage).
+@derive(Copy, Eq, Show)
+pub enum CurveNameStorage {
+    DdcFstring
+    IndexedFname
+}
+
+/// Ordinal values matching uasset_curve_name_storage.
+pub const CURVE_NAME_STORAGE_DDC_FSTRING: u32 = 1
+pub const CURVE_NAME_STORAGE_INDEXED_FNAME: u32 = 2
+
+// Field wire sizes and safety constants mirroring src/assets/asset_animation_decode.cpp.
+pub const MAX_LIST_ENTRIES: u64 = 1 << 20
+pub const INT32_WIRE_BYTES: u64 = 4
+pub const BOOL32_WIRE_BYTES: u64 = 4
+pub const TRACK_MAP_ENTRY_BYTES: u64 = 8
+pub const FNAME_REF_WIRE_BYTES: u64 = 8
+pub const FSTRING_MINIMUM_WIRE_BYTES: u64 = 4
+pub const BOOL32_FALSE: u32 = 0
+pub const BOOL32_TRUE: u32 = 1
+
+const SECTION: str = "asset-animation"
+const DEFAULT_MAX_STRING_CHARACTERS: u64 = 0
+
+/// Decoded UAnimSequence compressed-data framing header.
+@derive(Copy, Eq, Show)
+pub struct AnimationCompressedHeader {
+    pub compressed_raw_data_size: i32 = 0
+    pub track_map_count: u32 = 0
+    pub curve_count: u32 = 0
+    pub curve_name_storage: CurveNameStorage = .DdcFstring
+    pub num_bytes: i32 = 0
+    pub has_bulk_data_flag: bool = false
+    pub uses_bulk_data_for_load: bool = false
+    pub track_map_offset: u64 = 0
+    pub track_map_size: u64 = 0
+    pub curve_names_offset: u64 = 0
+    pub curve_names_size: u64 = 0
+    pub byte_stream_offset: u64 = 0
+    pub header_end_offset: u64 = 0
+    pub has_bulk_record: bool = false
+    pub bulk_record_offset: u64 = 0
+    pub bulk_record_size: u64 = 0
+}
+
+/// Decoded header plus consumed length and the opaque inline stream extent.
+@derive(Copy, Eq, Show)
+pub struct HeaderResult {
+    pub info: AnimationCompressedHeader = AnimationCompressedHeader {}
+    pub consumed: u64 = 0
+    pub has_opaque_stream: bool = false
+    pub opaque_stream_offset: u64 = 0
+    pub opaque_stream_size: u64 = 0
+}
+
+/// Returns the wire ordinal for a curve-name storage form.
+pub fn curve_name_storage_ordinal(storage: CurveNameStorage) -> u32 {
+    match storage {
+        .DdcFstring => CURVE_NAME_STORAGE_DDC_FSTRING
+        .IndexedFname => CURVE_NAME_STORAGE_INDEXED_FNAME
+    }
+}
+
+priv fn framing_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64,
+    has_offset: bool) -> libuasset.core.error.Error {
+    let base = libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+    if has_offset {
+        libuasset.core.error.Error.with_offset(base, offset)
+    } else {
+        base
+    }
+}
+
+priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, message: str)
+    -> () fails { libuasset.core.error.Error } {
+    if reader.remaining() < count {
+        fail framing_error(.MalformedStructure, message, reader.position(), true)
+    }
+}
+
+priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_names: bool,
+    has_bulk_flag_gate: bool)
+    -> AnimationCompressedHeader fails { libuasset.core.error.Error } {
+    let info = AnimationCompressedHeader {
+        curve_name_storage: if ddc_curve_names { .DdcFstring } else { .IndexedFname }
+    }
+
+    require_remaining(reader, INT32_WIRE_BYTES, "CompressedRawDataSize is invalid")?
+    info.compressed_raw_data_size = reader.read_i32()?
+    if info.compressed_raw_data_size < 0 {
+        fail framing_error(.MalformedStructure, "CompressedRawDataSize is invalid", 0, false)
+    }
+
+    require_remaining(reader, INT32_WIRE_BYTES, "Compressed track map count is invalid")?
+    let track_count = reader.read_i32()?
+    if track_count < 0 || track_count.to_u64() > MAX_LIST_ENTRIES {
+        fail framing_error(.MalformedStructure, "Compressed track map count is invalid", 0, false)
+    }
+    info.track_map_count = track_count.to_u32()
+    info.track_map_offset = libuasset.format.binary.Reader.position(reader)
+    info.track_map_size = info.track_map_count.to_u64() * TRACK_MAP_ENTRY_BYTES
+    if info.track_map_size > reader.remaining() {
+        fail framing_error(.MalformedStructure, "Compressed track map is truncated",
+            reader.position(), true)
+    }
+    for _pair_index in 0..info.track_map_count.to_u64() {
+        let _track_index = reader.read_i32()?
+        let _bone_tree_index = reader.read_i32()?
+    }
+
+    info.curve_names_offset = reader.position()
+    require_remaining(reader, INT32_WIRE_BYTES, "Curve name count is invalid")?
+    let curve_count = reader.read_i32()?
+    if curve_count < 0 || curve_count.to_u64() > MAX_LIST_ENTRIES {
+        fail framing_error(.MalformedStructure, "Curve name count is invalid", 0, false)
+    }
+    info.curve_count = curve_count.to_u32()
+    let curve_name_entry_bytes = if ddc_curve_names {
+        FSTRING_MINIMUM_WIRE_BYTES
+    } else {
+        FNAME_REF_WIRE_BYTES
+    }
+    let curve_name_bytes = info.curve_count.to_u64() * curve_name_entry_bytes
+    if curve_name_bytes > reader.remaining() {
+        fail framing_error(.MalformedStructure, "Curve name array is truncated",
+            reader.position(), true)
+    }
+    if ddc_curve_names {
+        for _curve_index in 0..info.curve_count.to_u64() {
+            let _curve_name = libuasset.property.fstring.read_fstring(mut reader,
+                DEFAULT_MAX_STRING_CHARACTERS)?
+        }
+    } else {
+        for _curve_index in 0..info.curve_count.to_u64() {
+            let _curve_name_ref = reader.read_fname()?
+        }
+    }
+    info.curve_names_size = reader.position() - info.curve_names_offset
+
+    require_remaining(reader, INT32_WIRE_BYTES, "Compressed NumBytes is invalid")?
+    info.num_bytes = reader.read_i32()?
+    if info.num_bytes < 0 {
+        fail framing_error(.MalformedStructure, "Compressed NumBytes is invalid",
+            reader.position(), true)
+    }
+
+    let use_bulk = false
+    if has_bulk_flag_gate {
+        info.has_bulk_data_flag = true
+        require_remaining(reader, BOOL32_WIRE_BYTES,
+            "bUseBulkDataForLoad bool is truncated or invalid")?
+        let bool_raw = reader.read_u32()?
+        if bool_raw > BOOL32_TRUE {
+            fail framing_error(.MalformedStructure,
+                "bUseBulkDataForLoad bool is truncated or invalid", reader.position(), true)
+        }
+        use_bulk = bool_raw == BOOL32_TRUE
+    }
+    info.uses_bulk_data_for_load = use_bulk
+    info.header_end_offset = reader.position()
+
+    if use_bulk {
+        // shortcut: FByteBulkData record decoding is not ported; fail closed until bulk record parsing is needed.
+        fail framing_error(.UnsupportedOperation,
+            "Animation bulk-data record decoding is unsupported", reader.position(), true)
+    }
+    info.byte_stream_offset = reader.position()
+    if info.num_bytes.to_u64() > reader.remaining() {
+        fail framing_error(.MalformedStructure, "Inline compressed animation bytes are truncated",
+            reader.position(), true)
+    }
+    info
+}
+
+/// Decodes the UAnimSequence compressed-data framing header.
+/// Returns the header, consumed header bytes and the opaque inline stream extent.
+pub fn decode_animation_compressed_header(swapped: bool, data: [u8], ddc_curve_names: bool,
+    has_bulk_flag_gate: bool) -> Result<HeaderResult, libuasset.core.error.Error> {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    try {
+        let info = decode_header(mut reader, ddc_curve_names, has_bulk_flag_gate)?
+        let stream_size = if info.uses_bulk_data_for_load { 0 } else { info.num_bytes.to_u64() }
+        Result.Ok(HeaderResult {
+            info,
+            consumed: info.header_end_offset,
+            has_opaque_stream: stream_size != 0,
+            opaque_stream_offset: info.byte_stream_offset,
+            opaque_stream_size: stream_size,
+        })
+    } catch {
+        error => Result.Err(error)
+    }
+}

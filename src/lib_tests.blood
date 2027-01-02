@@ -1,0 +1,1199 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Tests for the Blood C ABI facade in src/lib.blood, using an in-memory
+// minimal UE 5.9 package fixture.
+
+namespace libuasset
+
+const TEST_STATUS_OK: u32 = 0
+const TEST_STATUS_INVALID_ARGUMENT: u32 = 1
+const TEST_STATUS_UNSUPPORTED_CONTAINER: u32 = 7
+const TEST_STATUS_MALFORMED_STRUCTURE: u32 = 10
+const TEST_STATUS_HASH_MISMATCH: u32 = 13
+const TEST_STATUS_INTERNAL: u32 = 16
+const TEST_STATUS_INVALID_HIGH: u32 = 999
+const TEST_INVALID_HANDLE: u64 = 999
+const TEST_VERIFY_ON: u8 = 1
+const TEST_HASH_FLIP_MASK: u8 = 1
+const TEST_SAVED_HASH_OFFSET: u64 = 24
+const TEST_VERIFY_OFF: u8 = 0
+const TEST_VALIDATION_LENIENT: u8 = 0
+const TEST_VALIDATION_STRICT: u8 = 1
+const TEST_LOOKUP_ABSENT: u8 = 0
+const TEST_LOOKUP_FOUND: u8 = 1
+const TEST_LOOKUP_AMBIGUOUS: u8 = 2
+const TEST_OBJECT_KIND_IMPORT: u8 = 1
+const TEST_OBJECT_KIND_EXPORT: u8 = 2
+const TEST_DEPENDENCY_CATEGORY_HARD: u32 = 0
+const TEST_DEPENDENCY_CATEGORY_SOFT: u32 = 1
+const TEST_DEPENDENCY_INVALID_CATEGORY: u32 = 2
+const TEST_DEPENDENCY_HARD_COUNT: u32 = 1
+const TEST_DEPENDENCY_SOFT_COUNT: u32 = 0
+const TEST_DEPENDENCY_FIRST_INDEX: u32 = 0
+const TEST_DEPENDENCY_FIRST_NAME: str = "/Script/CoreUObject"
+const TEST_SNAPSHOT_BUFFER_SIZE: u64 = 64
+const TEST_SMALL_DEPENDENCY_BUFFER_SIZE: u64 = 3
+const TEST_SMALL_DEPENDENCY_FILL: u8 = 9
+
+const PROPERTY_PACKAGE_NAME: str = "/Game/Test/Properties"
+const PROPERTY_ASSET_TEXT: str = "PropAsset"
+const PROPERTY_COUNT_TEXT: str = "Count"
+const PROPERTY_LABEL_TEXT: str = "Label"
+const PROPERTY_INT_TYPE_TEXT: str = "IntProperty"
+const PROPERTY_STR_TYPE_TEXT: str = "StrProperty"
+const PROPERTY_MISSING_TEXT: str = "Missing"
+const PROPERTY_NAME_NONE: u32 = 0
+const PROPERTY_NAME_COUNT: u32 = 1
+const PROPERTY_NAME_LABEL: u32 = 2
+const PROPERTY_NAME_INT_TYPE: u32 = 3
+const PROPERTY_NAME_STR_TYPE: u32 = 4
+const PROPERTY_NAME_ASSET: u32 = 5
+const PROPERTY_EXPORT_INDEX: u32 = 0
+const PROPERTY_EXPORT_OUT_OF_RANGE: u32 = 1
+const PROPERTY_EXPORT_COUNT: i32 = 1
+const PROPERTY_IMPORT_COUNT: i32 = 0
+const PROPERTY_STREAM_CONTROL_NONE: u8 = 0
+const PROPERTY_MODERN_LEAF_INNER_COUNT: i32 = 0
+const PROPERTY_TAG_FLAGS_NONE: u8 = 0
+const PROPERTY_INT_VALUE: i32 = 42
+const PROPERTY_EMPTY_STRING_LENGTH: i32 = 0
+const PROPERTY_ARRAY_INDEX_ZERO: i32 = 0
+const PROPERTY_ARRAY_INDEX_TWO: i32 = 2
+const PROPERTY_ARRAY_INDEX_ABSENT: i32 = 7
+const PROPERTY_HAS_INDEX_NO: u8 = 0
+const PROPERTY_HAS_INDEX_YES: u8 = 1
+const PROPERTY_ENTRY_COUNT: u32 = 4
+const PROPERTY_ORDINAL_FIRST_COUNT: u32 = 0
+const PROPERTY_ORDINAL_INDEXED_COUNT: u32 = 1
+const PROPERTY_ORDINAL_LABEL: u32 = 3
+const PROPERTY_ORDINAL_OUT_OF_RANGE: u32 = 4
+const PROPERTY_MATCH_COUNT_NONE: u32 = 0
+const PROPERTY_MATCH_COUNT_ONE: u32 = 1
+const PROPERTY_MATCH_COUNT_THREE: u32 = 3
+const PROPERTY_SMALL_BUFFER_SIZE: u64 = 3
+const PROPERTY_BUFFER_FILL: u8 = 9
+const TEST_NUL_BYTE: u8 = 0
+
+const TEST_LEGACY_VERSION: i32 = -9
+const TEST_LEGACY_UE3: i32 = 864
+const TEST_UE4: i32 = 522
+const TEST_UE5: i32 = 1018
+const TEST_LICENSEE: i32 = 0
+const TEST_CUSTOM_CORE_VERSION: i32 = 4
+const TEST_PRELOAD_ABSENT: i32 = -1
+const TEST_PAYLOAD_TOC_ABSENT: i64 = -1
+const TEST_DATA_RESOURCE_ABSENT: i32 = -1
+const TEST_NAME_COUNT: i32 = 6
+const TEST_IMPORT_COUNT: i32 = 2
+const TEST_EXPORT_COUNT: i32 = 1
+const TEST_PACKAGE_NAME: str = "/Game/Test/Canonical"
+const TEST_EXPORT_NAME: str = "TV01"
+const TEST_NAME_NONE: u32 = 0
+const TEST_NAME_CORE: u32 = 1
+const TEST_NAME_CLASS: u32 = 2
+const TEST_NAME_OBJECT: u32 = 3
+const TEST_NAME_PACKAGE: u32 = 4
+const TEST_NAME_ASSET: u32 = 5
+const TEST_NAME_DUPLICATE: u32 = 6
+const TEST_FIRST_IMPORT_OUTER: i32 = 0
+const TEST_SECOND_IMPORT_OUTER: i32 = -1
+const TEST_EXPORT_CLASS_INDEX: i32 = -2
+const TEST_EXPORT_FIRST_DEPENDENCY: i32 = -1
+const TEST_EXPORT_OUT_OF_RANGE: i32 = 99
+const TEST_NAME_INDEX_TV01: u32 = 5
+const TEST_NAME_NUMBER: u32 = 2
+const TEST_PAYLOAD_SIZE: u64 = 4
+const TEST_SAVED_HASH_SIZE: u64 = 20
+const TEST_END_TAG_SIZE: u64 = 4
+const TEST_PAYLOAD_BYTE_0: u8 = 0x11
+const TEST_PAYLOAD_BYTE_1: u8 = 0x22
+const TEST_PAYLOAD_BYTE_2: u8 = 0x33
+const TEST_PAYLOAD_BYTE_3: u8 = 0x44
+const TEST_SHORT_SIZE: u64 = 8
+const TEST_BAD_MAGIC_FIRST_BYTE: u8 = 0
+const TEST_OUT_LENGTH_SENTINEL: u64 = 777
+const TEST_OUT_FLAG_SENTINEL: u32 = 777
+const TEST_OUT_UE_SENTINEL: i32 = -777
+const TEST_OUT_RESULT_SENTINEL: u8 = 77
+const TEST_OUT_KIND_SENTINEL: u8 = 77
+
+priv fn fixture_payload() -> Vec<u8> {
+    let payload: Vec<u8> = []
+    payload.push(TEST_PAYLOAD_BYTE_0)
+    payload.push(TEST_PAYLOAD_BYTE_1)
+    payload.push(TEST_PAYLOAD_BYTE_2)
+    payload.push(TEST_PAYLOAD_BYTE_3)
+    assert payload.len() == TEST_PAYLOAD_SIZE
+    payload
+}
+
+priv fn fixture_names(duplicate_last: bool) -> Vec<libuasset.package.tables.NameEntry> {
+    let names: Vec<libuasset.package.tables.NameEntry> = []
+    names.push(libuasset.package.tables.NameEntry {
+        name: "None", non_case_hash: 0, case_hash: 0 })
+    names.push(libuasset.package.tables.NameEntry {
+        name: "/Script/CoreUObject", non_case_hash: 0, case_hash: 0 })
+    names.push(libuasset.package.tables.NameEntry {
+        name: "Class", non_case_hash: 0, case_hash: 0 })
+    names.push(libuasset.package.tables.NameEntry {
+        name: "Object", non_case_hash: 0, case_hash: 0 })
+    names.push(libuasset.package.tables.NameEntry {
+        name: "Package", non_case_hash: 0, case_hash: 0 })
+    names.push(libuasset.package.tables.NameEntry {
+        name: TEST_EXPORT_NAME, non_case_hash: 0, case_hash: 0 })
+    if duplicate_last {
+        names.push(libuasset.package.tables.NameEntry {
+            name: TEST_EXPORT_NAME, non_case_hash: 0, case_hash: 0 })
+    }
+    names
+}
+
+/// Builds a minimal UE 5.9 uncooked package with two imports and one export.
+priv fn fixture_package_bytes(duplicate_last_name: bool) -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    let names = fixture_names(duplicate_last_name)
+    let name_count = names.len().to_i32()
+    let name_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_name_table(mut name_writer, names.view_of(), TEST_UE4)?
+    let names_blob = name_writer.take_bytes().into_vec()
+
+    let none_ref = libuasset.format.binary.NameRef { index: TEST_NAME_NONE, number: 0 }
+    let core_ref = libuasset.format.binary.NameRef { index: TEST_NAME_CORE, number: 0 }
+    let class_ref = libuasset.format.binary.NameRef { index: TEST_NAME_CLASS, number: 0 }
+    let object_ref = libuasset.format.binary.NameRef { index: TEST_NAME_OBJECT, number: 0 }
+    let package_ref = libuasset.format.binary.NameRef { index: TEST_NAME_PACKAGE, number: 0 }
+    let imports: Vec<libuasset.package.tables.ImportEntry> = []
+    imports.push(libuasset.package.tables.ImportEntry {
+        class_package: core_ref, class_name: package_ref,
+        outer_index: TEST_FIRST_IMPORT_OUTER, object_name: core_ref,
+        package_name: none_ref, import_optional: false,
+    })
+    imports.push(libuasset.package.tables.ImportEntry {
+        class_package: core_ref, class_name: class_ref,
+        outer_index: TEST_SECOND_IMPORT_OUTER, object_name: object_ref,
+        package_name: none_ref, import_optional: false,
+    })
+    let import_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_import_table(mut import_writer, imports.view_of(),
+        TEST_UE4, TEST_UE5)
+    let imports_blob = import_writer.take_bytes().into_vec()
+
+    let placeholder_exports: Vec<libuasset.package.tables.ExportEntry> = []
+    placeholder_exports.push(libuasset.package.tables.ExportEntry {
+        class_index: TEST_EXPORT_CLASS_INDEX,
+        super_index: 0, template_index: 0, outer_index: 0,
+        object_name: libuasset.format.binary.NameRef { index: TEST_NAME_ASSET, number: 0 },
+        first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
+    })
+    let measure_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut measure_writer,
+        placeholder_exports.view_of(), TEST_UE4, TEST_UE5)?
+    let exports_length = measure_writer.len()
+
+    let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
+    custom_versions.add(libuasset.core.versioning.CustomVersionEntry.new(
+        libuasset.core.versioning.CORE_OBJECT_VERSION_KEY, TEST_CUSTOM_CORE_VERSION))
+    let generations: Vec<libuasset.package.summary.GenerationInfo> = []
+    generations.push(libuasset.package.summary.GenerationInfo {
+        export_count: TEST_EXPORT_COUNT, name_count })
+    let empty_version = libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    let summary = libuasset.package.summary.PackageSummary {
+        versions: libuasset.core.versioning.PackageFileVersion {
+            legacy_file_version: TEST_LEGACY_VERSION,
+            legacy_ue3_version: TEST_LEGACY_UE3,
+            ue4: TEST_UE4,
+            ue5: TEST_UE5,
+            licensee: TEST_LICENSEE,
+        },
+        custom_versions,
+        package_name: TEST_PACKAGE_NAME,
+        name_count,
+        export_count: TEST_EXPORT_COUNT,
+        import_count: TEST_IMPORT_COUNT,
+        generations,
+        saved_by_engine_version: empty_version.clone(),
+        compatible_with_engine_version: empty_version,
+        preload_dependency_count: TEST_PRELOAD_ABSENT,
+        payload_toc_offset: TEST_PAYLOAD_TOC_ABSENT,
+        data_resource_offset: TEST_DATA_RESOURCE_ABSENT,
+        names_referenced_from_export_data_count: name_count,
+    }
+    let measured_summary = libuasset.package.writer.encode_summary_with_updated_layout(
+        summary.clone(), false)?
+    let summary_length = measured_summary.len()
+
+    let name_offset = summary_length
+    let import_offset = name_offset + names_blob.len()
+    let export_offset = import_offset + imports_blob.len()
+    let header_size = export_offset + exports_length
+    let payload_offset = header_size
+    let payload = fixture_payload()
+    let end_tag_offset = payload_offset + payload.len()
+
+    let exports: Vec<libuasset.package.tables.ExportEntry> = []
+    exports.push(libuasset.package.tables.ExportEntry {
+        class_index: TEST_EXPORT_CLASS_INDEX,
+        super_index: 0, template_index: 0, outer_index: 0,
+        object_name: libuasset.format.binary.NameRef { index: TEST_NAME_ASSET, number: 0 },
+        serial_size: payload.len().to_i64(),
+        serial_offset: payload_offset.to_i64(),
+        first_export_dependency: TEST_EXPORT_FIRST_DEPENDENCY,
+    })
+    let export_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut export_writer, exports.view_of(),
+        TEST_UE4, TEST_UE5)?
+    assert export_writer.len() == exports_length
+    let exports_blob = export_writer.take_bytes().into_vec()
+
+    let final_summary = summary.clone()
+    final_summary.name_offset = name_offset.to_i32()
+    final_summary.import_offset = import_offset.to_i32()
+    final_summary.export_offset = export_offset.to_i32()
+    final_summary.total_header_size = header_size.to_i32()
+    final_summary.bulk_data_start_offset = end_tag_offset.to_i64()
+    let summary_blob = libuasset.package.writer.encode_summary_with_updated_layout(
+        final_summary, false)?
+    assert summary_blob.len() == summary_length
+
+    let out = libuasset.format.binary.Writer.new()
+    out.write_bytes(summary_blob)
+    out.write_bytes(names_blob)
+    out.write_bytes(imports_blob)
+    out.write_bytes(exports_blob)
+    out.write_bytes(payload.view_of())
+    out.write_u32(libuasset.core.versioning.FILE_TAG)
+    assert out.len() == end_tag_offset + TEST_END_TAG_SIZE
+    let bytes = out.take_bytes().into_vec()
+
+    let header_reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let parsed = libuasset.package.summary.read_summary(mut header_reader)?
+    let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
+        bytes.view_of(), parsed.saved_hash_offset, bytes.len())
+    for position in 0..TEST_SAVED_HASH_SIZE {
+        bytes[parsed.saved_hash_offset + position] = digest[position]
+    }
+    bytes
+}
+
+priv fn property_fixture_name_entry(name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: name.clone(), non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn property_fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let names: Vec<libuasset.package.tables.NameEntry> = []
+    names.push(property_fixture_name_entry("None"))
+    names.push(property_fixture_name_entry(PROPERTY_COUNT_TEXT))
+    names.push(property_fixture_name_entry(PROPERTY_LABEL_TEXT))
+    names.push(property_fixture_name_entry(PROPERTY_INT_TYPE_TEXT))
+    names.push(property_fixture_name_entry(PROPERTY_STR_TYPE_TEXT))
+    names.push(property_fixture_name_entry(PROPERTY_ASSET_TEXT))
+    names
+}
+
+priv fn property_fixture_name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn property_fixture_write_tag(mut writer: libuasset.format.binary.Writer,
+    property_index: u32, type_index: u32, array_index: Option<i32>, value: [u8]) {
+    writer.write_fname(property_fixture_name_ref(property_index))
+    writer.write_fname(property_fixture_name_ref(type_index))
+    writer.write_i32(PROPERTY_MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value.len().to_i32())
+    let flags = if array_index is .Some(_) {
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX
+    } else {
+        PROPERTY_TAG_FLAGS_NONE
+    }
+    writer.write_u8(flags)
+    if array_index is .Some(index) { writer.write_i32(index) }
+    writer.write_bytes(value)
+}
+
+priv fn property_fixture_stream() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(PROPERTY_STREAM_CONTROL_NONE)
+    let int_writer = libuasset.format.binary.Writer.new()
+    int_writer.write_i32(PROPERTY_INT_VALUE)
+    let int_bytes = int_writer.take_bytes().into_vec()
+    property_fixture_write_tag(mut writer, PROPERTY_NAME_COUNT, PROPERTY_NAME_INT_TYPE,
+        .None, int_bytes.view_of())
+    property_fixture_write_tag(mut writer, PROPERTY_NAME_COUNT, PROPERTY_NAME_INT_TYPE,
+        .Some(PROPERTY_ARRAY_INDEX_TWO), int_bytes.view_of())
+    property_fixture_write_tag(mut writer, PROPERTY_NAME_COUNT, PROPERTY_NAME_INT_TYPE,
+        .None, int_bytes.view_of())
+    let string_writer = libuasset.format.binary.Writer.new()
+    string_writer.write_i32(PROPERTY_EMPTY_STRING_LENGTH)
+    let string_bytes = string_writer.take_bytes().into_vec()
+    property_fixture_write_tag(mut writer, PROPERTY_NAME_LABEL, PROPERTY_NAME_STR_TYPE,
+        .None, string_bytes.view_of())
+    writer.write_fname(property_fixture_name_ref(PROPERTY_NAME_NONE))
+    writer.take_bytes().into_vec()
+}
+
+/// Builds a minimal UE 5.9 package with one export containing tagged properties.
+priv fn property_fixture_package_bytes() -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let names = property_fixture_names()
+        let name_count = names.len().to_i32()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(),
+            TEST_UE4)?
+        let names_blob = names_writer.take_bytes().into_vec()
+
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary {
+                package_name: PROPERTY_PACKAGE_NAME,
+            })?
+        let summary_size = summary_probe.len()
+        let export_size = libuasset.package.tables.export_entry_minimum_size(TEST_UE4,
+            TEST_UE5)
+        let names_offset = summary_size
+        let export_offset = names_offset + names_blob.len()
+        let header_size = export_offset + export_size
+
+        let payload = property_fixture_stream()
+        let export_entry = libuasset.package.tables.ExportEntry {
+            object_name: property_fixture_name_ref(PROPERTY_NAME_ASSET),
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_size.to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: payload.len().to_i64(),
+        }
+        let export_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+            TEST_UE4, TEST_UE5)?
+        assert export_writer.len() == export_size
+        let exports_blob = export_writer.take_bytes().into_vec()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PROPERTY_PACKAGE_NAME,
+            name_count,
+            name_offset: names_offset.to_i32(),
+            export_count: PROPERTY_EXPORT_COUNT,
+            export_offset: export_offset.to_i32(),
+            import_count: PROPERTY_IMPORT_COUNT,
+            import_offset: 0,
+            total_header_size: header_size.to_i32(),
+            names_referenced_from_export_data_count: name_count,
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_blob)
+        out.write_bytes(exports_blob)
+        out.write_bytes(payload.view_of())
+        out.write_u32(libuasset.core.versioning.FILE_TAG)
+        .Ok(out.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn buffer_equals_text(buffer: [u8], text: str) -> bool {
+    if buffer.len() <= text.len() { return false }
+    for position in 0..text.len() {
+        if buffer[position] != text.byte(position) { return false }
+    }
+    buffer[text.len()] == TEST_NUL_BYTE
+}
+
+test "project, version and status names map to expected strings" {
+    assert uasset_project_name().to_str()? == "libuasset"
+    assert uasset_version_string().to_str()? == "0.1.0"
+    assert uasset_status_name(TEST_STATUS_OK).to_str()? == "ok"
+    assert uasset_status_name(TEST_STATUS_INVALID_ARGUMENT).to_str()? == "invalid-argument"
+    assert uasset_status_name(2).to_str()? == "io-error"
+    assert uasset_status_name(3).to_str()? == "unsupported-version"
+    assert uasset_status_name(4).to_str()? == "unsupported-cooked"
+    assert uasset_status_name(5).to_str()? == "unsupported-segment"
+    assert uasset_status_name(6).to_str()? == "unsupported-unversioned"
+    assert uasset_status_name(TEST_STATUS_UNSUPPORTED_CONTAINER).to_str()? ==
+        "unsupported-container"
+    assert uasset_status_name(8).to_str()? == "unsupported-text-format"
+    assert uasset_status_name(9).to_str()? == "unsupported-compression"
+    assert uasset_status_name(TEST_STATUS_MALFORMED_STRUCTURE).to_str()? ==
+        "malformed-structure"
+    assert uasset_status_name(11).to_str()? == "malformed-property"
+    assert uasset_status_name(12).to_str()? == "schema-unresolved"
+    assert uasset_status_name(TEST_STATUS_HASH_MISMATCH).to_str()? == "hash-mismatch"
+    assert uasset_status_name(14).to_str()? == "preservation-error"
+    assert uasset_status_name(15).to_str()? == "unsupported-operation"
+    assert uasset_status_name(TEST_STATUS_INTERNAL).to_str()? == "internal-error"
+    assert uasset_status_name(TEST_STATUS_INVALID_HIGH).to_str()? == "internal-error"
+}
+
+test "open_memory succeeds, rejects malformed input and releases handles" {
+    let bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let status: u32 = TEST_OUT_FLAG_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let result = uasset_package_open_memory(bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_STRICT, mut handle, mut status, mut message)
+    assert result == TEST_STATUS_OK
+    assert status == TEST_STATUS_OK
+    assert handle != 0
+    assert message[0] == 0
+    uasset_package_release(handle)
+    uasset_package_release(handle)
+    uasset_package_release(0)
+
+    let short: Vec<u8> = []
+    for _byte in 0..TEST_SHORT_SIZE {
+        short.push(0)
+    }
+    let short_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let short_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let short_message: [u8; 256] = [0; 256]
+    let short_result = uasset_package_open_memory(short.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut short_handle, mut short_status, mut short_message)
+    assert short_result == TEST_STATUS_MALFORMED_STRUCTURE
+    assert short_status == TEST_STATUS_MALFORMED_STRUCTURE
+    assert short_handle == TEST_OUT_LENGTH_SENTINEL
+    assert short_message[0] != 0
+
+    let bad_magic = bytes.clone()
+    bad_magic[0] = TEST_BAD_MAGIC_FIRST_BYTE
+    let bad_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let bad_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let bad_message: [u8; 256] = [0; 256]
+    let bad_result = uasset_package_open_memory(bad_magic.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut bad_handle, mut bad_status, mut bad_message)
+    assert bad_result == TEST_STATUS_UNSUPPORTED_CONTAINER
+    assert bad_status == TEST_STATUS_UNSUPPORTED_CONTAINER
+    assert bad_handle == TEST_OUT_LENGTH_SENTINEL
+    assert bad_message[0] != 0
+}
+
+test "metadata reports flags, versions and table counts; invalid handle fails" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    let open_result = uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message)
+    assert open_result == TEST_STATUS_OK
+    assert open_status == TEST_STATUS_OK
+    assert handle != 0
+    assert open_message[0] == 0
+    let flags: u32 = TEST_OUT_FLAG_SENTINEL
+    let effective_flags: u32 = TEST_OUT_FLAG_SENTINEL
+    let ue4: i32 = TEST_OUT_UE_SENTINEL
+    let ue5: i32 = TEST_OUT_UE_SENTINEL
+    let names: u32 = TEST_OUT_FLAG_SENTINEL
+    let imports: u32 = TEST_OUT_FLAG_SENTINEL
+    let exports: u32 = TEST_OUT_FLAG_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let result = uasset_package_get_metadata(handle, mut flags, mut effective_flags,
+        mut ue4, mut ue5, mut names, mut imports, mut exports, mut message)
+    assert result == TEST_STATUS_OK
+    assert message[0] == 0
+    assert flags == 0
+    assert effective_flags == 0
+    assert ue4 == TEST_UE4
+    assert ue5 == TEST_UE5
+    assert names == TEST_NAME_COUNT.to_u32()
+    assert imports == TEST_IMPORT_COUNT.to_u32()
+    assert exports == TEST_EXPORT_COUNT.to_u32()
+    uasset_package_release(handle)
+
+    let invalid_message: [u8; 256] = [0; 256]
+    let invalid_result = uasset_package_get_metadata(TEST_INVALID_HANDLE,
+        mut flags, mut effective_flags, mut ue4, mut ue5, mut names, mut imports,
+        mut exports, mut invalid_message)
+    assert invalid_result == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_message[0] != 0
+}
+
+test "find_name reports found, absent and ambiguous results" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let result: u8 = TEST_OUT_RESULT_SENTINEL
+    let index: u32 = TEST_OUT_FLAG_SENTINEL
+    let match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_find_name(handle, c"TV01", mut result, mut index,
+        mut match_count, mut message)
+    assert status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_FOUND
+    assert index == TEST_NAME_INDEX_TV01
+    assert match_count == 1
+    assert message[0] == 0
+
+    let absent_index: u32 = TEST_OUT_FLAG_SENTINEL
+    let absent_status = uasset_package_find_name(handle, c"Missing", mut result,
+        mut absent_index, mut match_count, mut message)
+    assert absent_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_ABSENT
+    assert absent_index == TEST_OUT_FLAG_SENTINEL
+    assert match_count == 0
+    uasset_package_release(handle)
+
+    let duplicate_bytes = fixture_package_bytes(true)?
+    let duplicate: u64 = 0
+    let duplicate_open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(duplicate_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut duplicate, mut open_status,
+        mut duplicate_open_message) == TEST_STATUS_OK
+    assert duplicate != 0
+    let duplicate_status = uasset_package_find_name(duplicate, c"TV01", mut result,
+        mut index, mut match_count, mut message)
+    assert duplicate_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_AMBIGUOUS
+    assert index == TEST_NAME_INDEX_TV01
+    assert match_count == 2
+    uasset_package_release(duplicate)
+}
+
+test "name_at writes NUL-terminated text and rejects out-of-range index" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_name_at(handle, TEST_NAME_INDEX_TV01, mut buffer,
+        mut out_length, mut message)
+    assert status == TEST_STATUS_OK
+    assert out_length == 4
+    assert buffer[0] == 'T'
+    assert buffer[1] == 'V'
+    assert buffer[2] == '0'
+    assert buffer[3] == '1'
+    assert buffer[4] == 0
+    assert message[0] == 0
+
+    let truncated: [u8; 3] = [0; 3]
+    let truncated_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let truncated_status = uasset_package_name_at(handle, TEST_NAME_INDEX_TV01,
+        mut truncated, mut truncated_length, mut message)
+    assert truncated_status == TEST_STATUS_OK
+    assert truncated_length == 4
+    assert truncated[0] == 'T'
+    assert truncated[1] == 'V'
+    assert truncated[2] == 0
+
+    let bad_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let bad_status = uasset_package_name_at(handle, TEST_NAME_DUPLICATE,
+        mut buffer, mut bad_length, mut message)
+    assert bad_status == TEST_STATUS_INVALID_ARGUMENT
+    assert bad_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+    uasset_package_release(handle)
+}
+
+test "write_memory reproduces the fixture bytes and rejects too-small buffers" {
+    let source = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(source.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let output: [u8; 1024] = [0; 1024]
+    let out_size: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_write_memory(handle, mut output, mut out_size, mut message)
+    assert status == TEST_STATUS_OK
+    assert out_size == source.len()
+    for position in 0..source.len() {
+        assert output[position] == source[position]
+    }
+    assert message[0] == 0
+
+    let small: [u8; 3] = [0; 3]
+    let small_size: u64 = TEST_OUT_LENGTH_SENTINEL
+    let small_status = uasset_package_write_memory(handle, mut small, mut small_size,
+        mut message)
+    assert small_status == TEST_STATUS_INVALID_ARGUMENT
+    assert small_size == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+    uasset_package_release(handle)
+}
+
+test "validate accepts the fixture and reports hash mismatch as failure" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_validate(handle, TEST_VERIFY_ON, mut message)
+    assert status == TEST_STATUS_OK
+    assert message[0] == 0
+    let lenient_status = uasset_package_validate(handle, TEST_VERIFY_OFF, mut message)
+    assert lenient_status == TEST_STATUS_OK
+    uasset_package_release(handle)
+
+    let corrupted = fixture_package_bytes(false)?
+    corrupted[TEST_SAVED_HASH_OFFSET] = corrupted[TEST_SAVED_HASH_OFFSET] ^
+        TEST_HASH_FLIP_MASK
+    let h: u64 = 0
+    let out_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let corrupt_open_message: [u8; 256] = [0; 256]
+    let open_result = uasset_package_open_memory(corrupted.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut h, mut out_status, mut corrupt_open_message)
+    assert open_result == TEST_STATUS_OK
+    let validate_message: [u8; 256] = [0; 256]
+    let validate_status = uasset_package_validate(h, TEST_VERIFY_ON, mut validate_message)
+    assert validate_status == TEST_STATUS_HASH_MISMATCH
+    assert validate_message[0] != 0
+    uasset_package_release(h)
+
+    let invalid_message: [u8; 256] = [0; 256]
+    assert uasset_package_validate(0, TEST_VERIFY_OFF, mut invalid_message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+}
+
+test "find_object_by_name and by_path report kind, index and absence" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let result: u8 = TEST_OUT_RESULT_SENTINEL
+    let kind: u8 = TEST_OUT_KIND_SENTINEL
+    let index: u64 = TEST_OUT_LENGTH_SENTINEL
+    let match_count: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_find_object_by_name(handle, c"TV01", mut result,
+        mut kind, mut index, mut match_count, mut message)
+    assert status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_FOUND
+    assert kind == TEST_OBJECT_KIND_EXPORT
+    assert index == 0
+    assert match_count == 1
+    assert message[0] == 0
+
+    let import_status = uasset_package_find_object_by_name(handle, c"Object",
+        mut result, mut kind, mut index, mut match_count, mut message)
+    assert import_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_FOUND
+    assert kind == TEST_OBJECT_KIND_IMPORT
+    assert index == 1
+    assert match_count == 1
+
+    let absent_status = uasset_package_find_object_by_name(handle, c"Missing",
+        mut result, mut kind, mut index, mut match_count, mut message)
+    assert absent_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_ABSENT
+    assert kind == TEST_OBJECT_KIND_IMPORT
+    assert index == 1
+    assert match_count == 0
+
+    let path_status = uasset_package_find_object_by_path(handle,
+        c"/Script/CoreUObject.Object", mut result, mut kind, mut index, mut match_count,
+        mut message)
+    assert path_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_FOUND
+    assert kind == TEST_OBJECT_KIND_IMPORT
+    assert index == 1
+    assert match_count == 1
+
+    let missing_path_status = uasset_package_find_object_by_path(handle, c"/Game/Missing",
+        mut result, mut kind, mut index, mut match_count, mut message)
+    assert missing_path_status == TEST_STATUS_OK
+    assert result == TEST_LOOKUP_ABSENT
+    assert match_count == 0
+
+    let invalid_message: [u8; 256] = [0; 256]
+    let invalid_status = uasset_package_find_object_by_path(0, c"/Game/Missing",
+        mut result, mut kind, mut index, mut match_count, mut invalid_message)
+    assert invalid_status == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_message[0] != 0
+    uasset_package_release(handle)
+}
+
+test "resolve_name, object and export paths write buffers and report failures" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let status = uasset_package_resolve_name(handle, TEST_NAME_INDEX_TV01,
+        TEST_NAME_NUMBER, mut buffer, mut out_length, mut message)
+    assert status == TEST_STATUS_OK
+    assert out_length == 6
+    assert buffer[0] == 'T'
+    assert buffer[1] == 'V'
+    assert buffer[2] == '0'
+    assert buffer[3] == '1'
+    assert buffer[4] == '_'
+    assert buffer[5] == '2'
+    assert buffer[6] == 0
+    assert message[0] == 0
+
+    let small: [u8; 3] = [9; 3]
+    let small_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let small_status = uasset_package_resolve_name(handle, TEST_NAME_INDEX_TV01,
+        TEST_NAME_NUMBER, mut small, mut small_length, mut message)
+    assert small_status == TEST_STATUS_INVALID_ARGUMENT
+    assert small_length == TEST_OUT_LENGTH_SENTINEL
+    assert small[0] == 9
+    assert message[0] != 0
+
+    let bad_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let bad_name_status = uasset_package_resolve_name(handle, TEST_NAME_DUPLICATE, 0,
+        mut buffer, mut bad_name_length, mut message)
+    assert bad_name_status == TEST_STATUS_MALFORMED_STRUCTURE
+    assert bad_name_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let object_status = uasset_package_resolve_object_path(handle,
+        TEST_EXPORT_CLASS_INDEX, mut buffer, mut out_length, mut message)
+    assert object_status == TEST_STATUS_OK
+    assert out_length == 26
+    assert buffer[0] == '/'
+    assert buffer[25] == 't'
+    assert buffer[26] == 0
+
+    let bad_object_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let bad_object_status = uasset_package_resolve_object_path(handle,
+        TEST_EXPORT_OUT_OF_RANGE, mut buffer, mut bad_object_length, mut message)
+    assert bad_object_status == TEST_STATUS_MALFORMED_STRUCTURE
+    assert bad_object_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let export_status = uasset_package_resolve_export_path(handle, 0,
+        mut buffer, mut out_length, mut message)
+    assert export_status == TEST_STATUS_OK
+    assert out_length == 25
+    assert buffer[0] == '/'
+    assert buffer[20] == '.'
+    assert buffer[21] == 'T'
+    assert buffer[22] == 'V'
+    assert buffer[23] == '0'
+    assert buffer[24] == '1'
+    assert buffer[25] == 0
+
+    let bad_export_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let bad_export_status = uasset_package_resolve_export_path(handle, 1,
+        mut buffer, mut bad_export_length, mut message)
+    assert bad_export_status == TEST_STATUS_INVALID_ARGUMENT
+    assert bad_export_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let invalid_message: [u8; 256] = [0; 256]
+    assert uasset_package_resolve_export_path(0, 0, mut buffer, mut out_length,
+        mut invalid_message) == TEST_STATUS_INVALID_ARGUMENT
+    uasset_package_release(handle)
+}
+
+test "read_dependencies returns projected names matching the dependencies module" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let read_status = uasset_package_read_dependencies(handle, mut snapshot, mut message)
+    assert read_status == TEST_STATUS_OK
+    assert snapshot != 0
+    assert snapshot != TEST_OUT_LENGTH_SENTINEL
+    assert message[0] == 0
+
+    let reopened = libuasset.package.open_package_bytes(fixture_bytes.view_of(),
+        libuasset.package.OpenOptions {
+            verify_saved_hash: false,
+            validation_mode: .Lenient,
+        })?
+    let dependency_set = libuasset.package.dependencies.collect_package_dependencies(reopened)?
+    let expected = libuasset.package.dependencies.project_package_dependencies(dependency_set)
+    assert expected.hard == [TEST_DEPENDENCY_FIRST_NAME]
+    assert expected.soft == []
+
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) ==
+        expected.hard.len().to_u32()
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT) ==
+        expected.soft.len().to_u32()
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) ==
+        TEST_DEPENDENCY_HARD_COUNT
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT) ==
+        TEST_DEPENDENCY_SOFT_COUNT
+
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let get_message: [u8; 256] = [0; 256]
+    let get_status = uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut out_length, mut get_message)
+    assert get_status == TEST_STATUS_OK
+    assert out_length == TEST_DEPENDENCY_FIRST_NAME.len()
+    assert out_length == expected.hard[TEST_DEPENDENCY_FIRST_INDEX.to_u64()].len()
+    for position in 0..TEST_DEPENDENCY_FIRST_NAME.len() {
+        assert buffer[position] == TEST_DEPENDENCY_FIRST_NAME.byte(position)
+    }
+    assert buffer[out_length] == 0
+    assert get_message[0] == 0
+    uasset_dependency_snapshot_release(snapshot)
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    uasset_package_release(handle)
+}
+
+test "snapshot accessors validate handle, category, index and buffer size" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_dependencies(handle, mut snapshot, mut read_message) ==
+        TEST_STATUS_OK
+    assert snapshot != 0
+
+    let invalid_read_message: [u8; 256] = [0; 256]
+    let invalid_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_package_read_dependencies(TEST_INVALID_HANDLE, mut invalid_snapshot,
+        mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert invalid_read_message[0] != 0
+    assert uasset_package_read_dependencies(0, mut invalid_snapshot,
+        mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+
+    assert uasset_dependency_snapshot_count(TEST_INVALID_HANDLE,
+        TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    assert uasset_dependency_snapshot_count(0, TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    assert uasset_dependency_snapshot_count(snapshot,
+        TEST_DEPENDENCY_INVALID_CATEGORY) == 0
+
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_dependency_snapshot_get(TEST_INVALID_HANDLE, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut out_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert out_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let bad_category_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_INVALID_CATEGORY,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut bad_category_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert bad_category_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let bad_index_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_HARD_COUNT, mut buffer, mut bad_index_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert bad_index_length == TEST_OUT_LENGTH_SENTINEL
+
+    let soft_index_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut soft_index_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert soft_index_length == TEST_OUT_LENGTH_SENTINEL
+
+    let small: [u8; 3] = [TEST_SMALL_DEPENDENCY_FILL; 3]
+    let small_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut small, mut small_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert small_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..TEST_SMALL_DEPENDENCY_BUFFER_SIZE {
+        assert small[position] == TEST_SMALL_DEPENDENCY_FILL
+    }
+    assert message[0] != 0
+
+    uasset_dependency_snapshot_release(snapshot)
+    uasset_dependency_snapshot_release(snapshot)
+    uasset_dependency_snapshot_release(0)
+    uasset_package_release(handle)
+}
+
+test "read_properties exposes snapshot count and property info" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert open_status == TEST_STATUS_OK
+    assert package_handle != 0
+
+    let snapshot_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+    assert snapshot_handle != 0
+    assert snapshot_handle != TEST_OUT_LENGTH_SENTINEL
+    assert read_message[0] == TEST_NUL_BYTE
+    assert uasset_property_snapshot_count(snapshot_handle) == PROPERTY_ENTRY_COUNT
+
+    let name_buffer: [u8; 64] = [0; 64]
+    let type_buffer: [u8; 64] = [0; 64]
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let out_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let info_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut info_message) == TEST_STATUS_OK
+    assert info_message[0] == TEST_NUL_BYTE
+    assert out_ordinal == PROPERTY_ORDINAL_FIRST_COUNT
+    assert out_array_index == PROPERTY_ARRAY_INDEX_ZERO
+    assert out_has_array_index == PROPERTY_HAS_INDEX_NO
+    assert name_length == PROPERTY_COUNT_TEXT.len()
+    assert type_length == PROPERTY_INT_TYPE_TEXT.len()
+    assert buffer_equals_text(name_buffer, PROPERTY_COUNT_TEXT)
+    assert buffer_equals_text(type_buffer, PROPERTY_INT_TYPE_TEXT)
+
+    let indexed_name_buffer: [u8; 64] = [0; 64]
+    let indexed_type_buffer: [u8; 64] = [0; 64]
+    let indexed_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let indexed_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let indexed_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let indexed_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let indexed_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_INDEXED_COUNT,
+        mut indexed_ordinal, mut indexed_array_index, mut indexed_has_array_index,
+        mut indexed_name_buffer, mut indexed_name_length, mut indexed_type_buffer,
+        mut indexed_type_length, mut info_message) == TEST_STATUS_OK
+    assert indexed_ordinal == PROPERTY_ORDINAL_INDEXED_COUNT
+    assert indexed_array_index == PROPERTY_ARRAY_INDEX_TWO
+    assert indexed_has_array_index == PROPERTY_HAS_INDEX_YES
+    assert indexed_name_length == PROPERTY_COUNT_TEXT.len()
+    assert indexed_type_length == PROPERTY_INT_TYPE_TEXT.len()
+    assert buffer_equals_text(indexed_name_buffer, PROPERTY_COUNT_TEXT)
+    assert buffer_equals_text(indexed_type_buffer, PROPERTY_INT_TYPE_TEXT)
+
+    let label_name_buffer: [u8; 64] = [0; 64]
+    let label_type_buffer: [u8; 64] = [0; 64]
+    let label_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let label_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let label_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let label_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let label_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_LABEL,
+        mut label_ordinal, mut label_array_index, mut label_has_array_index,
+        mut label_name_buffer, mut label_name_length, mut label_type_buffer,
+        mut label_type_length, mut info_message) == TEST_STATUS_OK
+    assert label_ordinal == PROPERTY_ORDINAL_LABEL
+    assert label_array_index == PROPERTY_ARRAY_INDEX_ZERO
+    assert label_has_array_index == PROPERTY_HAS_INDEX_NO
+    assert label_name_length == PROPERTY_LABEL_TEXT.len()
+    assert label_type_length == PROPERTY_STR_TYPE_TEXT.len()
+    assert buffer_equals_text(label_name_buffer, PROPERTY_LABEL_TEXT)
+    assert buffer_equals_text(label_type_buffer, PROPERTY_STR_TYPE_TEXT)
+
+    let invalid_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let invalid_read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(TEST_INVALID_HANDLE, PROPERTY_EXPORT_INDEX,
+        mut invalid_snapshot, mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert invalid_read_message[0] != TEST_NUL_BYTE
+    let out_of_range_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let range_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_OUT_OF_RANGE,
+        mut out_of_range_snapshot, mut range_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_of_range_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert range_message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    assert uasset_property_snapshot_count(snapshot_handle) == 0
+    uasset_package_release(package_handle)
+}
+
+test "property snapshot find reports found, absent, ambiguous and array index" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    let out_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut out_result, mut out_ordinal,
+        mut out_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_AMBIGUOUS
+    assert out_ordinal == PROPERTY_ORDINAL_FIRST_COUNT
+    assert out_match_count == PROPERTY_MATCH_COUNT_THREE
+    assert message[0] == TEST_NUL_BYTE
+
+    let indexed_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let indexed_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let indexed_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_YES,
+        PROPERTY_ARRAY_INDEX_TWO, mut indexed_result, mut indexed_ordinal,
+        mut indexed_match_count, mut message) == TEST_STATUS_OK
+    assert indexed_result == TEST_LOOKUP_FOUND
+    assert indexed_ordinal == PROPERTY_ORDINAL_INDEXED_COUNT
+    assert indexed_match_count == PROPERTY_MATCH_COUNT_ONE
+
+    let label_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let label_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let label_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Label", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut label_result, mut label_ordinal,
+        mut label_match_count, mut message) == TEST_STATUS_OK
+    assert label_result == TEST_LOOKUP_FOUND
+    assert label_ordinal == PROPERTY_ORDINAL_LABEL
+    assert label_match_count == PROPERTY_MATCH_COUNT_ONE
+
+    let missing_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let missing_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Missing", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut out_result, mut missing_ordinal,
+        mut missing_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_ABSENT
+    assert missing_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert missing_match_count == PROPERTY_MATCH_COUNT_NONE
+
+    let absent_index_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let absent_index_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_YES,
+        PROPERTY_ARRAY_INDEX_ABSENT, mut out_result, mut absent_index_ordinal,
+        mut absent_index_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_ABSENT
+    assert absent_index_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert absent_index_match_count == PROPERTY_MATCH_COUNT_NONE
+
+    let invalid_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let invalid_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let invalid_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    let invalid_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_find(TEST_INVALID_HANDLE, c"Count", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut invalid_result, mut invalid_ordinal,
+        mut invalid_match_count, mut invalid_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_result == TEST_OUT_RESULT_SENTINEL
+    assert invalid_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert invalid_match_count == TEST_OUT_FLAG_SENTINEL
+    assert invalid_message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_package_release(package_handle)
+}
+
+test "property snapshot accessors reject invalid handles, ordinals and small buffers atomically" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    assert uasset_property_snapshot_count(TEST_INVALID_HANDLE) == 0
+    assert uasset_property_snapshot_count(0) == 0
+
+    let name_buffer: [u8; 64] = [0; 64]
+    let type_buffer: [u8; 64] = [0; 64]
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let out_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(TEST_INVALID_HANDLE,
+        PROPERTY_ORDINAL_FIRST_COUNT, mut out_ordinal, mut out_array_index,
+        mut out_has_array_index, mut name_buffer, mut name_length, mut type_buffer,
+        mut type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert out_array_index == TEST_OUT_UE_SENTINEL
+    assert out_has_array_index == TEST_OUT_RESULT_SENTINEL
+    assert name_length == TEST_OUT_LENGTH_SENTINEL
+    assert type_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_OUT_OF_RANGE,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert name_length == TEST_OUT_LENGTH_SENTINEL
+    assert type_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    let small_name: [u8; 3] = [PROPERTY_BUFFER_FILL; 3]
+    let untouched_type: [u8; 64] = [PROPERTY_BUFFER_FILL; 64]
+    let small_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let small_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut small_name, mut small_name_length, mut untouched_type,
+        mut small_type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert small_name_length == TEST_OUT_LENGTH_SENTINEL
+    assert small_type_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..PROPERTY_SMALL_BUFFER_SIZE {
+        assert small_name[position] == PROPERTY_BUFFER_FILL
+        assert untouched_type[position] == PROPERTY_BUFFER_FILL
+    }
+    assert message[0] != TEST_NUL_BYTE
+
+    let untouched_name: [u8; 64] = [PROPERTY_BUFFER_FILL; 64]
+    let small_type: [u8; 3] = [PROPERTY_BUFFER_FILL; 3]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut untouched_name, mut small_name_length, mut small_type,
+        mut small_type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert small_name_length == TEST_OUT_LENGTH_SENTINEL
+    assert small_type_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..PROPERTY_SMALL_BUFFER_SIZE {
+        assert untouched_name[position] == PROPERTY_BUFFER_FILL
+        assert small_type[position] == PROPERTY_BUFFER_FILL
+    }
+    assert message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_property_snapshot_release(0)
+    assert uasset_property_snapshot_count(snapshot_handle) == 0
+
+    let released_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut released_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert released_message[0] != TEST_NUL_BYTE
+    uasset_package_release(package_handle)
+}

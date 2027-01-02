@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-level UWorldComposition Tiles decoding, mirroring
+// uasset_package_decode_world_composition_tiles in
+// src/api/advanced/world/c_api_world_composition.cpp.
+
+namespace libuasset.world.composition_package
+
+/// Canonical UWorldComposition class path and persisted Tiles field name.
+pub const WORLD_COMPOSITION_CLASS_PATH: str = "/Script/Engine.WorldComposition"
+pub const TILES_PROPERTY_NAME: str = "Tiles"
+pub const CURRENT_UE4_VERSION: i32 = libuasset.core.versioning.CURRENT_UE4
+pub const CURRENT_TILE_FLAGS: u32 =
+    libuasset.world.composition.TILE_FLAG_HAS_3D_POSITION |
+    libuasset.world.composition.TILE_FLAG_HAS_HIDE_AND_PARENT
+
+const ARRAY_PROPERTY_TYPE_NAME: str = "ArrayProperty"
+const SECTION: str = "world-composition"
+
+/// Decodes the persisted TArray<FWorldCompositionTile> from the unique
+/// UWorldComposition export without mutating the package.
+pub fn decode_world_composition_tiles(package: libuasset.package.Package)
+    -> Result<Vec<libuasset.world.composition.WorldCompositionTile>,
+    libuasset.core.error.Error> {
+    try {
+        if !package.summary.versions.ue4_at_least(CURRENT_UE4_VERSION) {
+            fail composition_error(.UnsupportedOperation,
+                "UWorldComposition Tiles requires the current UE4=522 tile layout; older tile sub-gates are unspecified")
+        }
+        let target_export: Option<u64> = .None
+        for export_index in 0..package.exports.len() {
+            let class_path = libuasset.world.property_access.export_class_path(package,
+                export_index)?
+            if class_path != WORLD_COMPOSITION_CLASS_PATH { continue }
+            if target_export.is_some() {
+                fail composition_error(.UnsupportedOperation,
+                    "Package contains multiple UWorldComposition exports; cannot choose one")
+            }
+            target_export = .Some(export_index)
+        }
+        let .Some(export_index) = target_export else {
+            fail composition_error(.UnsupportedOperation,
+                "Package has no UWorldComposition export")
+        }
+
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let found = false
+        let tiles_tag = libuasset.property.tags.PropertyTag {}
+        let ordinal: u64 = 0
+        while ordinal < accessor.parsed.properties.len() {
+            let tag = accessor.parsed.properties[ordinal]
+            ordinal += 1
+            if tag.terminator { break }
+            if tag.name_text != TILES_PROPERTY_NAME { continue }
+            if found {
+                fail composition_error(.MalformedProperty,
+                    "Package contains multiple top-level Tiles properties; cannot choose one")
+            }
+            found = true
+            tiles_tag = tag.clone()
+        }
+        if !found { return .Ok([]) }
+        if tiles_tag.root_type_name != ARRAY_PROPERTY_TYPE_NAME {
+            fail composition_error(.UnsupportedOperation,
+                "UWorldComposition Tiles property is not an ArrayProperty")
+        }
+        if !tiles_tag.has_value_bytes {
+            fail composition_error(.MalformedProperty,
+                "UWorldComposition Tiles property has no serialized value bytes")
+        }
+        let value_offset = accessor.stream_offset + tiles_tag.value_offset
+        if value_offset > accessor.payload.len() ||
+            tiles_tag.value_size > accessor.payload.len() - value_offset {
+            fail composition_error(.MalformedProperty,
+                "UWorldComposition Tiles value exceeds its export payload")
+        }
+        let value_bytes = accessor.payload[value_offset..value_offset + tiles_tag.value_size]
+        // shortcut: Package does not retain its open ParseLimits, default limits apply.
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let decoded = libuasset.world.composition.decode_tiles(package.byte_swapped, value_bytes,
+            CURRENT_TILE_FLAGS, limits)?
+        if decoded.consumed != value_bytes.len() {
+            fail composition_error(.MalformedProperty,
+                "UWorldComposition Tiles value has trailing bytes after the stored tile array")
+        }
+        .Ok(decoded.tiles)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn composition_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}

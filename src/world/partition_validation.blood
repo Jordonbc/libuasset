@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Pure World Partition gate-version and class-chain validation helpers
+// mirroring src/world/world_partition_validation.{h,cpp},
+// src/world/world_partition_descriptor.{h,cpp} gate validation and
+// src/world/world_partition_versions.h.
+
+namespace libuasset.world.partition_validation
+
+const SECTION: str = "world-partition-descriptor"
+
+/// Highest documented gate ordinals for World Partition custom-version streams.
+pub const FORTNITE_MAIN_LATEST: i32 = 273
+pub const FORTNITE_SEASON_LATEST: i32 = 15
+pub const UE5_RELEASE_LATEST: i32 = 68
+pub const UE5_MAIN_LATEST: i32 = 127
+pub const UE5_SPECIAL_PROJECT_LATEST: i32 = 9
+pub const FORTNITE_RELEASE_LATEST: i32 = 21
+pub const RELEASE_LATEST: i32 = 44
+pub const BLUEPRINTS_LATEST: i32 = 10
+pub const EDITOR_LATEST: i32 = 40
+pub const CORE_LATEST: i32 = 4
+pub const WORLD_SETTING_LATEST: i32 = 1
+
+/// GUID keys for the World Partition gate streams absent from core/versioning.
+pub const FORTNITE_SEASON_BRANCH_OBJECT_VERSION_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0x5B4C06B7,
+    b: 0x24634AF8,
+    c: 0x805BBF70,
+    d: 0xCDF5D0DD,
+}
+pub const FORTNITE_RELEASE_BRANCH_CUSTOM_OBJECT_VERSION_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0xE7086368,
+    b: 0x6B234C58,
+    c: 0x84391B70,
+    d: 0x16265E91,
+}
+pub const UE5_SPECIAL_PROJECT_STREAM_OBJECT_VERSION_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0x59DA5D52,
+    b: 0x12324948,
+    c: 0xB8785978,
+    d: 0x70B8E98B,
+}
+
+/// Maximum class-super chain hops before failing closed.
+pub const MAX_CLASS_CHAIN_DEPTH: u64 = 128
+
+/// Private stored World Partition gate-version values.
+pub struct WorldPartitionVersions {
+    pub fortnite_main: i32 = 0
+    pub fortnite_season: i32 = 0
+    pub ue5_release: i32 = 0
+    pub ue5_main: i32 = 0
+    pub ue5_special: i32 = 0
+    pub fortnite_release: i32 = 0
+    pub release: i32 = 0
+    pub editor: i32 = 0
+    pub blueprints: i32 = 0
+    pub core: i32 = 0
+    pub world_setting: i32 = 0
+    pub has_fortnite_main: bool = false
+    pub has_fortnite_season: bool = false
+    pub has_ue5_release: bool = false
+    pub has_ue5_main: bool = false
+    pub has_ue5_special: bool = false
+    pub has_fortnite_release: bool = false
+    pub has_release: bool = false
+    pub has_editor: bool = false
+    pub has_blueprints: bool = false
+    pub has_core: bool = false
+    pub has_world_setting: bool = false
+}
+
+/// Default all-absent gate versions matching the C++ default constructor.
+pub fn WorldPartitionVersions.new() -> WorldPartitionVersions {
+    WorldPartitionVersions {}
+}
+
+/// True when all four descriptor-required gate streams are present.
+pub fn has_descriptor_gate_streams(versions: WorldPartitionVersions) -> bool {
+    versions.has_fortnite_main && versions.has_fortnite_season &&
+        versions.has_ue5_release && versions.has_ue5_main
+}
+
+priv fn gate_error(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.UnsupportedVersion, message), SECTION)
+}
+
+/// One explicit gate stream descriptor used for ordered validation.
+struct GateStream {
+    name: str
+    present: bool
+    value: i32
+    descriptor_stream: bool
+    maximum: i32
+}
+
+/// Validates explicit World Partition gate streams before descriptor branching.
+///
+/// Negative present values are always rejected. When require_descriptor_streams
+/// is true, the four descriptor streams must be present and within their
+/// highest documented gate ordinals. Other present streams only need to be
+/// nonnegative because their supported maxima are not enumerated.
+pub fn validate_world_partition_gate_versions(versions: WorldPartitionVersions,
+                                              require_descriptor_streams: bool)
+    -> Result<(), libuasset.core.error.Error> {
+    let streams = Vec.new<GateStream>()
+    streams.push(GateStream {
+        name: "FFortniteMainBranchObjectVersion",
+        present: versions.has_fortnite_main,
+        value: versions.fortnite_main,
+        descriptor_stream: true,
+        maximum: FORTNITE_MAIN_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FFortniteSeasonBranchObjectVersion",
+        present: versions.has_fortnite_season,
+        value: versions.fortnite_season,
+        descriptor_stream: true,
+        maximum: FORTNITE_SEASON_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FUE5ReleaseStreamObjectVersion",
+        present: versions.has_ue5_release,
+        value: versions.ue5_release,
+        descriptor_stream: true,
+        maximum: UE5_RELEASE_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FUE5MainStreamObjectVersion",
+        present: versions.has_ue5_main,
+        value: versions.ue5_main,
+        descriptor_stream: true,
+        maximum: UE5_MAIN_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FUE5SpecialProjectStreamObjectVersion",
+        present: versions.has_ue5_special,
+        value: versions.ue5_special,
+        descriptor_stream: false,
+        maximum: UE5_SPECIAL_PROJECT_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FFortniteReleaseBranchCustomObjectVersion",
+        present: versions.has_fortnite_release,
+        value: versions.fortnite_release,
+        descriptor_stream: false,
+        maximum: FORTNITE_RELEASE_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FReleaseObjectVersion",
+        present: versions.has_release,
+        value: versions.release,
+        descriptor_stream: false,
+        maximum: RELEASE_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FEditorObjectVersion",
+        present: versions.has_editor,
+        value: versions.editor,
+        descriptor_stream: false,
+        maximum: EDITOR_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FBlueprintsObjectVersion",
+        present: versions.has_blueprints,
+        value: versions.blueprints,
+        descriptor_stream: false,
+        maximum: BLUEPRINTS_LATEST,
+    })
+    streams.push(GateStream {
+        name: "FCoreObjectVersion",
+        present: versions.has_core,
+        value: versions.core,
+        descriptor_stream: false,
+        maximum: CORE_LATEST,
+    })
+    streams.push(GateStream {
+        name: "WorldSettingVer",
+        present: versions.has_world_setting,
+        value: versions.world_setting,
+        descriptor_stream: false,
+        maximum: WORLD_SETTING_LATEST,
+    })
+    for stream in streams {
+        if !stream.present {
+            if require_descriptor_streams && stream.descriptor_stream {
+                return .Err(gate_error(
+                    "World Partition descriptor gate stream ${stream.name} is missing; refusing to guess an older descriptor branch without a stored gate value"))
+            }
+        } else if stream.value < 0 {
+            return .Err(gate_error(
+                "World Partition gate stream ${stream.name} has a negative stored value ${stream.value}"))
+        } else if stream.descriptor_stream && stream.value > stream.maximum {
+            return .Err(gate_error(
+                "World Partition gate stream ${stream.name} value ${stream.value} exceeds the highest documented gate ${stream.maximum}"))
+        }
+    }
+    .Ok(())
+}
+
+/// Walks a class reference chain with caller-supplied path and super resolvers.
+///
+/// Returns true when the chain contains base_path (ASCII case-folded) before
+/// reaching 0, a cycle, an unresolved path or MAX_CLASS_CHAIN_DEPTH hops.
+pub fn class_ref_is_or_derives(class_ref: i32, base_path: str,
+                               resolve_path: i32 -> Option<str>,
+                               next_super: i32 -> Option<i32>) -> bool {
+    let visited = Vec.new<i32>()
+    let current = class_ref
+    loop (depth: u64 = 0) {
+        if current == 0 || depth >= MAX_CLASS_CHAIN_DEPTH {
+            return false
+        }
+        if visited.contains(current) {
+            return false
+        }
+        visited.push(current)
+        let resolved = resolve_path(current)
+        if resolved is .Some(path) {
+            if libuasset.package.paths.ascii_equals_fold(path, base_path) {
+                return true
+            }
+        }
+        let super_ref = next_super(current)
+        if super_ref is .Some(next) {
+            current = next
+        } else {
+            return false
+        }
+        continue(depth + 1)
+    }
+}
+
+/// Walks an export class reference; out-of-range exports pass 0 for class_ref.
+pub fn export_class_is_or_derives(export_class_ref: i32, base_path: str,
+                                  resolve_path: i32 -> Option<str>,
+                                  next_super: i32 -> Option<i32>) -> bool {
+    if export_class_ref == 0 {
+        return false
+    }
+    class_ref_is_or_derives(export_class_ref, base_path, resolve_path, next_super)
+}

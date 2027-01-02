@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent layered validation report model and orchestration shell,
+// mirrored from include/libuasset/advanced/validation/validation_report.h,
+// src/validation/validation_report.{h,cpp} and
+// src/validation/semantic_validation_policy.{h,cpp}.
+
+namespace libuasset.validation.report
+
+/// Validation layer indices mirroring the C++ GStructuralLayer/GSemanticLayer/GCompatibilityLayer constants.
+pub const LAYER_INDEX_STRUCTURAL: u32 = 0
+pub const LAYER_INDEX_SEMANTIC_SCHEMA: u32 = 1
+pub const LAYER_INDEX_COMPATIBILITY_SCOPE: u32 = 2
+pub const LAYER_COUNT: u64 = 3
+
+/// Stored SavedHash digest width in bytes.
+pub const SAVED_HASH_SIZE: u64 = 20
+
+/// Sentinel max_diagnostics value meaning no truncation, matching the C++ report.
+pub const UNLIMITED_DIAGNOSTICS: u64 = 0
+
+/// Section names that place a diagnostic in semantic/schema scope.
+const SEMANTIC_SECTION_PROPERTY_VALUES: str = "property-values"
+const SEMANTIC_SECTION_PROPERTY_CONVERT: str = "property-convert"
+const SEMANTIC_SECTION_OBJECT_GRAPH: str = "object-graph"
+const SEMANTIC_SECTION_PACKAGE_METADATA: str = "package-metadata"
+const SEMANTIC_SECTION_ASSET_REGISTRY: str = "asset-registry"
+const SEMANTIC_SECTION_GATHERABLE_TEXT: str = "gatherable-text"
+const SEMANTIC_SECTION_SEARCHABLE_NAMES: str = "searchable-names"
+const SEMANTIC_SECTION_THUMBNAILS: str = "thumbnails"
+const SEMANTIC_SECTION_CONSISTENCY: str = "semantic-consistency"
+const SEMANTIC_SECTION_SOFT_DEPENDENCIES: str = "soft-dependencies"
+
+const SECTION_CUSTOM_VERSIONS: str = "custom-versions"
+const SECTION_SAVED_HASH: str = "saved-hash"
+const PATH_SAVED_HASH: str = "summary.SavedHash"
+const LIMIT_BLAKE3_MATCH: str = "blake3-20-match"
+const LIMIT_SAVED_HASH_COVERAGE: str = "coverage=[0,PayloadTocOffset)|[0,fileSize)"
+const LIMIT_STRICT_SEMANTIC: str = "strict-semantic"
+
+const MESSAGE_SAVED_HASH_MISMATCH: str =
+    "SavedHash mismatch: recomputed Blake3 digest does not match stored value"
+const MESSAGE_SAVED_HASH_INVALID: str =
+    "SavedHash coverage range or hash field is outside package bounds"
+
+const LAYER_NAME_STRUCTURAL: str = "structural"
+const LAYER_NAME_SEMANTIC_SCHEMA: str = "semantic-schema"
+const LAYER_NAME_COMPATIBILITY_SCOPE: str = "compatibility-scope"
+
+const MODE_NAME_LENIENT: str = "lenient"
+const MODE_NAME_STRICT: str = "strict"
+const MODE_NAME_SUPPRESS_WARNINGS: str = "suppress-warnings"
+
+const OUTCOME_NAME_PASS: str = "pass"
+const OUTCOME_NAME_WARNING: str = "warning"
+const OUTCOME_NAME_ERROR: str = "error"
+
+const SEVERITY_NAME_INFO: str = "info"
+const SEVERITY_NAME_WARNING: str = "warning"
+const SEVERITY_NAME_ERROR: str = "error"
+
+/// Semantic validation policy matching uasset_validation_mode.
+@derive(Copy, Eq, Show)
+pub enum ValidationMode {
+    Lenient
+    Strict
+    SuppressWarnings
+}
+
+/// Finding severity matching uasset_severity.
+@derive(Copy, Eq, Show)
+pub enum Severity {
+    Info
+    Warning
+    Error
+}
+
+/// Validation layer matching uasset_validation_layer.
+@derive(Copy, Eq, Show)
+pub enum ValidationLayer {
+    Structural
+    SemanticSchema
+    CompatibilityScope
+}
+
+/// Aggregate outcome of one validation layer matching uasset_validation_outcome.
+@derive(Copy, Eq, Show)
+pub enum ValidationOutcome {
+    Pass
+    Warning
+    Error
+}
+
+/// Independent SavedHash verification outcome matching uasset_saved_hash_state.
+@derive(Copy, Eq, Show)
+pub enum SavedHashState {
+    Absent
+    Unverified
+    Verified
+    Mismatch
+    Invalid
+    Unsupported
+}
+
+/// Summary of SavedHash field location, coverage and verification result.
+@derive(Eq)
+pub struct SavedHashInfo {
+    pub state: SavedHashState = .Absent
+    pub field_offset: u64 = 0
+    pub coverage_offset: u64 = 0
+    pub coverage_size: u64 = 0
+    pub stored_hash: [u8; 20] = [0; 20]
+    pub computed_hash: [u8; 20] = [0; 20]
+}
+
+pub fn SavedHashInfo.new() -> SavedHashInfo {
+    SavedHashInfo {}
+}
+
+/// One layered validation finding.
+@derive(Eq)
+pub struct ValidationEntry {
+    pub layer: ValidationLayer = .Structural
+    pub severity: Severity = .Info
+    pub category: libuasset.core.error.ErrorCode = .MalformedStructure
+    pub message: str = ""
+    pub section: str = ""
+    pub offset: u64 = 0
+    pub has_offset: bool = false
+    pub path: str = ""
+    pub limit: str = ""
+    pub no_output: bool = false
+}
+
+pub fn ValidationEntry.new(layer: ValidationLayer, severity: Severity,
+    category: libuasset.core.error.ErrorCode, message: str) -> ValidationEntry {
+    ValidationEntry {
+        layer,
+        severity,
+        category,
+        message: message.clone(),
+        section: "",
+        offset: 0,
+        has_offset: false,
+        path: "",
+        limit: "",
+        no_output: false,
+    }
+}
+
+/// Returns a copy of the entry with a logical section attached.
+pub fn ValidationEntry.with_section(entry: ValidationEntry, section: str) -> ValidationEntry {
+    let updated = entry.clone()
+    updated.section = section.clone()
+    updated
+}
+
+/// Returns a copy of the entry with a byte offset attached.
+pub fn ValidationEntry.with_offset(entry: ValidationEntry, offset: u64) -> ValidationEntry {
+    let updated = entry.clone()
+    updated.offset = offset
+    updated.has_offset = true
+    updated
+}
+
+/// Returns a copy of the entry with a path and limit description attached.
+pub fn ValidationEntry.with_context(entry: ValidationEntry, path: str, limit: str)
+    -> ValidationEntry {
+    let updated = entry.clone()
+    updated.path = path.clone()
+    updated.limit = limit.clone()
+    updated
+}
+
+/// Summary of findings and execution status for one validation layer.
+@derive(Eq)
+pub struct ValidationLayerInfo {
+    pub layer: ValidationLayer = .Structural
+    pub name: str = ""
+    pub outcome: ValidationOutcome = .Pass
+    pub finding_count: u64 = 0
+    pub warning_count: u64 = 0
+    pub error_count: u64 = 0
+    pub executed: bool = false
+}
+
+pub fn ValidationLayerInfo.is_skipped(info: ValidationLayerInfo) -> bool {
+    !info.executed
+}
+
+/// Options controlling optional validation report checks.
+///
+/// Defaults mirror the C++ ValidationReportOptions: lenient mode, SavedHash
+/// verification disabled, unresolved external soft dependencies kept, and no
+/// diagnostic cap.
+@derive(Eq)
+pub struct ReportOptions {
+    pub mode: ValidationMode = .Lenient
+    pub verify_saved_hash: bool = false
+    pub suppress_unresolved_external_soft_dependencies: bool = false
+    pub max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
+}
+
+pub fn ReportOptions.new() -> ReportOptions {
+    ReportOptions {}
+}
+
+/// Complete layered validation report.
+@derive(Eq)
+pub struct ValidationReport {
+    pub mode: ValidationMode = .Lenient
+    pub entries: Vec<ValidationEntry> = []
+    pub layer_infos: Vec<ValidationLayerInfo> = []
+    pub saved_hash: SavedHashInfo = SavedHashInfo {}
+    pub max_diagnostics: u64 = UNLIMITED_DIAGNOSTICS
+    pub overflow_count: u64 = 0
+}
+
+/// Builds an empty report with pass-outcome layer summaries for all layers.
+pub fn ValidationReport.new(mode: ValidationMode) -> ValidationReport {
+    ValidationReport {
+        mode,
+        entries: [],
+        layer_infos: [
+            ValidationLayerInfo {
+                layer: .Structural,
+                name: LAYER_NAME_STRUCTURAL,
+                outcome: .Pass,
+                finding_count: 0,
+                warning_count: 0,
+                error_count: 0,
+                executed: false,
+            },
+            ValidationLayerInfo {
+                layer: .SemanticSchema,
+                name: LAYER_NAME_SEMANTIC_SCHEMA,
+                outcome: .Pass,
+                finding_count: 0,
+                warning_count: 0,
+                error_count: 0,
+                executed: false,
+            },
+            ValidationLayerInfo {
+                layer: .CompatibilityScope,
+                name: LAYER_NAME_COMPATIBILITY_SCOPE,
+                outcome: .Pass,
+                finding_count: 0,
+                warning_count: 0,
+                error_count: 0,
+                executed: false,
+            },
+        ],
+        saved_hash: SavedHashInfo {},
+        max_diagnostics: UNLIMITED_DIAGNOSTICS,
+        overflow_count: 0,
+    }
+}
+
+/// Builds an empty report using report options.
+pub fn ValidationReport.new_with_options(options: ReportOptions) -> ValidationReport {
+    let report = ValidationReport.new(options.mode)
+    report.max_diagnostics = options.max_diagnostics
+    report
+}
+
+pub fn layer_index(layer: ValidationLayer) -> u32 {
+    match layer {
+        .Structural => LAYER_INDEX_STRUCTURAL
+        .SemanticSchema => LAYER_INDEX_SEMANTIC_SCHEMA
+        .CompatibilityScope => LAYER_INDEX_COMPATIBILITY_SCOPE
+    }
+}
+
+pub fn layer_name(layer: ValidationLayer) -> str {
+    match layer {
+        .Structural => LAYER_NAME_STRUCTURAL
+        .SemanticSchema => LAYER_NAME_SEMANTIC_SCHEMA
+        .CompatibilityScope => LAYER_NAME_COMPATIBILITY_SCOPE
+    }
+}
+
+pub fn mode_name(mode: ValidationMode) -> str {
+    match mode {
+        .Lenient => MODE_NAME_LENIENT
+        .Strict => MODE_NAME_STRICT
+        .SuppressWarnings => MODE_NAME_SUPPRESS_WARNINGS
+    }
+}
+
+pub fn severity_name(severity: Severity) -> str {
+    match severity {
+        .Info => SEVERITY_NAME_INFO
+        .Warning => SEVERITY_NAME_WARNING
+        .Error => SEVERITY_NAME_ERROR
+    }
+}
+
+pub fn outcome_name(outcome: ValidationOutcome) -> str {
+    match outcome {
+        .Pass => OUTCOME_NAME_PASS
+        .Warning => OUTCOME_NAME_WARNING
+        .Error => OUTCOME_NAME_ERROR
+    }
+}
+
+/// Reports whether a diagnostic section belongs to semantic/schema scope.
+pub fn is_semantic_section(section: str) -> bool {
+    section == SEMANTIC_SECTION_PROPERTY_VALUES ||
+        section == SEMANTIC_SECTION_PROPERTY_CONVERT ||
+        section == SEMANTIC_SECTION_OBJECT_GRAPH ||
+        section == SEMANTIC_SECTION_PACKAGE_METADATA ||
+        section == SEMANTIC_SECTION_ASSET_REGISTRY ||
+        section == SEMANTIC_SECTION_GATHERABLE_TEXT ||
+        section == SEMANTIC_SECTION_SEARCHABLE_NAMES ||
+        section == SEMANTIC_SECTION_THUMBNAILS ||
+        section == SEMANTIC_SECTION_CONSISTENCY ||
+        section == SEMANTIC_SECTION_SOFT_DEPENDENCIES
+}
+
+/// Reports whether an error category classifies as compatibility/scope.
+pub fn is_compatibility_category(category: libuasset.core.error.ErrorCode) -> bool {
+    match category {
+        .UnsupportedVersion => true
+        .UnsupportedCooked => true
+        .UnsupportedSegment => true
+        .UnsupportedUnversioned => true
+        .UnsupportedContainer => true
+        .UnsupportedTextFormat => true
+        .UnsupportedCompression => true
+        .UnsupportedOperation => true
+        _ => false
+    }
+}
+
+/// Classifies a diagnostic by category and section the way C++ classify_diagnostic does.
+pub fn classify_layer(category: libuasset.core.error.ErrorCode, section: str)
+    -> ValidationLayer {
+    if is_compatibility_category(category) || section == SECTION_CUSTOM_VERSIONS {
+        .CompatibilityScope
+    } else if is_semantic_section(section) {
+        .SemanticSchema
+    } else {
+        .Structural
+    }
+}
+
+/// Converts a semantic warning into its strict-mode error form.
+pub fn escalate_semantic_entry(entry: ValidationEntry) -> ValidationEntry {
+    let escalated = entry.clone()
+    escalated.severity = .Error
+    escalated.no_output = true
+    if escalated.limit.len() == 0 {
+        escalated.limit = LIMIT_STRICT_SEMANTIC
+    }
+    if escalated.path.len() == 0 {
+        escalated.path = escalated.section.clone()
+    }
+    escalated
+}
+
+/// Applies the shared semantic validation policy to one entry.
+///
+/// Strict mode escalates semantic warnings to errors, suppress mode drops
+/// them, and structural/compatibility entries and non-warnings pass unchanged.
+pub fn apply_policy(entry: ValidationEntry, mode: ValidationMode)
+    -> Option<ValidationEntry> {
+    let is_semantic_warning = entry.severity == .Warning && is_semantic_section(entry.section)
+    if !is_semantic_warning {
+        return .Some(entry.clone())
+    }
+    match mode {
+        .SuppressWarnings => .None
+        .Strict => .Some(escalate_semantic_entry(entry))
+        .Lenient => .Some(entry.clone())
+    }
+}
+
+priv fn find_layer_info_index(layer: ValidationLayer) -> u64 {
+    layer_index(layer).to_u64()
+}
+
+priv fn refresh_layer_info(mut report: ValidationReport, layer: ValidationLayer) {
+    let info_index = find_layer_info_index(layer)
+    let finding_count: u64 = 0
+    let warning_count: u64 = 0
+    let error_count: u64 = 0
+    for entry in report.entries {
+        if entry.layer != layer {
+            continue
+        }
+        finding_count += 1
+        if entry.severity == .Warning {
+            warning_count += 1
+        } else if entry.severity == .Error {
+            error_count += 1
+        }
+    }
+    let info = report.layer_infos[info_index].clone()
+    info.finding_count = finding_count
+    info.warning_count = warning_count
+    info.error_count = error_count
+    info.outcome = if error_count > 0 { .Error } else if warning_count > 0 { .Warning } else { .Pass }
+    report.layer_infos[info_index] = info
+}
+
+/// Appends an already-classified entry directly, enforcing max_diagnostics.
+pub fn ValidationReport.add_entry(mut report: ValidationReport, move entry: ValidationEntry) {
+    if report.max_diagnostics != UNLIMITED_DIAGNOSTICS &&
+        report.entries.len() >= report.max_diagnostics {
+        report.overflow_count += 1
+        return
+    }
+    let layer = entry.layer
+    report.entries.push(move entry)
+    refresh_layer_info(mut report, layer)
+}
+
+/// Applies the report mode policy, classifies the entry layer and appends it.
+pub fn ValidationReport.add_diagnostic(mut report: ValidationReport,
+    move entry: ValidationEntry) {
+    match apply_policy(entry, report.mode) {
+        .None => {}
+        .Some(adjusted) => {
+            adjusted.layer = classify_layer(adjusted.category, adjusted.section)
+            report.add_entry(move adjusted)
+        }
+    }
+}
+
+/// Records whether a validation layer was executed or skipped.
+pub fn ValidationReport.record_layer_result(mut report: ValidationReport,
+    layer: ValidationLayer, executed: bool) {
+    let info_index = find_layer_info_index(layer)
+    let info = report.layer_infos[info_index].clone()
+    info.executed = executed
+    report.layer_infos[info_index] = info
+}
+
+/// Marks all layers skipped.
+pub fn ValidationReport.reset_layer_results(mut report: ValidationReport) {
+    for layer in [ValidationLayer.Structural, ValidationLayer.SemanticSchema,
+        ValidationLayer.CompatibilityScope] {
+        report.record_layer_result(layer, false)
+    }
+}
+
+/// Appends another report's entries and layer execution state.
+pub fn ValidationReport.merge(mut report: ValidationReport, other: ValidationReport) {
+    for entry in other.entries {
+        report.add_entry(entry.clone())
+    }
+    for info in other.layer_infos {
+        if info.executed {
+            report.record_layer_result(info.layer, true)
+        }
+    }
+}
+
+/// Copies aggregate status for one validation layer.
+pub fn ValidationReport.layer_info(report: ValidationReport, layer: ValidationLayer)
+    -> ValidationLayerInfo {
+    report.layer_infos[layer_index(layer).to_u64()].clone()
+}
+
+/// Borrows layer summaries for all layers.
+pub fn ValidationReport.layer_infos(report: ValidationReport) -> [ValidationLayerInfo] {
+    report.layer_infos.view_of()
+}
+
+pub fn ValidationReport.count(report: ValidationReport) -> u64 {
+    report.entries.len()
+}
+
+pub fn ValidationReport.info_count(report: ValidationReport) -> u64 {
+    let count: u64 = 0
+    for entry in report.entries {
+        if entry.severity == .Info {
+            count += 1
+        }
+    }
+    count
+}
+
+pub fn ValidationReport.warning_count(report: ValidationReport) -> u64 {
+    let count: u64 = 0
+    for entry in report.entries {
+        if entry.severity == .Warning {
+            count += 1
+        }
+    }
+    count
+}
+
+pub fn ValidationReport.error_count(report: ValidationReport) -> u64 {
+    let count: u64 = 0
+    for entry in report.entries {
+        if entry.severity == .Error {
+            count += 1
+        }
+    }
+    count
+}
+
+pub fn ValidationReport.has_warnings(report: ValidationReport) -> bool {
+    report.warning_count() > 0
+}
+
+pub fn ValidationReport.has_errors(report: ValidationReport) -> bool {
+    report.error_count() > 0
+}
+
+/// Removes all entries and resets counts while keeping mode, options and
+/// layer execution flags.
+pub fn ValidationReport.clear(mut report: ValidationReport) {
+    report.entries.clear()
+    report.overflow_count = 0
+    for info in mut report.layer_infos {
+        info.finding_count = 0
+        info.warning_count = 0
+        info.error_count = 0
+        info.outcome = .Pass
+    }
+}
+
+/// Renders a one-line human-readable report summary.
+pub fn ValidationReport.render_summary(report: ValidationReport) -> str {
+    let summary = "mode="
+    summary.push(mode_name(report.mode))
+    summary.push(" findings=")
+    std.text.push_u64(mut summary, report.count())
+    summary.push(" warnings=")
+    std.text.push_u64(mut summary, report.warning_count())
+    summary.push(" errors=")
+    std.text.push_u64(mut summary, report.error_count())
+    summary.push(" overflow=")
+    std.text.push_u64(mut summary, report.overflow_count)
+    for info in report.layer_infos {
+        summary.push(" ")
+        summary.push(info.name)
+        summary.push(":")
+        if info.executed { summary.push(outcome_name(info.outcome)) } else { summary.push("skipped") }
+        summary.push("/")
+        std.text.push_u64(mut summary, info.finding_count)
+    }
+    summary
+}
+
+/// Adds structural SavedHash findings and records the verification result.
+pub fn apply_saved_hash_result(mut report: ValidationReport, saved_hash: SavedHashInfo) {
+    report.saved_hash = saved_hash.clone()
+    if saved_hash.state == .Mismatch {
+        let finding = ValidationEntry.new(.Structural, .Error, .HashMismatch,
+            MESSAGE_SAVED_HASH_MISMATCH)
+            .with_section(SECTION_SAVED_HASH)
+            .with_offset(saved_hash.field_offset)
+            .with_context(PATH_SAVED_HASH, LIMIT_BLAKE3_MATCH)
+        finding.no_output = true
+        report.add_entry(finding)
+    } else if saved_hash.state == .Invalid {
+        let finding = ValidationEntry.new(.Structural, .Error, .MalformedStructure,
+            MESSAGE_SAVED_HASH_INVALID)
+            .with_section(SECTION_SAVED_HASH)
+            .with_offset(saved_hash.field_offset)
+            .with_context(PATH_SAVED_HASH, LIMIT_SAVED_HASH_COVERAGE)
+        finding.no_output = true
+        report.add_entry(finding)
+    }
+}
+
+/// Orchestration shell: builds a report from already-computed diagnostics.
+///
+/// Callers supply classified-or-classifiable entries (typically structural
+/// findings) and a SavedHash summary. No Package type is involved so package
+/// lanes can pass their extracted findings once available. Diagnostics are
+/// mode-adjusted and layer-classified. The structural layer is marked executed;
+/// other layers are marked executed only when a supplied diagnostic lands in
+/// them.
+pub fn build_report(options: ReportOptions, diagnostics: [ValidationEntry],
+    saved_hash: SavedHashInfo) -> ValidationReport {
+    let report = ValidationReport.new_with_options(options)
+    report.record_layer_result(.Structural, true)
+    for entry in diagnostics {
+        report.add_diagnostic(entry.clone())
+    }
+    apply_saved_hash_result(mut report, saved_hash)
+    report
+}

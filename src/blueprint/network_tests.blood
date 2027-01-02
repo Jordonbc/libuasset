@@ -1,0 +1,825 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.network
+
+const TEST_UE4: i32 = 522
+const TEST_UE5: i32 = 1018
+const TEST_LEGACY: i32 = -9
+const TEST_LEGACY_UE3: i32 = 864
+const TEST_LICENSEE: i32 = 0
+const TEST_CUSTOM_CORE_VERSION: i32 = 4
+const PRELOAD_ABSENT: i32 = -1
+const PAYLOAD_TOC_ABSENT: i64 = -1
+const DATA_RESOURCE_ABSENT: i32 = -1
+const PACKAGE_NAME: str = "/Game/BlueprintNetworkFixture"
+const EMPTY_REF: i32 = 0
+const NAME_HASH: u16 = 0
+const ROOT_CONTROL_EMPTY: u8 = 0
+const NO_FLAGS: u8 = 0
+const FLAG_BINARY: u8 = libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE
+const CDO_OBJECT_FLAG: u32 = 0x00000010
+const NO_EXPORT_DEPENDENCY: i32 = -1
+const TYPE_TREE_NO_CHILDREN: i32 = 0
+const TYPE_TREE_ONE_CHILD: i32 = 1
+const TEST_BLUEPRINTS_VERSION: i32 = libuasset.blueprint.format.ADVANCED_CONTAINER_SUPPORT
+const TEST_FRAMEWORK_VERSION: i32 = libuasset.blueprint.format.PINS_STORE_FNAME
+const TEST_RELEASE_VERSION: i32 = libuasset.blueprint.format.PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG
+const TEST_UE5_MAIN: i32 = libuasset.blueprint.format.EDGRAPH_PIN_SOURCE_INDEX
+const TEST_UE5_RELEASE: i32 =
+    libuasset.blueprint.format.SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION
+const PRE_OPTIMIZED_BLUEPRINTS_VERSION: i32 = libuasset.blueprint.format.EDGRAPH_PIN_OPTIMIZED - 1
+const EXPECTED_EXPORT_ONE: i32 = 1
+const EXPECTED_EXPORT_TWO: i32 = 2
+const EXPECTED_EXPORT_THREE: i32 = 3
+const EXPECTED_EXPORT_ZERO: u64 = 0
+const EXPECTED_EXPORT_TWO_INDEX: u64 = 2
+const EXPECTED_EXPORT_THREE_INDEX: u64 = 3
+const MISSING_EXPORT_INDEX: u64 = 9
+
+const NODE_A_PIN_GUID_A: u32 = 0xA1
+const NODE_A_PIN_GUID_B: u32 = 0xA2
+const NODE_A_PIN_GUID_C: u32 = 0xA3
+const NODE_A_PIN_GUID_D: u32 = 0xA4
+const NODE_B_PIN_GUID_A: u32 = 0xB1
+const NODE_B_PIN_GUID_B: u32 = 0xB2
+const NODE_B_PIN_GUID_C: u32 = 0xB3
+const NODE_B_PIN_GUID_D: u32 = 0xB4
+const MISSING_PIN_GUID_A: u32 = 0xC1
+const MISSING_PIN_GUID_B: u32 = 0xC2
+const MISSING_PIN_GUID_C: u32 = 0xC3
+const MISSING_PIN_GUID_D: u32 = 0xC4
+const DUPLICATE_PIN_GUID_A: u32 = 0x61
+const DUPLICATE_PIN_GUID_B: u32 = 0x62
+const DUPLICATE_PIN_GUID_C: u32 = 0x63
+const DUPLICATE_PIN_GUID_D: u32 = 0x64
+const NODE_GUID_A: u32 = 0x11
+const NODE_GUID_B: u32 = 0x22
+const NODE_GUID_WORD_B: u32 = 0xAD
+const NODE_GUID_WORD_C: u32 = 0xBE
+const NODE_GUID_WORD_D: u32 = 0xEF
+const PERSISTENT_GUID_A: u32 = 0x91
+const PERSISTENT_GUID_B: u32 = 0x92
+const PERSISTENT_GUID_C: u32 = 0x93
+const PERSISTENT_GUID_D: u32 = 0x94
+const PIN_FLAGS: u32 = 0xA5
+const MEMBER_GUID_A: u32 = 1
+const MEMBER_GUID_B: u32 = 2
+const MEMBER_GUID_C: u32 = 3
+const MEMBER_GUID_D: u32 = 4
+const SAMPLE_SOURCE_INDEX: i32 = 5
+
+const NAME_NONE: u32 = 0
+const NAME_CORE: u32 = 1
+const NAME_ENGINE: u32 = 2
+const NAME_PACKAGE: u32 = 3
+const NAME_CLASS: u32 = 4
+const NAME_ED_GRAPH: u32 = 5
+const NAME_ED_GRAPH_NODE: u32 = 6
+const NAME_ED_GRAPH_SCHEMA: u32 = 7
+const NAME_GRAPH_ASSET: u32 = 8
+const NAME_NODE_A: u32 = 9
+const NAME_NODE_B: u32 = 10
+const NAME_NODE_C: u32 = 11
+const NAME_NODES: u32 = 12
+const NAME_NODE_GUID: u32 = 13
+const NAME_STRUCT_PROPERTY: u32 = 14
+const NAME_GUID: u32 = 15
+const NAME_OBJECT_PROPERTY: u32 = 16
+const NAME_ARRAY_PROPERTY: u32 = 17
+const NAME_INT_PROPERTY: u32 = 18
+const NAME_PIN_CATEGORY: u32 = 19
+const NAME_PIN_SUB_CATEGORY: u32 = 20
+const NAME_SUB_CATEGORY: u32 = 21
+const NAME_EXEC: u32 = 22
+const NAME_MEMBER_NAME: u32 = 23
+
+const IMPORT_TOP_NONE: i32 = -1
+const IMPORT_TOP_ENGINE: i32 = -2
+const CLASS_ED_GRAPH_REF: i32 = -3
+const CLASS_ED_GRAPH_NODE_REF: i32 = -4
+const CLASS_ED_GRAPH_SCHEMA_REF: i32 = -5
+
+const MODE_ABSENT: i32 = 0
+const MODE_PRESENT: i32 = 1
+const COUNT_NONE: u64 = 0
+const COUNT_ONE: u64 = 1
+const COUNT_TWO: u64 = 2
+const COUNT_THREE: u64 = 3
+const UNRESOLVED_LINKS_ONE: u32 = 1
+const UNRESOLVED_LINKS_TWO: u32 = 2
+const PIN_INDEX_ZERO: u64 = 0
+const PIN_INDEX_ONE: u64 = 1
+const PIN_INDEX_TWO: u64 = 2
+const LINK_INDEX_ZERO: u64 = 0
+const LINK_INDEX_ONE: u64 = 1
+const LINK_INDEX_TWO: u64 = 2
+
+priv struct ExportSpec {
+    pub class_index: i32 = 0
+    pub object_name: u32 = 0
+    pub payload: Vec<u8> = []
+    pub script_end: u64 = 0
+    pub object_flags: u32 = 0
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: NAME_HASH, case_hash: NAME_HASH }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("EdGraph"))
+    entries.push(name_entry("EdGraphNode"))
+    entries.push(name_entry("EdGraphSchema"))
+    entries.push(name_entry("GraphAsset"))
+    entries.push(name_entry("NodeA"))
+    entries.push(name_entry("NodeB"))
+    entries.push(name_entry("NodeC"))
+    entries.push(name_entry("Nodes"))
+    entries.push(name_entry("NodeGuid"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("Guid"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("PinCategory"))
+    entries.push(name_entry("PinSubCategory"))
+    entries.push(name_entry("SubCategory"))
+    entries.push(name_entry("exec"))
+    entries.push(name_entry("MemberName"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_CORE), package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_ENGINE), package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: IMPORT_TOP_ENGINE, object_name: name_ref(NAME_ED_GRAPH),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: IMPORT_TOP_ENGINE, object_name: name_ref(NAME_ED_GRAPH_NODE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: IMPORT_TOP_ENGINE, object_name: name_ref(NAME_ED_GRAPH_SCHEMA),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries
+}
+
+priv fn test_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4: TEST_UE4,
+        blueprints_object_version: TEST_BLUEPRINTS_VERSION,
+        framework_object_version: TEST_FRAMEWORK_VERSION,
+        release_object_version: TEST_RELEASE_VERSION,
+        ue5_main_stream_version: TEST_UE5_MAIN,
+        ue5_release_stream_version: TEST_UE5_RELEASE,
+        has_editor_only_data: true,
+    }
+}
+
+priv fn write_typed_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    type_names: [u32], type_counts: [i32], flags: u8, value: [u8]) {
+    writer.write_fname(name_ref(property_name))
+    for position in 0..type_names.len() {
+        writer.write_fname(name_ref(type_names[position]))
+        writer.write_i32(type_counts[position])
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value)
+}
+
+priv fn write_scalar_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    type_name: u32, flags: u8, value: [u8]) {
+    let type_names: Vec<u32> = [type_name]
+    let type_counts: Vec<i32> = [TYPE_TREE_NO_CHILDREN]
+    write_typed_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        flags, value)
+}
+
+priv fn write_guid_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    guid: libuasset.format.binary.Guid) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_guid(guid)
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_STRUCT_PROPERTY, NAME_GUID]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_typed_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        FLAG_BINARY, value.view_of())
+}
+
+priv fn write_object_array_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    refs: [i32]) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(refs.len().to_i32())
+    for package_ref in refs {
+        value_writer.write_i32(package_ref)
+    }
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_ARRAY_PROPERTY, NAME_OBJECT_PROPERTY]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_typed_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        NO_FLAGS, value.view_of())
+}
+
+priv fn write_non_object_array_tag(mut writer: libuasset.format.binary.Writer,
+    property_name: u32) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(0)
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_ARRAY_PROPERTY, NAME_INT_PROPERTY]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_typed_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        NO_FLAGS, value.view_of())
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+priv fn write_lazy_marker(mut writer: libuasset.format.binary.Writer) {
+    writer.write_u32(0)
+}
+
+/// Writes the graph payload, returning payload and script-end offset.
+priv fn graph_payload(node_refs: [i32], mode: i32, wrong_type: bool)
+    -> (Vec<u8>, u64) {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    if mode != MODE_ABSENT {
+        if wrong_type {
+            write_non_object_array_tag(mut writer, NAME_NODES)
+        } else {
+            write_object_array_tag(mut writer, NAME_NODES, node_refs)
+        }
+    }
+    write_terminator(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer)
+    (writer.take_bytes().into_vec(), script_end)
+}
+
+priv fn sample_guid(a: u32, b: u32, c: u32, d: u32) -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid { a, b, c, d }
+}
+
+priv fn pin_ref(owning_node: i32, guid: libuasset.format.binary.Guid)
+    -> libuasset.blueprint.pins.PinRef {
+    libuasset.blueprint.pins.PinRef.record(owning_node, guid)
+}
+
+priv fn sample_pin(owning_node: i32, pin_guid: libuasset.format.binary.Guid,
+    move linked_to: Vec<libuasset.blueprint.pins.PinRef>,
+    move sub_pins: Vec<libuasset.blueprint.pins.PinRef>,
+    parent_pin: libuasset.blueprint.pins.PinRef,
+    pass_through: libuasset.blueprint.pins.PinRef) -> libuasset.blueprint.pins.Pin {
+    libuasset.blueprint.pins.Pin {
+        owning_node,
+        pin_id: pin_guid,
+        pin_name: libuasset.blueprint.pins.PinNameField {
+            ref: name_ref(NAME_MEMBER_NAME), is_fname: true },
+        friendly_name: .Some(libuasset.blueprint.pins.PinText {}),
+        source_index: .Some(SAMPLE_SOURCE_INDEX),
+        tool_tip: "Tip",
+        direction: .Output,
+        pin_type: libuasset.blueprint.pins.PinType {
+            category: libuasset.blueprint.pins.PinNameField {
+                ref: name_ref(NAME_EXEC), is_fname: true },
+            sub_category: libuasset.blueprint.pins.PinNameField {
+                ref: name_ref(NAME_SUB_CATEGORY), is_fname: true },
+            has_member_reference: true,
+            member_name: name_ref(NAME_MEMBER_NAME),
+            member_guid: sample_guid(MEMBER_GUID_A, MEMBER_GUID_B, MEMBER_GUID_C, MEMBER_GUID_D),
+        },
+        default_value: "Default",
+        autogenerated_default_value: "Auto",
+        default_text_value: libuasset.blueprint.pins.PinText {},
+        linked_to,
+        sub_pins,
+        parent_pin,
+        reference_pass_through: pass_through,
+        persistent_guid: .Some(sample_guid(PERSISTENT_GUID_A, PERSISTENT_GUID_B,
+            PERSISTENT_GUID_C, PERSISTENT_GUID_D)),
+        flags: .Some(libuasset.blueprint.pins.PinFlags { raw: PIN_FLAGS }),
+    }
+}
+
+/// Appends a full node payload (NodeGuid tag, terminator, lazy marker, pins).
+priv fn node_payload(guid_a: u32, pins: [libuasset.blueprint.pins.PinArrayEntry])
+    -> (Vec<u8>, u64) {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_guid_tag(mut writer, NAME_NODE_GUID,
+        sample_guid(guid_a, NODE_GUID_WORD_B, NODE_GUID_WORD_C, NODE_GUID_WORD_D))
+    write_terminator(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer)
+    libuasset.blueprint.pins.write_pin_array(mut writer, test_format(), pins) catch {
+        _error => { assert false; return ([], 0) }
+    }
+    (writer.take_bytes().into_vec(), script_end)
+}
+
+/// Node payload with a CDO flag: no lazy marker and no native pins.
+priv fn cdo_node_payload(guid_a: u32) -> (Vec<u8>, u64) {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_guid_tag(mut writer, NAME_NODE_GUID,
+        sample_guid(guid_a, NODE_GUID_WORD_B, NODE_GUID_WORD_C, NODE_GUID_WORD_D))
+    write_terminator(mut writer)
+    let script_end = writer.len()
+    (writer.take_bytes().into_vec(), script_end)
+}
+
+priv fn make_export_entry(class_index: i32, object_name: u32, serial_size: i64,
+    serial_offset: i64, script_end: i64, object_flags: u32)
+    -> libuasset.package.tables.ExportEntry {
+    libuasset.package.tables.ExportEntry {
+        class_index,
+        object_name: name_ref(object_name),
+        serial_size,
+        serial_offset,
+        object_flags,
+        first_export_dependency: NO_EXPORT_DEPENDENCY,
+        script_serialization_start_offset: 0,
+        script_serialization_end_offset: script_end,
+    }
+}
+
+priv fn make_summary(name_count: u64, import_count: u64, export_count: u64,
+    name_offset: i32, import_offset: i32, export_offset: i32, total_header_size: i32,
+    bulk_data_start_offset: i64) -> libuasset.package.summary.PackageSummary {
+    let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
+    custom_versions.add(libuasset.core.versioning.CustomVersionEntry.new(
+        libuasset.core.versioning.CORE_OBJECT_VERSION_KEY, TEST_CUSTOM_CORE_VERSION))
+    let generations: Vec<libuasset.package.summary.GenerationInfo> = []
+    generations.push(libuasset.package.summary.GenerationInfo {
+        export_count: export_count.to_i32(), name_count: name_count.to_i32() })
+    let empty_version = libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    libuasset.package.summary.PackageSummary {
+        versions: libuasset.core.versioning.PackageFileVersion {
+            legacy_file_version: TEST_LEGACY,
+            legacy_ue3_version: TEST_LEGACY_UE3,
+            ue4: TEST_UE4,
+            ue5: TEST_UE5,
+            licensee: TEST_LICENSEE,
+        },
+        custom_versions,
+        package_name: PACKAGE_NAME,
+        name_count: name_count.to_i32(),
+        name_offset,
+        export_count: export_count.to_i32(),
+        export_offset,
+        import_count: import_count.to_i32(),
+        import_offset,
+        generations,
+        saved_by_engine_version: empty_version.clone(),
+        compatible_with_engine_version: empty_version,
+        preload_dependency_count: PRELOAD_ABSENT,
+        payload_toc_offset: PAYLOAD_TOC_ABSENT,
+        data_resource_offset: DATA_RESOURCE_ABSENT,
+        total_header_size,
+        bulk_data_start_offset,
+    }
+}
+
+/// Builds a minimal UE 5.9 package with fixture names/imports and exports.
+priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
+    libuasset.core.error.Error> {
+    try {
+        let names_entries = fixture_names()
+        let name_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
+            TEST_UE4)?
+        let names_blob = name_writer.take_bytes().into_vec()
+
+        let import_entries = fixture_imports()
+        let import_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
+            TEST_UE4, TEST_UE5)
+        let imports_blob = import_writer.take_bytes().into_vec()
+
+        let template_summary = make_summary(names_entries.len(), import_entries.len(),
+            exports.len(), 0, 0, 0, 0, 0)
+        let measure_summary = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+        let summary_length = measure_summary.len()
+
+        let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
+        for spec in exports.view_of() {
+            measure_exports.push(make_export_entry(spec.class_index, spec.object_name, 0, 0, 0,
+                spec.object_flags))
+        }
+        let measure_export_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_table(mut measure_export_writer,
+            measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+        let exports_length = measure_export_writer.len()
+
+        let name_offset = summary_length
+        let import_offset = name_offset + names_blob.len()
+        let export_offset = import_offset + imports_blob.len()
+        let header_size = export_offset + exports_length
+        let payload_offset = header_size
+        let export_entries: Vec<libuasset.package.tables.ExportEntry> = []
+        for spec in exports.view_of() {
+            export_entries.push(make_export_entry(spec.class_index, spec.object_name,
+                spec.payload.len().to_i64(), payload_offset.to_i64(),
+                spec.script_end.to_i64(), spec.object_flags))
+            payload_offset += spec.payload.len()
+        }
+        let end_tag_offset = payload_offset
+
+        let export_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
+            TEST_UE4, TEST_UE5)?
+        let exports_blob = export_writer.take_bytes().into_vec()
+
+        let final_summary = make_summary(names_entries.len(), import_entries.len(),
+            exports.len(), name_offset.to_i32(), import_offset.to_i32(),
+            export_offset.to_i32(), header_size.to_i32(), end_tag_offset.to_i64())
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+        let summary_blob = summary_writer.take_bytes().into_vec()
+
+        let out = libuasset.format.binary.Writer.new()
+        out.write_bytes(summary_blob.view_of())
+        out.write_bytes(names_blob.view_of())
+        out.write_bytes(imports_blob.view_of())
+        out.write_bytes(exports_blob.view_of())
+        for spec in exports.view_of() {
+            out.write_bytes(spec.payload.view_of())
+        }
+        out.write_u32(libuasset.core.versioning.FILE_TAG)
+        .Ok(out.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn open_fixture(exports: Vec<ExportSpec>)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    let bytes = build_package(exports)?
+    libuasset.package.open_package_memory(bytes, libuasset.package.OpenOptions.new())
+}
+
+priv fn graph_export(node_refs: [i32], mode: i32) -> ExportSpec {
+    let built = graph_payload(node_refs, mode, false)
+    ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF,
+        object_name: NAME_GRAPH_ASSET,
+        payload: built.0,
+        script_end: built.1,
+    }
+}
+
+priv fn node_export(object_name: u32, guid_a: u32, pins: [libuasset.blueprint.pins.PinArrayEntry])
+    -> ExportSpec {
+    let built = node_payload(guid_a, pins)
+    ExportSpec {
+        class_index: CLASS_ED_GRAPH_NODE_REF,
+        object_name,
+        payload: built.0,
+        script_end: built.1,
+    }
+}
+
+priv fn error_code(result: Result<Network, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "cross-node links resolve and null or missing links stay unresolved" {
+    let node_a_links: Vec<libuasset.blueprint.pins.PinRef> = [
+        pin_ref(EXPECTED_EXPORT_TWO, sample_guid(NODE_B_PIN_GUID_A, NODE_B_PIN_GUID_B,
+            NODE_B_PIN_GUID_C, NODE_B_PIN_GUID_D)),
+        libuasset.blueprint.pins.PinRef.null(),
+        pin_ref(EXPECTED_EXPORT_TWO, sample_guid(MISSING_PIN_GUID_A, MISSING_PIN_GUID_B,
+            MISSING_PIN_GUID_C, MISSING_PIN_GUID_D)),
+    ]
+    let pin_a = sample_pin(EXPECTED_EXPORT_ONE, sample_guid(NODE_A_PIN_GUID_A,
+        NODE_A_PIN_GUID_B, NODE_A_PIN_GUID_C, NODE_A_PIN_GUID_D), node_a_links, [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let node_a_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin: pin_a },
+    ]
+    let node_b_links: Vec<libuasset.blueprint.pins.PinRef> = [
+        pin_ref(EXPECTED_EXPORT_ONE, sample_guid(NODE_A_PIN_GUID_A, NODE_A_PIN_GUID_B,
+            NODE_A_PIN_GUID_C, NODE_A_PIN_GUID_D)),
+    ]
+    let pin_b = sample_pin(EXPECTED_EXPORT_TWO, sample_guid(NODE_B_PIN_GUID_A,
+        NODE_B_PIN_GUID_B, NODE_B_PIN_GUID_C, NODE_B_PIN_GUID_D), node_b_links, [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let node_b_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin: pin_b },
+    ]
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, node_a_pins.view_of()),
+        node_export(NAME_NODE_B, NODE_GUID_B, node_b_pins.view_of()),
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_TWO], MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, EXPECTED_EXPORT_TWO_INDEX, test_format())?
+
+    assert network.state == .Nodes
+    assert network.graph_export_index == EXPECTED_EXPORT_TWO_INDEX
+    assert network.has_nodes_property
+    assert network.nodes.len() == COUNT_TWO
+    assert network.pin_count() == COUNT_TWO
+    assert network.count_state(.Decoded) == COUNT_TWO
+    assert network.unresolved_link_count == UNRESOLVED_LINKS_ONE
+
+    let node_a = network.nodes[0]
+    assert node_a.state == .Decoded
+    assert node_a.export_index == EXPECTED_EXPORT_ZERO
+    let expected_node_guid = node_a.node_guid
+    assert node_a.has_node_guid
+    assert expected_node_guid.a == NODE_GUID_A
+    assert node_a.pins.len() == COUNT_ONE
+
+    let pin_a_result = node_a.pins[0].pin
+    assert pin_a_result is .Some(_)
+    let pin_a_value = match pin_a_result {
+        .Some(value) => value
+        .None => { assert false; return }
+    }
+    assert pin_a_value.owning_node == EXPECTED_EXPORT_ONE
+    assert node_a.pins[0].links.len() == COUNT_THREE
+
+    let resolved_link = node_a.pins[0].links[LINK_INDEX_ZERO]
+    assert !resolved_link.is_null && resolved_link.resolved && !resolved_link.ambiguous
+    assert resolved_link.owning_node == EXPECTED_EXPORT_TWO
+    assert resolved_link.node_index is .Some(found_node) && found_node == 1
+    assert resolved_link.pin_index is .Some(found_pin) && found_pin == 0
+
+    let null_link = node_a.pins[0].links[LINK_INDEX_ONE]
+    assert null_link.is_null && !null_link.resolved && !null_link.ambiguous
+    assert null_link.node_index is .None && null_link.pin_index is .None
+    assert null_link.owning_node == 0
+
+    let missing_link = node_a.pins[0].links[LINK_INDEX_TWO]
+    assert !missing_link.is_null && !missing_link.resolved && !missing_link.ambiguous
+    assert missing_link.node_index is .None && missing_link.pin_index is .None
+    assert missing_link.owning_node == EXPECTED_EXPORT_TWO
+
+    let back_link = network.nodes[1].pins[0].links[LINK_INDEX_ZERO]
+    assert back_link.resolved
+    assert back_link.node_index is .Some(found_node) && found_node == 0
+    assert back_link.pin_index is .Some(found_pin) && found_pin == 0
+}
+
+test "sub-pin, parent and pass-through links count and resolve" {
+    let node_a_pin_guid = sample_guid(NODE_A_PIN_GUID_A, NODE_A_PIN_GUID_B, NODE_A_PIN_GUID_C,
+        NODE_A_PIN_GUID_D)
+    let node_b_pin_guid = sample_guid(NODE_B_PIN_GUID_A, NODE_B_PIN_GUID_B, NODE_B_PIN_GUID_C,
+        NODE_B_PIN_GUID_D)
+    let missing_pin_guid = sample_guid(MISSING_PIN_GUID_A, MISSING_PIN_GUID_B,
+        MISSING_PIN_GUID_C, MISSING_PIN_GUID_D)
+    let sub_links: Vec<libuasset.blueprint.pins.PinRef> = [pin_ref(EXPECTED_EXPORT_TWO,
+        node_b_pin_guid)]
+    let pass_through_links: Vec<libuasset.blueprint.pins.PinRef> = [libuasset.blueprint.pins.PinRef.null()]
+    let pin_a = sample_pin(EXPECTED_EXPORT_ONE, node_a_pin_guid, [], sub_links,
+        pin_ref(EXPECTED_EXPORT_TWO, missing_pin_guid), pin_ref(EXPECTED_EXPORT_TWO,
+            node_b_pin_guid))
+    let pin_b = sample_pin(EXPECTED_EXPORT_TWO, node_b_pin_guid, pass_through_links, [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let node_a_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin: pin_a },
+    ]
+    let node_b_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin: pin_b },
+    ]
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, node_a_pins.view_of()),
+        node_export(NAME_NODE_B, NODE_GUID_B, node_b_pins.view_of()),
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_TWO], MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, EXPECTED_EXPORT_TWO_INDEX, test_format())?
+
+    let node_a = network.nodes[0]
+    assert node_a.pins[0].sub_pin_links.len() == COUNT_ONE
+    assert node_a.pins[0].links.len() == 0
+    assert !node_a.pins[0].parent_link.is_null
+    assert node_a.pins[0].sub_pin_links[0].resolved
+    assert node_a.pins[0].sub_pin_links[0].node_index is .Some(found_node) && found_node == 1
+    assert node_a.pins[0].parent_link.owning_node == EXPECTED_EXPORT_TWO
+    assert !node_a.pins[0].parent_link.is_null && !node_a.pins[0].parent_link.resolved
+    assert node_a.pins[0].reference_pass_through_link.resolved
+    assert node_a.pins[0].reference_pass_through_link.node_index is .Some(found_node) &&
+        found_node == 1
+    let node_b = network.nodes[1]
+    assert node_b.pins[0].links.len() == COUNT_ONE
+    assert node_b.pins[0].links[0].is_null
+    assert network.unresolved_link_count == UNRESOLVED_LINKS_ONE
+}
+
+test "owner mismatch becomes malformed node with no pins" {
+    let pin = sample_pin(EXPECTED_EXPORT_TWO, sample_guid(NODE_A_PIN_GUID_A,
+        NODE_A_PIN_GUID_B, NODE_A_PIN_GUID_C, NODE_A_PIN_GUID_D), [], [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin },
+    ]
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, pins.view_of()),
+        graph_export([EXPECTED_EXPORT_ONE], MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, EXPECTED_EXPORT_ONE.to_u64(), test_format())?
+
+    assert network.nodes.len() == COUNT_ONE
+    assert network.count_state(.Malformed) == COUNT_ONE
+    assert network.pin_count() == 0
+    assert network.nodes[0].state == .Malformed
+    assert network.nodes[0].export_index == EXPECTED_EXPORT_ZERO
+}
+
+test "duplicate node reference makes pin identity ambiguous" {
+    let duplicate_guid = sample_guid(DUPLICATE_PIN_GUID_A, DUPLICATE_PIN_GUID_B,
+        DUPLICATE_PIN_GUID_C, DUPLICATE_PIN_GUID_D)
+    let links: Vec<libuasset.blueprint.pins.PinRef> = [
+        pin_ref(EXPECTED_EXPORT_ONE, duplicate_guid),
+    ]
+    let pin = sample_pin(EXPECTED_EXPORT_ONE, duplicate_guid, links, [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin },
+    ]
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, pins.view_of()),
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_ONE], MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, EXPECTED_EXPORT_ONE.to_u64(), test_format())?
+
+    assert network.nodes.len() == COUNT_TWO
+    assert network.count_state(.Decoded) == COUNT_TWO
+    assert network.unresolved_link_count == UNRESOLVED_LINKS_TWO
+    for node_position in 0..network.nodes.len() {
+        let link = network.nodes[node_position].pins[0].links[LINK_INDEX_ZERO]
+        assert !link.resolved && link.ambiguous && !link.is_null
+        assert link.node_index is .None && link.pin_index is .None
+    }
+}
+
+test "absent, empty and unsupported Nodes results" {
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, []),
+        graph_export([EMPTY_REF], MODE_PRESENT),
+        graph_export([], MODE_PRESENT),
+        graph_export([], MODE_ABSENT),
+    ]
+    let package = open_fixture(exports)?
+    let format = test_format()
+
+    let actor_graph = decode_graph_network(package, 1, format)?
+    assert actor_graph.state == .Nodes
+    assert actor_graph.has_nodes_property
+    assert actor_graph.nodes.len() == COUNT_ONE
+    assert actor_graph.count_state(.Malformed) == COUNT_ONE
+
+    let empty_graph = decode_graph_network(package, 2, format)?
+    assert empty_graph.state == .Empty && empty_graph.has_nodes_property
+    assert empty_graph.nodes.len() == 0
+
+    let absent_graph = decode_graph_network(package, 3, format)?
+    assert absent_graph.state == .Empty && !absent_graph.has_nodes_property
+    assert absent_graph.nodes.len() == 0
+
+    let unsupported = decode_graph_network(package, 0, format)
+    assert error_code(unsupported) == .UnsupportedOperation
+
+    let bad_index = decode_graph_network(package, MISSING_EXPORT_INDEX, format)
+    assert error_code(bad_index) == .InvalidArgument
+}
+
+test "non-object Nodes array and absent export index are rejected" {
+    let built = graph_payload([], MODE_PRESENT, true)
+    let exports: Vec<ExportSpec> = [
+        ExportSpec {
+            class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET,
+            payload: built.0, script_end: built.1,
+        },
+    ]
+    let package = open_fixture(exports)?
+    let result = decode_graph_network(package, EXPECTED_EXPORT_ZERO, test_format())
+    assert error_code(result) == .UnsupportedOperation
+}
+
+test "NodeGuid, CDO and pre-optimized formats affect node state" {
+    let sample_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
+    let cdo = cdo_node_payload(NODE_GUID_B)
+    let exports: Vec<ExportSpec> = [
+        node_export(NAME_NODE_A, NODE_GUID_A, sample_pins.view_of()),
+        ExportSpec {
+            class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_B,
+            payload: cdo.0, script_end: cdo.1, object_flags: CDO_OBJECT_FLAG,
+        },
+        node_export(NAME_NODE_C, NODE_GUID_A, sample_pins.view_of()),
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_TWO, EXPECTED_EXPORT_THREE],
+            MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let format = test_format()
+    let network = decode_graph_network(package, EXPECTED_EXPORT_THREE_INDEX, format)?
+
+    assert network.nodes.len() == COUNT_THREE
+    assert network.count_state(.Decoded) == COUNT_TWO
+    assert network.count_state(.PinsUnavailable) == COUNT_ONE
+    let guid_a = network.nodes[0].node_guid
+    assert network.nodes[0].has_node_guid
+    assert guid_a.a == NODE_GUID_A
+    assert network.nodes[1].has_node_guid
+    assert network.nodes[1].node_guid.a == NODE_GUID_B
+    assert network.nodes[1].state == .PinsUnavailable
+    assert network.nodes[1].export_index == EXPECTED_EXPORT_ONE.to_u64()
+    assert network.count_state(.Decoded) == COUNT_TWO
+    assert network.pin_count() == 0
+
+    let old_format = libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4: TEST_UE4,
+        blueprints_object_version: PRE_OPTIMIZED_BLUEPRINTS_VERSION,
+        framework_object_version: TEST_FRAMEWORK_VERSION,
+        release_object_version: TEST_RELEASE_VERSION,
+        ue5_main_stream_version: TEST_UE5_MAIN,
+        ue5_release_stream_version: TEST_UE5_RELEASE,
+        has_editor_only_data: true,
+    }
+    let old_network = decode_graph_network(package, EXPECTED_EXPORT_THREE_INDEX, old_format)?
+    assert old_network.count_state(.PinsUnavailable) == COUNT_THREE
+    assert old_network.pin_count() == 0
+}
+
+test "malformed node payload, pins and non-local references stay per-node" {
+    let valid_pin = sample_pin(EXPECTED_EXPORT_ONE, sample_guid(NODE_A_PIN_GUID_A,
+        NODE_A_PIN_GUID_B, NODE_A_PIN_GUID_C, NODE_A_PIN_GUID_D), [], [],
+        libuasset.blueprint.pins.PinRef.null(), libuasset.blueprint.pins.PinRef.null())
+    let valid_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = [
+        libuasset.blueprint.pins.PinArrayEntry { is_null: false, pin: valid_pin },
+    ]
+    let built = node_payload(NODE_GUID_A, valid_pins.view_of())
+    let truncated_payload = built.0.slice(0, built.0.len() - 1)
+    let exports: Vec<ExportSpec> = [
+        ExportSpec {
+            class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_A,
+            payload: truncated_payload.clone(), script_end: built.1,
+        },
+        ExportSpec {
+            class_index: CLASS_ED_GRAPH_SCHEMA_REF, object_name: NAME_NODE_B,
+            payload: built.0.clone(), script_end: built.1,
+        },
+        ExportSpec {
+            class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_C,
+            payload: node_payload(NODE_GUID_B, []).0, script_end: node_payload(NODE_GUID_B, []).1,
+        },
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_TWO, EXPECTED_EXPORT_THREE,
+            IMPORT_TOP_NONE], MODE_PRESENT),
+    ]
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, EXPECTED_EXPORT_THREE_INDEX, test_format())?
+
+    assert network.nodes.len() == 4
+    assert network.count_state(.Malformed) == COUNT_TWO
+    assert network.nodes[0].state == .Malformed
+    assert network.nodes[0].export_index == EXPECTED_EXPORT_ZERO
+    assert network.nodes[1].state == .UnsupportedClass
+    assert network.nodes[1].export_index == EXPECTED_EXPORT_ONE.to_u64()
+    assert network.nodes[2].state == .Decoded
+    assert network.nodes[2].export_index == EXPECTED_EXPORT_TWO_INDEX
+    assert network.nodes[3].state == .Malformed
+    assert network.nodes[3].export_index == 0
+    assert network.pin_count() == 0
+
+    let empty_refs_blank: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
+    let no_pins_payload = node_payload(NODE_GUID_A, empty_refs_blank.view_of())
+    assert no_pins_payload.0.len() > 0
+}

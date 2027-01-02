@@ -1,0 +1,733 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only package-bound UTexture/UTexture2D export inspection tests
+// mirroring tests/unit/assets/texture_reader_tests.cpp using synthetic packages.
+
+namespace libuasset.assets.texture_export
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const IMPORT_INDEX_BIAS: u64 = 1
+const TEST_PACKAGE_NAME: str = "/Game/TestTextureExport"
+
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_CORE_OBJECT: u32 = 1
+const NAME_INDEX_CLASS: u32 = 2
+const NAME_INDEX_ENGINE: u32 = 3
+const NAME_INDEX_TEXTURE: u32 = 4
+const NAME_INDEX_TEXTURE2D: u32 = 5
+const NAME_INDEX_MATERIAL: u32 = 6
+const NAME_INDEX_SOURCE: u32 = 7
+const NAME_INDEX_INT_PROPERTY: u32 = 8
+const NAME_INDEX_ASSET_IMPORT_DATA: u32 = 9
+const NAME_INDEX_LIGHTING_GUID: u32 = 10
+const NAME_INDEX_STRUCT_PROPERTY: u32 = 11
+const NAME_INDEX_TEXTURE_SOURCE: u32 = 12
+const NAME_INDEX_OTHER_STRUCT: u32 = 13
+const NAME_INDEX_EXPORT_OBJECT: u32 = 14
+const NAME_TABLE_ENTRY_COUNT: u64 = 15
+
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_TRUE: u32 = 1
+const ROOT_CONTROL_NONE: u8 = 0
+const MODERN_LEAF_INNER_COUNT: i32 = 0
+const MODERN_STRUCT_ROOT_INNER_COUNT: i32 = 1
+const MODERN_STRUCT_CHILD_INNER_COUNT: i32 = 1
+const TAG_FLAGS_NONE: u8 = 0
+const TAG_FLAGS_BINARY_OR_NATIVE: u8 =
+    libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE
+
+const GLOBAL_EDITOR_BIT: u8 = 0x01
+const GLOBAL_AUDIO_BIT: u8 = 0x02
+const GLOBAL_COOKING_BIT: u8 = 0x04
+const GLOBAL_UNKNOWN_BIT: u8 = 0x08
+const CLASS_STRIP_FLAGS: u8 = 0x82
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const SOURCE_INT_VALUE: i32 = 0x12345678
+const ASSET_IMPORT_VALUE: i32 = 0x55667788
+const LIGHTING_GUID_VALUE: i32 = 0x19AABBCC
+const OPAQUE_TAIL_BYTE: u8 = 0xAA
+const COOKED_PLATFORM_BYTE: u8 = 0x31
+const MISSING_EXPORT_INDEX: u64 = 1
+
+const BULK_FLAGS_TRAILER: u32 = 0x00000200
+const BULK_FLAGS_VIRTUALIZED: u32 = 0x00000001
+const BULK_FLAGS_LEGACY: u32 = 0x00000004
+const BULK_FLAGS_LEGACY_COMPRESSED: u32 = 0x00000008
+const BULK_FLAGS_SIDECAR: u32 = 0x00000002
+const BULK_FIXED_PREFIX_BYTES: u64 = 48
+const BULK_OFFSET_PREFIX_BYTES: u64 = 56
+const BULK_PAYLOAD_SIZE: i64 = 1234
+const BULK_OFFSET_SIZE: i64 = 42
+const GUID_WORD_A: u32 = 0x11223344
+const GUID_WORD_B: u32 = 0x55667788
+const GUID_WORD_C: u32 = 0x99AABBCC
+const GUID_WORD_D: u32 = 0xDDEEFF00
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_name_entries() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Texture"))
+    entries.push(name_entry("Texture2D"))
+    entries.push(name_entry("Material"))
+    entries.push(name_entry("Source"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("AssetImportData"))
+    entries.push(name_entry("LightingGuid"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("FTextureSource"))
+    entries.push(name_entry("OtherStruct"))
+    entries.push(name_entry("TV01"))
+    entries
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn int_value_bytes(value: i32, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_modern_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_bytes: [u8], flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(type_index))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value_bytes)
+}
+
+priv fn write_struct_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    struct_name_index: u32, value_bytes: [u8], flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(NAME_INDEX_STRUCT_PROPERTY))
+    writer.write_i32(MODERN_STRUCT_ROOT_INNER_COUNT)
+    writer.write_fname(name_ref(struct_name_index))
+    writer.write_i32(MODERN_STRUCT_CHILD_INNER_COUNT)
+    writer.write_fname(name_ref(NAME_INDEX_ENGINE))
+    writer.write_i32(MODERN_LEAF_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value_bytes)
+}
+
+priv fn write_none_tag(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_INDEX_NONE))
+}
+
+/// Builds the tagged stream with Source/AssetImportData/LightingGuid opaque spans.
+priv fn build_metadata_stream(swapped: bool) -> Vec<u8> {
+    let stream = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    stream.write_u8(ROOT_CONTROL_NONE)
+    let source_bytes = int_value_bytes(SOURCE_INT_VALUE, swapped)
+    let import_bytes = int_value_bytes(ASSET_IMPORT_VALUE, swapped)
+    let lighting_bytes = int_value_bytes(LIGHTING_GUID_VALUE, swapped)
+    write_modern_tag(mut stream, NAME_INDEX_SOURCE, NAME_INDEX_INT_PROPERTY,
+        source_bytes.view_of(), TAG_FLAGS_NONE)
+    write_modern_tag(mut stream, NAME_INDEX_ASSET_IMPORT_DATA, NAME_INDEX_INT_PROPERTY,
+        import_bytes.view_of(), TAG_FLAGS_NONE)
+    write_modern_tag(mut stream, NAME_INDEX_LIGHTING_GUID, NAME_INDEX_INT_PROPERTY,
+        lighting_bytes.view_of(), TAG_FLAGS_NONE)
+    write_none_tag(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_source_stream(source_bytes: [u8], swapped: bool) -> Vec<u8> {
+    let stream = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    stream.write_u8(ROOT_CONTROL_NONE)
+    write_struct_tag(mut stream, NAME_INDEX_SOURCE, NAME_INDEX_TEXTURE_SOURCE, source_bytes,
+        TAG_FLAGS_BINARY_OR_NATIVE)
+    write_none_tag(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_payload(script: [u8], has_lazy_guid: bool, is_cdo: bool,
+    swapped: bool, native_tail: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_bytes(script)
+    if !is_cdo {
+        if has_lazy_guid {
+            writer.write_u32(LAZY_MARKER_TRUE)
+            writer.write_guid(libuasset.format.binary.Guid {
+                a: GUID_WORD_A, b: GUID_WORD_B, c: GUID_WORD_C, d: GUID_WORD_D,
+            })
+        } else {
+            writer.write_u32(LAZY_MARKER_FALSE)
+        }
+    }
+    writer.write_bytes(native_tail)
+    writer.take_bytes().into_vec()
+}
+
+priv fn bool32_bytes(value: bool, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(if value { BOOL32_TRUE } else { BOOL32_FALSE })
+    writer.take_bytes().into_vec()
+}
+
+priv fn texture_tail(global_flags: u8, opaque_bytes: [u8]) -> Vec<u8> {
+    let tail: Vec<u8> = []
+    tail.push(global_flags)
+    tail.push(CLASS_STRIP_FLAGS)
+    for opaque_byte in opaque_bytes {
+        tail.push(opaque_byte)
+    }
+    tail
+}
+
+priv fn texture2d_tail(global_flags: u8, cooked: bool, serialize_mip_data: bool,
+    platform_bytes: [u8], swapped: bool) -> Vec<u8> {
+    let tail: Vec<u8> = []
+    tail.push(global_flags)
+    tail.push(CLASS_STRIP_FLAGS)
+    let cooked_bytes = bool32_bytes(cooked, swapped)
+    for byte_value in cooked_bytes {
+        tail.push(byte_value)
+    }
+    if cooked {
+        let mip_bytes = bool32_bytes(serialize_mip_data, swapped)
+        for byte_value in mip_bytes {
+            tail.push(byte_value)
+        }
+        for platform_byte in platform_bytes {
+            tail.push(platform_byte)
+        }
+    }
+    tail
+}
+
+/// Writes a minimal UE5 package with one export for the requested class name.
+priv fn build_fixture_package(class_name_index: u32, script: [u8], payload: [u8],
+    is_cdo: bool, swapped: bool) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_name_entries()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME })?
+        let summary_size = summary_probe.len()
+
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let script_end = script.len().to_i64()
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: -(IMPORT_INDEX_BIAS.to_i64()).to_i32(),
+            object_flags: if is_cdo { CLASS_DEFAULT_OBJECT_FLAG } else { 0 },
+            object_name: name_ref(NAME_INDEX_EXPORT_OBJECT),
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_limit.to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: script_end,
+        }
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: TEST_PACKAGE_NAME,
+            name_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: 1,
+            export_offset: export_offset.to_i32(),
+            import_count: 1,
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        let import_entry = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_INDEX_CORE_OBJECT),
+            class_name: name_ref(NAME_INDEX_CLASS),
+            outer_index: 0,
+            object_name: name_ref(class_name_index),
+            package_name: name_ref(NAME_INDEX_ENGINE),
+            import_optional: false,
+        }
+        libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
+            UE5_CURRENT)
+        let export_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+            UE4_CURRENT, UE5_CURRENT)?
+        out.write_bytes(export_writer.view())
+        out.write_bytes(payload)
+        out.write_u32(PACKAGE_FILE_TAG)
+        let package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?
+        package.byte_swapped = swapped
+        package.summary.byte_swapped = swapped
+        .Ok(package)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn error_code(result: Result<TextureExportInspection, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn make_content_id(seed: u8) -> [u8; 20] {
+    let identifier: [u8; 20] = [0; 20]
+    for index in 0..20 {
+        identifier[index] = seed + index.to_u8()
+    }
+    identifier
+}
+
+priv fn append_editor_bulk_prefix(mut out: Vec<u8>, flags: u32,
+    content_id: [u8; 20], payload_size: i64, with_offset: bool, offset: i64,
+    swapped: bool) {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(flags)
+    writer.write_u32(1)
+    writer.write_u32(2)
+    writer.write_u32(3)
+    writer.write_u32(4)
+    writer.write_bytes(content_id)
+    writer.write_i64(payload_size)
+    if with_offset {
+        writer.write_i64(offset)
+    }
+    for byte_value in writer.view() {
+        out.push(byte_value)
+    }
+}
+
+priv fn with_trailer_entries(move package: libuasset.package.Package,
+    move entries: Vec<libuasset.package.trailer.TrailerLookupEntry>)
+    -> libuasset.package.Package {
+    package.trailer.present = true
+    package.trailer.entries = entries
+    package
+}
+
+test "base Texture reports strip flags, opaque tail and tagged property spans" {
+    for swap in [false, true] {
+        let script = build_metadata_stream(swap)
+        let tail = texture_tail(GLOBAL_EDITOR_BIT | GLOBAL_COOKING_BIT | GLOBAL_UNKNOWN_BIT,
+            [OPAQUE_TAIL_BYTE])
+        let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE, script.view_of(),
+            payload.view_of(), false, swap)?
+        let info = inspect_texture_export(package, 0)?
+        assert info.family == .Texture && !info.is_texture2d
+        assert info.has_property_frame && info.has_texture_prefix && !info.has_cooked_branch
+        assert !info.b_cooked && !info.has_serialize_mip_data && !info.serialize_mip_data
+        assert info.strip_flags.global_strip_flags ==
+            GLOBAL_EDITOR_BIT | GLOBAL_COOKING_BIT | GLOBAL_UNKNOWN_BIT
+        assert info.strip_flags.class_strip_flags == CLASS_STRIP_FLAGS
+        assert info.strip_flags.editor_only_strip_flag
+        assert !info.strip_flags.audio_visual_strip_flag
+        assert info.strip_flags.needed_for_cooking_strip_flag
+        assert info.strip_flags.unknown_global_bits == GLOBAL_UNKNOWN_BIT
+        assert info.strip_flags.has_unknown_global_bits
+        assert info.tagged_property_count == 3
+        assert info.tagged_stream_offset == 0 && info.tagged_stream_length == script.len()
+        assert info.native_tail_offset == script.len() + 4
+        assert info.native_tail_size == tail.len()
+        assert info.prefix_consumed_size == 2
+        assert info.has_opaque_native_tail
+        assert info.opaque_tail_offset == info.native_tail_offset + 2
+        assert info.opaque_tail_size == 1
+        assert info.platform_block_offset == 0 && info.platform_block_size == 0
+        assert info.has_source_property && info.has_asset_import_data_property &&
+            info.has_lighting_guid_property
+        assert info.source_value_size == 4 && info.source_value_offset + 4 <= payload.len()
+        assert info.asset_import_data_value_size == 4
+        assert info.lighting_guid_value_size == 4
+        assert info.source_bulk is .None
+        assert info.has_serialize_mip_data == false
+    }
+}
+
+test "uncooked Texture2D has six-byte prefix and no cooked branch" {
+    for swap in [false, true] {
+        let script = build_metadata_stream(swap)
+        let tail = texture2d_tail(GLOBAL_EDITOR_BIT | GLOBAL_AUDIO_BIT, false, false, [], swap)
+        let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+            payload.view_of(), false, swap)?
+        let info = inspect_texture_export(package, 0)?
+        assert info.family == .Texture2D && info.is_texture2d && info.has_texture_prefix
+        assert info.strip_flags.editor_only_strip_flag && info.strip_flags.audio_visual_strip_flag
+        assert !info.strip_flags.needed_for_cooking_strip_flag
+        assert !info.has_cooked_branch && !info.b_cooked
+        assert !info.has_serialize_mip_data && !info.serialize_mip_data
+        assert info.prefix_consumed_size == 6
+        assert info.native_tail_offset == script.len() + 4
+        assert info.native_tail_size == tail.len()
+        assert !info.has_opaque_native_tail && info.opaque_tail_size == 0
+        assert info.platform_block_size == 0
+        assert info.has_source_property && info.source_value_size == 4
+    }
+}
+
+test "cooked Texture2D reports platform block and opaque tail without decoding" {
+    for swap in [false, true] {
+        let script = build_metadata_stream(swap)
+        let platform_bytes: [u8; 4] = [COOKED_PLATFORM_BYTE, 0x32, 0x33, 0x34]
+        let tail = texture2d_tail(0, true, true, platform_bytes, swap)
+        let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+            payload.view_of(), false, swap)?
+        let info = inspect_texture_export(package, 0)?
+        assert info.family == .Texture2D && info.has_cooked_branch && info.b_cooked
+        assert info.has_serialize_mip_data && info.serialize_mip_data
+        assert info.prefix_consumed_size == 10
+        assert info.native_tail_offset == script.len() + 4
+        assert info.platform_block_offset == info.native_tail_offset + 10
+        assert info.platform_block_size == 4
+        assert info.opaque_tail_offset == info.native_tail_offset + 10
+        assert info.opaque_tail_size == 4 && info.has_opaque_native_tail
+    }
+}
+
+test "strict uncooked validation rejects a cooked Texture2D prefix" {
+    let script = build_metadata_stream(false)
+    let tail = texture2d_tail(0, true, true, [COOKED_PLATFORM_BYTE], false)
+    let payload = build_payload(script.view_of(), false, false, false, tail.view_of())
+    let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+        payload.view_of(), false, false)?
+    let info = inspect_texture_export(package, 0)?
+    let prefix = libuasset.assets.texture_prefix.Texture2DNativeInfo {
+        strip_flags: info.strip_flags,
+        b_cooked: info.b_cooked,
+        has_cooked_branch: info.has_cooked_branch,
+        has_serialize_mip_data: info.has_serialize_mip_data,
+        serialize_mip_data: info.serialize_mip_data,
+        cooked_platform_block_offset: info.platform_block_offset - info.native_tail_offset,
+        cooked_platform_block_size: info.platform_block_size,
+        opaque_tail_offset: info.opaque_tail_offset - info.native_tail_offset,
+        opaque_tail_size: info.opaque_tail_size,
+        consumed: info.prefix_consumed_size,
+    }
+    let validation: Result<(), libuasset.core.error.Error> = try {
+        libuasset.assets.texture_prefix.validate_texture2d_uncooked(prefix)?
+        .Ok(())
+    } catch {
+        error => .Err(error)
+    }
+    match validation {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .UnsupportedCooked
+    }
+}
+
+test "non-texture class and invalid export index are rejected" {
+    let script = build_metadata_stream(false)
+    let tail = texture_tail(GLOBAL_EDITOR_BIT, [])
+    let payload = build_payload(script.view_of(), false, false, false, tail.view_of())
+    let material = build_fixture_package(NAME_INDEX_MATERIAL, script.view_of(),
+        payload.view_of(), false, false)?
+    assert error_code(inspect_texture_export(material, 0)) == .UnsupportedOperation
+    let texture = build_fixture_package(NAME_INDEX_TEXTURE, script.view_of(),
+        payload.view_of(), false, false)?
+    assert error_code(inspect_texture_export(texture, MISSING_EXPORT_INDEX)) == .InvalidArgument
+}
+
+test "truncated native tails and invalid lazy GUID markers fail as malformed" {
+    let script = build_metadata_stream(false)
+    let tails: Vec<Vec<u8>> = []
+    let empty_tail: Vec<u8> = []
+    tails.push(empty_tail)
+    let one_byte_tail: Vec<u8> = []
+    one_byte_tail.push(GLOBAL_EDITOR_BIT)
+    tails.push(one_byte_tail)
+    let two_byte_tail: Vec<u8> = []
+    two_byte_tail.push(GLOBAL_EDITOR_BIT)
+    two_byte_tail.push(CLASS_STRIP_FLAGS)
+    tails.push(two_byte_tail)
+    let bool_short_tail: Vec<u8> = []
+    bool_short_tail.push(GLOBAL_EDITOR_BIT)
+    bool_short_tail.push(CLASS_STRIP_FLAGS)
+    bool_short_tail.push(0)
+    bool_short_tail.push(0)
+    bool_short_tail.push(0)
+    tails.push(bool_short_tail)
+    for tail in tails {
+        let payload = build_payload(script.view_of(), false, false, false, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+            payload.view_of(), false, false)?
+        assert error_code(inspect_texture_export(package, 0)) == .MalformedStructure
+    }
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_bytes(script.view_of())
+    writer.write_u32(2)
+    let bad_guid = writer.take_bytes().into_vec()
+    let package = build_fixture_package(NAME_INDEX_TEXTURE, script.view_of(),
+        bad_guid.view_of(), false, false)?
+    assert error_code(inspect_texture_export(package, 0)) == .MalformedProperty
+}
+
+test "CDO skips lazy GUID marker and resolves native tail directly" {
+    let script = build_metadata_stream(false)
+    let tail = texture_tail(GLOBAL_EDITOR_BIT, [OPAQUE_TAIL_BYTE])
+    let payload = build_payload(script.view_of(), false, true, false, tail.view_of())
+    let package = build_fixture_package(NAME_INDEX_TEXTURE, script.view_of(),
+        payload.view_of(), true, false)?
+    let info = inspect_texture_export(package, 0)?
+    assert info.native_tail_offset == script.len()
+    assert info.native_tail_size == tail.len()
+    assert info.prefix_consumed_size == 2
+    assert info.opaque_tail_offset == script.len() + 2
+}
+
+test "explicit lazy GUID annotation advances the native tail boundary" {
+    let script = build_metadata_stream(false)
+    let tail = texture_tail(GLOBAL_EDITOR_BIT, [OPAQUE_TAIL_BYTE])
+    let payload = build_payload(script.view_of(), true, false, false, tail.view_of())
+    let package = build_fixture_package(NAME_INDEX_TEXTURE, script.view_of(),
+        payload.view_of(), false, false)?
+    let info = inspect_texture_export(package, 0)?
+    assert info.native_tail_offset == script.len() + 20
+    assert info.native_tail_size == tail.len()
+    assert info.opaque_tail_offset == script.len() + 22
+}
+
+test "Source bulk trailer branch resolves matching trailer entry by content id" {
+    let content_id = make_content_id(0x40)
+    let other_id = make_content_id(0x80)
+    for swap in [false, true] {
+        let source: Vec<u8> = []
+        append_editor_bulk_prefix(mut source, BULK_FLAGS_TRAILER, content_id,
+            BULK_PAYLOAD_SIZE, false, 0, swap)
+        let script = build_source_stream(source.view_of(), swap)
+        let tail = texture2d_tail(0, false, false, [], swap)
+        let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+            payload.view_of(), false, swap)?
+        let entries: Vec<libuasset.package.trailer.TrailerLookupEntry> = []
+        entries.push(libuasset.package.trailer.TrailerLookupEntry { identifier: other_id })
+        entries.push(libuasset.package.trailer.TrailerLookupEntry { identifier: content_id })
+        let with_trailer = with_trailer_entries(move package, move entries)
+        let info = inspect_texture_export(with_trailer, 0)?
+        assert info.has_source_property && info.source_value_size == BULK_FIXED_PREFIX_BYTES
+        assert info.source_bulk.is_some()
+        let bulk = info.source_bulk ?? (SourceBulkInfo {})
+        assert bulk.branch == .Trailer
+        assert bulk.flags == BULK_FLAGS_TRAILER
+        assert !bulk.has_offset_in_file && bulk.offset_in_file == 0
+        assert bulk.payload_size == BULK_PAYLOAD_SIZE
+        assert bulk.requires_trailer_lookup
+        assert bulk.has_trailer_entry && bulk.trailer_entry_index == 1
+        assert bulk.payload_content_id == content_id
+    }
+}
+
+test "Source bulk trailer branch without matching entry stays unresolved" {
+    let content_id = make_content_id(0x40)
+    let other_id = make_content_id(0x80)
+    let source: Vec<u8> = []
+    append_editor_bulk_prefix(mut source, BULK_FLAGS_TRAILER, content_id,
+        BULK_PAYLOAD_SIZE, false, 0, false)
+    let script = build_source_stream(source.view_of(), false)
+    let tail = texture2d_tail(0, false, false, [], false)
+    let payload = build_payload(script.view_of(), false, false, false, tail.view_of())
+    let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+        payload.view_of(), false, false)?
+    let entries: Vec<libuasset.package.trailer.TrailerLookupEntry> = []
+    entries.push(libuasset.package.trailer.TrailerLookupEntry { identifier: other_id })
+    let with_trailer = with_trailer_entries(move package, move entries)
+    let info = inspect_texture_export(with_trailer, 0)?
+    assert info.source_bulk.is_some()
+    let bulk = info.source_bulk ?? (SourceBulkInfo {})
+    assert bulk.branch == .Trailer && bulk.requires_trailer_lookup
+    assert !bulk.has_trailer_entry && bulk.trailer_entry_index == NO_TRAILER_ENTRY_INDEX
+}
+
+test "Source bulk inline and additional-data branches derive from OffsetInFile" {
+    let content_id = make_content_id(0x40)
+    for swap in [false, true] {
+        let probe_source: Vec<u8> = []
+        append_editor_bulk_prefix(mut probe_source, 0, content_id, BULK_OFFSET_SIZE, true, 0,
+            swap)
+        let probe_script = build_source_stream(probe_source.view_of(), swap)
+        let tail = texture2d_tail(0, false, false, [], swap)
+        let probe_payload = build_payload(probe_script.view_of(), false, false, swap,
+            tail.view_of())
+        let probe_package = build_fixture_package(NAME_INDEX_TEXTURE2D, probe_script.view_of(),
+            probe_payload.view_of(), false, swap)?
+        let probe_info = inspect_texture_export(probe_package, 0)?
+        let serial_offset = probe_package.exports.entries()[0].serial_offset.to_u64()
+        let inline_offset = (serial_offset + probe_info.source_value_offset +
+            BULK_OFFSET_PREFIX_BYTES).to_i64()
+        let additional_offset = inline_offset + 128
+
+        let source: Vec<u8> = []
+        append_editor_bulk_prefix(mut source, 0, content_id, BULK_OFFSET_SIZE, true,
+            inline_offset, swap)
+        let script = build_source_stream(source.view_of(), swap)
+        let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+        let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+            payload.view_of(), false, swap)?
+        let info = inspect_texture_export(package, 0)?
+        assert info.source_bulk.is_some()
+        let inline_bulk = info.source_bulk ?? (SourceBulkInfo {})
+        assert inline_bulk.branch == .SelfContainedInline
+        assert inline_bulk.flags == 0 && inline_bulk.has_offset_in_file
+        assert inline_bulk.offset_in_file == inline_offset
+        assert inline_bulk.payload_size == BULK_OFFSET_SIZE
+        assert !inline_bulk.requires_trailer_lookup && !inline_bulk.has_trailer_entry
+        assert inline_bulk.trailer_entry_index == NO_TRAILER_ENTRY_INDEX
+        assert inline_bulk.payload_content_id == content_id
+
+        let additional_source: Vec<u8> = []
+        append_editor_bulk_prefix(mut additional_source, 0, content_id, BULK_OFFSET_SIZE,
+            true, additional_offset, swap)
+        let additional_script = build_source_stream(additional_source.view_of(), swap)
+        let additional_payload = build_payload(additional_script.view_of(), false, false, swap,
+            tail.view_of())
+        let additional = build_fixture_package(NAME_INDEX_TEXTURE2D,
+            additional_script.view_of(), additional_payload.view_of(), false, swap)?
+        let additional_info = inspect_texture_export(additional, 0)?
+        assert additional_info.source_bulk.is_some()
+        let additional_bulk = additional_info.source_bulk ?? (SourceBulkInfo {})
+        assert additional_bulk.branch == .AdditionalData
+        assert additional_bulk.has_offset_in_file && additional_bulk.offset_in_file ==
+            additional_offset
+    }
+}
+
+test "Source bulk legacy and sidecar branches are classified" {
+    let content_id = make_content_id(0x40)
+    for swap in [false, true] {
+        let legacy_source: Vec<u8> = []
+        append_editor_bulk_prefix(mut legacy_source, BULK_FLAGS_LEGACY |
+            BULK_FLAGS_LEGACY_COMPRESSED, content_id, BULK_OFFSET_SIZE, true, 56, swap)
+        let legacy_script = build_source_stream(legacy_source.view_of(), swap)
+        let tail = texture2d_tail(0, false, false, [], swap)
+        let legacy_payload = build_payload(legacy_script.view_of(), false, false, swap,
+            tail.view_of())
+        let legacy = build_fixture_package(NAME_INDEX_TEXTURE2D, legacy_script.view_of(),
+            legacy_payload.view_of(), false, swap)?
+        let legacy_info = inspect_texture_export(legacy, 0)?
+        assert legacy_info.source_bulk.is_some()
+        let legacy_bulk = legacy_info.source_bulk ?? (SourceBulkInfo {})
+        assert legacy_bulk.branch == .LegacyReference
+        assert legacy_bulk.flags == BULK_FLAGS_LEGACY | BULK_FLAGS_LEGACY_COMPRESSED
+        assert legacy_bulk.has_offset_in_file && legacy_bulk.offset_in_file == 56
+
+        let sidecar_source: Vec<u8> = []
+        append_editor_bulk_prefix(mut sidecar_source, BULK_FLAGS_SIDECAR, content_id,
+            BULK_OFFSET_SIZE, true, 56, swap)
+        let sidecar_script = build_source_stream(sidecar_source.view_of(), swap)
+        let sidecar_payload = build_payload(sidecar_script.view_of(), false, false, swap,
+            tail.view_of())
+        let sidecar = build_fixture_package(NAME_INDEX_TEXTURE2D, sidecar_script.view_of(),
+            sidecar_payload.view_of(), false, swap)?
+        let sidecar_info = inspect_texture_export(sidecar, 0)?
+        assert sidecar_info.source_bulk.is_some()
+        let sidecar_bulk = sidecar_info.source_bulk ?? (SourceBulkInfo {})
+        assert sidecar_bulk.branch == .SidecarLegacy
+    }
+}
+
+test "unrecognized or invalid Source bulk prefixes leave source_bulk absent" {
+    let content_id = make_content_id(0x40)
+    for swap in [false, true] {
+        let cases: Vec<Vec<u8>> = []
+        let opaque: Vec<u8> = []
+        opaque.push(0xAA)
+        opaque.push(0xBB)
+        opaque.push(0xCC)
+        opaque.push(0xDD)
+        cases.push(opaque)
+
+        let conflicting: Vec<u8> = []
+        append_editor_bulk_prefix(mut conflicting, BULK_FLAGS_TRAILER |
+            BULK_FLAGS_VIRTUALIZED, content_id, 20, false, 0, swap)
+        cases.push(conflicting)
+
+        let compressed_without_legacy: Vec<u8> = []
+        append_editor_bulk_prefix(mut compressed_without_legacy, BULK_FLAGS_LEGACY_COMPRESSED,
+            content_id, 64, true, 512, swap)
+        cases.push(compressed_without_legacy)
+
+        let unknown_offset: Vec<u8> = []
+        append_editor_bulk_prefix(mut unknown_offset, 0, content_id, 10, true, -5, swap)
+        cases.push(unknown_offset)
+
+        let trailing_extra: Vec<u8> = []
+        append_editor_bulk_prefix(mut trailing_extra, BULK_FLAGS_TRAILER, content_id,
+            BULK_PAYLOAD_SIZE, false, 0, swap)
+        trailing_extra.push(0)
+        cases.push(trailing_extra)
+
+        for source in cases {
+            let script = build_source_stream(source.view_of(), swap)
+            let tail = texture2d_tail(0, false, false, [], swap)
+            let payload = build_payload(script.view_of(), false, false, swap, tail.view_of())
+            let package = build_fixture_package(NAME_INDEX_TEXTURE2D, script.view_of(),
+                payload.view_of(), false, swap)?
+            let info = inspect_texture_export(package, 0)?
+            assert info.has_source_property && info.source_value_size == source.len()
+            assert info.has_texture_prefix && !info.b_cooked
+            assert info.source_bulk is .None
+        }
+    }
+}
+
+test "non-FTextureSource schema and wrong property name do not classify Source bulk" {
+    let content_id = make_content_id(0x40)
+    let source: Vec<u8> = []
+    append_editor_bulk_prefix(mut source, BULK_FLAGS_TRAILER, content_id,
+        BULK_PAYLOAD_SIZE, false, 0, false)
+
+    let other_struct_stream = libuasset.format.binary.Writer.new()
+    other_struct_stream.write_u8(ROOT_CONTROL_NONE)
+    write_struct_tag(mut other_struct_stream, NAME_INDEX_SOURCE, NAME_INDEX_OTHER_STRUCT,
+        source.view_of(), TAG_FLAGS_BINARY_OR_NATIVE)
+    write_none_tag(mut other_struct_stream)
+    let other_script = other_struct_stream.take_bytes().into_vec()
+    let tail = texture2d_tail(0, false, false, [], false)
+    let other_payload = build_payload(other_script.view_of(), false, false, false, tail.view_of())
+    let other = build_fixture_package(NAME_INDEX_TEXTURE2D, other_script.view_of(),
+        other_payload.view_of(), false, false)?
+    let other_info = inspect_texture_export(other, 0)?
+    assert other_info.has_source_property && other_info.source_value_size == source.len()
+    assert other_info.source_bulk is .None
+
+    let renamed_stream = libuasset.format.binary.Writer.new()
+    renamed_stream.write_u8(ROOT_CONTROL_NONE)
+    write_struct_tag(mut renamed_stream, NAME_INDEX_ASSET_IMPORT_DATA,
+        NAME_INDEX_TEXTURE_SOURCE, source.view_of(), TAG_FLAGS_BINARY_OR_NATIVE)
+    write_none_tag(mut renamed_stream)
+    let renamed_script = renamed_stream.take_bytes().into_vec()
+    let renamed_payload = build_payload(renamed_script.view_of(), false, false, false,
+        tail.view_of())
+    let renamed = build_fixture_package(NAME_INDEX_TEXTURE2D, renamed_script.view_of(),
+        renamed_payload.view_of(), false, false)?
+    let renamed_info = inspect_texture_export(renamed, 0)?
+    assert !renamed_info.has_source_property && renamed_info.has_asset_import_data_property
+    assert renamed_info.asset_import_data_value_size == source.len()
+    assert renamed_info.source_bulk is .None
+}

@@ -1,0 +1,608 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.format.compressed_buffer
+
+// Memory-only conformance vectors mirroring compressed_buffer.cpp and legacy framing.
+
+const SAMPLE_COMPRESSOR: u8 = 2
+const SAMPLE_COMPRESSION_LEVEL: u8 = 7
+const SAMPLE_BLOCK_SIZE_EXPONENT: u8 = 16
+const SAMPLE_METHOD_UNKNOWN: u8 = 9
+const SAMPLE_RAW_BYTE_A: u8 = 0x61
+const SAMPLE_RAW_BYTE_B: u8 = 0x62
+const SAMPLE_RAW_BYTE_C: u8 = 0x63
+const SAMPLE_RAW_HASH_FIRST: u8 = 0xAA
+const SAMPLE_RAW_HASH_LAST: u8 = 0x55
+const SAMPLE_LZ4_BLOCK_COUNT: u32 = 2
+const SAMPLE_LZ4_BLOCK_0_SIZE: u32 = 2
+const SAMPLE_LZ4_BLOCK_1_SIZE: u32 = 1
+const SAMPLE_LZ4_RAW_SIZE: u64 = 5
+const SAMPLE_LZ4_COMPRESSED_SIZE: u64 = 75
+const SAMPLE_NONE_RAW_SIZE: u64 = 3
+const SAMPLE_NONE_COMPRESSED_SIZE: u64 = 67
+const SAMPLE_NONE_TOTAL_WITH_TRAILING: u64 = 68
+
+const TEST_CRC_POLYNOMIAL: u32 = 0x04C11DB7
+const TEST_CRC_TOP_BIT: u32 = 0x80000000
+const TEST_CRC_INITIAL: u32 = 0xFFFFFFFF
+const TEST_CRC_BITS_PER_BYTE: u64 = 8
+const TEST_CRC_BYTE_SHIFT: u32 = 24
+const TEST_CRC_EXPECTED: u32 = 0x0376E6E7
+const TEST_SHIFT_8: u32 = 8
+const TEST_SHIFT_16: u32 = 16
+const TEST_SHIFT_24: u32 = 24
+const TEST_BYTE_MASK_U32: u32 = 0xFF
+const TEST_U32_BYTES: u64 = 4
+const TEST_EMPTY_HASH_LENGTH: u64 = 0
+const TEST_CRC_DATA_OFFSET: u64 = 8
+const TEST_MAX_SUMMARY_SIZE: i64 = 4611686018427387903
+const TEST_HUGE_CHUNK_SIZE: i64 = 0x7FFFFFFF
+const TEST_DEFAULT_CHUNK_SIZE: i64 = 131072
+const TEST_LEGACY_HEADER_ONLY_BYTES: u64 = 16
+const TEST_LEGACY_TRUNCATED_BYTES: u64 = 15
+const TEST_LEGACY_V1_HANDCRAFTED_BYTES: u64 = 49
+const TEST_LEGACY_CHUNK_SIZE_SMALL: i64 = 8
+const TEST_LEGACY_CHUNK_SIZE_MISMATCH: i64 = 4
+const TEST_LEGACY_CHUNK0_UNCOMPRESSED: i64 = 8
+const TEST_LEGACY_CHUNK1_UNCOMPRESSED: i64 = 3
+const TEST_LEGACY_TOTAL_UNCOMPRESSED: i64 = 11
+const TEST_LEGACY_V1_ENCODED_BYTES: u64 = 69
+const TEST_LEGACY_V2_ENCODED_BYTES: u64 = 70
+const TEST_LEGACY_PAYLOAD_BYTE_0: u8 = 1
+const TEST_LEGACY_PAYLOAD_BYTE_1: u8 = 2
+const TEST_LEGACY_PAYLOAD_BYTE_2: u8 = 3
+const TEST_LEGACY_PAYLOAD_BYTE_3: u8 = 4
+const TEST_LEGACY_PAYLOAD_BYTE_4: u8 = 5
+const TEST_LEGACY_HANDCRAFTED_PAYLOAD: u8 = 0xAA
+const TEST_LEGACY_TRAILING_BYTE: u8 = 0x99
+const TEST_ZERO_BYTE: u8 = 0
+const TEST_LAST_PAYLOAD_BYTE: u8 = 0xFF
+const TEST_SHIFT_28: u32 = 28
+const TEST_LEGACY_OOdle_INDEX: u8 = 2
+const TEST_LEGACY_UNKNOWN_INDEX: u8 = 99
+const TEST_LEGACY_CUSTOM_NAME_LEN: u32 = 5
+const TEST_LEGACY_CUSTOM_STRING: str = "Zlib"
+const TEST_LEGACY_BAD_TAG: u64 = 0x12345678
+const TEST_LEGACY_SWAPPED_LOW_TAG: u64 = 0xC1832A9E
+const TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER: i64 = 8
+const TEST_LEGACY_SMALL_COMPRESSED_PAYLOAD: i64 = 3
+const TEST_LEGACY_V2_SUMMARY_COMPRESSED_OFFSET: u64 = 17
+const TEST_LEGACY_V2_TABLE_COMPRESSED_OFFSET: u64 = 33
+const TEST_LEGACY_V2_SUMMARY_COMPRESSED_WRONG: u8 = 4
+const TEST_LEGACY_V2_TABLE_COMPRESSED_WRONG: u8 = 2
+const TEST_LEGACY_EXPECTED_RIGHT: i64 = 8
+const TEST_LEGACY_EXPECTED_TOO_LARGE: i64 = 9
+const TEST_LEGACY_EXPECTED_TOO_SMALL: i64 = 7
+const TEST_ZERO_I64: i64 = 0
+const TEST_ZERO_U64: u64 = 0
+const TEST_ONE_I64: i64 = 1
+const TEST_ONE_U64: u64 = 1
+const TEST_HANDCRAFTED_SUMMARY_COMPRESSED: i64 = 1
+const TEST_HANDCRAFTED_SUMMARY_UNCOMPRESSED: i64 = 4
+const TEST_CUSTOM_SUMMARY_COMPRESSED: i64 = 3
+const TEST_CHUNK_PAYLOAD_OFFSET_V1: u64 = 64
+const TEST_CHUNK_PAYLOAD_OFFSET_V2: u64 = 65
+const TEST_CHUNK_TABLE_ENTRY_COUNT: u64 = 2
+const TEST_CUSTOM_FSTRING_BYTES: u64 = 5
+const TEST_LEGACY_ZLIB_NAME_INDEX: u8 = 3
+const TEST_CRC_DATA: str = "123456789"
+
+const BLAKE3_ABC: [u8; 32] = b"\x64\x37\xb3\xac\x38\x46\x51\x33\xff\xb6\x3b\x75\x27\x3a\x8d\xb5\x48\xc5\x58\x46\x5d\x79\xdb\x03\xfd\x35\x9c\x6c\xd5\xbd\x9d\x85"
+
+@overflow(wrap)
+priv fn test_crc32_mpeg(data: [u8], initial: u32) -> u32 {
+    let crc = initial
+    for byte_value in data {
+        crc ^= byte_value.to_u32() << TEST_CRC_BYTE_SHIFT
+        for _bit_index in 0..TEST_CRC_BITS_PER_BYTE {
+            if (crc & TEST_CRC_TOP_BIT) != 0u32 {
+                crc = (crc << 1) ^ TEST_CRC_POLYNOMIAL
+            } else {
+                crc = crc << 1
+            }
+        }
+    }
+    crc
+}
+
+priv fn patch_be32(bytes: Vec<u8>, offset: u64, value: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    writer.write_u32(value)
+    let encoded = writer.take_bytes()
+    let patched = Vec.with_capacity<u8>(bytes.len())
+    for byte_index in 0..bytes.len() {
+        if byte_index >= offset && byte_index < offset + TEST_U32_BYTES {
+            patched.push(encoded.view_of()[byte_index - offset])
+        } else {
+            patched.push(bytes[byte_index])
+        }
+    }
+    patched
+}
+
+priv fn append_be32(mut out: Vec<u8>, value: u32) {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    writer.write_u32(value)
+    let encoded = writer.take_bytes()
+    for byte_value in encoded.view_of() {
+        out.push(byte_value)
+    }
+}
+
+priv fn build_header(method: u8, block_count: u32, raw_size: u64, compressed_size: u64,
+    hash: [u8]) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let out = libuasset.format.binary.Writer.with_byte_swapped(true)
+    out.write_u32(COMPRESSED_BUFFER_MAGIC)
+    out.write_u32(COMPRESSED_CRC_PLACEHOLDER)
+    out.write_u8(method)
+    out.write_u8(SAMPLE_COMPRESSOR)
+    out.write_u8(SAMPLE_COMPRESSION_LEVEL)
+    out.write_u8(SAMPLE_BLOCK_SIZE_EXPONENT)
+    out.write_u32(block_count)
+    out.write_u64(raw_size)
+    out.write_u64(compressed_size)
+    out.write_bytes(hash)
+    let crc = compute_crc32_fcompressed(
+        out.view()[METHOD_OFFSET..COMPRESSED_BUFFER_HEADER_BYTES], COMPRESSED_CRC_INITIAL)
+    out.patch_u32(CRC_OFFSET, crc)?
+    out.take_bytes().into_vec()
+}
+
+priv fn patch_header_crc(bytes: Vec<u8>, metadata_bytes: u64) -> Vec<u8> {
+    let covered_size = (COMPRESSED_BUFFER_HEADER_BYTES - METHOD_OFFSET) + metadata_bytes
+    let crc = compute_crc32_fcompressed(
+        bytes.view_of()[METHOD_OFFSET..METHOD_OFFSET + covered_size], COMPRESSED_CRC_INITIAL)
+    patch_be32(bytes, CRC_OFFSET, crc)
+}
+
+priv fn with_patched_byte(bytes: Vec<u8>, offset: u64, value: u8) -> Vec<u8> {
+    let copy = Vec.with_capacity<u8>(bytes.len())
+    for byte_index in 0..bytes.len() {
+        if byte_index == offset {
+            copy.push(value)
+        } else {
+            copy.push(bytes[byte_index])
+        }
+    }
+    copy
+}
+
+priv fn compressed_decode_error_code(bytes: [u8]) -> libuasset.core.error.ErrorCode {
+    try {
+        let _decoded = decode_compressed_buffer(bytes)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        error => error.code
+    }
+}
+
+priv fn compressed_encode_error_code(raw: [u8]) -> libuasset.core.error.ErrorCode {
+    try {
+        let _encoded = encode_compressed_buffer_none(raw, SAMPLE_COMPRESSOR,
+            SAMPLE_COMPRESSION_LEVEL, SAMPLE_BLOCK_SIZE_EXPONENT)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        error => error.code
+    }
+}
+
+priv fn legacy_decode_error_code(bytes: [u8], expected: LegacyExpectedSize,
+    structural_only: bool) -> libuasset.core.error.ErrorCode {
+    try {
+        let _info = decode_legacy_compressed_stream(bytes, expected, structural_only)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        error => error.code
+    }
+}
+
+priv fn legacy_encode_error_code(desc: LegacyCompressedEncodeDesc)
+    -> libuasset.core.error.ErrorCode {
+    try {
+        let _encoded = encode_legacy_compressed_stream(desc)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        error => error.code
+    }
+}
+
+test "FCompressedBuffer CRC primitive matches CRC-32/MPEG-2 check value" {
+    let input = std.bytes.of_str(TEST_CRC_DATA)
+    let direct = test_crc32_mpeg(input, TEST_CRC_INITIAL)
+    assert direct == TEST_CRC_EXPECTED
+    assert compute_crc32_fcompressed(input, TEST_CRC_INITIAL) == TEST_CRC_EXPECTED
+    assert compute_crc32_fcompressed(b"", TEST_CRC_INITIAL) == TEST_CRC_INITIAL
+}
+
+test "FCompressedBuffer decodes handcrafted method None and validates raw hash" {
+    let header = build_header(COMPRESSED_METHOD_NONE, COMPRESSED_NONE_BLOCK_COUNT,
+        SAMPLE_NONE_RAW_SIZE, SAMPLE_NONE_COMPRESSED_SIZE, BLAKE3_ABC)?
+    assert header.len() == COMPRESSED_BUFFER_HEADER_BYTES
+    let bytes = header.clone()
+    bytes.push(SAMPLE_RAW_BYTE_A)
+    bytes.push(SAMPLE_RAW_BYTE_B)
+    bytes.push(SAMPLE_RAW_BYTE_C)
+    bytes.push(TEST_LAST_PAYLOAD_BYTE)
+    let decoded = decode_compressed_buffer(bytes)?
+    assert decoded.consumed == SAMPLE_NONE_COMPRESSED_SIZE
+    assert decoded.header.method == COMPRESSED_METHOD_NONE
+    assert decoded.header.total_raw_size == SAMPLE_NONE_RAW_SIZE
+    assert decoded.header.total_compressed_size == SAMPLE_NONE_COMPRESSED_SIZE
+    assert decoded.header.raw_hash[0] == BLAKE3_ABC[0]
+    let block = decode_compressed_buffer_block(bytes, COMPRESSED_NONE_BLOCK_INDEX)?
+    assert block.offset == COMPRESSED_BUFFER_HEADER_BYTES
+    assert block.size == SAMPLE_NONE_RAW_SIZE
+    assert verify_compressed_buffer_raw_hash(bytes)?
+    let changed = with_patched_byte(bytes, COMPRESSED_BUFFER_HEADER_BYTES + TEST_ONE_U64,
+        SAMPLE_RAW_BYTE_A)
+    assert !verify_compressed_buffer_raw_hash(changed)?
+    let out_of_range_block = try {
+        let out_of_range_index = COMPRESSED_NONE_BLOCK_INDEX + TEST_ONE_U64.to_u32()
+        let _block = decode_compressed_buffer_block(bytes, out_of_range_index)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        libuasset.core.error.Error { code, .. } => code
+    }
+    assert out_of_range_block == .InvalidArgument
+    let hash_check_error = try {
+        let _value = verify_compressed_buffer_raw_hash(header)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        error => error.code
+    }
+    assert hash_check_error == .MalformedStructure
+}
+
+test "FCompressedBuffer decodes multi-block LZ4 table and block spans" {
+    let hash: [u8; 32] = [0; 32]
+    let bytes = build_header(COMPRESSED_METHOD_LZ4, SAMPLE_LZ4_BLOCK_COUNT,
+        SAMPLE_LZ4_RAW_SIZE, SAMPLE_LZ4_COMPRESSED_SIZE, hash)?
+    append_be32(mut bytes, SAMPLE_LZ4_BLOCK_0_SIZE)
+    append_be32(mut bytes, SAMPLE_LZ4_BLOCK_1_SIZE)
+    let bytes = patch_header_crc(bytes, TEST_ONE_U64 * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES *
+        TEST_CHUNK_TABLE_ENTRY_COUNT)
+    bytes.push(1)
+    bytes.push(2)
+    bytes.push(3)
+    let decoded = decode_compressed_buffer(bytes)?
+    assert decoded.consumed == SAMPLE_LZ4_COMPRESSED_SIZE
+    assert decoded.header.block_count == SAMPLE_LZ4_BLOCK_COUNT
+    let first = decode_compressed_buffer_block(bytes, 0)?
+    assert first.offset == COMPRESSED_BUFFER_HEADER_BYTES +
+        SAMPLE_LZ4_BLOCK_COUNT.to_u64() * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+    assert first.size == SAMPLE_LZ4_BLOCK_0_SIZE.to_u64()
+    let second = decode_compressed_buffer_block(bytes, TEST_ONE_U64.to_u32())?
+    assert second.offset == first.offset + SAMPLE_LZ4_BLOCK_0_SIZE.to_u64()
+    assert second.size == SAMPLE_LZ4_BLOCK_1_SIZE.to_u64()
+    let block_error = try {
+        let _block = decode_compressed_buffer_block(bytes,
+            SAMPLE_LZ4_BLOCK_COUNT)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        libuasset.core.error.Error { code, .. } => code
+    }
+    assert block_error == .InvalidArgument
+}
+
+test "FCompressedBuffer rejects corrupt headers, sizes, methods, tables and CRC" {
+    let hash: [u8; 32] = [0; 32]
+    let too_short: Vec<u8> = b"\x00\x00\x00\x00"
+    assert compressed_decode_error_code(too_short) == .MalformedStructure
+    let valid = build_header(COMPRESSED_METHOD_NONE, COMPRESSED_NONE_BLOCK_COUNT,
+        TEST_ZERO_U64, COMPRESSED_BUFFER_HEADER_BYTES, hash)?
+    let bad_magic = with_patched_byte(valid, MAGIC_OFFSET, 0)
+    assert compressed_decode_error_code(bad_magic) == .MalformedStructure
+    let unknown_method = build_header(SAMPLE_METHOD_UNKNOWN, COMPRESSED_NONE_BLOCK_COUNT,
+        TEST_ZERO_U64, COMPRESSED_BUFFER_HEADER_BYTES, hash)?
+    assert compressed_decode_error_code(unknown_method) == .UnsupportedCompression
+    let bad_sizes = build_header(COMPRESSED_METHOD_NONE, COMPRESSED_NONE_BLOCK_COUNT,
+        TEST_ONE_U64, COMPRESSED_BUFFER_HEADER_BYTES, hash)?
+    assert compressed_decode_error_code(bad_sizes) == .MalformedStructure
+    let bad_crc = with_patched_byte(valid, RAW_HASH_OFFSET, SAMPLE_RAW_HASH_FIRST)
+    assert compressed_decode_error_code(bad_crc) == .MalformedStructure
+    let bad_block_sum = build_header(COMPRESSED_METHOD_OODLE, TEST_ONE_U64.to_u32(),
+        SAMPLE_LZ4_RAW_SIZE, SAMPLE_LZ4_COMPRESSED_SIZE, hash)?
+    append_be32(mut bad_block_sum, TEST_LEGACY_PAYLOAD_BYTE_2.to_u32())
+    let bad_block_sum = patch_header_crc(bad_block_sum, COMPRESSED_BLOCK_TABLE_ENTRY_BYTES)
+    bad_block_sum.push(TEST_LEGACY_PAYLOAD_BYTE_0)
+    bad_block_sum.push(TEST_LEGACY_PAYLOAD_BYTE_1)
+    bad_block_sum.push(TEST_LEGACY_PAYLOAD_BYTE_2)
+    bad_block_sum.push(0)
+    assert compressed_decode_error_code(bad_block_sum) == .MalformedStructure
+    let short_compressed = build_header(COMPRESSED_METHOD_LZ4, TEST_ONE_U64.to_u32(),
+        TEST_ZERO_U64, COMPRESSED_BUFFER_HEADER_BYTES, hash)?
+    assert compressed_decode_error_code(short_compressed) == .MalformedStructure
+}
+
+test "FCompressedBuffer encodes method None and round trips including empty raw" {
+    let raw = std.bytes.of_str("abc")
+    let encoded = encode_compressed_buffer_none(raw, SAMPLE_COMPRESSOR,
+        SAMPLE_COMPRESSION_LEVEL, SAMPLE_BLOCK_SIZE_EXPONENT)?
+    assert encoded.len() == SAMPLE_NONE_COMPRESSED_SIZE
+    let decoded = decode_compressed_buffer(encoded)?
+    assert decoded.consumed == encoded.len()
+    assert decoded.header.method == COMPRESSED_METHOD_NONE
+    assert decoded.header.compressor == SAMPLE_COMPRESSOR
+    assert decoded.header.compression_level == SAMPLE_COMPRESSION_LEVEL
+    assert decoded.header.block_size_exponent == SAMPLE_BLOCK_SIZE_EXPONENT
+    assert decoded.header.total_raw_size == SAMPLE_NONE_RAW_SIZE
+    assert verify_compressed_buffer_raw_hash(encoded)?
+    let empty = encode_compressed_buffer_none(b"", SAMPLE_COMPRESSOR,
+        SAMPLE_COMPRESSION_LEVEL, SAMPLE_BLOCK_SIZE_EXPONENT)?
+    assert empty.len() == COMPRESSED_BUFFER_HEADER_BYTES
+    let empty_decoded = decode_compressed_buffer(empty)?
+    assert empty_decoded.header.total_raw_size == TEST_ZERO_U64
+    assert verify_compressed_buffer_raw_hash(empty)?
+    assert compressed_encode_error_code(b"") == .Internal
+}
+
+test "ECompressionFlags helpers mirror bulk_data semantics" {
+    assert compression_flags_valid(COMPRESSION_FLAG_NONE)
+    assert compression_flags_valid(COMPRESSION_FLAG_ZLIB_DEPRECATED |
+        COMPRESSION_FLAG_BIAS_MEMORY | COMPRESSION_FLAG_FOR_PACKAGING)
+    assert compression_flags_valid(0x0F0)
+    assert compression_flags_valid(0xF00)
+    assert !compression_flags_valid(0x1000)
+    assert compression_format_from_deprecated_flags(0) == .None
+    assert compression_format_from_deprecated_flags(COMPRESSION_FLAG_ZLIB_DEPRECATED) == .Zlib
+    assert compression_format_from_deprecated_flags(COMPRESSION_FLAG_GZIP_DEPRECATED) == .Gzip
+    assert compression_format_from_deprecated_flags(COMPRESSION_FLAG_CUSTOM_DEPRECATED) == .Oodle
+    assert compression_level_bias(0) == .DefaultLevel
+    assert compression_level_bias(COMPRESSION_FLAG_BIAS_SPEED) == .Fastest
+    assert compression_level_bias(COMPRESSION_FLAG_BIAS_MEMORY) == .Best
+    let (compressor, usage) = oodle_compression_selection(0)
+    assert compressor == .Kraken && usage == .Fast
+    let (speed_compressor, speed_usage) =
+        oodle_compression_selection(COMPRESSION_FLAG_BIAS_SPEED)
+    assert speed_compressor == .Mermaid && speed_usage == .HyperFast2
+    let (memory_compressor, memory_usage) =
+        oodle_compression_selection(COMPRESSION_FLAG_BIAS_MEMORY)
+    assert memory_compressor == .Kraken && memory_usage == .Normal
+    let (pack_compressor, pack_usage) =
+        oodle_compression_selection(COMPRESSION_FLAG_FOR_PACKAGING)
+    assert pack_compressor == .Kraken && pack_usage == .Optimal2
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_NONE, "") == .None
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_OODLE, "") == .Oodle
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_ZLIB, "") == .Zlib
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_GZIP, "") == .Gzip
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_LZ4, "") == .Lz4
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_CUSTOM, "Zlib") == .Zlib
+    assert compression_format_from_v2_name(LEGACY_V2_NAME_CUSTOM, "PluginCodec") == .Custom
+    assert compression_format_from_v2_name(TEST_LEGACY_UNKNOWN_INDEX, "") == .None
+    assert compression_v2_name_index(.Zlib) == LEGACY_V2_NAME_ZLIB
+    assert compression_v2_name_index(.Custom) == LEGACY_V2_NAME_CUSTOM
+}
+
+test "legacy v1 handcrafted sentinel chunk size stream decodes" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u64(LEGACY_PACKAGE_FILE_TAG)
+    writer.write_i64(LEGACY_PACKAGE_FILE_TAG.to_i64())
+    writer.write_i64(TEST_HANDCRAFTED_SUMMARY_COMPRESSED)
+    writer.write_i64(TEST_HANDCRAFTED_SUMMARY_UNCOMPRESSED)
+    writer.write_i64(TEST_HANDCRAFTED_SUMMARY_COMPRESSED)
+    writer.write_i64(TEST_HANDCRAFTED_SUMMARY_UNCOMPRESSED)
+    writer.write_u8(TEST_LEGACY_HANDCRAFTED_PAYLOAD)
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == TEST_LEGACY_V1_HANDCRAFTED_BYTES
+    let info = decode_legacy_compressed_stream(bytes, .Unchecked, false)?
+    assert info.format == .V1
+    assert info.chunk_size == TEST_DEFAULT_CHUNK_SIZE
+    assert info.chunks.len() == TEST_ONE_U64
+    assert info.chunks[0].compressed_size == TEST_HANDCRAFTED_SUMMARY_COMPRESSED
+    assert info.chunks[0].uncompressed_size == TEST_HANDCRAFTED_SUMMARY_UNCOMPRESSED
+    assert info.chunks[0].payload_offset == TEST_LEGACY_V1_HANDCRAFTED_BYTES - TEST_ONE_U64
+    assert info.compression_format == .Zlib && info.compression_format_valid
+}
+
+test "legacy v1/v2 encoder decoder round trip in both byte orders" {
+    let chunk0 = std.bytes.of_str("\x01\x02\x03")
+    let chunk1 = std.bytes.of_str("\x04\x05")
+    let chunks: Vec<LegacyCompressedChunkInput> = []
+    chunks.push(LegacyCompressedChunkInput {
+        compressed: chunk0,
+        uncompressed_size: TEST_LEGACY_CHUNK0_UNCOMPRESSED,
+    })
+    chunks.push(LegacyCompressedChunkInput {
+        compressed: chunk1,
+        uncompressed_size: TEST_LEGACY_CHUNK1_UNCOMPRESSED,
+    })
+    for format in [LegacyCompressedFormat.V1, LegacyCompressedFormat.V2] {
+        for swapped in [false, true] {
+            let desc = LegacyCompressedEncodeDesc {
+                format: format,
+                chunk_size: TEST_LEGACY_CHUNK_SIZE_SMALL,
+                chunks: chunks.clone(),
+                swapped: swapped,
+            }
+            let encoded = encode_legacy_compressed_stream(desc)?
+            let expected_size = if format == .V2 {
+                TEST_LEGACY_V2_ENCODED_BYTES
+            } else {
+                TEST_LEGACY_V1_ENCODED_BYTES
+            }
+            assert encoded.len() == expected_size
+            let info = decode_legacy_compressed_stream(encoded,
+                .Exact(TEST_LEGACY_TOTAL_UNCOMPRESSED), false)?
+            assert info.format == format
+            assert info.field_swapped == swapped
+            assert info.chunk_size == TEST_LEGACY_CHUNK_SIZE_SMALL
+            assert info.summary_compressed_size == TEST_LEGACY_PAYLOAD_BYTE_4.to_i64()
+            assert info.summary_uncompressed_size == TEST_LEGACY_TOTAL_UNCOMPRESSED
+            assert info.chunks.len() == TEST_CHUNK_TABLE_ENTRY_COUNT
+            assert info.chunks[0].compressed_size == TEST_LEGACY_PAYLOAD_BYTE_2.to_i64()
+            assert info.chunks[0].uncompressed_size == TEST_LEGACY_CHUNK0_UNCOMPRESSED
+            assert info.chunks[1].compressed_size == TEST_LEGACY_PAYLOAD_BYTE_1.to_i64()
+            assert info.chunks[1].uncompressed_size == TEST_LEGACY_CHUNK1_UNCOMPRESSED
+            let expected_payload_offset = if format == .V2 {
+                TEST_CHUNK_PAYLOAD_OFFSET_V2
+            } else {
+                TEST_CHUNK_PAYLOAD_OFFSET_V1
+            }
+            assert info.chunks[0].payload_offset == expected_payload_offset
+            assert info.chunks[1].payload_offset ==
+                expected_payload_offset + TEST_LEGACY_PAYLOAD_BYTE_2.to_u64()
+            assert info.compression_format == .Zlib && info.compression_format_valid
+            assert info.consumed == encoded.len()
+            if format == .V2 {
+                assert info.compressor_index == LEGACY_V2_NAME_ZLIB
+                assert !info.has_custom_compressor_name
+            } else {
+                assert info.compressor_index == LEGACY_COMPRESSOR_INDEX_V1
+            }
+        }
+    }
+}
+
+test "legacy stream rejects corrupt tags, sizes, truncation, trailing and unsupported names" {
+    let chunk_bytes = std.bytes.of_str("\x01\x02\x03")
+    let chunks: Vec<LegacyCompressedChunkInput> = []
+    chunks.push(LegacyCompressedChunkInput {
+        compressed: chunk_bytes.clone(),
+        uncompressed_size: TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER,
+    })
+    let desc = LegacyCompressedEncodeDesc {
+        format: .V2,
+        chunk_size: TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER,
+        chunks: chunks.clone(),
+        swapped: false,
+    }
+    let encoded = encode_legacy_compressed_stream(desc)?
+    let trailing = encoded.clone()
+    trailing.push(TEST_LEGACY_HANDCRAFTED_PAYLOAD)
+    assert legacy_decode_error_code(trailing, .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER),
+        false) == .MalformedStructure
+    let bad_summary = with_patched_byte(encoded,
+        TEST_LEGACY_V2_SUMMARY_COMPRESSED_OFFSET, TEST_LEGACY_V2_SUMMARY_COMPRESSED_WRONG)
+    assert legacy_decode_error_code(bad_summary, .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER),
+        false) == .MalformedStructure
+    let bad_table = with_patched_byte(encoded,
+        TEST_LEGACY_V2_TABLE_COMPRESSED_OFFSET, TEST_LEGACY_V2_TABLE_COMPRESSED_WRONG)
+    assert legacy_decode_error_code(bad_table, .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER),
+        false) == .MalformedStructure
+    assert legacy_decode_error_code(encoded, .Exact(TEST_LEGACY_EXPECTED_TOO_LARGE),
+        false) == .MalformedStructure
+    assert legacy_decode_error_code(encoded, .PartialAtMost(TEST_LEGACY_EXPECTED_TOO_LARGE),
+        false) == .Internal
+    assert legacy_decode_error_code(encoded, .PartialAtMost(TEST_LEGACY_EXPECTED_TOO_SMALL),
+        false) == .MalformedStructure
+    let empty: Vec<u8> = []
+    assert legacy_decode_error_code(empty, .Unchecked, false) == .MalformedStructure
+    let truncated = encoded.view_of()[0..TEST_LEGACY_TRUNCATED_BYTES].to_vec()
+    assert legacy_decode_error_code(truncated, .Unchecked, false) == .MalformedStructure
+
+    let bad_tag_writer = libuasset.format.binary.Writer.new()
+    bad_tag_writer.write_u64(TEST_LEGACY_BAD_TAG)
+    bad_tag_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    let bad_tag = bad_tag_writer.take_bytes().into_vec()
+    assert legacy_decode_error_code(bad_tag, .Unchecked, false) == .MalformedStructure
+
+    let zero_writer = libuasset.format.binary.Writer.new()
+    zero_writer.write_u64(LEGACY_PACKAGE_FILE_TAG)
+    zero_writer.write_i64(TEST_ZERO_I64)
+    let zero_chunk = zero_writer.take_bytes().into_vec()
+    assert zero_chunk.len() == TEST_LEGACY_HEADER_ONLY_BYTES
+    assert legacy_decode_error_code(zero_chunk, .Unchecked, false) == .MalformedStructure
+
+    let huge_writer = libuasset.format.binary.Writer.new()
+    huge_writer.write_u64(LEGACY_PACKAGE_FILE_TAG)
+    huge_writer.write_i64(TEST_HUGE_CHUNK_SIZE)
+    let huge_chunk = huge_writer.take_bytes().into_vec()
+    assert legacy_decode_error_code(huge_chunk, .Unchecked, false) == .MalformedStructure
+
+    let swapped_low_writer = libuasset.format.binary.Writer.new()
+    swapped_low_writer.write_u64(TEST_LEGACY_SWAPPED_LOW_TAG)
+    swapped_low_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    let swapped_low = swapped_low_writer.take_bytes().into_vec()
+    assert legacy_decode_error_code(swapped_low, .Unchecked, false) == .MalformedStructure
+
+    let custom_writer = libuasset.format.binary.Writer.new()
+    custom_writer.write_u64(LEGACY_ARCHIVE_V2_HEADER_TAG)
+    custom_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    custom_writer.write_u8(LEGACY_V2_NAME_CUSTOM)
+    custom_writer.write_fstring(TEST_LEGACY_CUSTOM_STRING)?
+    custom_writer.write_i64(TEST_CUSTOM_SUMMARY_COMPRESSED)
+    custom_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    custom_writer.write_i64(TEST_CUSTOM_SUMMARY_COMPRESSED)
+    custom_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    custom_writer.write_bytes(chunk_bytes)
+    let custom_stream = custom_writer.take_bytes().into_vec()
+    let custom_decoded = decode_legacy_compressed_stream(custom_stream,
+        .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER), false)?
+    assert custom_decoded.has_custom_compressor_name
+    assert custom_decoded.custom_compressor_name == TEST_LEGACY_CUSTOM_STRING
+    assert custom_decoded.compression_format == .Zlib
+
+    let oodle_writer = libuasset.format.binary.Writer.new()
+    oodle_writer.write_u64(LEGACY_ARCHIVE_V2_HEADER_TAG)
+    oodle_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    oodle_writer.write_u8(TEST_LEGACY_OOdle_INDEX)
+    oodle_writer.write_i64(TEST_CUSTOM_SUMMARY_COMPRESSED)
+    oodle_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    oodle_writer.write_i64(TEST_CUSTOM_SUMMARY_COMPRESSED)
+    oodle_writer.write_i64(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER)
+    oodle_writer.write_bytes(chunk_bytes)
+    let oodle = oodle_writer.take_bytes().into_vec()
+    assert legacy_decode_error_code(oodle, .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER),
+        false) == .UnsupportedCompression
+    let oodle_structural = decode_legacy_compressed_stream(oodle,
+        .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER), true)?
+    assert oodle_structural.compression_format == .Oodle &&
+        oodle_structural.compression_format_valid
+    let unknown_index = with_patched_byte(oodle,
+        TEST_LEGACY_V2_SUMMARY_COMPRESSED_OFFSET - TEST_ONE_U64,
+        TEST_LEGACY_UNKNOWN_INDEX)
+    assert legacy_decode_error_code(unknown_index,
+        .Exact(TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER), true) == .UnsupportedCompression
+    let encoding_error = try {
+        let bad_chunks = LegacyCompressedEncodeDesc {
+            format: .V2,
+            chunk_size: TEST_LEGACY_CHUNK_SIZE_MISMATCH,
+            chunks: chunks,
+            swapped: false,
+        }
+        let _bad = encode_legacy_compressed_stream(bad_chunks)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        libuasset.core.error.Error { code, .. } => code
+    }
+    assert encoding_error == .InvalidArgument
+}
+
+test "legacy encoder rejects unsupported states and framing metadata matches" {
+    let chunks: Vec<LegacyCompressedChunkInput> = []
+    chunks.push(LegacyCompressedChunkInput {
+        compressed: std.bytes.of_str("\x01\x02\x03"),
+        uncompressed_size: TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER,
+    })
+    let zero_size = LegacyCompressedEncodeDesc {
+        format: .V2,
+        chunk_size: TEST_ZERO_I64,
+        chunks: chunks.clone(),
+        swapped: false,
+    }
+    assert legacy_encode_error_code(zero_size) == .InvalidArgument
+    let empty_desc = LegacyCompressedEncodeDesc {
+        format: .V2,
+        chunk_size: TEST_LEGACY_CHUNK_SIZE_SMALL,
+        chunks: [],
+        swapped: false,
+    }
+    assert legacy_encode_error_code(empty_desc) == .InvalidArgument
+    let desc = LegacyCompressedEncodeDesc {
+        format: .V2,
+        chunk_size: TEST_LEGACY_CHUNK_SIZE_SMALL,
+        chunks: chunks,
+        swapped: false,
+    }
+    let encoded = encode_legacy_compressed_stream(desc)?
+    let framing = decode_legacy_compressed_framing(encoded)?
+    assert framing.format == .V2
+    assert framing.chunk_size == TEST_LEGACY_CHUNK_SIZE_SMALL
+    assert framing.has_compressor_name
+    assert framing.compressor_name == libuasset.format.binary.NameRef {
+        index: LEGACY_V2_NAME_ZLIB.to_u32(),
+        number: 0,
+    }
+    assert framing.summary_compressed_size == TEST_CUSTOM_SUMMARY_COMPRESSED
+    assert framing.summary_uncompressed_size == TEST_LEGACY_SMALL_UNCOMPRESSED_HEADER
+    assert framing.consumed == encoded.len()
+}

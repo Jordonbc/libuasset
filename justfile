@@ -18,11 +18,14 @@ build:
 
 # Type-check the Blood package.
 check:
-    blood check
+    blood check --all-errors
 
 # Lint the Blood package.
 lint:
     blood lint
+
+_check_file path:
+    blood check {{path}}
 
 # Run the Blood test suite.
 test:

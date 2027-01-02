@@ -1,4 +1,35 @@
 Package {
     name: "libuasset"
     version: "0.1.0"
+    deps: [
+        Dep { name: "cityhash", source: .Path { path: "packages/cityhash" } }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "uasset_project_name",
+            "uasset_version_string",
+            "uasset_status_name",
+            "uasset_package_open_memory",
+            "uasset_package_release",
+            "uasset_package_get_metadata",
+            "uasset_package_find_name",
+            "uasset_package_name_at",
+            "uasset_package_write_memory",
+            "uasset_package_validate",
+            "uasset_package_find_object_by_name",
+            "uasset_package_find_object_by_path",
+            "uasset_package_resolve_name",
+            "uasset_package_resolve_object_path",
+            "uasset_package_resolve_export_path",
+            "uasset_package_read_dependencies",
+            "uasset_dependency_snapshot_release",
+            "uasset_dependency_snapshot_count",
+            "uasset_dependency_snapshot_get",
+            "uasset_package_read_properties",
+            "uasset_property_snapshot_release",
+            "uasset_property_snapshot_count",
+            "uasset_property_snapshot_get_info",
+            "uasset_property_snapshot_find",
+        ]
+    }
 }

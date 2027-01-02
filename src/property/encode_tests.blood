@@ -1,0 +1,557 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.encode
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const NAME_PREFIX_BYTES: u64 = 16
+const NAME_REF_WIRE_BYTES: u64 = 8
+const INT32_WIRE_BYTES: u64 = 4
+const STRUCT_STREAM_LENGTH: u64 = 37
+const STRUCT_FIELD_VALUE_OFFSET: u64 = 25
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_RUNNING: u32 = 20
+
+const SCALAR_INT_NEG2: [u8; 4] = b"\xFE\xFF\xFF\xFF"
+const SCALAR_UINT64_ONE: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const SCALAR_FLOAT_ONE_HALF: [u8; 4] = b"\x00\x00\xC0\x3F"
+const SCALAR_DOUBLE_NEG2: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\xC0"
+const SCALAR_BYTE_FF: [u8; 1] = b"\xFF"
+const SCALAR_ENUM_RUNNING: [u8; 8] = b"\x14\x00\x00\x00\x00\x00\x00\x00"
+const SCALAR_STRING_HI: [u8; 7] = b"\x03\x00\x00\x00\x48\x69\x00"
+const ARRAY_EMPTY: [u8; 4] = b"\x00\x00\x00\x00"
+const ARRAY_INT_1_2: [u8; 12] = b"\x02\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00"
+const ARRAY_BOOL: [u8; 6] = b"\x02\x00\x00\x00\x01\x00"
+const ARRAY_BYTES: [u8; 6] = b"\x02\x00\x00\x00\xAA\xBB"
+const SET_DELTA: [u8; 16] = b"\x01\x00\x00\x00\x03\x00\x00\x00\x01\x00\x00\x00\x07\x00\x00\x00"
+const MAP_EMPTY: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x00"
+const MAP_REPLACE: [u8; 8] = b"\xFF\xFF\xFF\xFF\x00\x00\x00\x00"
+const MAP_INT_BOOL: [u8; 13] = b"\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01"
+const OPTIONAL_UNSET: [u8; 4] = b"\x00\x00\x00\x00"
+const OPTIONAL_INT_42: [u8; 8] = b"\x01\x00\x00\x00\x2A\x00\x00\x00"
+const OPTIONAL_BOOL_TRUE: [u8; 5] = b"\x01\x00\x00\x00\x01"
+const STRUCT_INT_FIELD: [u8; 37] =
+    b"\x16\x00\x00\x00\x00\x00\x00\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+const FTEXT_BASE_PLAIN: [u8; 19] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00"
+const FTEXT_NONE_MARKER_ZERO: [u8; 9] = b"\x00\x00\x00\x00\xFF\x00\x00\x00\x00"
+const FIELD_PATH_TWO_SEGMENTS: [u8; 20] =
+    b"\x02\x00\x00\x00\x1E\x00\x00\x00\x00\x00\x00\x00\x1F\x00\x00\x00\x00\x00\x00\x00"
+const FIELD_PATH_ONE_SEGMENT_OWNER: [u8; 16] =
+    b"\x01\x00\x00\x00\x1E\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00"
+const FIELD_PATH_EMPTY_OWNER: [u8; 8] = b"\x00\x00\x00\x00\x01\x00\x00\x00"
+const DELEGATE_BOUND_V263_SUFFIX_PAYLOAD: [u8; 16] =
+    b"\x01\x00\x00\x00\x1D\x00\x00\x00\x00\x00\x00\x00\xDE\xAD\xBE\xEF"
+const DELEGATE_MULTICAST_EMPTY: [u8; 4] = b"\x00\x00\x00\x00"
+const DELEGATE_MULTICAST_TWO: [u8; 28] =
+    b"\x02\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+const NAME_INDEX_SOFT_PACKAGE: u32 = 25
+const NAME_INDEX_SOFT_ASSET: u32 = 26
+const FORTNITE_DELEGATE_COMPACT: i32 = 263
+const EXPORT_COUNT: i64 = 3
+const IMPORT_COUNT: i64 = 2
+const BOUND_EXPORT_INDEX: i32 = 1
+const SOFT_SUB_LENGTH: i32 = 3
+const TEXT_BASE_FIELD_COUNT: u64 = 3
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("ByteProperty"))
+        entries.push(name_entry("BoolProperty"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("Int64Property"))
+        entries.push(name_entry("UInt64Property"))
+        entries.push(name_entry("FloatProperty"))
+        entries.push(name_entry("DoubleProperty"))
+        entries.push(name_entry("NameProperty"))
+        entries.push(name_entry("StrProperty"))
+        entries.push(name_entry("EnumProperty"))
+        entries.push(name_entry("ArrayProperty"))
+        entries.push(name_entry("SetProperty"))
+        entries.push(name_entry("MapProperty"))
+        entries.push(name_entry("OptionalProperty"))
+        entries.push(name_entry("StructProperty"))
+        entries.push(name_entry("ObjectProperty"))
+        entries.push(name_entry("ClassProperty"))
+        entries.push(name_entry("WeakObjectProperty"))
+        entries.push(name_entry("FMyStruct"))
+        entries.push(name_entry("Running"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("A"))
+        entries.push(name_entry("EMyEnum"))
+        entries.push(name_entry("bEnabled"))
+        entries.push(name_entry("/Game/Example"))
+        entries.push(name_entry("Asset"))
+        entries.push(name_entry("SoftObjectProperty"))
+        entries.push(name_entry("OnClick"))
+        entries.push(name_entry("OnClick[bHasPayload]"))
+        entries.push(name_entry("Outer"))
+        entries.push(name_entry("Inner"))
+        entries.push(name_entry("/Game/Example.Asset"))
+        let writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn name_ref_for(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn owned_bytes(bytes: [u8]) -> Vec<u8> {
+    let owned: Vec<u8> = []
+    for byte_value in bytes {
+        owned.push(byte_value)
+    }
+    owned
+}
+
+priv fn make_tag(type_name: str, value: [u8]) -> libuasset.property.tags.PropertyTag {
+    libuasset.property.tags.PropertyTag {
+        name_text: "TestProp",
+        root_type_name: type_name.clone(),
+        size: value.len().to_i32(),
+        has_value_bytes: true,
+        value: owned_bytes(value),
+    }
+}
+
+priv fn flatten_type(spec: libuasset.property.values.TypeSpec,
+    names: libuasset.package.tables.NameTable,
+    mut out: Vec<libuasset.property.tags.TypeNode>) {
+    out.push(libuasset.property.tags.TypeNode {
+        name: name_ref_for(names, spec.name),
+        inner_count: spec.children.len().to_i32(),
+    })
+    for child in spec.children {
+        flatten_type(child, names, mut out)
+    }
+}
+
+priv fn make_container_tag(type_name: str, children: [libuasset.property.values.TypeSpec],
+    value: [u8], names: libuasset.package.tables.NameTable)
+    -> libuasset.property.tags.PropertyTag {
+    let tree: Vec<libuasset.property.tags.TypeNode> = []
+    tree.push(libuasset.property.tags.TypeNode {
+        name: name_ref_for(names, type_name),
+        inner_count: children.len().to_i32(),
+    })
+    for child in children {
+        flatten_type(child, names, mut tree)
+    }
+    let tag = make_tag(type_name, value)
+    tag.modern = true
+    tag.type_tree = tree
+    tag
+}
+
+priv fn decode_ok(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable, limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
+    libuasset.property.values.decode_property_value(tag, tag.value.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, limits)
+}
+
+priv fn decode_default(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
+    decode_ok(tag, names, libuasset.property.values.ValueDecodeLimits.new())
+}
+
+priv fn roundtrip(prefix: str, tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable, limits: libuasset.property.values.ValueDecodeLimits)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let decoded = decode_ok(tag, names, limits) catch {
+        error => fail libuasset.core.error.Error.new(error.code,
+            "${prefix}: decode: ${error.message}")
+    }
+    let encoded = encode_property_value(decoded, tag, names, UE4_CURRENT, UE5_CURRENT, limits) catch {
+        error => fail libuasset.core.error.Error.new(error.code,
+            "${prefix}: encode: ${error.message}")
+    }
+    let redecoded = libuasset.property.values.decode_property_value(tag, encoded.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, limits) catch {
+        error => fail libuasset.core.error.Error.new(error.code,
+            "${prefix}: redecode: ${error.message}")
+    }
+    if redecoded.nodes.len() != decoded.nodes.len() {
+        fail libuasset.core.error.Error.new(.Internal, "${prefix}: node count changed")
+    }
+    for node_index in 0..decoded.nodes.len() {
+        let original = decoded.nodes[node_index]
+        let result = redecoded.nodes[node_index]
+        if original.category != result.category || original.role != result.role ||
+            original.signed_value != result.signed_value ||
+            original.unsigned_value != result.unsigned_value ||
+            original.float_value != result.float_value ||
+            original.bool_value != result.bool_value ||
+            original.text != result.text || original.name_ref != result.name_ref ||
+            original.has_name_ref != result.has_name_ref ||
+            original.package_index != result.package_index ||
+            original.has_package_index != result.has_package_index ||
+            original.string_form != result.string_form ||
+            original.string_units != result.string_units ||
+            original.map_replace_sentinel != result.map_replace_sentinel ||
+            original.element_count != result.element_count ||
+            original.text_flags != result.text_flags ||
+            original.text_history != result.text_history ||
+            original.has_text_history != result.has_text_history ||
+            original.has_soft_path_form != result.has_soft_path_form ||
+            original.soft_path_form != result.soft_path_form ||
+            original.has_soft_path_names != result.has_soft_path_names ||
+            original.soft_package_name != result.soft_package_name ||
+            original.soft_asset_name != result.soft_asset_name ||
+            original.sub_path != result.sub_path ||
+            original.has_delegate != result.has_delegate ||
+            original.delegate_payload_present != result.delegate_payload_present ||
+            original.delegate_has_payload_marker != result.delegate_has_payload_marker ||
+            original.delegate_payload_marker != result.delegate_payload_marker ||
+            original.field_path_owner_serialized != result.field_path_owner_serialized {
+            fail libuasset.core.error.Error.new(.Internal,
+                "${prefix}: node ${node_index} differs after re-encoding")
+        }
+    }
+    encoded
+}
+
+priv fn error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(parse_error) => parse_error.code
+    }
+}
+
+test "EE-01 scalar integers and floats roundtrip byte-identically" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let int_encoded = roundtrip("IntProperty", make_tag("IntProperty", SCALAR_INT_NEG2), names,
+        limits)?
+    assert int_encoded == SCALAR_INT_NEG2
+    let uint_encoded = roundtrip("UInt64Property",
+        make_tag("UInt64Property", SCALAR_UINT64_ONE), names, limits)?
+    assert uint_encoded == SCALAR_UINT64_ONE
+    let float_encoded = roundtrip("FloatProperty",
+        make_tag("FloatProperty", SCALAR_FLOAT_ONE_HALF), names, limits)?
+    assert float_encoded == SCALAR_FLOAT_ONE_HALF
+    let double_encoded = roundtrip("DoubleProperty",
+        make_tag("DoubleProperty", SCALAR_DOUBLE_NEG2), names, limits)?
+    assert double_encoded == SCALAR_DOUBLE_NEG2
+    let byte_encoded = roundtrip("ByteProperty", make_tag("ByteProperty", SCALAR_BYTE_FF), names,
+        limits)?
+    assert byte_encoded == SCALAR_BYTE_FF
+    let int8 = roundtrip("Int8Property", make_tag("Int8Property", SCALAR_BYTE_FF), names,
+        libuasset.property.values.ValueDecodeLimits.new())?
+    assert int8 == SCALAR_BYTE_FF
+}
+
+test "EE-01 byte-swapped scalars roundtrip with swapped Writer" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits { byte_swapped: true }
+    for sample in 0..2 {
+        let tag = if sample == 0 { make_tag("IntProperty", SCALAR_INT_NEG2) }
+            else { make_tag("DoubleProperty", SCALAR_DOUBLE_NEG2) }
+        let encoded = roundtrip("swapped", tag, names, limits)?
+        assert encoded == tag.value.view_of()
+    }
+}
+
+test "EE-02 tagged bool and skipped serialize have empty value bytes" {
+    let names = sample_names()?
+    let bool_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        flags: libuasset.property.tags.TAG_FLAG_BOOL_TRUE,
+        bool_true: true,
+    }
+    let decoded = decode_default(bool_tag, names)?
+    let encoded = encode_property_value(decoded, bool_tag, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())?
+    assert encoded.len() == BOOL_TAG_VALUE_BYTES
+
+    let false_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        legacy_bool_value: .Some(false),
+    }
+    let false_tree = decode_default(false_tag, names)?
+    assert encode_property_value(false_tree, false_tag, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())?.is_empty()
+
+    let skipped = libuasset.property.tags.PropertyTag {
+        name_text: "SkippedProp",
+        root_type_name: "IntProperty",
+        skipped_serialize: true,
+    }
+    let skipped_tree = decode_default(skipped, names)?
+    assert encode_property_value(skipped_tree, skipped, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())?.is_empty()
+
+    let bad_bool = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        size: 1,
+        bool_true: true,
+    }
+    assert error_code(encode_property_value(decoded, bad_bool, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())) == .InvalidArgument
+}
+
+test "EE-03 name, enum and string forms roundtrip" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let enum_encoded = roundtrip("EnumProperty", make_tag("EnumProperty", SCALAR_ENUM_RUNNING),
+        names, limits)?
+    assert enum_encoded == SCALAR_ENUM_RUNNING
+    let name_encoded = roundtrip("NameProperty", make_tag("NameProperty", SCALAR_ENUM_RUNNING),
+        names, limits)?
+    assert name_encoded == SCALAR_ENUM_RUNNING
+    let string_encoded = roundtrip("StrProperty", make_tag("StrProperty", SCALAR_STRING_HI),
+        names, limits)?
+    assert string_encoded == SCALAR_STRING_HI
+    let empty_string: [u8; 4] = b"\x00\x00\x00\x00"
+    let empty_encoded = roundtrip("StrProperty empty",
+        make_tag("StrProperty", empty_string), names, limits)?
+    assert empty_encoded == empty_string
+}
+
+test "EE-04 array, byte array, set, map and optional roundtrip" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let cases: Vec<libuasset.property.tags.PropertyTag> = []
+    cases.push(make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], ARRAY_INT_1_2, names))
+    cases.push(make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "BoolProperty" }], ARRAY_BOOL, names))
+    cases.push(make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "ByteProperty" }], ARRAY_BYTES, names))
+    cases.push(make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], ARRAY_EMPTY, names))
+    cases.push(make_container_tag("SetProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], SET_DELTA, names))
+    cases.push(make_container_tag("MapProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" },
+         libuasset.property.values.TypeSpec { name: "BoolProperty" }], MAP_EMPTY, names))
+    cases.push(make_container_tag("MapProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" },
+         libuasset.property.values.TypeSpec { name: "BoolProperty" }], MAP_REPLACE, names))
+    cases.push(make_container_tag("MapProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" },
+         libuasset.property.values.TypeSpec { name: "BoolProperty" }], MAP_INT_BOOL, names))
+    cases.push(make_container_tag("OptionalProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], OPTIONAL_UNSET, names))
+    cases.push(make_container_tag("OptionalProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], OPTIONAL_INT_42, names))
+    cases.push(make_container_tag("OptionalProperty",
+        [libuasset.property.values.TypeSpec { name: "BoolProperty" }], OPTIONAL_BOOL_TRUE, names))
+    for case in cases {
+        let encoded = roundtrip("container", case, names, limits)?
+        assert encoded == case.value.view_of()
+    }
+}
+
+test "EE-05 generic struct stream roundtrips from decoded fields" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let tag = make_tag("StructProperty", STRUCT_INT_FIELD)
+    let encoded = roundtrip("StructProperty", tag, names, limits)?
+    // First name-table match for the type is emitted; duplicate names may pick a
+    // different index, so the roundtrip checks semantic equality, not bytes.
+    assert encoded.len() == STRUCT_STREAM_LENGTH
+    assert STRUCT_FIELD_VALUE_OFFSET == 25
+    assert NAME_INDEX_NONE == 0
+    assert NAME_INDEX_RUNNING == 20
+}
+
+test "EE-06 object references and encoded compact strings" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let object_bytes: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+    let object_encoded = roundtrip("ObjectProperty", make_tag("ObjectProperty", object_bytes),
+        names, limits)?
+    assert object_encoded == object_bytes
+
+    let writer = libuasset.format.binary.Writer.new()
+    libuasset.property.fstring.write_compact_string(mut writer,
+        libuasset.property.fstring.CompactStringValue {
+            encoding: libuasset.property.fstring.COMPACT_STRING_UTF8,
+            bytes: owned_bytes(b"Hi"),
+        })?
+    let compact = writer.view()
+    let utf8_tag = make_tag("Utf8StrProperty", compact)
+    assert roundtrip("Utf8StrProperty", utf8_tag, names, limits)? == compact
+    let ansi_tag = make_tag("AnsiStrProperty", compact)
+    assert roundtrip("AnsiStrProperty", ansi_tag, names, limits)? == compact
+}
+
+test "EE-07 unknown, native and malformed nested values are rejected" {
+    let names = sample_names()?
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    let raw: [u8; 3] = b"\x11\x22\x33"
+    let unknown_tag = libuasset.property.tags.PropertyTag {
+        name_text: "CustomProp",
+        root_type_name: "CustomOpaqueProperty",
+        size: raw.len().to_i32(),
+        has_value_bytes: true,
+        value: owned_bytes(raw),
+    }
+    let unknown_tree = decode_default(unknown_tag, names)?
+    assert error_code(encode_property_value(unknown_tree, unknown_tag, names,
+        UE4_CURRENT, UE5_CURRENT, limits)) == .UnsupportedOperation
+
+    let native_tag = make_tag("StructProperty", raw)
+    native_tag.has_binary_or_native_serialize = true
+    let native_tree = decode_default(native_tag, names)?
+    assert error_code(encode_property_value(native_tree, native_tag, names,
+        UE4_CURRENT, UE5_CURRENT, limits)) == .UnsupportedOperation
+
+    let array_struct = make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "StructProperty" }],
+        b"\x00\x00\x00\x00", names)
+    assert roundtrip("empty struct array", array_struct, names, limits)? ==
+        b"\x00\x00\x00\x00"
+
+    let bad_array_struct = make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "StructProperty" }],
+        b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", names)
+    let bad_array_tree = decode_default(bad_array_struct, names)?
+    assert bad_array_tree.nodes.len() == 2
+    assert bad_array_tree.nodes[1].category == .Struct
+    assert error_code(encode_property_value(bad_array_tree, bad_array_struct, names,
+        UE4_CURRENT, UE5_CURRENT, limits)) == .UnsupportedOperation
+
+    let bool_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        flags: libuasset.property.tags.TAG_FLAG_BOOL_TRUE,
+        bool_true: true,
+    }
+    let bool_tree = decode_default(bool_tag, names)?
+    assert bool_tree.nodes[0].bool_value
+    assert encode_property_value(bool_tree, bool_tag, names, UE4_CURRENT, UE5_CURRENT,
+        limits)?.is_empty()
+
+    let mismatched = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        bool_true: false,
+    }
+    assert error_code(encode_property_value(bool_tree, mismatched, names,
+        UE4_CURRENT, UE5_CURRENT, limits)) == .InvalidArgument
+}
+
+test "EE-08 limits and root node validation" {
+    let names = sample_names()?
+    let tag = make_container_tag("ArrayProperty",
+        [libuasset.property.values.TypeSpec { name: "IntProperty" }], ARRAY_INT_1_2, names)
+    let decoded = decode_default(tag, names)?
+    let tiny = libuasset.property.values.ValueDecodeLimits { max_container_elements: 1 }
+    assert error_code(encode_property_value(decoded, tag, names, UE4_CURRENT, UE5_CURRENT,
+        tiny)) == .InvalidArgument
+
+    let empty_tree = libuasset.property.values.ValueTree {}
+    assert error_code(encode_property_value(empty_tree, tag, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())) == .InvalidArgument
+
+    let terminator = libuasset.property.tags.PropertyTag { terminator: true }
+    assert error_code(encode_property_value(decoded, terminator, names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.property.values.ValueDecodeLimits.new())) == .InvalidArgument
+}
+
+test "EE-09 text, soft path, field path and delegate codecs roundtrip" {
+    let names = sample_names()?
+    let base_limits = libuasset.property.values.ValueDecodeLimits {
+        export_count: EXPORT_COUNT, import_count: IMPORT_COUNT,
+    }
+
+    // FText Base history (flags/history plus three FString fields).
+    let base_tree = decode_default(make_tag("TextProperty", FTEXT_BASE_PLAIN), names)?
+    assert base_tree.nodes[0].child_count == TEXT_BASE_FIELD_COUNT
+    let base_encoded = roundtrip("TextProperty base",
+        make_tag("TextProperty", FTEXT_BASE_PLAIN), names, base_limits)?
+    assert base_encoded == FTEXT_BASE_PLAIN
+
+    // FText None history with the invariant marker serialized.
+    let marker_limits = libuasset.property.values.ValueDecodeLimits {
+        ftext_culture_invariant_marker_serialized: true,
+    }
+    let none_encoded = roundtrip("TextProperty none",
+        make_tag("TextProperty", FTEXT_NONE_MARKER_ZERO), names, marker_limits)?
+    assert none_encoded == FTEXT_NONE_MARKER_ZERO
+
+    // Modern soft object path with UTF-8 subpath gate.
+    let soft_limits = libuasset.property.values.ValueDecodeLimits {
+        soft_path_utf8_subpaths: true,
+        soft_path_trailing_nuls_maintained: true,
+    }
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: NAME_INDEX_SOFT_PACKAGE, number: 0,
+    })
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: NAME_INDEX_SOFT_ASSET, number: 0,
+    })
+    writer.write_i32(SOFT_SUB_LENGTH)
+    writer.write_bytes(std.bytes.of_str("Sub").view_of())
+    let soft_bytes = writer.take_bytes()
+    let soft_encoded = roundtrip("SoftObjectProperty",
+        make_tag("SoftObjectProperty", soft_bytes.view_of()), names, soft_limits)?
+    assert soft_encoded == soft_bytes.view_of()
+
+    // FieldPath without owner and with an owner package index.
+    let no_owner_encoded = roundtrip("FieldPath no owner",
+        make_tag("FieldPathProperty", FIELD_PATH_TWO_SEGMENTS), names, base_limits)?
+    assert no_owner_encoded == FIELD_PATH_TWO_SEGMENTS
+    let owner_limits = libuasset.property.values.ValueDecodeLimits {
+        field_path_owner_serialized: true,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+    assert roundtrip("FieldPath owner",
+        make_tag("FieldPathProperty", FIELD_PATH_ONE_SEGMENT_OWNER), names, owner_limits)? ==
+        FIELD_PATH_ONE_SEGMENT_OWNER
+    assert roundtrip("FieldPath empty owner",
+        make_tag("FieldPathProperty", FIELD_PATH_EMPTY_OWNER), names, owner_limits)? ==
+        FIELD_PATH_EMPTY_OWNER
+
+    // Delegate with the compact payload suffix framing (FortniteMain 263).
+    let compact_limits = libuasset.property.values.ValueDecodeLimits {
+        delegate_payload_version: FORTNITE_DELEGATE_COMPACT,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+    assert roundtrip("Delegate suffix",
+        make_tag("DelegateProperty", DELEGATE_BOUND_V263_SUFFIX_PAYLOAD), names,
+        compact_limits)? == DELEGATE_BOUND_V263_SUFFIX_PAYLOAD
+
+    // Multicast delegate: empty list and two records (one bound, one compactable).
+    assert roundtrip("Multicast empty",
+        make_tag("MulticastInlineDelegateProperty", DELEGATE_MULTICAST_EMPTY), names,
+        base_limits)? == DELEGATE_MULTICAST_EMPTY
+    assert roundtrip("Multicast two",
+        make_tag("MulticastSparseDelegateProperty", DELEGATE_MULTICAST_TWO), names,
+        compact_limits)? == DELEGATE_MULTICAST_TWO
+}

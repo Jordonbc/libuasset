@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.package.paths
+
+const UE4_TEST: i32 = 522
+const UE5_TEST: i32 = 1005
+const TABLE_OFFSET: u64 = 16
+const FIXTURE_FILE_SIZE: u64 = 1 << 20
+const EMPTY_BYTE: u8 = 0
+const NO_HASH: u16 = 0
+const NAME_NONE: u32 = 0
+const NAME_GAME_EXAMPLE: u32 = 1
+const NAME_ASSET: u32 = 2
+const NAME_INNER: u32 = 3
+const NAME_LEAF: u32 = 4
+const NAME_CORE_PACKAGE: u32 = 5
+const NAME_PACKAGE: u32 = 6
+const NAME_OBJECT: u32 = 7
+const NAME_GAME_EXTERNAL: u32 = 8
+const NAME_OTHER: u32 = 9
+const NAME_NONE_MIXED: u32 = 10
+const NAME_NON_ASCII: u32 = 11
+const IMPORT_CORE_PACKAGE_REF: i32 = -1
+const IMPORT_ASSET_REF: i32 = -2
+const IMPORT_INNER_REF: i32 = -3
+const IMPORT_PLACEHOLDER_REF: i32 = -4
+const IMPORT_EXTERNAL_REF: i32 = -5
+const IMPORT_PACKAGE_PRECEDENCE_REF: i32 = -6
+const IMPORT_CYCLE_REF: i32 = -7
+const EXPORT_ASSET_REF: i32 = 1
+const EXPORT_INNER_REF: i32 = 2
+const EXPORT_LEAF_REF: i32 = 3
+const EXPORT_CYCLE_REF: i32 = 4
+const EXPORT_ROOT_REF: i32 = 5
+const EXPORT_NONE_REF: i32 = 6
+const EXPORT_FIRST_INDEX: u64 = 0
+const EXPORT_SECOND_INDEX: u64 = 1
+const EXPORT_THIRD_INDEX: u64 = 2
+const EXPORT_ASSET_INDEX: u64 = 0
+const EXPORT_INNER_INDEX: u64 = 1
+const EXPORT_LEAF_INDEX: u64 = 2
+const EXPORT_CYCLE_INDEX: u64 = 3
+const EXPORT_ROOT_INDEX: u64 = 3
+const EXPORT_NONE_INDEX: u64 = 4
+const EXPORT_OUT_OF_RANGE_INDEX: u64 = 6
+const TEST_EXPORT_COUNT: i64 = 3
+const TEST_IMPORT_COUNT: i64 = 4
+const OUT_OF_RANGE_INDEX: i32 = 99
+const HIGH_BYTE: u8 = 0xC3
+const CHAIN_LENGTH: u64 = 1025
+const CHAIN_OUTER_STEP: i32 = 2
+
+pub struct PathFixture {
+    pub names: libuasset.package.tables.NameTable
+    pub imports: libuasset.package.tables.ImportTable
+    pub exports: libuasset.package.tables.ExportTable
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn make_name_table() -> libuasset.package.tables.NameTable
+    fails { libuasset.core.error.Error } {
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(libuasset.package.tables.NameEntry { name: "None", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "/Game/Example", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Asset", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Inner", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Leaf", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "/Script/CoreUObject", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Package", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Object", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "/Game/External", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "Other", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "nOnE", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    entries.push(libuasset.package.tables.NameEntry { name: "\u{c9}tain", non_case_hash: NO_HASH, case_hash: NO_HASH })
+    libuasset.package.tables.write_name_table(mut w, entries.view_of(), UE4_TEST)?
+    let bytes = w.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
+        UE4_TEST, bytes.len())?
+}
+
+priv fn make_imports(names: libuasset.package.tables.NameTable)
+    -> libuasset.package.tables.ImportTable fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    // 0: root package import /Script/CoreUObject
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_CORE_PACKAGE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    // 1: explicit package name /Game/Example with an outer chain to import 0
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_OBJECT),
+        outer_index: IMPORT_CORE_PACKAGE_REF, object_name: name_ref(NAME_ASSET),
+        package_name: name_ref(NAME_GAME_EXAMPLE), import_optional: false,
+    })
+    // 2: nested import under import 1
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_OBJECT),
+        outer_index: IMPORT_ASSET_REF, object_name: name_ref(NAME_INNER),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    // 3: placeholder None root import
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_NONE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    // 4: top-level package import with no explicit package name
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_GAME_EXTERNAL),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    // 5: explicit package name takes precedence over root package import ObjectName
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_OBJECT),
+        outer_index: 0, object_name: name_ref(NAME_OTHER),
+        package_name: name_ref(NAME_GAME_EXTERNAL), import_optional: false,
+    })
+    // 6: self-referential outer chain (import index 6 -> raw -7)
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE), class_name: name_ref(NAME_OBJECT),
+        outer_index: IMPORT_CYCLE_REF, object_name: name_ref(NAME_OTHER),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
+    libuasset.package.tables.write_import_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)
+    let bytes = w.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    libuasset.package.tables.read_import_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
+        UE4_TEST, UE5_TEST, bytes.len(), names, 0)?
+}
+
+priv fn export_entry(outer_index: i32, object_name_index: u32)
+    -> libuasset.package.tables.ExportEntry {
+    libuasset.package.tables.ExportEntry {
+        class_index: IMPORT_CORE_PACKAGE_REF, super_index: 0, template_index: 0, outer_index,
+        object_name: name_ref(object_name_index), object_flags: 0,
+        serial_size: 0, serial_offset: 0, forced_export: false,
+        not_for_client: false, not_for_server: false,
+        package_guid: libuasset.format.binary.Guid {}, is_inherited_instance: false,
+        package_flags: 0, not_always_loaded_for_editor_game: false,
+        is_asset: false, generate_public_hash: false, first_export_dependency: 0,
+        serialization_before_serialization_dependencies: 0,
+        create_before_serialization_dependencies: 0,
+        serialization_before_create_dependencies: 0,
+        create_before_create_dependencies: 0,
+        script_serialization_start_offset: 0, script_serialization_end_offset: 0,
+    }
+}
+
+priv fn make_exports(names: libuasset.package.tables.NameTable, import_count: i64)
+    -> libuasset.package.tables.ExportTable fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.ExportEntry> = []
+    // 0: Asset under package import /Script/CoreUObject
+    entries.push(export_entry(IMPORT_CORE_PACKAGE_REF, NAME_ASSET))
+    // 1: Inner under export 0
+    entries.push(export_entry(EXPORT_ASSET_REF, NAME_INNER))
+    // 2: Leaf under export 1
+    entries.push(export_entry(EXPORT_INNER_REF, NAME_LEAF))
+    // 3: no outer, falls back to the owning package segment
+    entries.push(export_entry(0, NAME_OTHER))
+    // 4: literal None object name, no outer
+    entries.push(export_entry(0, NAME_NONE))
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
+    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    let bytes = w.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    libuasset.package.tables.read_export_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
+        UE4_TEST, UE5_TEST, bytes.len(), names, import_count, FIXTURE_FILE_SIZE)?
+}
+
+priv fn make_cyclic_exports(names: libuasset.package.tables.NameTable, import_count: i64)
+    -> libuasset.package.tables.ExportTable fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.ExportEntry> = []
+    // Self-referential export outer chain (export 0 -> raw 1).
+    entries.push(export_entry(EXPORT_ASSET_REF, NAME_OTHER))
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
+    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    let bytes = w.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    libuasset.package.tables.read_export_table(mut reader, entries.len().to_i64(), TABLE_OFFSET,
+        UE4_TEST, UE5_TEST, bytes.len(), names, import_count, FIXTURE_FILE_SIZE)?
+}
+
+priv fn make_fixture() -> PathFixture fails { libuasset.core.error.Error } {
+    let names = make_name_table()?
+    let imports = make_imports(names)?
+    let exports = make_exports(names, imports.len().to_i64())?
+    PathFixture { names, imports, exports }
+}
+
+priv fn expect_error_code(result: Result<str, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_derivation_error(result: Result<ObjectPathDerivation, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+test "ASCII byte folding and case-insensitive path equality" {
+    let upper_a: u8 = 'A'
+    let lower_a: u8 = 'a'
+    let upper_z: u8 = 'Z'
+    let lower_z: u8 = 'z'
+    let bracket: u8 = '['
+    assert ascii_lower_byte(upper_a) == lower_a
+    assert ascii_lower_byte(upper_z) == lower_z
+    assert ascii_lower_byte(lower_a) == lower_a
+    assert ascii_lower_byte(bracket) == bracket
+    assert ascii_lower_byte(HIGH_BYTE) == HIGH_BYTE
+
+    assert ascii_equals_fold("Hello.World:Sub_0", "hELLO.wORLD:SUB_0")
+    assert !ascii_equals_fold("Hello", "Hello!")
+    assert !ascii_equals_fold("\u{c9}tain", "\u{e9}tain")
+    assert ascii_lower_copy("AbC-123!\u{c9}") == "abc-123!\u{c9}"
+    assert object_paths_equal("/GAME/EXAMPLE.ASSET:INNER", "/Game/Example.Asset:Inner")
+    assert !object_paths_equal("/Game/Example.Asset", "/Game/Example.Other")
+}
+
+test "package reference classification and validation" {
+    let classified_null = classify_reference(0, TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert classified_null.kind == .Null && classified_null.valid && classified_null.resolved_index == -1
+    let classified_export = classify_reference(EXPORT_ASSET_REF, TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert classified_export.kind == .Export && classified_export.valid
+    assert classified_export.resolved_index == 0 && !classified_export.unresolved_external
+    let classified_last_export = classify_reference(TEST_EXPORT_COUNT.to_i32(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert classified_last_export.kind == .Export && classified_last_export.resolved_index == 2
+    let bad_export = classify_reference(TEST_EXPORT_COUNT.to_i32() + 1,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert bad_export.kind == .Invalid && !bad_export.valid && bad_export.resolved_index == -1
+
+    let classified_import = classify_reference(IMPORT_CORE_PACKAGE_REF,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert classified_import.kind == .Import && classified_import.valid
+    assert classified_import.resolved_index == 0 && classified_import.unresolved_external
+    let classified_last_import = classify_reference(-TEST_IMPORT_COUNT.to_i32(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert classified_last_import.kind == .Import && classified_last_import.resolved_index == 3
+    let bad_import = classify_reference(-TEST_IMPORT_COUNT.to_i32() - 1,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)
+    assert bad_import.kind == .Invalid && !bad_import.valid
+
+    let valid = validate_reference(IMPORT_ASSET_REF, TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, "OuterIndex")?
+    assert valid.kind == .Import && valid.resolved_index == 1
+    let err = try {
+        let _c = validate_reference(OUT_OF_RANGE_INDEX, TEST_EXPORT_COUNT, TEST_IMPORT_COUNT,
+            "ClassIndex")?
+        libuasset.core.error.Error.new(.Internal, "unreachable")
+    } catch {
+        e => e
+    }
+    assert err.code == .MalformedStructure
+    assert err.section == OBJECT_REFERENCE_SECTION
+    assert err.message.contains("ClassIndex")
+}
+
+test "import path derivation and placeholder root import" {
+    let fixture = make_fixture()?
+    let pkg = "/Game/Example"
+    let null_derivation = derive_object_path(fixture.names, fixture.imports, fixture.exports, pkg, 0)?
+    assert null_derivation.package_segment.is_empty() && null_derivation.components.is_empty()
+    assert null_derivation.object_path.is_empty() && null_derivation.available
+
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_CORE_PACKAGE_REF)? == "/Script/CoreUObject"
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_ASSET_REF)? == "/Game/Example.Asset"
+    let nested = derive_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_INNER_REF)?
+    assert nested.package_segment == "/Game/Example"
+    assert nested.components.len() == 2
+    assert nested.components[0] == "Asset" && nested.components[1] == "Inner"
+    assert nested.object_path == "/Game/Example.Asset:Inner"
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_PLACEHOLDER_REF)? == ""
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_EXTERNAL_REF)? == "/Game/External"
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_PACKAGE_PRECEDENCE_REF)? == "/Game/External.Other"
+}
+
+test "export path derivation with outer chains and fallback package segment" {
+    let fixture = make_fixture()?
+    let pkg = "/Game/Example"
+    assert resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_ASSET_REF)? == "/Script/CoreUObject.Asset"
+    assert resolve_export_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_ASSET_INDEX)? == "/Script/CoreUObject.Asset"
+    assert resolve_export_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_INNER_INDEX)? == "/Script/CoreUObject.Asset:Inner"
+    assert resolve_export_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_LEAF_INDEX)? == "/Script/CoreUObject.Asset:Inner:Leaf"
+    assert resolve_export_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_ROOT_INDEX)? == "/Game/Example.Other"
+    assert resolve_export_path(fixture.names, fixture.imports, fixture.exports, "",
+        EXPORT_NONE_INDEX)? == "None"
+
+    let derivation = derive_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_LEAF_REF)?
+    assert derivation.components[0] == "Asset"
+    assert derivation.components[1] == "Inner"
+    assert derivation.components[2] == "Leaf"
+
+    let out_of_range = resolve_export_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        EXPORT_OUT_OF_RANGE_INDEX)
+    assert expect_error_code(out_of_range, .InvalidArgument)
+}
+
+test "cyclic chains and out-of-range package indices are rejected" {
+    let fixture = make_fixture()?
+    let cyclic_exports = make_cyclic_exports(fixture.names, fixture.imports.len().to_i64())?
+    let pkg = "/Game/Example"
+    let self_export = resolve_object_path(fixture.names, fixture.imports, cyclic_exports, pkg,
+        EXPORT_ASSET_REF)
+    assert expect_error_code(self_export, .MalformedStructure)
+    let self_import = resolve_object_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        IMPORT_CYCLE_REF)
+    assert expect_error_code(self_import, .MalformedStructure)
+    let bad_export_index = resolve_object_path(fixture.names, fixture.imports, fixture.exports,
+        pkg, OUT_OF_RANGE_INDEX)
+    assert expect_error_code(bad_export_index, .MalformedStructure)
+    let bad_import_index = resolve_object_path(fixture.names, fixture.imports, fixture.exports,
+        pkg, -OUT_OF_RANGE_INDEX)
+    assert expect_error_code(bad_import_index, .MalformedStructure)
+    let self_derivation = derive_object_path(fixture.names, fixture.imports, cyclic_exports,
+        pkg, EXPORT_ASSET_REF)
+    assert expect_derivation_error(self_derivation, .MalformedStructure)
+}
+
+test "outer chain depth is bounded" {
+    let names = make_name_table()?
+    let imports = make_imports(names)?
+    let entries: Vec<libuasset.package.tables.ExportEntry> = []
+    for position in 0..CHAIN_LENGTH {
+        let outer_index = if position + 1 < CHAIN_LENGTH {
+            (position + CHAIN_OUTER_STEP.to_u64()).to_i32()
+        } else {
+            0
+        }
+        entries.push(export_entry(outer_index, NAME_OTHER))
+    }
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..TABLE_OFFSET { w.write_u8(EMPTY_BYTE) }
+    libuasset.package.tables.write_export_table(mut w, entries.view_of(), UE4_TEST, UE5_TEST)?
+    let bytes = w.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let exports = libuasset.package.tables.read_export_table(mut reader,
+        entries.len().to_i64(), TABLE_OFFSET, UE4_TEST, UE5_TEST, bytes.len(), names,
+        imports.len().to_i64(), FIXTURE_FILE_SIZE)?
+    let too_deep = derive_object_path(names, imports, exports, "/Game/Example", EXPORT_ASSET_REF)
+    assert expect_derivation_error(too_deep, .MalformedStructure)
+}
+
+test "find export by path and object name matches" {
+    let fixture = make_fixture()?
+    let pkg = "/Game/Example"
+    let found = find_export_by_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        "/script/coreuobject.asset:inner")?
+    assert found is .Some(EXPORT_SECOND_INDEX)
+    if found is .Some(index) {
+        assert resolve_export_path(fixture.names, fixture.imports, fixture.exports, pkg, index)? ==
+            "/Script/CoreUObject.Asset:Inner"
+    }
+    let first = find_export_by_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        "/SCRIPT/COREUOBJECT.ASSET")?
+    assert first is .Some(EXPORT_FIRST_INDEX)
+    let absent = find_export_by_path(fixture.names, fixture.imports, fixture.exports, pkg,
+        "/Game/Example.Missing")?
+    assert absent is .None
+
+    let duplicate = find_object_name_matches(fixture.names, fixture.imports, fixture.exports,
+        "Asset")?
+    assert !duplicate.is_export && duplicate.index == 1 && duplicate.match_count == 2
+    let unique = find_object_name_matches(fixture.names, fixture.imports, fixture.exports, "Leaf")?
+    assert unique.is_export && unique.index == EXPORT_THIRD_INDEX && unique.match_count == 1
+    let missing = find_object_name_matches(fixture.names, fixture.imports, fixture.exports,
+        "NotPresent")?
+    assert missing.match_count == 0
+}

@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only framing vectors mirroring src/blueprint/kismet_codec.cpp,
+// src/api/advanced/blueprint/c_api_kismet.cpp and
+// tests/c/blueprint/kismet_bytecode_tests.c.
+
+namespace libuasset.blueprint.kismet_framing
+
+const RET_TOKEN_BYTE: u8 = 0x04
+const ZERO_SCRIPT_SIZE: i32 = 1
+const ZERO_SERIALIZED_SIZE: i32 = 1
+const SAMPLE_FUNCTION_PAYLOAD_BYTES: u64 = 13
+const SAMPLE_BYTECODE_OFFSET: u64 = 8
+const SAMPLE_BYTECODE_END_OFFSET: u64 = 9
+const SAMPLE_SIZES_OFFSET: u64 = 0
+const FUNCTION_FLAGS_WORD: u32 = 0
+const SAMPLE_FRAGMENT_BYTE: u8 = 0x25
+const SWAPPED_FLAG_BYTE: u8 = 1
+const SAMPLE_SCRIPT_SIZE: i32 = 7
+const SAMPLE_SERIALIZED_SIZE: i32 = 7
+const MISMATCH_SERIALIZED_SIZE: i32 = 6
+const NEGATIVE_SIZE: i32 = -1
+const TRUNCATED_HEADER_BYTES: u64 = 4
+const TWO_FUNC_MAP_ENTRIES: u64 = 2
+const ONE_INTERFACE_ENTRY: u64 = 1
+const OUT_OF_RANGE_TAIL: u64 = 99
+const TOO_HIGH_NATIVE_TAIL: u64 = 12
+const BAD_BUFFER_SIZE: u32 = 9
+const EMPTY_SIZE: u32 = 0
+const ONE_SIZE: u32 = 1
+const ZERO_OFFSET: u64 = 0
+const ONE_OFFSET: u64 = 1
+const VALID_SCRIPT_SIZE: i32 = 1
+const VALID_SERIALIZED_SIZE: i32 = 1
+const UNEQUAL_SCRIPT_SIZE: i32 = 2
+const TWO_SIZE: u32 = 2
+const SAMPLE_REP_OFFSET: i16 = 1
+const EXPECTED_MIN_SCRIPT_VM_UE4: i32 = 400
+const ZERO_LICENSEE_VERSION: i32 = 0
+const SINGLE_BYTE_BLOB: [u8; 1] = [RET_TOKEN_BYTE]
+const TWO_BYTE_BODY: [u8; 2] = [RET_TOKEN_BYTE, RET_TOKEN_BYTE]
+const SAMPLE_FRAMED_BODY: [u8; 7] = [
+    SAMPLE_FRAGMENT_BYTE, RET_TOKEN_BYTE, RET_TOKEN_BYTE, RET_TOKEN_BYTE,
+    RET_TOKEN_BYTE, RET_TOKEN_BYTE, RET_TOKEN_BYTE,
+]
+
+priv fn unwrap_offsets(move result: Result<Option<BytecodeOffsets>, libuasset.core.error.Error>)
+    -> Option<BytecodeOffsets> fails { libuasset.core.error.Error } {
+    match result {
+        .Ok(offsets) => offsets
+        .Err(error) => fail error
+    }
+}
+
+priv fn error_code<T>(move result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+/// Builds a synthetic export payload: int32 buffer size, int32 serialized size,
+/// bytecode blob, then the native layout tail fields.
+priv fn function_payload(script_size: i32, serialized_size: i32, blob: [u8],
+    has_rep_offset: bool, has_event_graph: bool, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(script_size)
+    writer.write_i32(serialized_size)
+    writer.write_bytes(blob)
+    writer.write_u32(FUNCTION_FLAGS_WORD)
+    if has_rep_offset { writer.write_u16(0) }
+    if has_event_graph {
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn framed_block(script_size: i32, serialized_size: i32, body: [u8], swapped: bool)
+    -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(script_size)
+    writer.write_i32(serialized_size)
+    writer.write_bytes(body)
+    writer.take_bytes().into_vec()
+}
+
+test "exact 13-byte function payload derives expected framing offsets" {
+    let payload = function_payload(ZERO_SCRIPT_SIZE, ZERO_SERIALIZED_SIZE, [RET_TOKEN_BYTE],
+        false, false, false)
+    assert payload.len() == SAMPLE_FUNCTION_PAYLOAD_BYTES
+    let info = NativeLayoutInfo { kind: .Function, has_function_flags: true }
+    let offsets = unwrap_offsets(derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, ZERO_OFFSET, ONE_SIZE, ONE_SIZE, [RET_TOKEN_BYTE]))?
+    if offsets is .Some(value) {
+        assert value.sizes_offset == SAMPLE_SIZES_OFFSET
+        assert value.bytecode_offset == SAMPLE_BYTECODE_OFFSET
+        assert value.bytecode_end_offset == SAMPLE_BYTECODE_END_OFFSET
+    } else {
+        assert false
+    }
+}
+
+test "mismatched stored blob and stored size fields fail derivation" {
+    let payload = function_payload(ZERO_SCRIPT_SIZE, ZERO_SERIALIZED_SIZE, [RET_TOKEN_BYTE],
+        false, false, false)
+    let info = NativeLayoutInfo { kind: .Function, has_function_flags: true }
+    let bad_blob = derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, ZERO_OFFSET, ONE_SIZE, ONE_SIZE, [SAMPLE_FRAGMENT_BYTE])
+    assert error_code(bad_blob) == .MalformedProperty
+    let wrong_sizes = derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, ZERO_OFFSET, ONE_SIZE, BAD_BUFFER_SIZE,
+        [RET_TOKEN_BYTE])
+    assert error_code(wrong_sizes) == .MalformedProperty
+    let negative_sizes = derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, ZERO_OFFSET, EMPTY_SIZE, ONE_SIZE, [RET_TOKEN_BYTE])
+    assert error_code(negative_sizes) == .MalformedProperty
+}
+
+test "non-framing native kinds report no verified offsets" {
+    let info = NativeLayoutInfo { kind: .Other }
+    let offsets = unwrap_offsets(derive_bytecode_offsets([RET_TOKEN_BYTE], false, info,
+        ONE_OFFSET, ZERO_OFFSET, EMPTY_SIZE, EMPTY_SIZE, []))?
+    assert offsets is .None
+    assert NativeKind.from_c_kind(NATIVE_KIND_STRUCT_VALUE) == .Struct
+    assert NativeKind.from_c_kind(NATIVE_KIND_CLASS_VALUE) == .Class
+    assert NativeKind.from_c_kind(NATIVE_KIND_FUNCTION_VALUE) == .Function
+    assert NativeKind.from_c_kind(NATIVE_KIND_OTHER_VALUE) == .Other
+    assert NativeKind.c_kind(.Struct) == NATIVE_KIND_STRUCT_VALUE
+    assert NativeKind.c_kind(.Class) == NATIVE_KIND_CLASS_VALUE
+    assert NativeKind.c_kind(.Function) == NATIVE_KIND_FUNCTION_VALUE
+    assert NativeKind.c_kind(.Other) == NATIVE_KIND_OTHER_VALUE
+}
+
+test "struct function and class tails match the C++ layout formula" {
+    assert layout_tail_bytes(NativeLayoutInfo { kind: .Struct }) == ZERO_OFFSET
+    assert layout_tail_bytes(NativeLayoutInfo { kind: .Struct, has_struct_flags: true }) ==
+        INT32_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo { kind: .Function, has_function_flags: true }) ==
+        INT32_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo {
+        kind: .Function, has_function_flags: true, has_rep_offset: true,
+        rep_offset: SAMPLE_REP_OFFSET,
+    }) == INT32_BYTES + REP_OFFSET_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo {
+        kind: .Function, has_function_flags: true, has_event_graph: true,
+    }) == INT32_BYTES + EVENT_GRAPH_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo {
+        kind: .Function, has_function_flags: true, has_rep_offset: true, has_event_graph: true,
+    }) == INT32_BYTES + REP_OFFSET_BYTES + EVENT_GRAPH_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo { kind: .Class }) == CLASS_FIXED_BYTES
+    assert layout_tail_bytes(NativeLayoutInfo {
+        kind: .Class,
+        func_map_count: TWO_FUNC_MAP_ENTRIES,
+        interface_count: ONE_INTERFACE_ENTRY,
+        has_is_cooked: true,
+        has_class_default_object: true,
+    }) == CLASS_FIXED_BYTES + TWO_FUNC_MAP_ENTRIES * FUNC_MAP_ENTRY_BYTES +
+        ONE_INTERFACE_ENTRY * INTERFACE_ENTRY_BYTES + INT32_BYTES
+}
+
+test "byte-swapped sizes and swapped function tail derive offsets" {
+    let payload = function_payload(ZERO_SCRIPT_SIZE, ZERO_SERIALIZED_SIZE, SINGLE_BYTE_BLOB,
+        true, true, true)
+    let info = NativeLayoutInfo {
+        kind: .Function, has_function_flags: true, has_rep_offset: true, has_event_graph: true,
+    }
+    let trailing = SIZES_FIELD_BYTES + SINGLE_BYTE_BLOB.len() + INT32_BYTES +
+        REP_OFFSET_BYTES + EVENT_GRAPH_BYTES
+    let offsets = unwrap_offsets(derive_bytecode_offsets(payload.view_of(), true, info, trailing,
+        ZERO_OFFSET, ONE_SIZE, ONE_SIZE, SINGLE_BYTE_BLOB))?
+    if offsets is .Some(value) {
+        assert value.sizes_offset == ZERO_OFFSET
+        assert value.bytecode_offset == SIZES_FIELD_BYTES
+        assert value.bytecode_end_offset == SIZES_FIELD_BYTES + SINGLE_BYTE_BLOB.len()
+    } else {
+        assert false
+    }
+    let wrong_endian = derive_bytecode_offsets(payload.view_of(), false, info, trailing,
+        ZERO_OFFSET, ONE_SIZE, ONE_SIZE, SINGLE_BYTE_BLOB)
+    assert error_code(wrong_endian) == .MalformedProperty
+}
+
+test "tail native offset and bounds errors reject invalid framing" {
+    let payload = function_payload(ZERO_SCRIPT_SIZE, ZERO_SERIALIZED_SIZE, [RET_TOKEN_BYTE],
+        false, false, false)
+    let info = NativeLayoutInfo { kind: .Function, has_function_flags: true }
+    let short_tail = derive_bytecode_offsets(payload.view_of(), false, info,
+        INT32_BYTES, ZERO_OFFSET, ONE_SIZE, ONE_SIZE, [RET_TOKEN_BYTE])
+    assert error_code(short_tail) == .MalformedProperty
+    let past_end = derive_bytecode_offsets(payload.view_of(), false, info,
+        OUT_OF_RANGE_TAIL, ZERO_OFFSET, ONE_SIZE, ONE_SIZE, [RET_TOKEN_BYTE])
+    assert error_code(past_end) == .MalformedProperty
+    let native_gate = derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, TOO_HIGH_NATIVE_TAIL, ONE_SIZE, ONE_SIZE,
+        [RET_TOKEN_BYTE])
+    assert error_code(native_gate) == .MalformedProperty
+    let no_room_for_sizes = derive_bytecode_offsets(payload.view_of(), false, info,
+        SAMPLE_FUNCTION_PAYLOAD_BYTES, ZERO_OFFSET, TWO_SIZE, ONE_SIZE,
+        [RET_TOKEN_BYTE])
+    assert error_code(no_room_for_sizes) == .MalformedProperty
+}
+
+test "framing validation computes flags and rejects inconsistent sizes" {
+    let valid = validate_bytecode_framing(VALID_SCRIPT_SIZE, VALID_SERIALIZED_SIZE,
+        SINGLE_BYTE_BLOB)?
+    assert valid.serialized_size_matches_blob
+    assert valid.size_fields_equal
+    assert valid.size_fields_consistent
+    let unequal = validate_bytecode_framing(UNEQUAL_SCRIPT_SIZE, VALID_SERIALIZED_SIZE,
+        SINGLE_BYTE_BLOB)?
+    assert unequal.serialized_size_matches_blob
+    assert !unequal.size_fields_equal
+    assert unequal.size_fields_consistent
+    let mismatch = validate_bytecode_framing(VALID_SCRIPT_SIZE, MISMATCH_SERIALIZED_SIZE,
+        SINGLE_BYTE_BLOB)
+    assert error_code(mismatch) == .MalformedProperty
+    let mismatch_flags = assess_framing(VALID_SCRIPT_SIZE, MISMATCH_SERIALIZED_SIZE,
+        SINGLE_BYTE_BLOB)
+    assert !mismatch_flags.serialized_size_matches_blob
+    assert !mismatch_flags.size_fields_consistent
+    let negative_script = validate_bytecode_framing(NEGATIVE_SIZE, VALID_SERIALIZED_SIZE,
+        SINGLE_BYTE_BLOB)
+    assert error_code(negative_script) == .MalformedProperty
+    let negative_serialized = validate_bytecode_framing(VALID_SCRIPT_SIZE, NEGATIVE_SIZE,
+        SINGLE_BYTE_BLOB)
+    assert error_code(negative_serialized) == .MalformedProperty
+}
+
+test "framed header reads sizes and rejects mismatch negative and short blocks" {
+    let framed = framed_block(SAMPLE_SCRIPT_SIZE, SAMPLE_SERIALIZED_SIZE, SAMPLE_FRAMED_BODY, false)
+    let header = read_framed_header(framed.view_of(), false)?
+    assert header.script_size == SAMPLE_SCRIPT_SIZE.to_u32()
+    assert header.serialized_size == SAMPLE_SERIALIZED_SIZE.to_u32()
+    assert header.body_offset == SIZES_FIELD_BYTES
+    let swapped = framed_block(SAMPLE_SCRIPT_SIZE, SAMPLE_SERIALIZED_SIZE, SAMPLE_FRAMED_BODY, true)
+    let swapped_header = read_framed_header(swapped.view_of(), true)?
+    assert swapped_header.script_size == SAMPLE_SCRIPT_SIZE.to_u32()
+    assert swapped_header.serialized_size == SAMPLE_SERIALIZED_SIZE.to_u32()
+    let truncated = read_framed_header(TWO_BYTE_BODY, false)
+    assert error_code(truncated) == .MalformedProperty
+    let bad_length = framed_block(SAMPLE_SCRIPT_SIZE, MISMATCH_SERIALIZED_SIZE, SAMPLE_FRAMED_BODY,
+        false)
+    assert error_code(read_framed_header(bad_length.view_of(), false)) == .MalformedProperty
+    let negative = framed_block(NEGATIVE_SIZE, SAMPLE_SERIALIZED_SIZE, SAMPLE_FRAMED_BODY, false)
+    assert error_code(read_framed_header(negative.view_of(), false)) == .MalformedProperty
+    assert MIN_SCRIPT_VM_UE4 == EXPECTED_MIN_SCRIPT_VM_UE4
+    assert MIN_SCRIPT_VM_LICENSEE == ZERO_LICENSEE_VERSION
+    assert script_semantics_enabled(MIN_SCRIPT_VM_UE4, MIN_SCRIPT_VM_LICENSEE)
+    assert !script_semantics_enabled(MIN_SCRIPT_VM_UE4 - VALID_SCRIPT_SIZE,
+        MIN_SCRIPT_VM_LICENSEE)
+}

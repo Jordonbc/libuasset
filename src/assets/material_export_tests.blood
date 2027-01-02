@@ -1,0 +1,657 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for the material cached-stream reader slice, mirroring
+// tests/unit/assets/material_asset_readers_tests.cpp with minimal synthetic
+// packages (memory only).
+
+namespace libuasset.assets.material_export
+
+const UE4_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE4
+const UE5_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE5
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const IMPORT_INDEX_BIAS: i32 = 1
+const TEST_BOOL32_FIELD_BYTES: u64 = 4
+const TEST_BOOL32_FALSE: u32 = 0
+const TEST_BOOL32_TRUE: u32 = 1
+const TAG_INT_SIZE: i32 = 4
+const INNER_COUNT_LEAF: i32 = 0
+const TAG_FLAGS_NONE: u8 = 0
+const ROOT_CONTROL_NONE: u8 = 0
+const PARENT_INDEX_NONE: i32 = 0
+const SUPER_INDEX_NONE: i32 = 0
+const TEMPLATE_INDEX_NONE: i32 = 0
+const OUTER_INDEX_NONE: i32 = 0
+const FIRST_EXPORT_DEPENDENCY_NONE: i32 = -1
+const SCRIPT_OFFSET_START: i64 = 0
+const BYTE_COUNT_0: u64 = 0
+const BYTE_COUNT_1: u64 = 1
+const TEST_CACHED_INT_VALUE: i32 = 7
+const TEST_INTERFACE_INT_VALUE: i32 = 7
+const TEST_INSTANCE_INT_VALUE: i32 = 11
+const OPAQUE_TAIL_BYTE_A: u8 = 0xA1
+const OPAQUE_TAIL_BYTE_B: u8 = 0xB2
+const INVALID_TAG_BYTE: u8 = 0
+const TRUNCATED_BOOL_BYTES: u64 = 3
+const EXPORT_INDEX_ZERO: u64 = 0
+const EXPORT_INDEX_ONE: u64 = 1
+const EXPORT_INDEX_TWO: u64 = 2
+const EXPORT_INDEX_OUT_OF_RANGE: u64 = 9
+const SUBOBJECT_INDEX_TWO: u64 = 2
+const EXPORT_COUNT_ONE: i32 = 1
+const IMPORT_COUNT_ONE: i32 = 1
+const OWNER_REF_ONE: i32 = 1
+const FIRST_IMPORT_CLASS_INDEX: i32 = -1
+const SECOND_IMPORT_CLASS_INDEX: i32 = -2
+const NAME_NUMBER_ZERO: u32 = 0
+const NAME_HASH_ZERO: u16 = 0
+const OBJECT_FLAGS_NONE: u32 = 0
+const PAYLOAD_COPY_COUNT: u64 = 4
+const PAYLOAD_OFFSET_MULTIPLIER_TWO: u64 = 2
+const PAYLOAD_OFFSET_MULTIPLIER_THREE: u64 = 3
+const TEST_PACKAGE_NAME: str = "/Game/TestMaterial"
+
+const NAME_NONE: u32 = 0
+const NAME_CORE_UOBJECT: u32 = 1
+const NAME_CLASS: u32 = 2
+const NAME_ENGINE: u32 = 3
+const NAME_MATERIAL: u32 = 4
+const NAME_MATERIAL_INTERFACE: u32 = 5
+const NAME_MATERIAL_FUNCTION: u32 = 6
+const NAME_MATERIAL_INSTANCE_CONSTANT: u32 = 7
+const NAME_CACHED_VALUE: u32 = 8
+const NAME_INT_PROPERTY: u32 = 9
+const NAME_OBJECT_NAME: u32 = 10
+const NAME_EXPRESSION_CLASS: u32 = 11
+const NAME_EDITOR_ONLY_DATA: u32 = 12
+const NAME_EXPRESSION_OBJECT: u32 = 13
+const NAME_OTHER_OBJECT: u32 = 14
+
+/// Test class sink; selects the import class path for a fixture package.
+@derive(Copy, Eq)
+enum FixtureClass {
+    MaterialInterface
+    Material
+    MaterialFunction
+    MaterialInstanceConstant
+}
+
+priv fn class_name_text(class: FixtureClass) -> str {
+    match class {
+        .MaterialInterface => "MaterialInterface"
+        .Material => "Material"
+        .MaterialFunction => "MaterialFunction"
+        .MaterialInstanceConstant => "MaterialInstanceConstant"
+    }
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: NAME_NUMBER_ZERO }
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: NAME_HASH_ZERO,
+        case_hash: NAME_HASH_ZERO }
+}
+
+/// Builds the shared name table: None, CoreUObject, Class, Engine, classes,
+/// CachedValue, IntProperty and object names.
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Material"))
+    entries.push(name_entry("MaterialInterface"))
+    entries.push(name_entry("MaterialFunction"))
+    entries.push(name_entry("MaterialInstanceConstant"))
+    entries.push(name_entry("CachedValue"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("MatAsset"))
+    entries.push(name_entry("MaterialExpressionConstant"))
+    entries.push(name_entry("MatAssetEditorOnlyData"))
+    entries.push(name_entry("ExprAsset"))
+    entries.push(name_entry("OtherAsset"))
+    entries
+}
+
+priv fn write_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
+    let word = if value { TEST_BOOL32_TRUE } else { TEST_BOOL32_FALSE }
+    writer.write_u32(word)
+}
+
+priv fn byte_writer(swapped: bool) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(swapped)
+}
+
+/// Appends one modern IntProperty tag with its value and None terminator.
+priv fn write_tagged_int_stream(swapped: bool, property_name: u32, value: i32) -> Vec<u8> {
+    let writer = byte_writer(swapped)
+    writer.write_fname(name_ref(property_name))
+    writer.write_fname(name_ref(NAME_INT_PROPERTY))
+    writer.write_i32(INNER_COUNT_LEAF)
+    writer.write_i32(TAG_INT_SIZE)
+    writer.write_u8(TAG_FLAGS_NONE)
+    writer.write_i32(value)
+    writer.write_fname(name_ref(NAME_NONE))
+    writer.take_bytes().into_vec()
+}
+
+/// Builds an export payload: root control, tagged stream, None terminator,
+/// lazy GUID marker (bool32 false), then native tail bytes.
+priv fn build_payload(swapped: bool, script_stream: [u8], tail: [u8]) -> Vec<u8> {
+    let writer = byte_writer(swapped)
+    writer.write_u8(ROOT_CONTROL_NONE)
+    writer.write_bytes(script_stream)
+    write_bool32(mut writer, false)
+    for tail_byte in tail {
+        writer.write_u8(tail_byte)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Script range end (relative to payload start) including root control and terminator.
+priv fn script_end_for(script_stream: [u8]) -> u64 {
+    BYTE_COUNT_1 + script_stream.len()
+}
+
+/// Builds one minimal UE5 package with one import class and one export.
+priv fn build_class_package(class: FixtureClass, payload: [u8], script_end: u64,
+    swapped: bool) -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let names = fixture_names()
+        let name_entries = names.view_of()
+        let export_entries = names.len().to_i32()
+        let names_probe = byte_writer(swapped)
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries, UE4_CURRENT) catch {
+            write_error => fail write_error
+        }
+        let names_size = names_probe.len()
+
+        let summary_probe = byte_writer(swapped)
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME }) catch {
+            write_error => fail write_error
+        }
+        let summary_size = summary_probe.len()
+
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT, UE5_CURRENT)
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let import_entry = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE_UOBJECT),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: PARENT_INDEX_NONE,
+            object_name: name_ref(class_name_name_index(class)),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: -IMPORT_INDEX_BIAS,
+            super_index: SUPER_INDEX_NONE,
+            template_index: TEMPLATE_INDEX_NONE,
+            outer_index: OUTER_INDEX_NONE,
+            object_name: name_ref(NAME_OBJECT_NAME),
+            object_flags: OBJECT_FLAGS_NONE,
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_limit.to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+            script_serialization_start_offset: SCRIPT_OFFSET_START,
+            script_serialization_end_offset: script_end.to_i64(),
+        }
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: TEST_PACKAGE_NAME,
+            name_count: export_entries,
+            name_offset: names_offset.to_i32(),
+            export_count: EXPORT_COUNT_ONE,
+            export_offset: export_offset.to_i32(),
+            import_count: IMPORT_COUNT_ONE,
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: export_entries,
+        }
+
+        let out = byte_writer(swapped)
+        libuasset.package.summary.write_summary(mut out, summary) catch {
+            write_error => fail write_error
+        }
+        let names_writer = byte_writer(swapped)
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries, UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        let import_writer = byte_writer(swapped)
+        libuasset.package.tables.write_import_entry(mut import_writer, import_entry, UE4_CURRENT,
+            UE5_CURRENT)
+        out.write_bytes(import_writer.view())
+        let export_writer = byte_writer(swapped)
+        libuasset.package.tables.write_export_entry(mut export_writer, export_entry, UE4_CURRENT,
+            UE5_CURRENT) catch {
+            write_error => fail write_error
+        }
+        out.write_bytes(export_writer.view())
+        out.write_bytes(payload)
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn class_name_name_index(class: FixtureClass) -> u32 {
+    match class {
+        .MaterialInterface => NAME_MATERIAL_INTERFACE
+        .Material => NAME_MATERIAL
+        .MaterialFunction => NAME_MATERIAL_FUNCTION
+        .MaterialInstanceConstant => NAME_MATERIAL_INSTANCE_CONSTANT
+    }
+}
+
+/// Builds a minimal package without a script-offset export range.
+priv fn build_plain_package(class: FixtureClass, payload: [u8],
+    swapped: bool) -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    build_class_package(class, payload, BYTE_COUNT_0, swapped)
+}
+
+priv fn error_of_cached_stream(result: Result<MaterialCachedStream, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_of_interface_export(
+    result: Result<MaterialInterfaceCachedStreamExport, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_of_instance_export(
+    result: Result<MaterialInstanceCachedStreamExport, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_of_subobject(
+    result: Result<MaterialInterfaceSubobject, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_of_subobjects_info(
+    result: Result<MaterialInterfaceSubobjectsInfo, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_of_editor_only(
+    result: Result<EditorOnlyDataLookup, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+
+
+test "decodes cached stream gate saved unsaved and malformed" {
+    let stream_package = package_for_stream_tests()?
+    let stream = write_tagged_int_stream(false, NAME_CACHED_VALUE, TEST_CACHED_INT_VALUE)
+    let saved_writer = byte_writer(false)
+    write_bool32(mut saved_writer, true)
+    saved_writer.write_bytes(stream.view_of())
+    let saved = saved_writer.take_bytes().into_vec()
+
+    let saved_info = decode_material_cached_stream(stream_package, saved.view_of(),
+        true)?
+    assert saved_info.has_saved_cached_data
+    assert saved_info.saved_cached_data
+    assert saved_info.has_cached_stream
+    assert saved_info.cached_stream_offset == TEST_BOOL32_FIELD_BYTES
+    assert saved_info.cached_stream_length == stream.len()
+    assert saved_info.consumed == saved.len()
+    assert saved_info.opaque_tail_offset == saved_info.consumed
+    assert saved_info.opaque_tail_size == BYTE_COUNT_0
+
+    let unsaved_writer = byte_writer(false)
+    write_bool32(mut unsaved_writer, false)
+    unsaved_writer.write_u8(OPAQUE_TAIL_BYTE_A)
+    unsaved_writer.write_u8(OPAQUE_TAIL_BYTE_B)
+    let unsaved = unsaved_writer.take_bytes().into_vec()
+    let unsaved_info = decode_material_cached_stream(stream_package,
+        unsaved.view_of(), true)?
+    assert unsaved_info.has_saved_cached_data
+    assert !unsaved_info.saved_cached_data
+    assert !unsaved_info.has_cached_stream
+    assert unsaved_info.consumed == TEST_BOOL32_FIELD_BYTES
+    assert unsaved_info.cached_stream_offset == 0
+    assert unsaved_info.cached_stream_length == 0
+    assert unsaved_info.opaque_tail_size == 2
+
+    let gated_off = decode_material_cached_stream(stream_package, saved.view_of(),
+        false)?
+    assert !gated_off.has_saved_cached_data
+    assert !gated_off.saved_cached_data
+    assert !gated_off.has_cached_stream
+    assert gated_off.consumed == 0
+
+    let malformed_writer = byte_writer(false)
+    write_bool32(mut malformed_writer, true)
+    malformed_writer.write_u8(INVALID_TAG_BYTE)
+    assert error_of_cached_stream(decode_material_cached_stream(stream_package,
+        malformed_writer.view(), true)) == .MalformedStructure
+
+    let truncated = libuasset.format.binary.Writer.new()
+    for _step in 0..TRUNCATED_BOOL_BYTES {
+        truncated.write_u8(INVALID_TAG_BYTE)
+    }
+    assert error_of_cached_stream(decode_material_cached_stream(stream_package,
+        truncated.view(), true)) == .MalformedStructure
+}
+
+/// Builds a minimal material package for raw cached-stream decoding tests.
+priv fn package_for_stream_tests()
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    let stream = write_tagged_int_stream(false, NAME_CACHED_VALUE, TEST_CACHED_INT_VALUE)
+    let payload = build_payload(false, stream.view_of(), [])
+    let script_end = script_end_for(stream.view_of())
+    build_class_package(.MaterialInterface, payload.view_of(), script_end, false)
+}
+
+test "decodes material interface cached stream export offsets" {
+    let stream = write_tagged_int_stream(false, NAME_CACHED_VALUE, TEST_CACHED_INT_VALUE)
+    let tail_bytes = cached_stream_tail(false, stream.view_of(), true, [OPAQUE_TAIL_BYTE_A])
+    let payload = build_payload(false, stream.view_of(), tail_bytes.view_of())
+    let script_end = script_end_for(stream.view_of())
+    let package = build_class_package(.MaterialInterface, payload.view_of(), script_end, false)?
+
+    let info = decode_material_interface_cached_stream_export(package, EXPORT_INDEX_ZERO, true)?
+    assert info.export_index == 0
+    assert info.has_saved_cached_data
+    assert info.saved_cached_data
+    assert info.has_cached_stream
+    assert info.native_tail_offset == script_end + TEST_BOOL32_FIELD_BYTES
+    assert info.native_tail_size == tail_bytes.len()
+    assert info.cached_stream_offset == info.native_tail_offset + TEST_BOOL32_FIELD_BYTES
+    assert info.cached_stream_length == stream.len()
+    assert info.consumed_size == TEST_BOOL32_FIELD_BYTES + stream.len()
+    assert info.opaque_tail_offset == info.native_tail_offset + info.consumed_size
+    assert info.opaque_tail_size == BYTE_COUNT_1
+
+    let gated_off = decode_material_interface_cached_stream_export(package, EXPORT_INDEX_ZERO,
+        false)?
+    assert !gated_off.has_saved_cached_data
+    assert !gated_off.saved_cached_data
+    assert !gated_off.has_cached_stream
+    assert gated_off.cached_stream_offset == 0
+    assert gated_off.consumed_size == 0
+    assert gated_off.opaque_tail_offset == gated_off.native_tail_offset
+    assert gated_off.opaque_tail_size == tail_bytes.len()
+
+    assert error_of_interface_export(
+        decode_material_interface_cached_stream_export(package, EXPORT_INDEX_OUT_OF_RANGE,
+            true)) == .InvalidArgument
+
+    let constant_package = build_class_package(.MaterialInstanceConstant, payload.view_of(),
+        script_end, false)?
+    assert error_of_interface_export(
+        decode_material_interface_cached_stream_export(constant_package, EXPORT_INDEX_ZERO,
+            true)) == .UnsupportedOperation
+
+    let expression_package = build_class_package(.MaterialFunction, payload.view_of(),
+        script_end, false)?
+    let function_info = decode_material_interface_cached_stream_export(expression_package,
+        EXPORT_INDEX_ZERO, true)?
+    assert function_info.has_saved_cached_data
+}
+
+/// Builds a native tail from raw cached-stream decoder input bytes.
+priv fn cached_stream_tail(swapped: bool, stream: [u8], saved: bool, opaque: [u8]) -> Vec<u8> {
+    let writer = byte_writer(swapped)
+    write_bool32(mut writer, saved)
+    writer.write_bytes(stream)
+    for opaque_byte in opaque {
+        writer.write_u8(opaque_byte)
+    }
+    writer.take_bytes().into_vec()
+}
+
+test "rejects malformed script frames and missing script offsets" {
+    let stream = write_tagged_int_stream(false, NAME_CACHED_VALUE, TEST_CACHED_INT_VALUE)
+    let payload = build_payload(false, stream.view_of(), [OPAQUE_TAIL_BYTE_A])
+    let script_end = script_end_for(stream.view_of())
+
+    let no_offsets = build_plain_package(.MaterialInterface, payload.view_of(), false)?
+    assert error_of_interface_export(
+        decode_material_interface_cached_stream_export(no_offsets, EXPORT_INDEX_ZERO, true)) ==
+        .UnsupportedOperation
+
+    // Missing lazy GUID marker after the script range is malformed_property.
+    let short_payload = payload.view_of()
+    let cut_payload = short_payload[0..script_end]
+    let no_marker = build_class_package(.MaterialInterface, cut_payload, script_end, false)?
+    assert error_of_interface_export(
+        decode_material_interface_cached_stream_export(no_marker, EXPORT_INDEX_ZERO, true)) ==
+        .MalformedProperty
+
+    // A script range with bytes after None is malformed_property.
+    let extra_stream_writer = libuasset.format.binary.Writer.new()
+    extra_stream_writer.write_u8(ROOT_CONTROL_NONE)
+    extra_stream_writer.write_bytes(stream.view_of())
+    extra_stream_writer.write_fname(name_ref(NAME_NONE))
+    write_bool32(mut extra_stream_writer, false)
+    extra_stream_writer.write_u8(OPAQUE_TAIL_BYTE_A)
+    let extra_script_end = script_end_for(stream.view_of()) +
+        libuasset.property.tags.NAME_REF_WIRE_BYTES
+    let extra_range = build_class_package(.MaterialInterface,
+        extra_stream_writer.view(), extra_script_end, false)?
+    assert error_of_interface_export(
+        decode_material_interface_cached_stream_export(extra_range, EXPORT_INDEX_ZERO, true)) ==
+        .MalformedProperty
+}
+
+test "decodes material instance super and instance cached streams" {
+    let swapped_variants = [false, true]
+    for swapped in swapped_variants {
+        let interface_stream = write_tagged_int_stream(swapped, NAME_CACHED_VALUE,
+            TEST_INTERFACE_INT_VALUE)
+        let instance_stream = write_tagged_int_stream(swapped, NAME_CACHED_VALUE,
+            TEST_INSTANCE_INT_VALUE)
+        let tail_writer = byte_writer(swapped)
+        write_bool32(mut tail_writer, true)
+        tail_writer.write_bytes(interface_stream.view_of())
+        write_bool32(mut tail_writer, true)
+        tail_writer.write_bytes(instance_stream.view_of())
+        tail_writer.write_u8(OPAQUE_TAIL_BYTE_A)
+        tail_writer.write_u8(OPAQUE_TAIL_BYTE_B)
+        let tail_bytes = tail_writer.take_bytes().into_vec()
+        let payload = build_payload(swapped, interface_stream.view_of(), tail_bytes.view_of())
+        let script_end = script_end_for(interface_stream.view_of())
+        let package = build_class_package(.MaterialInstanceConstant, payload.view_of(), script_end,
+            swapped)?
+        let info = decode_material_instance_cached_stream_export(package, EXPORT_INDEX_ZERO,
+            true, true)?
+        assert info.export_index == 0
+        assert info.has_interface_saved_cached_data
+        assert info.interface_saved_cached_data
+        assert info.has_interface_cached_stream
+        assert info.has_saved_cached_data
+        assert info.saved_cached_data
+        assert info.has_cached_stream
+        assert info.native_tail_size == tail_bytes.len()
+        assert info.interface_cached_stream_offset == info.native_tail_offset + TEST_BOOL32_FIELD_BYTES
+        assert info.interface_cached_stream_length == interface_stream.len()
+        assert info.cached_stream_offset == info.native_tail_offset + TEST_BOOL32_FIELD_BYTES +
+            interface_stream.len() + TEST_BOOL32_FIELD_BYTES
+        assert info.cached_stream_length == instance_stream.len()
+        assert info.consumed_size == tail_bytes.len() - 2
+        assert info.opaque_tail_offset == info.native_tail_offset + info.consumed_size
+        assert info.opaque_tail_size == 2
+    }
+}
+
+test "counts and enumerates direct material subobjects" {
+    let payload = [OPAQUE_TAIL_BYTE_A]
+    let package = build_subobject_package(payload)?
+    let summary = get_material_interface_subobjects_info(package, EXPORT_INDEX_ZERO)?
+    assert summary.material_export_index == EXPORT_INDEX_ZERO
+    assert summary.subobject_count == 2
+    assert summary.editor_only_data_count == 1
+
+    let first = get_material_interface_subobject(package, EXPORT_INDEX_ZERO, EXPORT_INDEX_ZERO)?
+    assert first.export_index == 1
+    assert first.is_editor_only_data
+    assert first.name_text == "MatAssetEditorOnlyData"
+    assert first.class_path == "/Script/Engine.Material"
+    let second = get_material_interface_subobject(package, EXPORT_INDEX_ZERO, EXPORT_INDEX_ONE)?
+    assert second.export_index == 2
+    assert !second.is_editor_only_data
+    assert second.name_text == "ExprAsset"
+    assert second.class_path == "/Script/Engine.MaterialExpressionConstant"
+
+    assert error_of_subobject(get_material_interface_subobject(package, EXPORT_INDEX_ZERO,
+        SUBOBJECT_INDEX_TWO)) == .InvalidArgument
+    assert error_of_subobjects_info(get_material_interface_subobjects_info(package,
+        EXPORT_INDEX_OUT_OF_RANGE)) == .InvalidArgument
+
+    let editor = find_material_editor_only_data_export(package, EXPORT_INDEX_ZERO)?
+    assert editor.present
+    assert editor.export_index == 1
+}
+
+/// Builds a package with one material export and two direct children.
+priv fn build_subobject_package(payload: [u8])
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let names = fixture_names()
+        let export_entries = names.len().to_i32()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), UE4_CURRENT)?
+        let names_size = names_probe.len()
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME }) catch {
+            write_error => fail write_error
+        }
+        let import_count: i32 = 2
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT) * import_count.to_u64()
+        let export_count: i32 = 4
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT) * export_count.to_u64()
+        let names_offset = summary_probe.len()
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+        let payload_offset = header_limit
+        let payload_size = payload.len().to_i64()
+
+        let material_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE_UOBJECT),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: PARENT_INDEX_NONE,
+            object_name: name_ref(NAME_MATERIAL),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let expression_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE_UOBJECT),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: PARENT_INDEX_NONE,
+            object_name: name_ref(NAME_EXPRESSION_CLASS),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let owner = libuasset.package.tables.ExportEntry {
+            class_index: FIRST_IMPORT_CLASS_INDEX,
+            object_name: name_ref(NAME_OBJECT_NAME),
+            serial_size: payload.len().to_i64(),
+            serial_offset: payload_offset.to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+        }
+        let editor_child = libuasset.package.tables.ExportEntry {
+            class_index: FIRST_IMPORT_CLASS_INDEX,
+            outer_index: OWNER_REF_ONE,
+            object_name: name_ref(NAME_EDITOR_ONLY_DATA),
+            serial_size: payload_size,
+            serial_offset: (payload_offset + payload.len()).to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+        }
+        let expression_child = libuasset.package.tables.ExportEntry {
+            class_index: SECOND_IMPORT_CLASS_INDEX,
+            outer_index: OWNER_REF_ONE,
+            object_name: name_ref(NAME_EXPRESSION_OBJECT),
+            serial_size: payload_size,
+            serial_offset: (payload_offset +
+                payload.len() * PAYLOAD_OFFSET_MULTIPLIER_TWO).to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+        }
+        let other = libuasset.package.tables.ExportEntry {
+            class_index: FIRST_IMPORT_CLASS_INDEX,
+            outer_index: OUTER_INDEX_NONE,
+            object_name: name_ref(NAME_OTHER_OBJECT),
+            serial_size: payload_size,
+            serial_offset: (payload_offset +
+                payload.len() * PAYLOAD_OFFSET_MULTIPLIER_THREE).to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+        }
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: TEST_PACKAGE_NAME,
+            name_count: export_entries,
+            name_offset: names_offset.to_i32(),
+            export_count,
+            export_offset: export_offset.to_i32(),
+            import_count,
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: export_entries,
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary) catch {
+            write_error => fail write_error
+        }
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        let import_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_import_entry(mut import_writer, material_import,
+            UE4_CURRENT, UE5_CURRENT)
+        libuasset.package.tables.write_import_entry(mut import_writer, expression_import,
+            UE4_CURRENT, UE5_CURRENT)
+        out.write_bytes(import_writer.view())
+        let export_writer = libuasset.format.binary.Writer.new()
+        let exports = [owner, editor_child, expression_child, other]
+        for entry in exports {
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+        }
+        out.write_bytes(export_writer.view())
+        for _copy_index in 0..PAYLOAD_COPY_COUNT {
+            out.write_bytes(payload)
+        }
+        out.write_bytes(payload)
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}

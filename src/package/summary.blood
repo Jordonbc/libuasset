@@ -1,0 +1,1100 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package summary header decoding mirroring src/package/package_summary.{h,cpp},
+// package_summary_fields.h and package_summary_validate.cpp; wire layout from
+// Specifications/03-Package-Summary.md.
+
+namespace libuasset.package.summary
+
+const BYTE_MASK: u32 = 0xFF
+const BYTE_SHIFT_1: u32 = 8
+const BYTE_SHIFT_2: u32 = 16
+const BYTE_SHIFT_3: u32 = 24
+const INT32_SIZE: u64 = 4
+const GUID_WORD_COUNT: u64 = 4
+const BAD_MAGIC: u32 = 0x9E2A83C1
+const SWAPPED_MAGIC: u32 = 0xC1832A9E
+const MAX_SECTION_ENTRIES: u64 = 1 << 24
+const SAVED_HASH_SIZE: u64 = 20
+const GUID_SIZE: u64 = 16
+const OPTIMIZED_CUSTOM_VERSION_ENTRY_SIZE: u64 = 20
+const TAGGED_CUSTOM_VERSION_ENTRY_SIZE: u64 = 8
+const FRIENDLY_CUSTOM_VERSION_MIN_SIZE: u64 = 24
+const GENERATION_ENTRY_SIZE: u64 = 8
+const COMPRESSED_CHUNK_SIZE: u64 = 16
+const FSTRING_MIN_SIZE: u64 = 4
+const ABSENT_SENTINEL: i32 = -1
+const PACKAGE_END_TAG_SIZE: u64 = 4
+const COUNT_OFFSET_PAIR_COUNT: u64 = 8
+const COUNT_OFFSET_PAIR_WIDTH: u64 = 2
+const GUID_WORD_BYTES: u64 = 4
+const MAX_COLLECTION_ENTRIES: i32 = 2_147_483_647
+
+const PKG_NEWLY_CREATED: u32 = 0x00000001
+const PKG_COOKED: u32 = 0x00000200
+const PKG_UNVERSIONED_PROPERTIES: u32 = 0x00002000
+const PKG_IS_SAVING: u32 = 0x00008000
+const PKG_LOAD_UNCOOKED: u32 = 0x00080000
+const PKG_COOK_GENERATED: u32 = 0x08000000
+const PKG_RELOADING_FOR_COOKER: u32 = 0x40000000
+const PKG_FILTER_EDITOR_ONLY: u32 = 0x80000000
+const PKG_TRANSIENT_MASK: u32 =
+    PKG_NEWLY_CREATED | PKG_IS_SAVING | PKG_RELOADING_FOR_COOKER
+const PKG_FORBIDDEN_MASK: u32 = PKG_COOKED | PKG_UNVERSIONED_PROPERTIES |
+    PKG_LOAD_UNCOOKED | PKG_COOK_GENERATED | PKG_FILTER_EDITOR_ONLY
+
+const LEGACY_NO_CUSTOM_VERSIONS: i32 = -1
+const LEGACY_TAGGED_CUSTOM_VERSIONS: i32 = -2
+const LEGACY_MIN_FRIENDLY_CUSTOM_VERSIONS: i32 = -5
+const LEGACY_WITHOUT_UE3_FIELD: i32 = -4
+const LEGACY_FIRST_GUID_ONLY_CUSTOM_VERSIONS: i32 = -6
+const LEGACY_WITHOUT_TEXTURE_ALLOCATIONS: i32 = -7
+const LEGACY_FIRST_WITH_UE5_FIELD: i32 = -8
+
+const UE4_SERIALIZE_TEXT_IN_PACKAGES: i32 = 459
+const UE4_SOFT_PACKAGE_REFERENCES: i32 = 384
+const UE4_SEARCHABLE_NAMES: i32 = 510
+const UE4_LOCALIZATION_ID: i32 = 516
+const UE4_PACKAGE_OWNER: i32 = 518
+const UE4_NON_OUTER_PACKAGE_IMPORT: i32 = 520
+const UE4_CORRECT_LICENSEE_FLAG: i32 = 522
+const UE4_ADDED_CHUNK_ID: i32 = 278
+const UE4_CHUNK_IDS_ARRAY: i32 = 326
+const UE4_PRELOAD_DEPENDENCIES: i32 = 507
+const UE5_NAMES_REFERENCED: i32 = 1001
+const UE5_PAYLOAD_TOC: i32 = 1002
+const UE5_ADD_SOFT_OBJECT_PATH_LIST: i32 = 1008
+const UE5_DATA_RESOURCES: i32 = 1009
+const UE5_METADATA_SERIALIZATION_OFFSET: i32 = 1014
+const UE5_VERSE_CELLS: i32 = 1015
+const UE5_IMPORT_TYPE_HIERARCHIES: i32 = 1018
+
+const HISTORICAL_CORRECTION_MAJOR: u16 = 4
+const HISTORICAL_CORRECTION_MINOR: u16 = 26
+const HISTORICAL_CORRECTION_PATCH: u16 = 0
+const HISTORICAL_CORRECTION_MIN_CHANGELIST: u32 = 12740027
+const LICENSEE_FLAG_BIT: u32 = 0x80000000
+const LICENSEE_CHANGELIST_MASK: u32 = 0x7FFFFFFF
+
+/// One FGenerationInfo record: export and name counts for a save generation.
+@derive(Copy, Eq, Show)
+pub struct GenerationInfo {
+    pub export_count: i32 = 0
+    pub name_count: i32 = 0
+}
+
+/// One legacy FCompressedChunk descriptor (four int32 words).
+@derive(Copy, Eq, Show)
+pub struct CompressedChunk {
+    pub uncompressed_offset: i32 = 0
+    pub uncompressed_size: i32 = 0
+    pub compressed_offset: i32 = 0
+    pub compressed_size: i32 = 0
+}
+
+/// Parsed package summary header with all fields needed to open/write uncooked packages.
+pub struct PackageSummary {
+    pub tag: u32 = BAD_MAGIC
+    pub byte_swapped: bool = false
+    pub raw_legacy_file_version: i32 = libuasset.core.versioning.CURRENT_LEGACY
+    pub legacy_unpacked: libuasset.core.versioning.LegacyFileVersionUnpacked =
+        libuasset.core.versioning.LegacyFileVersionUnpacked {}
+    pub versions: libuasset.core.versioning.PackageFileVersion =
+        libuasset.core.versioning.PackageFileVersion {}
+    pub custom_versions: libuasset.core.versioning.CustomVersionContainer =
+        libuasset.core.versioning.CustomVersionContainer.new()
+
+    pub has_saved_hash: bool = false
+    pub saved_hash: [u8; 20] = [0; 20]
+    pub saved_hash_offset: u64 = 0
+
+    pub has_legacy_guid: bool = false
+    pub legacy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub has_persistent_guid: bool = false
+    pub persistent_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub has_owner_persistent_guid: bool = false
+    pub owner_persistent_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+
+    pub total_header_size: i32 = 0
+    pub package_name: str = ""
+    pub package_flags: u32 = 0
+
+    pub name_count: i32 = 0
+    pub name_offset: i32 = 0
+    pub soft_object_paths_count: i32 = 0
+    pub soft_object_paths_offset: i32 = 0
+    pub localization_id: str = ""
+    pub gatherable_text_data_count: i32 = 0
+    pub gatherable_text_data_offset: i32 = 0
+    pub export_count: i32 = 0
+    pub export_offset: i32 = 0
+    pub import_count: i32 = 0
+    pub import_offset: i32 = 0
+    pub cell_export_count: i32 = 0
+    pub cell_export_offset: i32 = 0
+    pub cell_import_count: i32 = 0
+    pub cell_import_offset: i32 = 0
+    pub metadata_offset: i32 = 0
+    pub depends_offset: i32 = 0
+    pub soft_package_references_count: i32 = 0
+    pub soft_package_references_offset: i32 = 0
+    pub searchable_names_offset: i32 = 0
+    pub thumbnail_table_offset: i32 = 0
+    pub import_type_hierarchies_count: i32 = 0
+    pub import_type_hierarchies_offset: i32 = 0
+
+    pub generation_count: i32 = 0
+    pub generations: Vec<GenerationInfo> = []
+
+    pub has_saved_by_engine_version: bool = false
+    pub saved_by_engine_version: libuasset.core.versioning.EngineVersion =
+        libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    pub has_raw_saved_by_engine_version: bool = false
+    pub raw_saved_by_engine_version: libuasset.core.versioning.EngineVersion =
+        libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    pub has_legacy_engine_changelist: bool = false
+    pub engine_changelist: i32 = 0
+    pub has_compatible_with_engine_version: bool = false
+    pub compatible_with_engine_version: libuasset.core.versioning.EngineVersion =
+        libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    pub has_raw_compatible_with_engine_version: bool = false
+    pub raw_compatible_with_engine_version: libuasset.core.versioning.EngineVersion =
+        libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+
+    pub compression_flags: u32 = 0
+    pub compressed_chunks: Vec<CompressedChunk> = []
+    pub package_source: u32 = 0
+    pub additional_packages_to_cook: Vec<str> = []
+    pub has_num_texture_allocations: bool = false
+    pub num_texture_allocations: i32 = 0
+
+    pub asset_registry_data_offset: i32 = 0
+    pub bulk_data_start_offset: i64 = 0
+    pub world_tile_info_data_offset: i32 = 0
+    pub has_legacy_chunk_id: bool = false
+    pub legacy_chunk_id: i32 = 0
+    pub chunk_ids: Vec<i32> = []
+    pub preload_dependency_count: i32 = ABSENT_SENTINEL
+    pub preload_dependency_offset: i32 = 0
+    pub names_referenced_from_export_data_count: i32 = 0
+    pub payload_toc_offset: i64 = -1
+    pub data_resource_offset: i32 = ABSENT_SENTINEL
+
+    pub summary_end_offset: u64 = 0
+}
+
+/// Returns package flags with transient editor bits masked off.
+pub fn PackageSummary.effective_package_flags(summary: PackageSummary) -> u32 {
+    summary.package_flags & ~PKG_TRANSIENT_MASK
+}
+
+/// Returns true when PKG_FilterEditorOnly is set.
+pub fn PackageSummary.is_filter_editor_only(summary: PackageSummary) -> bool {
+    (summary.package_flags & PKG_FILTER_EDITOR_ONLY) != 0
+}
+
+/// Returns the error code used for unsupported flag combinations.
+priv fn flag_error_code(flags: u32) -> libuasset.core.error.ErrorCode {
+    if (flags & PKG_UNVERSIONED_PROPERTIES) != 0 {
+        .UnsupportedUnversioned
+    } else {
+        .UnsupportedCooked
+    }
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.MalformedStructure, message)
+}
+
+priv fn check_ceiling(reader: libuasset.format.binary.Reader, ceiling: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if ceiling != 0 && reader.position() > ceiling {
+        fail malformed("summary field crosses an active section boundary")
+    }
+}
+
+priv fn read_i32(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> i32
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_i32()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_u32(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> u32
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_u32()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_i16(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> i16
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_i16()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_u16(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> u16
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_u16()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_i64(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> i64
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_i64()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_fstring(mut reader: libuasset.format.binary.Reader, ceiling: u64) -> str
+    fails { libuasset.core.error.Error } {
+    let value = reader.read_fstring()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn read_guid(mut reader: libuasset.format.binary.Reader, ceiling: u64)
+    -> libuasset.format.binary.Guid fails { libuasset.core.error.Error } {
+    let value = reader.read_guid()?
+    check_ceiling(reader, ceiling)?
+    value
+}
+
+priv fn to_version_guid(guid: libuasset.format.binary.Guid) -> libuasset.core.versioning.Guid {
+    libuasset.core.versioning.Guid { a: guid.a, b: guid.b, c: guid.c, d: guid.d }
+}
+
+priv fn to_binary_guid(key: libuasset.core.versioning.Guid) -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid { a: key.a, b: key.b, c: key.c, d: key.d }
+}
+
+/// Tightens the active section ceiling when a locator points past the cursor.
+priv fn tighten(reader: libuasset.format.binary.Reader, ceiling: u64, active: bool,
+    offset: i32) -> u64 {
+    if !active || offset <= 0 {
+        return ceiling
+    }
+    let bound = offset.to_u64()
+    if bound >= reader.position() && bound <= reader.size() && (ceiling == 0 || bound < ceiling) {
+        return bound
+    }
+    ceiling
+}
+
+/// Tightens the reader to TotalHeaderSize once the field is known.
+priv fn narrow_to_header(reader: libuasset.format.binary.Reader, total_header_size: i32) -> u64
+    fails { libuasset.core.error.Error } {
+    let header_size = if total_header_size > 0 { total_header_size.to_u64() } else { 0 }
+    if header_size < reader.position() {
+        fail malformed("Summary end offset exceeds TotalHeaderSize")
+    }
+    if header_size <= reader.size() {
+        header_size
+    } else {
+        0
+    }
+}
+
+/// Reads and validates an int32 array count against remaining input and entry budget.
+priv fn bounded_count(mut reader: libuasset.format.binary.Reader, ceiling: u64,
+    element_bytes: u64) -> i32 fails { libuasset.core.error.Error } {
+    let count = read_i32(mut reader, ceiling)?
+    let count_u = count.to_u64()
+    if count < 0 || count_u > MAX_SECTION_ENTRIES ||
+        count_u > reader.remaining() / element_bytes {
+        fail malformed("Summary collection count exceeds limit or remaining input")
+    }
+    count
+}
+
+/// Decodes the custom version container in legacy, tagged or optimized layout.
+priv fn read_custom_versions(mut reader: libuasset.format.binary.Reader, ceiling: u64,
+    legacy: i32) -> libuasset.core.versioning.CustomVersionContainer
+    fails { libuasset.core.error.Error } {
+    let container = libuasset.core.versioning.CustomVersionContainer.new()
+    if legacy == LEGACY_NO_CUSTOM_VERSIONS {
+        return container
+    }
+    if legacy > LEGACY_TAGGED_CUSTOM_VERSIONS {
+        fail libuasset.core.error.Error.new(.MalformedStructure,
+            "Custom version container is not present for this legacy version")
+    }
+    let entry_bytes = if legacy <= LEGACY_FIRST_GUID_ONLY_CUSTOM_VERSIONS {
+        OPTIMIZED_CUSTOM_VERSION_ENTRY_SIZE
+    } else if legacy == LEGACY_TAGGED_CUSTOM_VERSIONS {
+        TAGGED_CUSTOM_VERSION_ENTRY_SIZE
+    } else {
+        FRIENDLY_CUSTOM_VERSION_MIN_SIZE
+    }
+    let has_friendly_name = legacy >= LEGACY_MIN_FRIENDLY_CUSTOM_VERSIONS &&
+        legacy < LEGACY_TAGGED_CUSTOM_VERSIONS
+    let count = bounded_count(mut reader, ceiling, entry_bytes)?
+    for _entry in 0..count.to_u64() {
+        let key = if legacy == LEGACY_TAGGED_CUSTOM_VERSIONS {
+            libuasset.core.versioning.Guid {
+                a: 0, b: 0, c: 0, d: read_u32(mut reader, ceiling)? }
+        } else {
+            to_version_guid(read_guid(mut reader, ceiling)?)
+        }
+        let version = read_i32(mut reader, ceiling)?
+        let friendly_name = if has_friendly_name {
+            read_fstring(mut reader, ceiling)?
+        } else {
+            ""
+        }
+        container.add(libuasset.core.versioning.CustomVersionEntry {
+            key,
+            version,
+            friendly_name,
+            has_friendly_name,
+        })
+    }
+    container
+}
+
+/// Reads an FEngineVersion (u16/u16/u16/u32 plus branch FString).
+priv fn read_engine_version(mut reader: libuasset.format.binary.Reader, ceiling: u64)
+    -> libuasset.core.versioning.EngineVersion fails { libuasset.core.error.Error } {
+    let major = read_u16(mut reader, ceiling)?
+    let minor = read_u16(mut reader, ceiling)?
+    let patch = read_u16(mut reader, ceiling)?
+    let changelist = read_u32(mut reader, ceiling)?
+    let branch = read_fstring(mut reader, ceiling)?
+    libuasset.core.versioning.EngineVersion.new(major, minor, patch, changelist, branch)
+}
+
+/// Applies the historical 4.26 licensee-bit correction when UE4 < 522.
+priv fn correct_engine_version(version: libuasset.core.versioning.EngineVersion, ue4: i32)
+    -> libuasset.core.versioning.EngineVersion {
+    if ue4 < UE4_CORRECT_LICENSEE_FLAG &&
+        version.major == HISTORICAL_CORRECTION_MAJOR &&
+        version.minor == HISTORICAL_CORRECTION_MINOR &&
+        version.patch == HISTORICAL_CORRECTION_PATCH &&
+        version.is_licensee_build() &&
+        version.changelist_number() >= HISTORICAL_CORRECTION_MIN_CHANGELIST {
+        return libuasset.core.versioning.EngineVersion.new(
+            version.major, version.minor, version.patch,
+            version.changelist_number(), version.branch.clone())
+    }
+    version.clone()
+}
+
+/// Builds a 20-byte SavedHash from a 16-byte legacy GUID with four zero tail bytes.
+priv fn synthesize_saved_hash(guid: libuasset.format.binary.Guid) -> [u8; 20] {
+    let digest: [u8; 20] = [0; 20]
+    let words: [u32; 4] = [guid.a, guid.b, guid.c, guid.d]
+    for word in 0..GUID_WORD_COUNT {
+        let word_value = words[word]
+        let byte_offset = word * GUID_WORD_BYTES
+        digest[byte_offset] = (word_value & BYTE_MASK).to_u8()
+        digest[byte_offset + 1] = ((word_value >> BYTE_SHIFT_1) & BYTE_MASK).to_u8()
+        digest[byte_offset + 2] = ((word_value >> BYTE_SHIFT_2) & BYTE_MASK).to_u8()
+        digest[byte_offset + 3] = ((word_value >> BYTE_SHIFT_3) & BYTE_MASK).to_u8()
+    }
+    digest
+}
+
+/// Builds a GUID from the first 16 bytes of a SavedHash.
+priv fn guid_from_saved_hash(digest: [u8; 20]) -> libuasset.format.binary.Guid {
+    let word_a = (digest[0].to_u32()) | (digest[1].to_u32() << BYTE_SHIFT_1) |
+        (digest[2].to_u32() << BYTE_SHIFT_2) | (digest[3].to_u32() << BYTE_SHIFT_3)
+    let word_b = (digest[4].to_u32()) | (digest[5].to_u32() << BYTE_SHIFT_1) |
+        (digest[6].to_u32() << BYTE_SHIFT_2) | (digest[7].to_u32() << BYTE_SHIFT_3)
+    let word_c = (digest[8].to_u32()) | (digest[9].to_u32() << BYTE_SHIFT_1) |
+        (digest[10].to_u32() << BYTE_SHIFT_2) | (digest[11].to_u32() << BYTE_SHIFT_3)
+    let word_d = (digest[12].to_u32()) | (digest[13].to_u32() << BYTE_SHIFT_1) |
+        (digest[14].to_u32() << BYTE_SHIFT_2) | (digest[15].to_u32() << BYTE_SHIFT_3)
+    libuasset.format.binary.Guid { a: word_a, b: word_b, c: word_c, d: word_d }
+}
+
+/// A count/offset pair is plausible for section-boundary probing.
+priv fn plausible_pair(count: i32, offset: i32, minimum_offset: u64) -> bool {
+    if count < 0 || count.to_u64() > MAX_SECTION_ENTRIES {
+        return false
+    }
+    if count == 0 {
+        return true
+    }
+    offset > 0 && offset.to_u64() > minimum_offset
+}
+
+/// Probes one candidate layout for the fields following PackageFlags.
+priv fn peek_layout(mut reader: libuasset.format.binary.Reader, fields_present: bool,
+    minimum_offset: u64, ue4: i32) -> bool {
+    let plausible = try {
+        if fields_present {
+            let _localization = read_fstring(mut reader, 0)?
+        }
+        let bound = reader.size()
+        let has_gatherable = ue4 >= UE4_SERIALIZE_TEXT_IN_PACKAGES
+        let gatherable_count = 0
+        let gatherable_offset = 0
+        if has_gatherable {
+            gatherable_count = read_i32(mut reader, bound)?
+            gatherable_offset = read_i32(mut reader, bound)?
+            let active = gatherable_count > 0 && gatherable_offset > 0
+            let candidate = if gatherable_offset > 0 { gatherable_offset.to_u64() } else { 0 }
+            if active && candidate >= reader.position() && candidate < bound {
+                bound = candidate
+            }
+        }
+        let export_count = read_i32(mut reader, bound)?
+        let export_offset = read_i32(mut reader, bound)?
+        if export_count > 0 && export_offset > 0 {
+            let candidate = export_offset.to_u64()
+            if candidate >= reader.position() && candidate < bound {
+                bound = candidate
+            }
+        }
+        let import_count = read_i32(mut reader, bound)?
+        let import_offset = read_i32(mut reader, bound)?
+        if import_count > 0 && import_offset > 0 {
+            let candidate = import_offset.to_u64()
+            if candidate >= reader.position() && candidate < bound {
+                bound = candidate
+            }
+        }
+        plausible_pair(gatherable_count, gatherable_offset, minimum_offset) &&
+            plausible_pair(export_count, export_offset, minimum_offset) &&
+            plausible_pair(import_count, import_offset, minimum_offset)
+    } catch {
+        libuasset.core.error.Error { .. } => false
+    }
+    plausible
+}
+
+/// Returns true when a filtered-layout summary still carries its normally gated fields.
+priv fn filter_fields_present(mut reader: libuasset.format.binary.Reader, minimum_offset: u64,
+    ue4: i32) -> bool {
+    let saved = reader.position()
+    let full = peek_layout(mut reader, true, minimum_offset, ue4)
+    reader.seek(saved) ?? return false
+    let filtered = peek_layout(mut reader, false, minimum_offset, ue4)
+    reader.seek(saved) ?? return false
+    full && !filtered
+}
+
+/// Reads and validates a package summary header starting at the package tag.
+/// Advances the reader to the end of the summary and applies its byte order.
+pub fn read_summary(mut reader: libuasset.format.binary.Reader) -> PackageSummary
+    fails { libuasset.core.error.Error } {
+    let summary = PackageSummary {
+        custom_versions: libuasset.core.versioning.CustomVersionContainer.new(),
+        saved_by_engine_version: libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, ""),
+        compatible_with_engine_version: libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, ""),
+    }
+    let input_size = reader.size()
+
+    let raw_tag = reader.read_u32()?
+    if raw_tag == BAD_MAGIC {
+        summary.byte_swapped = false
+        summary.tag = BAD_MAGIC
+    } else if raw_tag == SWAPPED_MAGIC {
+        summary.byte_swapped = true
+        summary.tag = BAD_MAGIC
+        reader.set_byte_swapped(true)
+    } else {
+        fail libuasset.core.error.Error.new(.UnsupportedContainer, "Invalid package magic")
+    }
+
+    summary.raw_legacy_file_version = reader.read_i32()?
+    let unpacked = libuasset.core.versioning.unpack_legacy_file_version(
+        summary.raw_legacy_file_version)
+    summary.legacy_unpacked = unpacked
+    summary.versions.legacy_file_version = unpacked.legacy_file_version
+    if unpacked.legacy_file_version >= 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedVersion,
+            "LegacyFileVersion is a legacy pre-UE4 package format")
+    }
+    if unpacked.legacy_file_version < libuasset.core.versioning.OLDEST_SUPPORTED_LEGACY {
+        fail libuasset.core.error.Error.new(.UnsupportedVersion,
+            "LegacyFileVersion is newer than the supported format generation -9")
+    }
+
+    // Global versions.
+    if unpacked.legacy_file_version != LEGACY_WITHOUT_UE3_FIELD {
+        summary.versions.legacy_ue3_version = reader.read_i32()?
+        summary.versions.legacy_ue3_field_present = true
+    } else {
+        summary.versions.legacy_ue3_version = 0
+        summary.versions.legacy_ue3_field_present = false
+    }
+    summary.versions.ue4 = reader.read_i32()?
+    if unpacked.legacy_file_version <= LEGACY_FIRST_WITH_UE5_FIELD {
+        summary.versions.ue5 = reader.read_i32()?
+        summary.versions.ue5_field_present = true
+    } else {
+        summary.versions.ue5 = 0
+        summary.versions.ue5_field_present = false
+    }
+    summary.versions.licensee = reader.read_i32()?
+
+    // Early-exit version contract (03-Package-Summary section 2, 04-Versioning section 7).
+    if summary.versions.is_unversioned_native() {
+        fail libuasset.core.error.Error.new(.UnsupportedUnversioned,
+            "All stored global versions are zero (unversioned-native package)")
+    }
+    if summary.versions.ue4 < libuasset.core.versioning.OLDEST_LOADABLE_UE4 ||
+        summary.versions.ue4 > libuasset.core.versioning.CURRENT_UE4 {
+        fail libuasset.core.error.Error.new(.UnsupportedVersion,
+            "FileVersionUE4 is outside supported range 214..522")
+    }
+    if summary.versions.ue5_field_present &&
+        ((summary.versions.ue5 != 0 && summary.versions.ue5 <
+            libuasset.core.versioning.FIRST_UE5) ||
+         summary.versions.ue5 > libuasset.core.versioning.CURRENT_UE5) {
+        fail libuasset.core.error.Error.new(.UnsupportedVersion,
+            "FileVersionUE5 is outside supported range 1000..1018")
+    }
+    if summary.versions.licensee > libuasset.core.versioning.CURRENT_LICENSEE {
+        fail libuasset.core.error.Error.new(.UnsupportedVersion,
+            "FileVersionLicenseeUE is newer than supported stock version")
+    }
+
+    let saved_hash_gate = summary.versions.ue5 >= libuasset.core.versioning.UE5_PACKAGE_SAVED_HASH
+    let ceiling: u64 = 0
+    if saved_hash_gate {
+        summary.has_saved_hash = true
+        summary.saved_hash_offset = reader.position()
+        let hash = reader.read_bytes(SAVED_HASH_SIZE)?
+        for byte_index in 0..SAVED_HASH_SIZE {
+            summary.saved_hash[byte_index] = hash[byte_index]
+        }
+        summary.total_header_size = reader.read_i32()?
+        ceiling = narrow_to_header(reader, summary.total_header_size)?
+    }
+
+    summary.custom_versions = read_custom_versions(mut reader, ceiling,
+        unpacked.legacy_file_version)?
+    if !saved_hash_gate {
+        summary.total_header_size = reader.read_i32()?
+        ceiling = narrow_to_header(reader, summary.total_header_size)?
+        check_ceiling(reader, ceiling)?
+    }
+
+    // Header prefix through the soft object path locator fields.
+    summary.package_name = read_fstring(mut reader, ceiling)?
+    summary.package_flags = read_u32(mut reader, ceiling)?
+    summary.name_count = read_i32(mut reader, ceiling)?
+    summary.name_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.name_count > 0, summary.name_offset)
+    if summary.versions.ue5 >= UE5_ADD_SOFT_OBJECT_PATH_LIST {
+        summary.soft_object_paths_count = read_i32(mut reader, ceiling)?
+        summary.soft_object_paths_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.soft_object_paths_count > 0,
+            summary.soft_object_paths_offset)
+    }
+
+    let probe_point = reader.position()
+    let omit_filtered_fields = if (summary.package_flags & PKG_FILTER_EDITOR_ONLY) != 0 &&
+        summary.versions.ue4 >= UE4_LOCALIZATION_ID {
+        !filter_fields_present(mut reader, probe_point, summary.versions.ue4)
+    } else {
+        summary.is_filter_editor_only()
+    }
+
+    // Fields after the filtered-layout probe.
+    if !omit_filtered_fields && summary.versions.ue4 >= UE4_LOCALIZATION_ID {
+        summary.localization_id = read_fstring(mut reader, ceiling)?
+    }
+    if summary.versions.ue4 >= UE4_SERIALIZE_TEXT_IN_PACKAGES {
+        summary.gatherable_text_data_count = read_i32(mut reader, ceiling)?
+        summary.gatherable_text_data_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.gatherable_text_data_count > 0,
+            summary.gatherable_text_data_offset)
+    }
+    summary.export_count = read_i32(mut reader, ceiling)?
+    summary.export_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.export_count > 0, summary.export_offset)
+    summary.import_count = read_i32(mut reader, ceiling)?
+    summary.import_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.import_count > 0, summary.import_offset)
+
+    if summary.versions.ue5 >= UE5_VERSE_CELLS {
+        summary.cell_export_count = read_i32(mut reader, ceiling)?
+        summary.cell_export_offset = read_i32(mut reader, ceiling)?
+        summary.cell_import_count = read_i32(mut reader, ceiling)?
+        summary.cell_import_offset = read_i32(mut reader, ceiling)?
+    }
+    if summary.versions.ue5 >= UE5_METADATA_SERIALIZATION_OFFSET {
+        summary.metadata_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, true, summary.metadata_offset)
+    }
+    summary.depends_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.export_count > 0, summary.depends_offset)
+    if summary.versions.ue4 >= UE4_SOFT_PACKAGE_REFERENCES {
+        summary.soft_package_references_count = read_i32(mut reader, ceiling)?
+        summary.soft_package_references_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.soft_package_references_count > 0,
+            summary.soft_package_references_offset)
+    }
+    if summary.versions.ue4 >= UE4_SEARCHABLE_NAMES {
+        summary.searchable_names_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, true, summary.searchable_names_offset)
+    }
+    summary.thumbnail_table_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, true, summary.thumbnail_table_offset)
+    if summary.versions.ue5 >= UE5_IMPORT_TYPE_HIERARCHIES {
+        summary.import_type_hierarchies_count = read_i32(mut reader, ceiling)?
+        summary.import_type_hierarchies_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.import_type_hierarchies_offset > 0,
+            summary.import_type_hierarchies_offset)
+    }
+
+    // Legacy GUID, persistent GUID and synthesis rules.
+    if !saved_hash_gate {
+        summary.has_legacy_guid = true
+        summary.legacy_guid = read_guid(mut reader, ceiling)?
+        summary.saved_hash = synthesize_saved_hash(summary.legacy_guid)
+    }
+    if !omit_filtered_fields && summary.versions.ue4 >= UE4_PACKAGE_OWNER {
+        summary.has_persistent_guid = true
+        summary.persistent_guid = read_guid(mut reader, ceiling)?
+        if summary.versions.ue4 < UE4_NON_OUTER_PACKAGE_IMPORT {
+            summary.has_owner_persistent_guid = true
+            summary.owner_persistent_guid = read_guid(mut reader, ceiling)?
+        }
+    }
+    if !summary.has_persistent_guid {
+        summary.persistent_guid = guid_from_saved_hash(summary.saved_hash)
+    }
+    // Generations.
+    summary.generation_count = bounded_count(mut reader, ceiling, GENERATION_ENTRY_SIZE)?
+    for _generation in 0..summary.generation_count.to_u64() {
+        let entry = GenerationInfo {
+            export_count: read_i32(mut reader, ceiling)?,
+            name_count: read_i32(mut reader, ceiling)?,
+        }
+        if entry.export_count < 0 || entry.name_count < 0 {
+            fail malformed("Generations contains a negative export or name count")
+        }
+        summary.generations.push(entry)
+    }
+
+    // Engine versions and historical licensee-bit correction.
+    if summary.versions.ue4 >= libuasset.core.versioning.UE4_ENGINE_VERSION_OBJECT {
+        summary.has_saved_by_engine_version = true
+        let raw_saved_version = read_engine_version(mut reader, ceiling)?
+        summary.has_raw_saved_by_engine_version = true
+        summary.raw_saved_by_engine_version = raw_saved_version.clone()
+        summary.saved_by_engine_version = correct_engine_version(
+            raw_saved_version, summary.versions.ue4)
+        if summary.versions.ue4 >= libuasset.core.versioning.UE4_COMPATIBLE_ENGINE_VERSION {
+            summary.has_compatible_with_engine_version = true
+            let raw_compatible_version = read_engine_version(mut reader, ceiling)?
+            summary.has_raw_compatible_with_engine_version = true
+            summary.raw_compatible_with_engine_version = raw_compatible_version.clone()
+            summary.compatible_with_engine_version = correct_engine_version(
+                raw_compatible_version, summary.versions.ue4)
+        } else {
+            summary.has_compatible_with_engine_version = true
+            summary.compatible_with_engine_version = summary.saved_by_engine_version.clone()
+        }
+    } else {
+        summary.has_legacy_engine_changelist = true
+        summary.engine_changelist = read_i32(mut reader, ceiling)?
+    }
+
+    // Legacy compression flags and chunks.
+    summary.compression_flags = read_u32(mut reader, ceiling)?
+    let chunk_count = bounded_count(mut reader, ceiling, COMPRESSED_CHUNK_SIZE)?
+    for _chunk in 0..chunk_count.to_u64() {
+        summary.compressed_chunks.push(CompressedChunk {
+            uncompressed_offset: read_i32(mut reader, ceiling)?,
+            uncompressed_size: read_i32(mut reader, ceiling)?,
+            compressed_offset: read_i32(mut reader, ceiling)?,
+            compressed_size: read_i32(mut reader, ceiling)?,
+        })
+    }
+
+    summary.package_source = read_u32(mut reader, ceiling)?
+    let cook_count = bounded_count(mut reader, ceiling, FSTRING_MIN_SIZE)?
+    for _package in 0..cook_count.to_u64() {
+        summary.additional_packages_to_cook.push(read_fstring(mut reader, ceiling)?)
+    }
+
+    // Tail fields.
+    if unpacked.legacy_file_version > LEGACY_WITHOUT_TEXTURE_ALLOCATIONS {
+        summary.has_num_texture_allocations = true
+        summary.num_texture_allocations = read_i32(mut reader, ceiling)?
+    }
+    summary.asset_registry_data_offset = read_i32(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.asset_registry_data_offset > 0,
+        summary.asset_registry_data_offset)
+    summary.bulk_data_start_offset = read_i64(mut reader, ceiling)?
+    ceiling = tighten(reader, ceiling, summary.bulk_data_start_offset > 0,
+        summary.bulk_data_start_offset.to_i32())
+    if summary.versions.ue4 >= libuasset.core.versioning.UE4_WORLD_LEVEL_INFO {
+        summary.world_tile_info_data_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.world_tile_info_data_offset > 0,
+            summary.world_tile_info_data_offset)
+    }
+    if summary.versions.ue4 >= UE4_CHUNK_IDS_ARRAY {
+        let chunk_id_count = bounded_count(mut reader, ceiling, INT32_SIZE)?
+        for _chunk_id in 0..chunk_id_count.to_u64() {
+            summary.chunk_ids.push(read_i32(mut reader, ceiling)?)
+        }
+    } else if summary.versions.ue4 >= UE4_ADDED_CHUNK_ID {
+        summary.has_legacy_chunk_id = true
+        summary.legacy_chunk_id = read_i32(mut reader, ceiling)?
+        if summary.legacy_chunk_id >= 0 {
+            summary.chunk_ids.push(summary.legacy_chunk_id)
+        }
+    }
+    if summary.versions.ue4 >= UE4_PRELOAD_DEPENDENCIES {
+        summary.preload_dependency_count = read_i32(mut reader, ceiling)?
+        summary.preload_dependency_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.preload_dependency_count > 0,
+            summary.preload_dependency_offset)
+    }
+    if summary.versions.ue5 >= UE5_NAMES_REFERENCED {
+        summary.names_referenced_from_export_data_count = read_i32(mut reader, ceiling)?
+    } else {
+        summary.names_referenced_from_export_data_count = summary.name_count
+    }
+    if summary.versions.ue5 >= UE5_PAYLOAD_TOC {
+        summary.payload_toc_offset = read_i64(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.payload_toc_offset > 0,
+            summary.payload_toc_offset.to_i32())
+    }
+    if summary.versions.ue5 >= UE5_DATA_RESOURCES {
+        summary.data_resource_offset = read_i32(mut reader, ceiling)?
+        ceiling = tighten(reader, ceiling, summary.data_resource_offset > 0,
+            summary.data_resource_offset)
+    }
+    check_ceiling(reader, ceiling)?
+    summary.summary_end_offset = reader.position()
+
+    validate_summary(summary, input_size)?
+    summary
+}
+
+/// Writes an FEngineVersion (u16/u16/u16/u32 plus branch FString).
+priv fn write_engine_version(mut writer: libuasset.format.binary.Writer,
+    version: libuasset.core.versioning.EngineVersion)
+    -> () fails { libuasset.core.error.Error } {
+    writer.write_u16(version.major)
+    writer.write_u16(version.minor)
+    writer.write_u16(version.patch)
+    writer.write_u32(version.changelist)
+    writer.write_fstring(version.branch)?
+}
+
+/// Serializes the custom version container in legacy, tagged or optimized layout.
+priv fn write_custom_versions(mut writer: libuasset.format.binary.Writer,
+    container: libuasset.core.versioning.CustomVersionContainer, legacy: i32)
+    -> () fails { libuasset.core.error.Error } {
+    if legacy == LEGACY_NO_CUSTOM_VERSIONS {
+        return
+    }
+    if legacy > LEGACY_TAGGED_CUSTOM_VERSIONS {
+        fail libuasset.core.error.Error.new(.InvalidArgument,
+            "Cannot serialize custom versions for legacy version")
+    }
+    let sorted = container.sorted_entries()
+    if sorted.len() > MAX_COLLECTION_ENTRIES.to_u64() {
+        fail libuasset.core.error.Error.new(.InvalidArgument, "Too many custom version entries")
+    }
+    writer.write_i32(sorted.len().to_i32())
+    if legacy <= LEGACY_FIRST_GUID_ONLY_CUSTOM_VERSIONS {
+        for entry in sorted {
+            writer.write_guid(to_binary_guid(entry.key))
+            writer.write_i32(entry.version)
+        }
+        return
+    }
+    if legacy == LEGACY_TAGGED_CUSTOM_VERSIONS {
+        for entry in sorted {
+            if entry.key.a != 0 || entry.key.b != 0 || entry.key.c != 0 {
+                fail libuasset.core.error.Error.new(.InvalidArgument,
+                    "Legacy -2 custom versions require GUID key with zero A/B/C words")
+            }
+            writer.write_u32(entry.key.d)
+            writer.write_i32(entry.version)
+        }
+        return
+    }
+    for entry in sorted {
+        writer.write_guid(to_binary_guid(entry.key))
+        writer.write_i32(entry.version)
+        let friendly_name = if entry.has_friendly_name { entry.friendly_name } else { "" }
+        writer.write_fstring(friendly_name)?
+    }
+}
+
+/// Serializes a package summary header in the same field order and version
+/// gates as read_summary, mirroring the C++ write_package_summary layout.
+pub fn write_summary(mut writer: libuasset.format.binary.Writer, summary: PackageSummary)
+    -> () fails { libuasset.core.error.Error } {
+    writer.write_u32(libuasset.core.versioning.FILE_TAG)
+
+    let legacy = summary.versions.legacy_file_version
+    let raw_legacy = libuasset.core.versioning.pack_legacy_file_version(
+        legacy, summary.legacy_unpacked.offset_table_offset)?
+    writer.write_i32(raw_legacy)
+
+    if legacy != LEGACY_WITHOUT_UE3_FIELD {
+        writer.write_i32(summary.versions.legacy_ue3_version)
+    }
+    writer.write_i32(summary.versions.ue4)
+    if legacy <= LEGACY_FIRST_WITH_UE5_FIELD {
+        writer.write_i32(summary.versions.ue5)
+    }
+    writer.write_i32(summary.versions.licensee)
+
+    let saved_hash_gate = summary.versions.ue5 >= libuasset.core.versioning.UE5_PACKAGE_SAVED_HASH
+    if saved_hash_gate {
+        writer.write_bytes(summary.saved_hash)
+        writer.write_i32(summary.total_header_size)
+    }
+
+    write_custom_versions(mut writer, summary.custom_versions, legacy)?
+
+    if !saved_hash_gate {
+        writer.write_i32(summary.total_header_size)
+    }
+
+    writer.write_fstring(summary.package_name)?
+    writer.write_u32(summary.effective_package_flags())
+    writer.write_i32(summary.name_count)
+    writer.write_i32(summary.name_offset)
+    if summary.versions.ue5 >= UE5_ADD_SOFT_OBJECT_PATH_LIST {
+        writer.write_i32(summary.soft_object_paths_count)
+        writer.write_i32(summary.soft_object_paths_offset)
+    }
+
+    let omit_filtered_fields = summary.is_filter_editor_only()
+    if !omit_filtered_fields && summary.versions.ue4 >= UE4_LOCALIZATION_ID {
+        writer.write_fstring(summary.localization_id)?
+    }
+    if summary.versions.ue4 >= UE4_SERIALIZE_TEXT_IN_PACKAGES {
+        writer.write_i32(summary.gatherable_text_data_count)
+        writer.write_i32(summary.gatherable_text_data_offset)
+    }
+    writer.write_i32(summary.export_count)
+    writer.write_i32(summary.export_offset)
+    writer.write_i32(summary.import_count)
+    writer.write_i32(summary.import_offset)
+    if summary.versions.ue5 >= UE5_VERSE_CELLS {
+        writer.write_i32(summary.cell_export_count)
+        writer.write_i32(summary.cell_export_offset)
+        writer.write_i32(summary.cell_import_count)
+        writer.write_i32(summary.cell_import_offset)
+    }
+    if summary.versions.ue5 >= UE5_METADATA_SERIALIZATION_OFFSET {
+        writer.write_i32(summary.metadata_offset)
+    }
+    writer.write_i32(summary.depends_offset)
+    if summary.versions.ue4 >= UE4_SOFT_PACKAGE_REFERENCES {
+        writer.write_i32(summary.soft_package_references_count)
+        writer.write_i32(summary.soft_package_references_offset)
+    }
+    if summary.versions.ue4 >= UE4_SEARCHABLE_NAMES {
+        writer.write_i32(summary.searchable_names_offset)
+    }
+    writer.write_i32(summary.thumbnail_table_offset)
+    if summary.versions.ue5 >= UE5_IMPORT_TYPE_HIERARCHIES {
+        writer.write_i32(summary.import_type_hierarchies_count)
+        writer.write_i32(summary.import_type_hierarchies_offset)
+    }
+
+    if !saved_hash_gate {
+        writer.write_guid(summary.legacy_guid)
+    }
+    if !omit_filtered_fields && summary.versions.ue4 >= UE4_PACKAGE_OWNER {
+        writer.write_guid(summary.persistent_guid)
+        if summary.versions.ue4 < UE4_NON_OUTER_PACKAGE_IMPORT {
+            writer.write_guid(summary.owner_persistent_guid)
+        }
+    }
+
+    if summary.generations.len() > MAX_COLLECTION_ENTRIES.to_u64() {
+        fail libuasset.core.error.Error.new(.InvalidArgument, "Too many generation records")
+    }
+    writer.write_i32(summary.generations.len().to_i32())
+    for generation in summary.generations {
+        writer.write_i32(generation.export_count)
+        writer.write_i32(generation.name_count)
+    }
+
+    if summary.versions.ue4 >= libuasset.core.versioning.UE4_ENGINE_VERSION_OBJECT {
+        let saved_version = if summary.has_raw_saved_by_engine_version {
+            summary.raw_saved_by_engine_version.clone()
+        } else {
+            summary.saved_by_engine_version.clone()
+        }
+        write_engine_version(mut writer, saved_version)?
+        if summary.versions.ue4 >= libuasset.core.versioning.UE4_COMPATIBLE_ENGINE_VERSION {
+            let compatible_version = if summary.has_raw_compatible_with_engine_version {
+                summary.raw_compatible_with_engine_version.clone()
+            } else {
+                summary.compatible_with_engine_version.clone()
+            }
+            write_engine_version(mut writer, compatible_version)?
+        }
+    } else {
+        writer.write_i32(summary.engine_changelist)
+    }
+
+    writer.write_u32(summary.compression_flags)
+    // Non-empty legacy compressed chunks are unsupported for serialization.
+    writer.write_i32(0)
+    writer.write_u32(summary.package_source)
+    if summary.additional_packages_to_cook.len() > MAX_COLLECTION_ENTRIES.to_u64() {
+        fail libuasset.core.error.Error.new(.InvalidArgument,
+            "Too many AdditionalPackagesToCook entries")
+    }
+    writer.write_i32(summary.additional_packages_to_cook.len().to_i32())
+    for package_entry in summary.additional_packages_to_cook {
+        writer.write_fstring(package_entry)?
+    }
+
+    if legacy > LEGACY_WITHOUT_TEXTURE_ALLOCATIONS {
+        writer.write_i32(summary.num_texture_allocations)
+    }
+    writer.write_i32(summary.asset_registry_data_offset)
+    writer.write_i64(summary.bulk_data_start_offset)
+    if summary.versions.ue4 >= libuasset.core.versioning.UE4_WORLD_LEVEL_INFO {
+        writer.write_i32(summary.world_tile_info_data_offset)
+    }
+    if summary.versions.ue4 >= UE4_CHUNK_IDS_ARRAY {
+        if summary.chunk_ids.len() > MAX_COLLECTION_ENTRIES.to_u64() {
+            fail libuasset.core.error.Error.new(.InvalidArgument, "Too many ChunkIDs")
+        }
+        writer.write_i32(summary.chunk_ids.len().to_i32())
+        for chunk_id in summary.chunk_ids {
+            writer.write_i32(chunk_id)
+        }
+    } else if summary.versions.ue4 >= UE4_ADDED_CHUNK_ID {
+        let legacy_chunk_id = if summary.has_legacy_chunk_id {
+            summary.legacy_chunk_id
+        } else {
+            0
+        }
+        writer.write_i32(legacy_chunk_id)
+    }
+    if summary.versions.ue4 >= UE4_PRELOAD_DEPENDENCIES {
+        writer.write_i32(summary.preload_dependency_count)
+        writer.write_i32(summary.preload_dependency_offset)
+    }
+    if summary.versions.ue5 >= UE5_NAMES_REFERENCED {
+        writer.write_i32(summary.names_referenced_from_export_data_count)
+    }
+    if summary.versions.ue5 >= UE5_PAYLOAD_TOC {
+        writer.write_i64(summary.payload_toc_offset)
+    }
+    if summary.versions.ue5 >= UE5_DATA_RESOURCES {
+        writer.write_i32(summary.data_resource_offset)
+    }
+}
+
+/// Header section offsets checked against the summary end and header size.
+priv fn validate_header_offset(summary: PackageSummary, offset: i32, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    if offset < 0 {
+        fail malformed("Negative ${field}")
+    }
+    if offset == 0 {
+        return
+    }
+    let value = offset.to_u64()
+    if value < summary.summary_end_offset ||
+        value > summary.total_header_size.to_u64() {
+        fail malformed("${field} is outside the header section bounds")
+    }
+}
+
+/// Structural and unsupported-input validation at package open.
+priv fn validate_summary(summary: PackageSummary, file_size: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if summary.summary_end_offset > file_size ||
+        summary.total_header_size < 0 ||
+        summary.total_header_size.to_u64() > file_size ||
+        summary.summary_end_offset > summary.total_header_size.to_u64() {
+        fail malformed("TotalHeaderSize is outside file size or before summary end")
+    }
+
+    let forbidden = summary.package_flags & PKG_FORBIDDEN_MASK
+    if forbidden != 0 {
+        fail libuasset.core.error.Error.new(flag_error_code(summary.package_flags),
+            "PackageFlags contains unsupported cooked or unversioned flags")
+    }
+
+    if summary.compression_flags != 0 || summary.compressed_chunks.len() > 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedCompression,
+            "Legacy package-level compression flags or compressed chunks are unsupported")
+    }
+    if summary.cell_export_count != 0 || summary.cell_import_count != 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Non-empty Verse cell import/export tables are unsupported")
+    }
+    if summary.data_resource_offset < ABSENT_SENTINEL {
+        fail malformed("DataResourceOffset is below the -1 absent sentinel")
+    }
+    if summary.data_resource_offset >= 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedCooked,
+            "DataResourceOffset is non-negative (cooked-only data resource table)")
+    }
+
+    if summary.name_count < 0 || summary.export_count < 0 || summary.import_count < 0 ||
+        summary.soft_object_paths_count < 0 || summary.gatherable_text_data_count < 0 ||
+        summary.soft_package_references_count < 0 || summary.import_type_hierarchies_count < 0 ||
+        summary.cell_export_count < 0 || summary.cell_import_count < 0 ||
+        summary.names_referenced_from_export_data_count < 0 ||
+        summary.names_referenced_from_export_data_count > summary.name_count ||
+        summary.preload_dependency_count < ABSENT_SENTINEL {
+        fail malformed("Summary contains an out-of-range table count")
+    }
+    let pairs: Vec<i32> = [
+        summary.name_count, summary.name_offset,
+        summary.soft_object_paths_count, summary.soft_object_paths_offset,
+        summary.gatherable_text_data_count, summary.gatherable_text_data_offset,
+        summary.export_count, summary.export_offset,
+        summary.import_count, summary.import_offset,
+        summary.soft_package_references_count, summary.soft_package_references_offset,
+        summary.import_type_hierarchies_count, summary.import_type_hierarchies_offset,
+        summary.preload_dependency_count, summary.preload_dependency_offset,
+    ]
+    for pair_index in 0..COUNT_OFFSET_PAIR_COUNT {
+        let count_index = pair_index * COUNT_OFFSET_PAIR_WIDTH
+        if pairs[count_index] > 0 && pairs[count_index + 1] == 0 {
+            fail malformed("Positive summary table count has a zero offset")
+        }
+    }
+
+    if summary.bulk_data_start_offset < 0 ||
+        summary.bulk_data_start_offset.to_u64() > file_size ||
+        (summary.bulk_data_start_offset != 0 &&
+         summary.bulk_data_start_offset.to_u64() < summary.total_header_size.to_u64()) {
+        fail malformed("BulkDataStartOffset is outside file bounds or precedes header end")
+    }
+    let offsets: Vec<i32> = [
+        summary.name_offset, summary.soft_object_paths_offset,
+        summary.gatherable_text_data_offset, summary.export_offset, summary.import_offset,
+        summary.cell_export_offset, summary.cell_import_offset, summary.metadata_offset,
+        summary.depends_offset, summary.soft_package_references_offset,
+        summary.searchable_names_offset, summary.thumbnail_table_offset,
+        summary.import_type_hierarchies_offset, summary.asset_registry_data_offset,
+        summary.world_tile_info_data_offset,
+    ]
+    for offset_index in 0..offsets.len() {
+        validate_header_offset(summary, offsets[offset_index], "HeaderOffset")?
+    }
+    if summary.preload_dependency_count > 0 {
+        validate_header_offset(summary, summary.preload_dependency_offset,
+            "PreloadDependencyOffset")?
+    }
+    if summary.payload_toc_offset > 0 {
+        let trailer = summary.payload_toc_offset.to_u64()
+        let minimum = summary.total_header_size.to_u64() + PACKAGE_END_TAG_SIZE
+        if trailer > file_size || trailer < minimum {
+            fail malformed("PayloadTocOffset is outside file bounds or overlaps the header")
+        }
+    }
+    if summary.has_saved_hash &&
+        summary.saved_hash_offset + SAVED_HASH_SIZE > summary.total_header_size.to_u64() {
+        fail malformed("SavedHash field lies outside header")
+    }
+}

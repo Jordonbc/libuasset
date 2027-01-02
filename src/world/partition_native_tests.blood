@@ -1,0 +1,707 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for the UWorldPartition native prefix codec and export-tail
+// discovery, using handcrafted LE/BE vectors and minimal synthetic packages.
+
+namespace libuasset.world.partition_native
+
+const EXPORT_COUNT: i64 = 2
+const IMPORT_COUNT: i64 = 2
+const REF_EXPORT_FIRST: i32 = 1
+const REF_EXPORT_SECOND: i32 = 2
+const REF_IMPORT_FIRST: i32 = -1
+const REF_IMPORT_SECOND: i32 = -2
+const REF_NULL: i32 = 0
+const REF_INVALID_HIGH: i32 = 99
+const REF_INVALID_LOW: i32 = -99
+const OPAQUE_BYTE: u8 = 0xA5
+const OPAQUE_BYTES: u64 = 2
+const SCRIPT_CONTROL_BYTES: u64 = 1
+const NONE_TAG_BYTES: u64 = 8
+const EMPTY_STREAM_BYTES: u64 = SCRIPT_CONTROL_BYTES + NONE_TAG_BYTES
+const UTF16_TERMINATOR_CODE_UNIT: u16 = 0
+const UTF16_CAPITAL_A_CODE_UNIT: u16 = 0x0041
+const ASCII_CAPITAL_A_BYTE: u8 = 0x41
+const ASCII_CAPITAL_B_BYTE: u8 = 0x42
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const UE5_PRE_SCRIPT_OFFSETS: i32 = 1000
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Test"
+const ROOT_CONTROL_NONE: u8 = 0
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_TRUE: u32 = 1
+const GUID_A: u32 = 0x11223344
+const GUID_B: u32 = 0x55667788
+const GUID_C: u32 = 0x99AABBCC
+const GUID_D: u32 = 0xDDEEFF00
+const CDO_FLAG: u32 = 0x00000010
+
+const NAME_INDEX_CLASS: u32 = 1
+const NAME_INDEX_ENGINE: u32 = 2
+const NAME_INDEX_COREUOBJECT: u32 = 3
+const NAME_INDEX_WORLD_PARTITION: u32 = 4
+const NAME_INDEX_WP_OBJECT: u32 = 5
+const NAME_INDEX_ACTOR: u32 = 6
+const NAME_TABLE_ENTRY_COUNT: u64 = 7
+
+const PIE_NAME_A: str = "PkgA"
+const PIE_NAME_B: str = "PkgB"
+const TIGHT_MAX_ENTRIES: u64 = 1
+const TIGHT_MAX_STRING_CHARACTERS: u64 = 3
+
+priv fn context(swapped: bool) -> PackageWireContext {
+    PackageWireContext {
+        byte_swapped: swapped,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+        limits: DEFAULT_NATIVE_LIMITS,
+    }
+}
+
+priv fn writer_for(swapped: bool) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(swapped)
+}
+
+priv fn append_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
+    writer.write_u32(if value { BOOL32_TRUE } else { BOOL32_FALSE })
+}
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("WorldPartition"))
+    entries.push(name_entry("WPObject"))
+    entries.push(name_entry("Actor"))
+    entries
+}
+
+priv fn partition_summary(ue5_version: i32, swapped: bool, names_offset: u64,
+    import_offset: u64, export_offset: u64, header_limit: u64)
+    -> libuasset.package.summary.PackageSummary {
+    libuasset.package.summary.PackageSummary {
+        package_name: PACKAGE_NAME,
+        name_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        name_offset: names_offset.to_i32(),
+        export_count: 1,
+        export_offset: export_offset.to_i32(),
+        import_count: 1,
+        import_offset: import_offset.to_i32(),
+        total_header_size: header_limit.to_i32(),
+        names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        versions: libuasset.core.versioning.PackageFileVersion { ue5: ue5_version },
+        byte_swapped: swapped,
+    }
+}
+
+/// Builds a minimal package with one export whose class resolves to
+/// /Script/Engine.WorldPartition via an import entry.
+priv fn build_partition_package(payload: [u8], script_start: i64, script_end: i64,
+    object_flags: u32, ue5_version: i32, swapped: bool)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let summary_probe_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe_writer,
+            partition_summary(ue5_version, swapped, 0, 0, 0, 0))?
+        let names_offset = summary_probe_writer.len()
+        let names_size = names_probe.len()
+        let import_offset = names_offset + names_size
+        let import_size = libuasset.package.tables.import_entry_minimum_size(
+            UE4_CURRENT, ue5_version)
+        let export_offset = import_offset + import_size
+        let export_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, ue5_version)
+        let header_limit = export_offset + export_size
+
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: REF_IMPORT_FIRST,
+            object_name: name_ref(NAME_INDEX_WP_OBJECT),
+            object_flags,
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_limit.to_i64(),
+            script_serialization_start_offset: script_start,
+            script_serialization_end_offset: script_end,
+        }
+        let import_entry = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_INDEX_COREUOBJECT),
+            class_name: name_ref(NAME_INDEX_CLASS),
+            outer_index: 0,
+            object_name: name_ref(NAME_INDEX_WORLD_PARTITION),
+            package_name: name_ref(NAME_INDEX_ENGINE),
+            import_optional: false,
+        }
+        let summary = partition_summary(ue5_version, swapped, names_offset, import_offset,
+            export_offset, header_limit)
+
+        let out = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.summary.write_summary(mut out, summary)?
+        let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
+            ue5_version)
+        libuasset.package.tables.write_export_entry(mut out, export_entry, UE4_CURRENT,
+            ue5_version)?
+        out.write_bytes(payload)
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Compares two byte buffers without relying on implicit container equality.
+priv fn same_bytes(left: [u8], right: [u8]) -> bool {
+    if left.len() != right.len() { return false }
+    for byte_index in 0..left.len() {
+        if left[byte_index] != right[byte_index] { return false }
+    }
+    true
+}
+
+priv fn error_code(result: Result<WorldPartitionNativeDecoded,
+    libuasset.core.error.Error>) -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn encode_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "decodes normal cooked and uncooked branches in both byte orders" {
+    for endian in 0..2 {
+        let swapped = endian == 1
+        let ctx = context(swapped)
+        for cooked_index in 0..2 {
+            let cooked = cooked_index == 1
+            for gate_index in 0..2 {
+                let gate = gate_index == 1
+                let wire = writer_for(swapped)
+                append_bool32(mut wire, cooked)
+                if cooked && gate {
+                    wire.write_i32(REF_IMPORT_FIRST)
+                }
+                wire.write_u8(OPAQUE_BYTE)
+                let expected_consumed = if cooked && gate { U32_BYTES * 2 } else { U32_BYTES }
+                let decoded = decode_world_partition_native(wire.view(), ARCHIVE_MODE_NORMAL,
+                    ctx, gate)?
+                assert decoded.consumed == expected_consumed
+                assert decoded.info.archive_mode == ARCHIVE_MODE_NORMAL
+                assert decoded.info.has_cooked
+                assert decoded.info.is_cooked == cooked
+                assert decoded.info.has_cooked_streaming_policy == (cooked && gate)
+                assert decoded.info.has_streaming_policy == (cooked && gate)
+                assert decoded.info.native_end_offset == expected_consumed
+                assert decoded.opaque_tail_offset == expected_consumed
+                assert decoded.opaque_tail_size == 1
+                assert decoded.opaque_tail[0] == OPAQUE_BYTE
+                if cooked && gate {
+                    assert decoded.info.streaming_policy_ref == REF_IMPORT_FIRST
+                } else {
+                    assert !decoded.info.has_cooked_streaming_policy
+                    assert decoded.info.streaming_policy_ref == REF_NULL
+                }
+                assert !decoded.info.has_external_data_layer_manager
+                assert !decoded.info.has_generated_package_names
+                assert !decoded.info.has_is_pie
+            }
+        }
+    }
+}
+
+test "decodes PIE duplicate branch with refs names bool and opaque tail" {
+    for endian in 0..2 {
+        let swapped = endian == 1
+        let wire = writer_for(swapped)
+        wire.write_i32(REF_EXPORT_FIRST)
+        wire.write_i32(REF_IMPORT_SECOND)
+        wire.write_i32(2)
+        wire.write_fstring(PIE_NAME_A)?
+        wire.write_fstring(PIE_NAME_B)?
+        append_bool32(mut wire, true)
+        wire.write_u8(OPAQUE_BYTE)
+        wire.write_u8(OPAQUE_BYTE)
+        let decoded = decode_world_partition_native(wire.view(), ARCHIVE_MODE_PIE_DUPLICATE,
+            context(swapped), false)?
+        assert decoded.info.archive_mode == ARCHIVE_MODE_PIE_DUPLICATE
+        assert decoded.info.has_external_data_layer_manager
+        assert decoded.info.external_data_layer_manager_ref == REF_EXPORT_FIRST
+        assert decoded.info.has_streaming_policy
+        assert decoded.info.streaming_policy_ref == REF_IMPORT_SECOND
+        assert decoded.info.has_generated_package_names
+        assert decoded.info.generated_package_name_count == 2
+        assert decoded.info.generated_package_names[0] == PIE_NAME_A
+        assert decoded.info.generated_package_names[1] == PIE_NAME_B
+        assert decoded.info.has_is_pie
+        assert decoded.info.is_pie
+        assert !decoded.info.has_cooked
+        assert decoded.consumed == wire.len() - OPAQUE_BYTES
+        assert decoded.opaque_tail_size == OPAQUE_BYTES
+        assert decoded.opaque_tail.len() == OPAQUE_BYTES
+        assert decoded.opaque_tail[1] == OPAQUE_BYTE
+    }
+}
+
+test "rejects invalid mode invalid bool32 truncated fields and bad refs" {
+    let ctx = context(false)
+    let valid_pie = writer_for(false)
+    valid_pie.write_i32(REF_NULL)
+    valid_pie.write_i32(REF_NULL)
+    valid_pie.write_i32(0)
+    append_bool32(mut valid_pie, false)
+    let invalid_mode = decode_world_partition_native(valid_pie.view(), 9, ctx, false)
+    assert error_code(invalid_mode) == .InvalidArgument
+
+    let bad_bool = writer_for(false)
+    bad_bool.write_u32(2)
+    assert error_code(decode_world_partition_native(bad_bool.view(),
+        ARCHIVE_MODE_NORMAL, ctx, true)) == .MalformedStructure
+    assert error_code(decode_world_partition_native(bad_bool.view()[0..2],
+        ARCHIVE_MODE_NORMAL, ctx, false)) == .MalformedStructure
+
+    let bad_policy_ref = writer_for(false)
+    append_bool32(mut bad_policy_ref, true)
+    bad_policy_ref.write_i32(REF_INVALID_HIGH)
+    assert error_code(decode_world_partition_native(bad_policy_ref.view(),
+        ARCHIVE_MODE_NORMAL, ctx, true)) == .MalformedStructure
+    assert decode_world_partition_native(bad_policy_ref.view(), ARCHIVE_MODE_NORMAL, ctx,
+        false)? .consumed == U32_BYTES
+
+    let bad_external_ref = writer_for(false)
+    bad_external_ref.write_i32(REF_INVALID_LOW)
+    bad_external_ref.write_i32(REF_NULL)
+    bad_external_ref.write_i32(0)
+    append_bool32(mut bad_external_ref, false)
+    assert error_code(decode_world_partition_native(bad_external_ref.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+
+    let bad_policy_pie_ref = writer_for(false)
+    bad_policy_pie_ref.write_i32(REF_NULL)
+    bad_policy_pie_ref.write_i32(REF_INVALID_HIGH)
+    bad_policy_pie_ref.write_i32(0)
+    append_bool32(mut bad_policy_pie_ref, false)
+    assert error_code(decode_world_partition_native(bad_policy_pie_ref.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+
+    let negative_count = writer_for(false)
+    negative_count.write_i32(REF_NULL)
+    negative_count.write_i32(REF_NULL)
+    negative_count.write_i32(-1)
+    append_bool32(mut negative_count, false)
+    assert error_code(decode_world_partition_native(negative_count.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+
+    let over_limit_count = writer_for(false)
+    over_limit_count.write_i32(REF_NULL)
+    over_limit_count.write_i32(REF_NULL)
+    over_limit_count.write_i32(2)
+    append_bool32(mut over_limit_count, false)
+    let tight_ctx = PackageWireContext {
+        byte_swapped: false,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+        limits: NativeLimits { max_entries: TIGHT_MAX_ENTRIES },
+    }
+    assert error_code(decode_world_partition_native(over_limit_count.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, tight_ctx, false)) == .MalformedStructure
+
+    let truncated_array = writer_for(false)
+    truncated_array.write_i32(REF_NULL)
+    truncated_array.write_i32(REF_NULL)
+    truncated_array.write_i32(2)
+    assert error_code(decode_world_partition_native(truncated_array.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+
+    let missing_bool = writer_for(false)
+    missing_bool.write_i32(REF_NULL)
+    missing_bool.write_i32(REF_NULL)
+    missing_bool.write_i32(0)
+    assert error_code(decode_world_partition_native(missing_bool.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+}
+
+test "rejects malformed generated FString lengths and overlong strings" {
+    let ctx = context(false)
+    let overlong_name = writer_for(false)
+    overlong_name.write_i32(REF_NULL)
+    overlong_name.write_i32(REF_NULL)
+    overlong_name.write_i32(1)
+    overlong_name.write_fstring("Abcd")?
+    append_bool32(mut overlong_name, false)
+    let tight_ctx = PackageWireContext {
+        byte_swapped: false,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+        limits: NativeLimits { max_string_characters: TIGHT_MAX_STRING_CHARACTERS },
+    }
+    assert error_code(decode_world_partition_native(overlong_name.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, tight_ctx, false)) == .MalformedStructure
+
+    let unterminated = writer_for(false)
+    unterminated.write_i32(REF_NULL)
+    unterminated.write_i32(REF_NULL)
+    unterminated.write_i32(1)
+    unterminated.write_i32(2)
+    unterminated.write_u8(ASCII_CAPITAL_A_BYTE)
+    unterminated.write_u8(ASCII_CAPITAL_B_BYTE)
+    append_bool32(mut unterminated, false)
+    assert error_code(decode_world_partition_native(unterminated.view(),
+        ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)) == .MalformedStructure
+
+    let utf16 = writer_for(false)
+    utf16.write_i32(REF_NULL)
+    utf16.write_i32(REF_NULL)
+    utf16.write_i32(1)
+    utf16.write_i32(-2)
+    utf16.write_u16(UTF16_CAPITAL_A_CODE_UNIT)
+    utf16.write_u16(UTF16_TERMINATOR_CODE_UNIT)
+    append_bool32(mut utf16, false)
+    assert decode_world_partition_native(utf16.view(), ARCHIVE_MODE_PIE_DUPLICATE, ctx,
+        false)? .info.generated_package_names[0] == "A"
+}
+
+test "encodes and roundtrips normal cooked and uncooked prefixes in both byte orders" {
+    for endian in 0..2 {
+        let swapped = endian == 1
+        let ctx = context(swapped)
+        for gate_index in 0..2 {
+            let gate = gate_index == 1
+            let info = WorldPartitionNativeInfo {
+                archive_mode: ARCHIVE_MODE_NORMAL,
+                has_cooked: true,
+                is_cooked: true,
+                has_streaming_policy: gate,
+                has_cooked_streaming_policy: gate,
+                streaming_policy_ref: if gate { REF_IMPORT_FIRST } else { REF_NULL },
+            }
+            let encoded = encode_world_partition_native(info, ctx, gate)?
+            let expected = writer_for(swapped)
+            append_bool32(mut expected, true)
+            if gate { expected.write_i32(REF_IMPORT_FIRST) }
+            assert same_bytes(encoded.view_of(), expected.view())
+            let decoded = decode_world_partition_native(encoded.view_of(),
+                ARCHIVE_MODE_NORMAL, ctx, gate)?
+            assert decoded.consumed == encoded.len()
+            assert decoded.info.has_cooked
+            assert decoded.info.is_cooked
+            assert decoded.info.has_streaming_policy == gate
+            assert decoded.info.has_cooked_streaming_policy == gate
+            assert decoded.info.streaming_policy_ref == (
+                if gate { REF_IMPORT_FIRST } else { REF_NULL })
+            assert decoded.info.native_end_offset == encoded.len()
+
+            let uncooked = WorldPartitionNativeInfo {
+                archive_mode: ARCHIVE_MODE_NORMAL,
+                has_cooked: true,
+                is_cooked: false,
+            }
+            let uncooked_bytes = encode_world_partition_native(uncooked, ctx, gate)?
+            let uncooked_expected = writer_for(swapped)
+            append_bool32(mut uncooked_expected, false)
+            assert same_bytes(uncooked_bytes.view_of(), uncooked_expected.view())
+            let roundtrip = decode_world_partition_native(uncooked_bytes.view_of(),
+                ARCHIVE_MODE_NORMAL, ctx, gate)?
+            assert roundtrip.info.has_cooked
+            assert !roundtrip.info.is_cooked
+            assert !roundtrip.info.has_streaming_policy
+            assert roundtrip.info.streaming_policy_ref == REF_NULL
+        }
+    }
+}
+
+test "encodes and roundtrips PIE duplicate prefixes in both byte orders" {
+    for endian in 0..2 {
+        let swapped = endian == 1
+        let ctx = context(swapped)
+        let names: Vec<str> = [PIE_NAME_A, PIE_NAME_B]
+        let info = WorldPartitionNativeInfo {
+            archive_mode: ARCHIVE_MODE_PIE_DUPLICATE,
+            has_external_data_layer_manager: true,
+            has_streaming_policy: true,
+            has_generated_package_names: true,
+            has_is_pie: true,
+            is_pie: true,
+            external_data_layer_manager_ref: REF_EXPORT_SECOND,
+            streaming_policy_ref: REF_IMPORT_SECOND,
+            generated_package_name_count: names.len(),
+            generated_package_names: names,
+        }
+        let encoded = encode_world_partition_native(info, ctx, false)?
+        let expected = writer_for(swapped)
+        expected.write_i32(REF_EXPORT_SECOND)
+        expected.write_i32(REF_IMPORT_SECOND)
+        expected.write_i32(2)
+        expected.write_fstring(PIE_NAME_A)?
+        expected.write_fstring(PIE_NAME_B)?
+        append_bool32(mut expected, true)
+        assert same_bytes(encoded.view_of(), expected.view())
+        let decoded = decode_world_partition_native(encoded.view_of(),
+            ARCHIVE_MODE_PIE_DUPLICATE, ctx, false)?
+        assert decoded.consumed == encoded.len()
+        assert decoded.info.archive_mode == ARCHIVE_MODE_PIE_DUPLICATE
+        assert decoded.info.has_external_data_layer_manager
+        assert decoded.info.external_data_layer_manager_ref == REF_EXPORT_SECOND
+        assert decoded.info.has_streaming_policy
+        assert decoded.info.streaming_policy_ref == REF_IMPORT_SECOND
+        assert decoded.info.has_generated_package_names
+        assert decoded.info.generated_package_name_count == 2
+        assert decoded.info.generated_package_names[0] == PIE_NAME_A
+        assert decoded.info.generated_package_names[1] == PIE_NAME_B
+        assert decoded.info.has_is_pie
+        assert decoded.info.is_pie
+        assert !decoded.info.has_cooked
+        assert !decoded.info.has_cooked_streaming_policy
+    }
+}
+
+test "rejects invalid encode presence gate count string and reference combinations" {
+    let ctx = context(false)
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo { archive_mode: 9 }, ctx, false)) == .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo { archive_mode: ARCHIVE_MODE_NORMAL }, ctx, false)) ==
+        .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            archive_mode: ARCHIVE_MODE_NORMAL,
+            has_cooked: true,
+            is_cooked: true,
+            has_cooked_streaming_policy: true,
+            streaming_policy_ref: REF_NULL,
+        }, ctx, false)) == .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            archive_mode: ARCHIVE_MODE_NORMAL,
+            has_cooked: true,
+            is_cooked: true,
+            streaming_policy_ref: REF_IMPORT_FIRST,
+        }, ctx, true)) == .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            archive_mode: ARCHIVE_MODE_NORMAL,
+            has_cooked: true,
+            is_cooked: true,
+            has_cooked_streaming_policy: true,
+            has_streaming_policy: true,
+            streaming_policy_ref: REF_INVALID_HIGH,
+        }, ctx, true)) == .MalformedStructure
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            archive_mode: ARCHIVE_MODE_NORMAL,
+            has_cooked: true,
+            is_cooked: true,
+            has_external_data_layer_manager: true,
+            external_data_layer_manager_ref: REF_EXPORT_FIRST,
+        }, ctx, false)) == .InvalidArgument
+
+    let pie_names: Vec<str> = [PIE_NAME_A, PIE_NAME_B]
+    let pie = WorldPartitionNativeInfo {
+        archive_mode: ARCHIVE_MODE_PIE_DUPLICATE,
+        has_external_data_layer_manager: true,
+        has_streaming_policy: true,
+        has_generated_package_names: true,
+        has_is_pie: true,
+        external_data_layer_manager_ref: REF_NULL,
+        streaming_policy_ref: REF_NULL,
+        generated_package_name_count: pie_names.len(),
+        generated_package_names: pie_names,
+    }
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            generated_package_name_count: 1,
+            ..pie.clone()
+        }, ctx, false)) == .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            has_is_pie: false,
+            ..pie.clone()
+        }, ctx, false)) == .InvalidArgument
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            external_data_layer_manager_ref: REF_INVALID_HIGH,
+            ..pie.clone()
+        }, ctx, false)) == .MalformedStructure
+    assert encode_error_code(encode_world_partition_native(
+        WorldPartitionNativeInfo {
+            streaming_policy_ref: REF_INVALID_LOW,
+            ..pie.clone()
+        }, ctx, false)) == .MalformedStructure
+    let tight_ctx = PackageWireContext {
+        byte_swapped: false,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+        limits: NativeLimits { max_entries: TIGHT_MAX_ENTRIES },
+    }
+    assert encode_error_code(encode_world_partition_native(pie, tight_ctx, false)) ==
+        .InvalidArgument
+    let short_string_ctx = PackageWireContext {
+        byte_swapped: false,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+        limits: NativeLimits { max_string_characters: TIGHT_MAX_STRING_CHARACTERS },
+    }
+    assert encode_error_code(encode_world_partition_native(pie, short_string_ctx, false)) ==
+        .InvalidArgument
+}
+
+/// Builds an export payload with an empty tagged stream, optional lazy marker
+/// and native tail plus one opaque trailing byte.
+priv fn export_payload(swapped: bool, with_annotation: bool, with_guid: bool,
+    native_prefix: [u8]) -> Vec<u8> {
+    let payload = writer_for(swapped)
+    payload.write_u8(ROOT_CONTROL_NONE)
+    payload.write_u32(0)
+    payload.write_u32(0)
+    if with_annotation {
+        payload.write_u32(if with_guid { LAZY_MARKER_TRUE } else { LAZY_MARKER_FALSE })
+        if with_guid {
+            payload.write_u32(GUID_A)
+            payload.write_u32(GUID_B)
+            payload.write_u32(GUID_C)
+            payload.write_u32(GUID_D)
+        }
+    }
+    payload.write_bytes(native_prefix)
+    payload.write_u8(OPAQUE_BYTE)
+    payload.take_bytes().into_vec()
+}
+
+test "decodes world partition native export tail in both byte orders" {
+    for endian in 0..2 {
+        let swapped = endian == 1
+        let prefix = writer_for(swapped)
+        append_bool32(mut prefix, true)
+        prefix.write_i32(REF_IMPORT_FIRST)
+        let payload = export_payload(swapped, true, true, prefix.view())
+        let script_end = EMPTY_STREAM_BYTES.to_i64()
+        let native_offset = script_end.to_u64() + U32_BYTES + GUID_BYTES
+        let package = build_partition_package(payload.view_of(), 0, script_end, 0,
+            UE5_CURRENT, swapped)?
+        let result = decode_world_partition_native_export(package, 0, ARCHIVE_MODE_NORMAL, true)?
+        assert result.export_index == 0
+        assert result.native_tail_offset == native_offset
+        assert result.native_tail_size == prefix.len() + 1
+        assert result.consumed_size == prefix.len()
+        assert result.opaque_tail_offset == native_offset + prefix.len()
+        assert result.opaque_tail_size == 1
+        assert result.decoded.info.has_cooked_streaming_policy
+        assert result.decoded.info.streaming_policy_ref == REF_IMPORT_FIRST
+        assert result.decoded.opaque_tail[0] == OPAQUE_BYTE
+
+        let cdo_payload = export_payload(swapped, false, false, prefix.view())
+        let cdo_native_offset = script_end.to_u64()
+        let cdo_package = build_partition_package(cdo_payload.view_of(), 0, script_end,
+            CDO_FLAG, UE5_CURRENT, swapped)?
+        let cdo_result = decode_world_partition_native_export(cdo_package, 0,
+            ARCHIVE_MODE_NORMAL, true)?
+        assert cdo_result.native_tail_offset == cdo_native_offset
+        assert cdo_result.decoded.info.streaming_policy_ref == REF_IMPORT_FIRST
+
+        let legacy_payload = export_payload(swapped, false, false, prefix.view())
+        let legacy_package = build_partition_package(legacy_payload.view_of(), 0, 0, 0,
+            UE5_PRE_SCRIPT_OFFSETS, swapped)?
+        let legacy_error = match decode_world_partition_native_export(legacy_package, 0,
+            ARCHIVE_MODE_NORMAL, true) {
+            .Ok(_) => libuasset.core.error.ErrorCode.Internal
+            .Err(error) => error.code
+        }
+        assert legacy_error == .UnsupportedOperation
+    }
+}
+
+test "rejects non world partition exports and out of range export indexes" {
+    let writer = writer_for(false)
+    append_bool32(mut writer, false)
+    let payload = export_payload(false, false, false, writer.view())
+    let script_end = EMPTY_STREAM_BYTES.to_i64()
+    let package = build_partition_package(payload.view_of(), 0, script_end, CDO_FLAG,
+        UE5_CURRENT, false)?
+    let out_of_range = match decode_world_partition_native_export(package, 1,
+        ARCHIVE_MODE_NORMAL, true) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert out_of_range == .InvalidArgument
+
+    let names = fixture_names()
+    let names_probe = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), UE4_CURRENT)?
+    let summary_probe_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut summary_probe_writer,
+        libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
+    let names_offset = summary_probe_writer.len()
+    let import_offset = names_offset + names_probe.len()
+    let export_offset = import_offset + libuasset.package.tables.import_entry_minimum_size(
+        UE4_CURRENT, UE5_CURRENT)
+    let header_limit = export_offset + libuasset.package.tables.export_entry_minimum_size(
+        UE4_CURRENT, UE5_CURRENT)
+    let export_entry = libuasset.package.tables.ExportEntry {
+        class_index: REF_IMPORT_FIRST,
+        object_name: name_ref(NAME_INDEX_WP_OBJECT),
+        object_flags: CDO_FLAG,
+        serial_size: payload.len().to_i64(),
+        serial_offset: header_limit.to_i64(),
+        script_serialization_start_offset: 0,
+        script_serialization_end_offset: script_end,
+    }
+    let import_entry = libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_INDEX_COREUOBJECT),
+        class_name: name_ref(NAME_INDEX_CLASS),
+        outer_index: 0,
+        object_name: name_ref(NAME_INDEX_ACTOR),
+        package_name: name_ref(NAME_INDEX_ENGINE),
+        import_optional: false,
+    }
+    let summary = libuasset.package.summary.PackageSummary {
+        package_name: PACKAGE_NAME,
+        name_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        name_offset: names_offset.to_i32(),
+        export_count: 1,
+        export_offset: export_offset.to_i32(),
+        import_count: 1,
+        import_offset: import_offset.to_i32(),
+        total_header_size: header_limit.to_i32(),
+        names_referenced_from_export_data_count: NAME_TABLE_ENTRY_COUNT.to_i32(),
+        versions: libuasset.core.versioning.PackageFileVersion { ue5: UE5_CURRENT },
+    }
+    let out = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut out, summary)?
+    out.write_bytes(names_probe.view())
+    libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT, UE5_CURRENT)
+    libuasset.package.tables.write_export_entry(mut out, export_entry, UE4_CURRENT, UE5_CURRENT)?
+    out.write_bytes(payload.view_of())
+    out.write_u32(PACKAGE_FILE_TAG)
+    let actor_package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        libuasset.package.OpenOptions.new())?
+    let bad_class = match decode_world_partition_native_export(actor_package, 0,
+        ARCHIVE_MODE_NORMAL, false) {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+    assert bad_class == .UnsupportedOperation
+}

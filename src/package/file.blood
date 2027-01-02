@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package file path classification, companion split-segment checks and
+// classified file open, mirroring classify_package_path, check_split_segments
+// and load_package_from_file in src/package/package_file.cpp.
+
+namespace libuasset.package.file
+
+const PATH_CLASSIFICATION_SECTION: str = "path-classification"
+const SPLIT_SEGMENTS_SECTION: str = "split-segments"
+const PACKAGE_FILE_SECTION: str = "package-file"
+const DOT_MARKER: str = "."
+const ASCII_LOWER_OFFSET: u8 = 32
+const EXTENSION_UASSET: str = ".uasset"
+const EXTENSION_UMAP: str = ".umap"
+const EXTENSION_UTXT: str = ".utxt"
+const EXTENSION_UTXTMAP: str = ".utxtmap"
+const EXTENSION_PAK: str = ".pak"
+const EXTENSION_UTOC: str = ".utoc"
+const EXTENSION_UCAS: str = ".ucas"
+const EXTENSION_UPAYLOAD: str = ".upayload"
+const EXTENSION_BIN: str = ".bin"
+const SPLIT_SEGMENT_COUNT: u64 = 4
+const LIMIT_REQUIRES_PACKAGE_COMPANION: str = "requires-package-companion"
+const LIMIT_SIDECAR_NOT_PACKAGE: str = "sidecar-not-package"
+
+/// One recognized cooked split-segment suffix with its message description.
+@derive(Eq, Show)
+pub struct SplitSegmentSuffix {
+    pub suffix: str = ""
+    pub description: str = ""
+}
+
+/// All recognized cooked split-segment suffixes, in C++ match order.
+pub const SPLIT_SEGMENT_SUFFIXES: [SplitSegmentSuffix; 4] = [
+    SplitSegmentSuffix { suffix: ".m.ubulk", description: "cooked split memory-mapped bulk segment" },
+    SplitSegmentSuffix { suffix: ".uexp", description: "cooked split export data segment" },
+    SplitSegmentSuffix { suffix: ".ubulk", description: "cooked split bulk data segment" },
+    SplitSegmentSuffix { suffix: ".uptnl", description: "cooked split optional bulk data segment" },
+]
+
+/// Outcome of classifying one input package path.
+@derive(Copy, Eq, Show)
+pub enum PackagePathKind {
+    Accepted
+    UnsupportedSegment
+    UnsupportedTextFormat
+    UnsupportedContainer
+}
+
+/// Structured result of classifying one input path.
+pub struct PackagePathClassification {
+    pub kind: PackagePathKind = .Accepted
+    pub accepted_extension: str = ""
+    pub matched_suffix: str = ""
+}
+
+/// True when text ends with suffix ignoring ASCII case.
+pub fn ascii_ends_with(text: str, suffix: str) -> bool {
+    if suffix.len() > text.len() {
+        return false
+    }
+    let start = text.len() - suffix.len()
+    let matched = true
+    for position in 0..suffix.len() {
+        let left = text.byte(start + position)
+        let right = suffix.byte(position)
+        let left_folded = if left >= 'A' && left <= 'Z' { left + ASCII_LOWER_OFFSET } else { left }
+        let right_folded = if right >= 'A' && right <= 'Z' { right + ASCII_LOWER_OFFSET } else { right }
+        if left_folded != right_folded {
+            matched = false
+        }
+    }
+    matched
+}
+
+/// Returns the final path component, or an empty string for a root or empty path.
+fn file_name_or_empty(path_utf8: str) -> str {
+    let empty_name: view str = ""
+    let view_name = std.path.file_name_view_in(std.path.host_flavor(), path_utf8)
+    if view_name is .Some(found) {
+        found.clone()
+    } else {
+        empty_name.clone()
+    }
+}
+
+/// Returns the extension including its leading dot, or an empty string when
+/// std::filesystem::path::extension() would be empty.
+fn extension_or_empty(path_utf8: str) -> str {
+    let file_name = file_name_or_empty(path_utf8)
+    if file_name.len() < 2 || file_name.byte(0) == '.' {
+        return ""
+    }
+    let last_dot: u64 = std.u64.MAX
+    for position in 1..file_name.len() {
+        if file_name.byte(position) == '.' {
+            last_dot = position
+        }
+    }
+    if last_dot == std.u64.MAX {
+        return ""
+    }
+    let raw_extension = file_name[last_dot..file_name.len()].clone()
+    libuasset.package.paths.ascii_lower_copy(raw_extension)
+}
+
+/// Returns the recognized split-segment suffix matched at the end of the path
+/// filename, or the empty string when none matches.
+pub fn split_segment_suffix_for(path_utf8: str) -> str {
+    let file_name = file_name_or_empty(path_utf8)
+    for position in 0..SPLIT_SEGMENT_COUNT {
+        let segment = SPLIT_SEGMENT_SUFFIXES[position]
+        if ascii_ends_with(file_name, segment.suffix) {
+            return segment.suffix.clone()
+        }
+    }
+    ""
+}
+
+/// Rejects a path with a path-classification error, prefixed with the source path,
+/// matching add_source_context(classify_package_path(path)).
+priv fn classification_error(code: libuasset.core.error.ErrorCode, message: str,
+    source_path: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, "${source_path}: ${message}"),
+        PATH_CLASSIFICATION_SECTION)
+}
+
+/// Classifies one package file path before any file read or parsing.
+/// shortcut: host-flavor path helpers only; add explicit Windows separator handling if needed on POSIX hosts.
+pub fn classify_package_path(path_utf8: str) -> Result<PackagePathClassification,
+    libuasset.core.error.Error> {
+    let file_name = file_name_or_empty(path_utf8)
+    for position in 0..SPLIT_SEGMENT_COUNT {
+        let segment = SPLIT_SEGMENT_SUFFIXES[position]
+        if ascii_ends_with(file_name, segment.suffix) {
+            let message = "Input extension ${segment.suffix} identifies a ${segment.description}"
+            return .Err(classification_error(.UnsupportedSegment, message, path_utf8))
+        }
+    }
+    let extension = extension_or_empty(path_utf8)
+    if extension == EXTENSION_UTXT || extension == EXTENSION_UTXTMAP {
+        let message = "Input extension ${extension} identifies a text structured-archive package; its grammar is unresolved in the supplied specification"
+        return .Err(classification_error(.UnsupportedTextFormat, message, path_utf8))
+    }
+    if extension == EXTENSION_PAK || extension == EXTENSION_UTOC || extension == EXTENSION_UCAS {
+        let message = "Input extension ${extension} identifies an unsupported packaged-game container"
+        return .Err(classification_error(.UnsupportedContainer, message, path_utf8))
+    }
+    if extension == EXTENSION_UPAYLOAD {
+        return .Err(classification_error(.UnsupportedContainer,
+            "A standalone .upayload file is a payload sidecar, not a package file", path_utf8))
+    }
+    if extension == EXTENSION_BIN {
+        return .Err(classification_error(.UnsupportedContainer,
+            "Input extension .bin identifies a standalone asset-registry state sidecar, not a package file; it cannot be parsed as an Unreal package",
+            path_utf8))
+    }
+    if extension == EXTENSION_UASSET || extension == EXTENSION_UMAP {
+        return .Ok(PackagePathClassification {
+            kind: .Accepted,
+            accepted_extension: extension.clone(),
+            matched_suffix: extension,
+        })
+    }
+    .Ok(PackagePathClassification { kind: .Accepted, accepted_extension: extension })
+}
+
+/// Limit string reported for a classification rejection (matches C++ error.limit).
+pub fn classification_limit(path_utf8: str) -> str {
+    let matched_suffix = split_segment_suffix_for(path_utf8)
+    if !matched_suffix.is_empty() {
+        return matched_suffix
+    }
+    let extension = extension_or_empty(path_utf8)
+    if extension == EXTENSION_UPAYLOAD {
+        return LIMIT_REQUIRES_PACKAGE_COMPANION
+    }
+    if extension == EXTENSION_BIN {
+        return LIMIT_SIDECAR_NOT_PACKAGE
+    }
+    extension
+}
+
+/// Builds the sibling path of one cooked split segment by replacing the final
+/// filename extension with the segment suffix (std::filesystem::path::replace_extension).
+/// shortcut: derives the sibling by joining parent with the replaced stem; add
+/// std.path.replace_extension_in when std exposes it.
+fn split_segment_sibling_path(path_utf8: str, suffix: str) -> str {
+    let flavor = std.path.host_flavor()
+    let empty_parent: view str = ""
+    let parent_view = std.path.parent_view_in(flavor, path_utf8)
+    let parent = if parent_view is .Some(view_parent) {
+        view_parent.clone()
+    } else {
+        empty_parent.clone()
+    }
+    let file_name = file_name_or_empty(path_utf8)
+    if file_name.is_empty() {
+        return "${path_utf8}${suffix}"
+    }
+    let extension = extension_or_empty(path_utf8)
+    let stem = if extension.is_empty() {
+        file_name[0..file_name.len()].clone()
+    } else {
+        file_name[0..file_name.len() - extension.len()].clone()
+    }
+    let sibling_name = "${stem}${suffix}"
+    if parent.is_empty() {
+        return sibling_name
+    }
+    std.path.join_in(flavor, parent, sibling_name)
+}
+
+/// Returns the sibling path of a path whose final extension is replaced by suffix.
+pub fn sibling_path_for(path_utf8: str, suffix: str) -> str {
+    split_segment_sibling_path(path_utf8, suffix)
+}
+
+/// Rejects a package path when a sibling cooked split segment exists.
+pub fn check_split_segments(path_utf8: str) -> Result<(), libuasset.core.error.Error>
+    needs { std.sys.Fs } {
+    for position in 0..SPLIT_SEGMENT_COUNT {
+        let segment = SPLIT_SEGMENT_SUFFIXES[position]
+        let sibling = split_segment_sibling_path(path_utf8, segment.suffix)
+        let exists = std.sys.Fs.exists(sibling) catch {
+            std.sys.IoError { .. } => false
+        }
+        if exists {
+            let message = "${path_utf8}: Package has companion cooked split segment '${sibling}'; split cooked layouts are unsupported"
+            return .Err(libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedSegment, message),
+                SPLIT_SEGMENTS_SECTION))
+        }
+    }
+    .Ok(())
+}
+
+/// Rejects destination paths whose extension is not a standalone package target.
+priv fn classify_write_path(path_utf8: str) -> Result<(), libuasset.core.error.Error> {
+    match classify_package_path(path_utf8) {
+        .Err(error) => .Err(error)
+        .Ok(classification) => {
+            if classification.accepted_extension == EXTENSION_UASSET ||
+                classification.accepted_extension == EXTENSION_UMAP {
+                return .Ok(())
+            }
+            .Err(classification_error(.InvalidArgument,
+                "Package output path must name a .uasset or .umap file", path_utf8))
+        }
+    }
+}
+
+/// Classifies a package file path, checks companion split segments, then reads and opens it.
+pub fn open_package_file_classified(path_utf8: str, move options: libuasset.package.OpenOptions)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> needs { std.sys.Fs } {
+    let source_name = if options.source_name.is_empty() {
+        path_utf8.clone()
+    } else {
+        options.source_name.clone()
+    }
+    match classify_package_path(path_utf8) {
+        .Err(error) => return .Err(error)
+        .Ok(_) => {}
+    }
+    match check_split_segments(path_utf8) {
+        .Err(error) => return .Err(error)
+        .Ok(_) => {}
+    }
+    let bytes = std.sys.Fs.read(path_utf8) catch {
+        std.sys.IoError { .. } => return .Err(libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.Io, "${source_name}: Unable to open package file for reading"),
+            PACKAGE_FILE_SECTION))
+    }
+    let resolved = libuasset.package.OpenOptions {
+        verify_saved_hash: options.verify_saved_hash,
+        require_compatible_engine: options.require_compatible_engine,
+        validation_mode: options.validation_mode,
+        target_engine: options.target_engine,
+        limits: options.limits,
+        source_name,
+    }
+    libuasset.package.open_package_memory(bytes, resolved)
+}
+
+/// Reads and opens a package file with path classification and split-segment checks.
+pub fn read_package_file(path_utf8: str, move options: libuasset.package.OpenOptions)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> needs { std.sys.Fs } {
+    open_package_file_classified(path_utf8, options)
+}
+
+/// Serializes a package before atomically replacing the destination package file.
+pub fn write_package_file(path_utf8: str, package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions) -> ()
+    needs { std.sys.Fs } fails { libuasset.core.error.Error } {
+    match classify_write_path(path_utf8) {
+        .Err(error) => fail error
+        .Ok(_) => {}
+    }
+    let bytes = libuasset.package.write_package_memory(package, options)?
+    std.sys.Fs.write(path_utf8, bytes) catch {
+        std.sys.IoError { .. } => fail libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.Io, "${path_utf8}: Unable to write package file"),
+            PACKAGE_FILE_SECTION)
+    }
+}

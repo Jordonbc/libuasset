@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.core.parse_limits
+
+const EXPECTED_DEFAULT_MAX_STRING_CHARACTERS: u64 = 1 << 20
+const EXPECTED_DEFAULT_MAX_NAME_CHARACTERS: u64 = 1024
+const EXPECTED_DEFAULT_MAX_CONTAINER_ELEMENTS: u64 = 1 << 24
+const EXPECTED_DEFAULT_MAX_PROPERTY_TAGS: u64 = 1 << 16
+const EXPECTED_DEFAULT_MAX_SECTION_ENTRIES: u64 = 1 << 24
+const EXPECTED_DEFAULT_MAX_METADATA_ENTRIES: u64 = 1 << 20
+const EXPECTED_MAX_VALUE_NODES: u64 = 65536
+const EXPECTED_MAX_VALUE_DEPTH: u64 = 64
+const EXPECTED_MAX_NESTING_DEPTH: u64 = 64
+const EXPECTED_MAX_TYPE_TREE_NODES: u64 = 4096
+
+const BELOW_VALUE_NODES_CEILING: u64 = G_ABSOLUTE_MAX_VALUE_NODES - 1
+const ABOVE_VALUE_NODES_CEILING: u64 = G_ABSOLUTE_MAX_VALUE_NODES + 1
+const BELOW_VALUE_DEPTH_CEILING: u64 = G_ABSOLUTE_MAX_VALUE_DEPTH - 1
+const ABOVE_VALUE_DEPTH_CEILING: u64 = G_ABSOLUTE_MAX_VALUE_DEPTH + 1
+const BELOW_NESTING_DEPTH_CEILING: u64 = G_ABSOLUTE_MAX_NESTING_DEPTH - 1
+const ABOVE_NESTING_DEPTH_CEILING: u64 = G_ABSOLUTE_MAX_NESTING_DEPTH + 1
+const BELOW_TYPE_TREE_NODES_CEILING: u64 = G_ABSOLUTE_MAX_TYPE_TREE_NODES - 1
+const ABOVE_TYPE_TREE_NODES_CEILING: u64 = G_ABSOLUTE_MAX_TYPE_TREE_NODES + 1
+
+const SMALL_ENTRY_BUDGET: u64 = 64
+const TINY_ENTRY_BUDGET: u64 = 8
+const SMALL_METADATA_BUDGET: u64 = 16
+const TINY_METADATA_BUDGET: u64 = 4
+const READER_CAP: u64 = 32
+const MEDIUM_READER_CAP: u64 = 8
+const TINY_READER_CAP: u64 = 2
+
+test "default limits and absolute ceilings match the C++ header" {
+    let defaults = ParseLimits.new()
+    assert defaults == ParseLimits {}
+    assert defaults.max_string_characters == EXPECTED_DEFAULT_MAX_STRING_CHARACTERS
+    assert defaults.max_name_characters == EXPECTED_DEFAULT_MAX_NAME_CHARACTERS
+    assert defaults.max_type_tree_nodes == EXPECTED_MAX_TYPE_TREE_NODES
+    assert defaults.max_nesting_depth == EXPECTED_MAX_NESTING_DEPTH
+    assert defaults.max_container_elements == EXPECTED_DEFAULT_MAX_CONTAINER_ELEMENTS
+    assert defaults.max_property_tags == EXPECTED_DEFAULT_MAX_PROPERTY_TAGS
+    assert defaults.max_section_entries == EXPECTED_DEFAULT_MAX_SECTION_ENTRIES
+    assert defaults.max_metadata_entries == EXPECTED_DEFAULT_MAX_METADATA_ENTRIES
+    assert defaults.max_value_nodes == EXPECTED_MAX_VALUE_NODES
+    assert defaults.max_value_depth == EXPECTED_MAX_VALUE_DEPTH
+    assert G_DEFAULT_MAX_VALUE_NODES == EXPECTED_MAX_VALUE_NODES
+    assert G_DEFAULT_MAX_VALUE_DEPTH == EXPECTED_MAX_VALUE_DEPTH
+    assert G_DEFAULT_MAX_NESTING_DEPTH == EXPECTED_MAX_NESTING_DEPTH
+    assert G_DEFAULT_MAX_TYPE_TREE_NODES == EXPECTED_MAX_TYPE_TREE_NODES
+    assert G_ABSOLUTE_MAX_VALUE_NODES == G_DEFAULT_MAX_VALUE_NODES
+    assert G_ABSOLUTE_MAX_VALUE_DEPTH == G_DEFAULT_MAX_VALUE_DEPTH
+    assert G_ABSOLUTE_MAX_NESTING_DEPTH == G_DEFAULT_MAX_NESTING_DEPTH
+    assert G_ABSOLUTE_MAX_TYPE_TREE_NODES == G_DEFAULT_MAX_TYPE_TREE_NODES
+}
+
+test "bounded_limit returns the smaller budget" {
+    assert bounded_limit(TINY_ENTRY_BUDGET, SMALL_ENTRY_BUDGET) == TINY_ENTRY_BUDGET
+    assert bounded_limit(SMALL_ENTRY_BUDGET, SMALL_ENTRY_BUDGET) == SMALL_ENTRY_BUDGET
+    assert bounded_limit(SMALL_ENTRY_BUDGET, TINY_ENTRY_BUDGET) == TINY_ENTRY_BUDGET
+    assert bounded_limit(0, TINY_ENTRY_BUDGET) == 0
+    assert bounded_limit(SMALL_ENTRY_BUDGET, 0) == 0
+}
+
+test "effective value and nesting helpers clamp to absolute ceilings" {
+    let below_nodes = ParseLimits { max_value_nodes: BELOW_VALUE_NODES_CEILING }
+    assert effective_max_value_nodes(below_nodes) == BELOW_VALUE_NODES_CEILING
+    let above_nodes = ParseLimits { max_value_nodes: ABOVE_VALUE_NODES_CEILING }
+    assert effective_max_value_nodes(above_nodes) == G_ABSOLUTE_MAX_VALUE_NODES
+
+    let below_depth = ParseLimits { max_value_depth: BELOW_VALUE_DEPTH_CEILING }
+    assert effective_max_value_depth(below_depth) == BELOW_VALUE_DEPTH_CEILING
+    let above_depth = ParseLimits { max_value_depth: ABOVE_VALUE_DEPTH_CEILING }
+    assert effective_max_value_depth(above_depth) == G_ABSOLUTE_MAX_VALUE_DEPTH
+
+    let below_nesting = ParseLimits { max_nesting_depth: BELOW_NESTING_DEPTH_CEILING }
+    assert effective_max_nesting_depth(below_nesting) == BELOW_NESTING_DEPTH_CEILING
+    let above_nesting = ParseLimits { max_nesting_depth: ABOVE_NESTING_DEPTH_CEILING }
+    assert effective_max_nesting_depth(above_nesting) == G_ABSOLUTE_MAX_NESTING_DEPTH
+
+    let below_tree = ParseLimits { max_type_tree_nodes: BELOW_TYPE_TREE_NODES_CEILING }
+    assert effective_max_type_tree_nodes(below_tree) == BELOW_TYPE_TREE_NODES_CEILING
+    let above_tree = ParseLimits { max_type_tree_nodes: ABOVE_TYPE_TREE_NODES_CEILING }
+    assert effective_max_type_tree_nodes(above_tree) == G_ABSOLUTE_MAX_TYPE_TREE_NODES
+}
+
+test "effective entries and metadata entries respect both budgets and reader caps" {
+    let defaults = ParseLimits.new()
+    assert effective_max_entries(defaults) == EXPECTED_DEFAULT_MAX_CONTAINER_ELEMENTS
+    assert effective_max_entries_with_cap(defaults, READER_CAP) == READER_CAP
+    assert effective_max_metadata_entries(defaults) == EXPECTED_DEFAULT_MAX_METADATA_ENTRIES
+    assert effective_max_metadata_entries_with_cap(defaults, READER_CAP) == READER_CAP
+
+    let small_container = ParseLimits {
+        max_container_elements: SMALL_ENTRY_BUDGET,
+        max_section_entries: EXPECTED_DEFAULT_MAX_SECTION_ENTRIES,
+        max_metadata_entries: SMALL_METADATA_BUDGET,
+    }
+    assert effective_max_entries(small_container) == SMALL_ENTRY_BUDGET
+    assert effective_max_metadata_entries(small_container) == SMALL_METADATA_BUDGET
+
+    let small_section = ParseLimits {
+        max_container_elements: EXPECTED_DEFAULT_MAX_CONTAINER_ELEMENTS,
+        max_section_entries: SMALL_ENTRY_BUDGET,
+    }
+    assert effective_max_entries(small_section) == SMALL_ENTRY_BUDGET
+    assert effective_max_entries_with_cap(small_section, READER_CAP) == READER_CAP
+    assert effective_max_entries_with_cap(small_section, TINY_READER_CAP) == TINY_READER_CAP
+
+    let tiny_metadata = ParseLimits {
+        max_container_elements: SMALL_ENTRY_BUDGET,
+        max_section_entries: TINY_ENTRY_BUDGET,
+        max_metadata_entries: TINY_METADATA_BUDGET,
+    }
+    assert effective_max_entries(tiny_metadata) == TINY_ENTRY_BUDGET
+    assert effective_max_metadata_entries(tiny_metadata) == TINY_METADATA_BUDGET
+    assert effective_max_metadata_entries_with_cap(tiny_metadata, MEDIUM_READER_CAP) ==
+        TINY_METADATA_BUDGET
+    assert effective_max_metadata_entries_with_cap(tiny_metadata, TINY_READER_CAP) ==
+        TINY_READER_CAP
+}

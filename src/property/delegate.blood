@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// FScriptDelegate and multicast delegate value codec mirroring
+// src/property/delegate_codec.cpp (header, v262 bool32 payload marker,
+// v263+ compact function-name suffix and multicast framing).
+// Payload bodies are schema-dependent and are kept opaque.
+
+namespace libuasset.property.delegate
+
+pub const DELEGATE_PAYLOAD_MARKER_VERSION: i32 = 262
+pub const DELEGATE_COMPACT_PAYLOAD_VERSION: i32 = 263
+pub const DELEGATE_PAYLOAD_SUFFIX: str = "[bHasPayload]"
+
+/// Safety bound for one caller-supplied dynamic delegate payload.
+pub const MAX_PAYLOAD_BYTES: u64 = 16 << 20
+/// Largest multicast invocation count representable as a non-negative int32.
+pub const MAX_MULTICAST_COUNT: u64 = 0x7fff_ffff
+
+const SECTION: str = "script-delegate"
+const INT32_BYTES: u64 = 4
+const NAME_REF_BYTES: u64 = 8
+const MIN_RECORD_BYTES: u64 = INT32_BYTES + NAME_REF_BYTES
+const PAYLOAD_MARKER_BYTES: u64 = INT32_BYTES
+const GENERIC_BOOL_FALSE: u32 = 0
+const GENERIC_BOOL_TRUE: u32 = 1
+const NULL_OBJECT_INDEX: i32 = 0
+
+/// Payload presence framing selected by the FortniteMain delegate version.
+@derive(Copy, Eq, Show)
+pub enum DelegatePayloadForm {
+    None
+    V262Marker
+    V263CompactSuffix
+}
+
+/// Decoded delegate record. `payload_bytes` holds opaque payload bytes for a
+/// single-record decode; multicast decoding rejects payload-bearing records
+/// because their extent requires the delegate signature schema.
+pub struct DecodedDelegate {
+    pub object_index: i32 = 0
+    pub function: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub classification: libuasset.package.paths.ReferenceClassification =
+        libuasset.package.paths.ReferenceClassification {}
+    pub has_function_name: bool = false
+    pub is_unbound: bool = false
+    pub is_compactable: bool = false
+    pub payload_form: DelegatePayloadForm = .None
+    pub has_payload_marker: bool = false
+    pub payload_marker: bool = false
+    pub compact_payload_suffix: bool = false
+    pub payload_present: bool = false
+    pub payload_bytes: Vec<u8> = []
+    pub wire_size: u64 = 0
+}
+
+/// Caller-supplied delegate record description for encoding.
+pub struct DelegateSpec {
+    pub object_index: i32 = 0
+    pub function: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub payload_present: bool = false
+    pub payload_bytes: Vec<u8> = []
+}
+
+priv fn delegate_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn validate_name_ref(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef)
+    -> () fails { libuasset.core.error.Error } {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        fail delegate_error(.MalformedProperty, "Delegate function FName is outside the name table")
+    }
+}
+
+priv fn function_has_payload_suffix(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> bool {
+    names.entries()[reference.index.to_u64()].name.ends_with(DELEGATE_PAYLOAD_SUFFIX)
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader)
+    -> bool fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > GENERIC_BOOL_TRUE {
+        fail delegate_error(.MalformedProperty, "Generic 4-byte delegate boolean is not 0/1")
+    }
+    raw == GENERIC_BOOL_TRUE
+}
+
+/// Reads header and payload framing, leaving the reader at any payload bytes.
+priv fn read_record_header(mut reader: libuasset.format.binary.Reader,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView, export_count: i64, import_count: i64)
+    -> Result<DecodedDelegate, libuasset.core.error.Error> {
+    try {
+        let object_index = reader.read_i32()?
+        let classification = libuasset.package.paths.classify_reference(
+            object_index, export_count, import_count)
+        if !classification.valid {
+            fail delegate_error(.MalformedProperty,
+                "Delegate object package index is outside the package tables")
+        }
+        let function = reader.read_fname()?
+        validate_name_ref(names, function)?
+        let has_function_name = !names.is_none(function)
+        let record = DecodedDelegate {
+            object_index,
+            function,
+            classification,
+            has_function_name,
+            is_unbound: object_index == NULL_OBJECT_INDEX && !has_function_name,
+            is_compactable: object_index == NULL_OBJECT_INDEX || !has_function_name,
+        }
+        let payload_version = versions.delegate_payload_version()
+        if payload_version == DELEGATE_PAYLOAD_MARKER_VERSION {
+            let marker = read_bool32(mut reader)?
+            record.has_payload_marker = true
+            record.payload_marker = marker
+            record.payload_form = .V262Marker
+            record.payload_present = marker
+        } else if payload_version >= DELEGATE_COMPACT_PAYLOAD_VERSION {
+            if function_has_payload_suffix(names, function) {
+                record.compact_payload_suffix = true
+                record.payload_form = .V263CompactSuffix
+                record.payload_present = true
+            }
+        }
+        .Ok(record)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one standalone FScriptDelegate record, treating any trailing bytes
+/// as its opaque payload when the framing indicates a payload is present.
+pub fn decode_delegate_record(bytes: [u8], names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView, export_count: i64, import_count: i64)
+    -> Result<DecodedDelegate, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        let record = read_record_header(mut reader, names, versions, export_count, import_count)?
+        if record.payload_present {
+            if reader.remaining() > MAX_PAYLOAD_BYTES {
+                fail delegate_error(.InvalidArgument, "Delegate payload exceeds configured bound")
+            }
+            record.payload_bytes = reader.read_bytes(reader.remaining())?
+        } else if !reader.at_end() {
+            fail delegate_error(.MalformedProperty, "Trailing bytes after FScriptDelegate record")
+        }
+        record.wire_size = reader.position()
+        .Ok(record)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Validates game version and table references for one delegate spec.
+priv fn validate_spec(spec: DelegateSpec, names: libuasset.package.tables.NameTable,
+    export_count: i64, import_count: i64) -> () fails { libuasset.core.error.Error } {
+    if spec.payload_bytes.len() > MAX_PAYLOAD_BYTES ||
+        (!spec.payload_present && !spec.payload_bytes.is_empty()) {
+        fail delegate_error(.InvalidArgument, "Invalid delegate payload description")
+    }
+    let classification = libuasset.package.paths.classify_reference(
+        spec.object_index, export_count, import_count)
+    if !classification.valid {
+        fail delegate_error(.InvalidArgument,
+            "Delegate object package index is outside the package tables")
+    }
+    if !names.is_valid_index(spec.function.index.to_i32()) {
+        fail delegate_error(.InvalidArgument, "Delegate function FName is outside the name table")
+    }
+    let has_function_name = !names.is_none(spec.function)
+    if spec.payload_present && (spec.object_index == NULL_OBJECT_INDEX || !has_function_name) {
+        fail delegate_error(.InvalidArgument,
+            "An unbound or None-function delegate cannot carry payload bytes")
+    }
+}
+
+/// Encodes one FScriptDelegate record using the stored payload version framing.
+pub fn encode_delegate_record(spec: DelegateSpec, names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView, export_count: i64, import_count: i64)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        validate_spec(spec, names, export_count, import_count)?
+        let payload_version = versions.delegate_payload_version()
+        if payload_version < DELEGATE_PAYLOAD_MARKER_VERSION && spec.payload_present {
+            fail delegate_error(.UnsupportedVersion,
+                "Delegate payload bytes require FortniteMain delegate version 262 or later")
+        }
+        if payload_version >= DELEGATE_COMPACT_PAYLOAD_VERSION {
+            let suffix = function_has_payload_suffix(names, spec.function)
+            if suffix != spec.payload_present {
+                fail delegate_error(.InvalidArgument,
+                    "Compact delegate payload presence disagrees with the function name suffix")
+            }
+        }
+        let writer = libuasset.format.binary.Writer.new()
+        writer.write_i32(spec.object_index)
+        writer.write_fname(spec.function)
+        if payload_version == DELEGATE_PAYLOAD_MARKER_VERSION {
+            writer.write_u32(if spec.payload_present { GENERIC_BOOL_TRUE } else { GENERIC_BOOL_FALSE })
+        }
+        if spec.payload_present {
+            writer.write_bytes(spec.payload_bytes.view_of())
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes an int32-count multicast delegate list. Payload-bearing records are
+/// rejected as unsupported because their opaque extent is schema-dependent.
+pub fn decode_multicast_delegate(bytes: [u8], names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits, export_count: i64, import_count: i64,
+    compact_entries: bool) -> Result<Vec<DecodedDelegate>, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        let count = reader.read_i32()?
+        if count < 0 {
+            fail delegate_error(.MalformedProperty, "Multicast delegate invocation count is negative")
+        }
+        let marker_version = versions.delegate_payload_version() == DELEGATE_PAYLOAD_MARKER_VERSION
+        let minimum_record = if marker_version {
+            MIN_RECORD_BYTES + PAYLOAD_MARKER_BYTES
+        } else {
+            MIN_RECORD_BYTES
+        }
+        if count.to_u64() > MAX_MULTICAST_COUNT || count.to_u64() > limits.max_container_elements ||
+            count.to_u64() > reader.remaining() / minimum_record {
+            fail delegate_error(.MalformedProperty,
+                "Multicast delegate count exceeds remaining wire bounds")
+        }
+        let entries: Vec<DecodedDelegate> = []
+        for _entry_index in 0..count {
+            let record_start = reader.position()
+            let record = read_record_header(mut reader, names, versions, export_count,
+                import_count)?
+            if record.payload_present {
+                fail delegate_error(.UnsupportedOperation,
+                    "Payload-bearing multicast delegate records require the delegate signature schema")
+            }
+            record.wire_size = reader.position() - record_start
+            if !(compact_entries && record.is_compactable) {
+                entries.push(record)
+            }
+        }
+        if !reader.at_end() {
+            fail delegate_error(.MalformedProperty,
+                "Trailing bytes after multicast delegate records")
+        }
+        .Ok(entries)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Encodes a multicast invocation list, dropping compactable entries before
+/// writing the int32 count and remaining records.
+pub fn encode_multicast_delegate(entries: [DelegateSpec],
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits, export_count: i64, import_count: i64)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.new()
+        let kept_count: u64 = 0
+        for entry in entries {
+            validate_spec(entry, names, export_count, import_count)?
+            let has_function_name = !names.is_none(entry.function)
+            if !(entry.object_index == NULL_OBJECT_INDEX || !has_function_name) {
+                kept_count += 1
+            }
+        }
+        if kept_count > MAX_MULTICAST_COUNT || kept_count > limits.max_container_elements {
+            fail delegate_error(.InvalidArgument,
+                "Multicast delegate invocation count exceeds configured limit")
+        }
+        writer.write_i32(kept_count.to_i32())
+        for entry in entries {
+            let has_function_name = !names.is_none(entry.function)
+            if entry.object_index == NULL_OBJECT_INDEX || !has_function_name {
+                continue
+            }
+            let encoded = encode_delegate_record(entry, names, versions, export_count,
+                import_count)?
+            writer.write_bytes(encoded.view_of())
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}

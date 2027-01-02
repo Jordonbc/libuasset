@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Tests for libuasset.assets.data_table_write over synthetic memory payloads.
+
+namespace libuasset.assets.data_table_write
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const LEGACY_VERSION: i32 = 0
+const NAME_PREFIX_BYTES: u64 = 16
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_ROW_STRUCT: u32 = 1
+const NAME_INDEX_OBJECT_PROPERTY: u32 = 2
+const NAME_INDEX_ROW_ONE: u32 = 3
+const NAME_INDEX_FIELD_INT: u32 = 4
+const NAME_INDEX_INT_PROPERTY: u32 = 5
+const NAME_INDEX_ROW_TWO: u32 = 6
+const OUT_OF_RANGE_INDEX: u32 = 999
+const NEGATIVE_I32_INDEX: u32 = 0xFFFFFFFF
+const ROW_STRUCT_IMPORT_REF: i32 = -2
+const ROW_INT_VALUE: i32 = 42
+const INT32_SIZE: u64 = 4
+const MODERN_INNER_COUNT: i32 = 0
+const TAG_FLAGS_NONE: u8 = 0
+const ROOT_CONTROL_NONE: u8 = 0
+const ROOT_CONTROL_UNKNOWN: u8 = 0x01
+const LAZY_GUID_FALSE: u32 = 0
+const SAMPLE_GUID_A: u32 = 0x11223344
+const SAMPLE_GUID_B: u32 = 0x55667788
+const SAMPLE_GUID_C: u32 = 0x99AABBCC
+const SAMPLE_GUID_D: u32 = 0xDDEEFF00
+const TRAILING_BYTE: u8 = 0x7F
+const NUL_BYTE: u8 = 0
+const SHORT_BYTE_COUNT: u64 = 1
+const MAX_CONTAINER_ONE: u64 = 1
+const TWO_ROWS: i64 = 2
+const EMPTY_ROWS: i64 = 0
+const SINGLE_ROW_COUNT: i32 = 1
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("RowStruct"))
+        entries.push(name_entry("ObjectProperty"))
+        entries.push(name_entry("Row1"))
+        entries.push(name_entry("FieldInt"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("Row2"))
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..NAME_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn current_versions() -> libuasset.core.versioning.PackageFileVersion {
+    libuasset.core.versioning.PackageFileVersion {}
+}
+
+priv fn legacy_versions() -> libuasset.core.versioning.PackageFileVersion {
+    libuasset.core.versioning.PackageFileVersion {
+        ue4: LEGACY_VERSION,
+        ue5: LEGACY_VERSION,
+    }
+}
+
+priv fn parse_limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits {}
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn sample_guid() -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    }
+}
+
+priv fn write_tag_header(mut writer: libuasset.format.binary.Writer,
+    prop_name: u32, type_name: u32, size: i32) {
+    writer.write_fname(name_ref(prop_name))
+    writer.write_fname(name_ref(type_name))
+    writer.write_i32(MODERN_INNER_COUNT)
+    writer.write_i32(size)
+    writer.write_u8(TAG_FLAGS_NONE)
+}
+
+/// Modern UE5 row stream with one IntProperty field and None terminator.
+priv fn modern_int_row_stream(swapped: bool, include_terminator: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_tag_header(mut writer, NAME_INDEX_FIELD_INT, NAME_INDEX_INT_PROPERTY,
+        INT32_SIZE.to_i32())
+    writer.write_i32(ROW_INT_VALUE)
+    if include_terminator { writer.write_fname(name_ref(NAME_INDEX_NONE)) }
+    writer.take_bytes().into_vec()
+}
+
+/// Row stream holding only the None terminator, valid in every package version.
+priv fn none_row_stream(swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_fname(name_ref(NAME_INDEX_NONE))
+    writer.take_bytes().into_vec()
+}
+
+/// Top-level class property stream: root control (UE5 >= 1011), optional
+/// RowStruct ObjectProperty and None terminator.
+priv fn class_property_stream(swapped: bool, modern: bool,
+    include_row_struct: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if modern { writer.write_u8(ROOT_CONTROL_NONE) }
+    if include_row_struct {
+        write_tag_header(mut writer, NAME_INDEX_ROW_STRUCT, NAME_INDEX_OBJECT_PROPERTY,
+            INT32_SIZE.to_i32())
+        writer.write_i32(ROW_STRUCT_IMPORT_REF)
+    }
+    writer.write_fname(name_ref(NAME_INDEX_NONE))
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_row_stream_pair(streams: Vec<Vec<u8>>) -> Vec<DataTableRowWrite> {
+    let rows: Vec<DataTableRowWrite> = []
+    let index: u64 = 0
+    for stream in streams {
+        let row_index = if index == 0 { NAME_INDEX_ROW_ONE } else { NAME_INDEX_ROW_TWO }
+        rows.push(DataTableRowWrite {
+            row_name: name_ref(row_index),
+            encoded_stream: stream.clone(),
+        })
+        index += 1
+    }
+    rows
+}
+
+priv fn error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn unit_error_code(result: Result<(), libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn flags(byte_swapped: bool) -> DataTablePayloadFlags {
+    DataTablePayloadFlags { byte_swapped }
+}
+
+test "validates encoded row streams and row names" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    let valid_stream = modern_int_row_stream(false, true)
+    let valid_row = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: valid_stream.clone(),
+    }
+    assert unit_error_code(validate_data_table_row_write(valid_row, names, versions, false,
+        limits)) == .Internal
+
+    let empty_row = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: [],
+    }
+    assert unit_error_code(validate_data_table_row_write(empty_row, names, versions, false,
+        limits)) == .InvalidArgument
+
+    let no_terminator = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: modern_int_row_stream(false, false),
+    }
+    assert unit_error_code(validate_data_table_row_write(no_terminator, names, versions, false,
+        limits)) == .MalformedProperty
+
+    let trailing_stream = modern_int_row_stream(false, true)
+    trailing_stream.push(TRAILING_BYTE)
+    let trailing_row = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: trailing_stream,
+    }
+    assert unit_error_code(validate_data_table_row_write(trailing_row, names, versions, false,
+        limits)) == .MalformedProperty
+
+    let short_stream: Vec<u8> = []
+    for _index in 0..SHORT_BYTE_COUNT { short_stream.push(NUL_BYTE) }
+    let short_row = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: short_stream,
+    }
+    assert unit_error_code(validate_data_table_row_write(short_row, names, versions, false,
+        limits)) == .MalformedProperty
+
+    let bad_name_row = DataTableRowWrite {
+        row_name: name_ref(OUT_OF_RANGE_INDEX),
+        encoded_stream: valid_stream.clone(),
+    }
+    assert unit_error_code(validate_data_table_row_write(bad_name_row, names, versions, false,
+        limits)) == .InvalidArgument
+
+    let negative_index_row = DataTableRowWrite {
+        row_name: name_ref(NEGATIVE_I32_INDEX),
+        encoded_stream: valid_stream,
+    }
+    assert unit_error_code(validate_data_table_row_write(negative_index_row, names, versions,
+        false, limits)) == .InvalidArgument
+}
+
+test "encodes row data section bytes and preserves order in both byte orders" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    for swapped in [false, true] {
+        let row_stream = modern_int_row_stream(swapped, true)
+        let second_stream = none_row_stream(swapped)
+        let rows = write_row_stream_pair([row_stream.clone(), second_stream.clone()])
+        let section = encode_data_table_rows(rows.view_of(), names, versions, swapped, limits)?
+
+        let expected_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        expected_writer.write_i32(TWO_ROWS.to_i32())
+        expected_writer.write_fname(name_ref(NAME_INDEX_ROW_ONE))
+        expected_writer.write_bytes(row_stream.view_of())
+        expected_writer.write_fname(name_ref(NAME_INDEX_ROW_TWO))
+        expected_writer.write_bytes(second_stream.view_of())
+        let expected = expected_writer.take_bytes().into_vec()
+        assert section == expected
+    }
+
+    let empty_rows: Vec<DataTableRowWrite> = []
+    let empty_section = encode_data_table_rows(empty_rows.view_of(), names, versions, false,
+        limits)?
+    let expected_empty_writer = libuasset.format.binary.Writer.new()
+    expected_empty_writer.write_i32(EMPTY_ROWS.to_i32())
+    assert empty_section == expected_empty_writer.take_bytes().into_vec()
+}
+
+test "rejects row counts beyond configured limits" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let rows = write_row_stream_pair([none_row_stream(false), none_row_stream(false)])
+    let container_limits = libuasset.core.parse_limits.ParseLimits {
+        max_container_elements: MAX_CONTAINER_ONE,
+    }
+    assert error_code(encode_data_table_rows(rows.view_of(), names, versions, false,
+        container_limits)) == .InvalidArgument
+    let section_limits = libuasset.core.parse_limits.ParseLimits {
+        max_section_entries: MAX_CONTAINER_ONE,
+    }
+    assert error_code(encode_data_table_rows(rows.view_of(), names, versions, false,
+        section_limits)) == .InvalidArgument
+}
+
+test "assembles payload with CDO and lazy GUID markers in both byte orders" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    let empty_rows: Vec<DataTableRowWrite> = []
+    let rows_section = encode_data_table_rows(empty_rows.view_of(), names, versions, false,
+        limits)?
+    for swapped in [false, true] {
+        let stream = class_property_stream(swapped, true, false)
+
+        let with_guid = encode_data_table_payload(stream.view_of(), rows_section.view_of(),
+            DataTablePayloadFlags { lazy_guid: .Some(sample_guid()), byte_swapped: swapped })?
+        let expected_guid = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        expected_guid.write_bytes(stream.view_of())
+        expected_guid.write_u32(1)
+        expected_guid.write_guid(sample_guid())
+        expected_guid.write_bytes(rows_section.view_of())
+        assert with_guid == expected_guid.take_bytes().into_vec()
+
+        let without_guid = encode_data_table_payload(stream.view_of(), rows_section.view_of(),
+            flags(swapped))?
+        let expected_plain = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        expected_plain.write_bytes(stream.view_of())
+        expected_plain.write_u32(LAZY_GUID_FALSE)
+        expected_plain.write_bytes(rows_section.view_of())
+        assert without_guid == expected_plain.take_bytes().into_vec()
+
+        let class_default = encode_data_table_payload(stream.view_of(),
+            rows_section.view_of(), DataTablePayloadFlags {
+                is_class_default_object: true,
+                byte_swapped: swapped,
+            })?
+        let expected_cdo = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        expected_cdo.write_bytes(stream.view_of())
+        expected_cdo.write_bytes(rows_section.view_of())
+        assert class_default == expected_cdo.take_bytes().into_vec()
+    }
+}
+
+test "rejects invalid payload flags and shapes" {
+    let stream = class_property_stream(false, true, false)
+    let rows_section = encode_data_table_rows([], sample_names()?, current_versions(), false,
+        parse_limits())?
+    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
+        DataTablePayloadFlags { is_class_default_object: true, lazy_guid: .Some(sample_guid()) })) ==
+        .InvalidArgument
+    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
+        DataTablePayloadFlags { is_class_default_object: true, lazy_guid: .Some(
+            libuasset.format.binary.Guid {}) })) == .InvalidArgument
+    assert error_code(encode_data_table_payload(stream.view_of(), rows_section.view_of(),
+        DataTablePayloadFlags { lazy_guid: .Some(libuasset.format.binary.Guid {}) })) ==
+        .InvalidArgument
+    let empty_stream: Vec<u8> = []
+    assert error_code(encode_data_table_payload(empty_stream.view_of(), rows_section.view_of(),
+        flags(false))) == .InvalidArgument
+    assert error_code(encode_data_table_payload(stream.view_of(), empty_stream.view_of(),
+        flags(false))) == .InvalidArgument
+}
+
+test "validates class property streams and rejects malformed framing" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    let stream = class_property_stream(false, true, true)
+    assert unit_error_code(validate_data_table_property_stream(stream.view_of(), .ClassStream,
+        names, versions, false, limits)) == .Internal
+
+    let trailing = class_property_stream(false, true, true)
+    trailing.push(TRAILING_BYTE)
+    assert unit_error_code(validate_data_table_property_stream(trailing.view_of(),
+        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+
+    let unterminated_writer = libuasset.format.binary.Writer.new()
+    unterminated_writer.write_u8(ROOT_CONTROL_NONE)
+    let unterminated = unterminated_writer.take_bytes().into_vec()
+    assert unit_error_code(validate_data_table_property_stream(unterminated.view_of(),
+        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+
+    let unknown_control_writer = libuasset.format.binary.Writer.new()
+    unknown_control_writer.write_u8(ROOT_CONTROL_UNKNOWN)
+    unknown_control_writer.write_fname(name_ref(NAME_INDEX_NONE))
+    let unknown_control = unknown_control_writer.take_bytes().into_vec()
+    assert unit_error_code(validate_data_table_property_stream(unknown_control.view_of(),
+        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+
+    let empty_stream: Vec<u8> = []
+    assert unit_error_code(validate_data_table_property_stream(empty_stream.view_of(),
+        .ClassStream, names, versions, false, limits)) == .MalformedProperty
+}
+
+test "roundtrips export payload through data_table parser" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    for swapped in [false, true] {
+        let property_stream = class_property_stream(swapped, true, true)
+        let row_stream = modern_int_row_stream(swapped, true)
+        let rows = write_row_stream_pair([row_stream.clone()])
+        let payload = encode_data_table_export_payload(property_stream.view_of(), rows.view_of(),
+            names, versions, limits, DataTablePayloadFlags { byte_swapped: swapped })?
+
+        let parsed = libuasset.assets.data_table.parse_data_table_payload(payload.view_of(),
+            names, UE4_CURRENT, UE5_CURRENT, libuasset.assets.data_table.DataTableFrameFlags {
+                byte_swapped: swapped,
+                has_lazy_guid_marker: true,
+            }, limits)?
+        assert parsed.header.num_rows == SINGLE_ROW_COUNT
+        assert parsed.rows.len() == 1
+        assert parsed.rows[0].name.index == NAME_INDEX_ROW_ONE
+        assert parsed.rows[0].stream_length == row_stream.len()
+        assert parsed.row_struct.has_row_struct
+        // data_table.parse_data_table_payload decodes RowStruct values little-endian only.
+        if !swapped { assert parsed.row_struct.package_index == ROW_STRUCT_IMPORT_REF }
+        assert parsed.has_lazy_guid_marker
+        assert !parsed.has_lazy_guid
+        let tags = libuasset.assets.data_table.decode_data_table_row_tags(payload.view_of(),
+            parsed.rows[0], names, versions, swapped, limits)?
+        assert tags.fields.len() == 1
+        assert tags.fields[0].name_text == "FieldInt"
+        assert tags.fields[0].value_bytes.len() == INT32_SIZE
+    }
+}
+
+test "roundtrips CDO, lazy GUID and legacy version payloads" {
+    let names = sample_names()?
+    let limits = parse_limits()
+    let versions = current_versions()
+
+    let property_stream = class_property_stream(false, true, false)
+    let rows = write_row_stream_pair([none_row_stream(false)])
+    let cdo_payload = encode_data_table_export_payload(property_stream.view_of(),
+        rows.view_of(), names, versions, limits, DataTablePayloadFlags {
+            is_class_default_object: true,
+        })?
+    let cdo_parsed = libuasset.assets.data_table.parse_data_table_payload(cdo_payload.view_of(),
+        names, UE4_CURRENT, UE5_CURRENT, libuasset.assets.data_table.DataTableFrameFlags {
+            byte_swapped: false,
+            has_lazy_guid_marker: false,
+        }, limits)?
+    assert !cdo_parsed.has_lazy_guid_marker
+    assert cdo_parsed.rows.len() == 1
+
+    let guided_payload = encode_data_table_export_payload(property_stream.view_of(),
+        rows.view_of(), names, versions, limits,
+        DataTablePayloadFlags { lazy_guid: .Some(sample_guid()) })?
+    let guided_parsed = libuasset.assets.data_table.parse_data_table_payload(
+        guided_payload.view_of(), names, UE4_CURRENT, UE5_CURRENT,
+        libuasset.assets.data_table.DataTableFrameFlags {
+            byte_swapped: false,
+            has_lazy_guid_marker: true,
+        }, limits)?
+    assert guided_parsed.has_lazy_guid
+    assert guided_parsed.lazy_guid is .Some(guid_value) && guid_value.a == SAMPLE_GUID_A &&
+        guid_value.b == SAMPLE_GUID_B && guid_value.c == SAMPLE_GUID_C &&
+        guid_value.d == SAMPLE_GUID_D
+
+    let legacy = legacy_versions()
+    let legacy_stream = class_property_stream(false, false, false)
+    let legacy_rows = write_row_stream_pair([none_row_stream(false)])
+    let legacy_payload = encode_data_table_export_payload(legacy_stream.view_of(),
+        legacy_rows.view_of(), names, legacy, limits, flags(false))?
+    let legacy_parsed = libuasset.assets.data_table.parse_data_table_payload(
+        legacy_payload.view_of(), names, LEGACY_VERSION, LEGACY_VERSION,
+        libuasset.assets.data_table.DataTableFrameFlags {
+            byte_swapped: false,
+            has_lazy_guid_marker: true,
+        }, limits)?
+    assert legacy_parsed.rows.len() == 1
+    assert legacy_parsed.rows[0].stream_length == none_row_stream(false).len()
+}
+
+test "rejects malformed property stream and row stream in combined helper" {
+    let names = sample_names()?
+    let versions = current_versions()
+    let limits = parse_limits()
+    let trailer = class_property_stream(false, true, false)
+    trailer.push(TRAILING_BYTE)
+    let row = DataTableRowWrite {
+        row_name: name_ref(NAME_INDEX_ROW_ONE),
+        encoded_stream: none_row_stream(false),
+    }
+    let one_row: Vec<DataTableRowWrite> = []
+    one_row.push(row)
+    assert error_code(encode_data_table_export_payload(trailer.view_of(),
+        one_row.view_of(), names, versions, limits, flags(false))) == .MalformedProperty
+
+    let stream = class_property_stream(false, true, false)
+    let bad_rows: Vec<DataTableRowWrite> = []
+    bad_rows.push(DataTableRowWrite {
+        row_name: name_ref(OUT_OF_RANGE_INDEX),
+        encoded_stream: none_row_stream(false),
+    })
+    assert error_code(encode_data_table_export_payload(stream.view_of(), bad_rows.view_of(),
+        names, versions, limits, flags(false))) == .InvalidArgument
+}

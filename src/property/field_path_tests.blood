@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.field_path
+
+const UE4_CURRENT_TEST: i32 = 522
+const NAME_PREFIX_BYTES: u64 = 16
+const TEST_EXPORT_COUNT: i64 = 3
+const TEST_IMPORT_COUNT: i64 = 2
+const NAME_REF_WIRE_BYTES: u64 = 8
+const INT32_WIRE_BYTES: u64 = 4
+const TWO_SEGMENT_OWNER_BYTES: u64 = 2 * INT32_WIRE_BYTES + 2 * NAME_REF_WIRE_BYTES
+const ONE_SEGMENT_OWNER_BYTES: u64 = 2 * INT32_WIRE_BYTES + NAME_REF_WIRE_BYTES
+const EMPTY_COUNT_BYTES: u64 = INT32_WIRE_BYTES
+const NONE_INDEX: u32 = 0
+const OUTER_INDEX: u32 = 2
+const INNER_INDEX: u32 = 3
+const BAD_INDEX: u32 = 99
+const ZERO_NAME_NUMBER: u32 = 0
+const NONZERO_NAME_NUMBER: u32 = 1
+const OWNER_EXPORT_REF: i32 = 1
+const OWNER_OUT_OF_RANGE_REF: i32 = 99
+const NULL_OWNER_INDEX: i32 = 0
+const FORTNITE_OWNER_GATE_TEST: i32 = 33
+const RELEASE_OWNER_GATE_TEST: i32 = 30
+const NO_CUSTOM_VERSION: i32 = -1
+const TEST_SEGMENT_COUNT_TWO: i32 = 2
+const TEST_SEGMENT_COUNT_ONE: i32 = 1
+const TEST_TWO_SEGMENTS: u64 = 2
+const TEST_LIMIT_MAX_ELEMENTS: u64 = 2
+const TEST_OVER_LIMIT_ELEMENTS: u64 = 3
+const NO_INNER_CHILDREN: i32 = 0
+const TRAILING_BYTE: u8 = 0xAA
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn make_names() -> libuasset.package.tables.NameTable
+    fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Game/Example"))
+    entries.push(name_entry("Outer"))
+    entries.push(name_entry("Inner"))
+    entries.push(name_entry("Asset"))
+    let writer = libuasset.format.binary.Writer.new()
+    for _prefix in 0..NAME_PREFIX_BYTES {
+        writer.write_u8(0)
+    }
+    libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT_TEST)?
+    let bytes = writer.take_bytes()
+    let size = bytes.len()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+    libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+        NAME_PREFIX_BYTES, UE4_CURRENT_TEST, size)?
+}
+
+priv fn name_ref(index: u32, number: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number }
+}
+
+priv fn segments_of(indices: [u32]) -> Vec<libuasset.format.binary.NameRef> {
+    let segments: Vec<libuasset.format.binary.NameRef> = []
+    for index in indices {
+        segments.push(name_ref(index, ZERO_NAME_NUMBER))
+    }
+    segments
+}
+
+priv fn two_segments() -> Vec<libuasset.format.binary.NameRef> {
+    segments_of([OUTER_INDEX, INNER_INDEX])
+}
+
+priv fn one_segment() -> Vec<libuasset.format.binary.NameRef> {
+    segments_of([OUTER_INDEX])
+}
+
+priv fn make_versions(fortnite: i32, release: i32)
+    -> libuasset.core.versioning.VersionView {
+    let custom = libuasset.core.versioning.CustomVersionContainer.new()
+    if fortnite >= 0 {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY, fortnite))
+    }
+    if release >= 0 {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY, release))
+    }
+    let file = libuasset.core.versioning.PackageFileVersion { ue4: UE4_CURRENT_TEST, ue5: 0 }
+    libuasset.core.versioning.VersionView.new(file, custom)
+}
+
+priv fn owner_versions() -> libuasset.core.versioning.VersionView {
+    make_versions(FORTNITE_OWNER_GATE_TEST, NO_CUSTOM_VERSION)
+}
+
+priv fn limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+priv fn expect_error_code(result: Result<DecodedFieldPath, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_encode_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_unit_error_code(result: Result<(), libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn type_node(index: u32, number: u32, inner_count: i32)
+    -> libuasset.property.tags.TypeNode {
+    libuasset.property.tags.TypeNode {
+        name: name_ref(index, number),
+        inner_count,
+    }
+}
+
+priv fn tag_validation_result(tag: libuasset.property.tags.PropertyTag)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        Result.Ok(validate_field_path_tag(tag)?)
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+test "segments and owner round-trip when the owner gate is set" {
+    let names = make_names()?
+    let versions = owner_versions()
+    let spec = FieldPathSpec {
+        owner_package_index: OWNER_EXPORT_REF,
+        segments: two_segments(),
+    }
+    let encoded = encode_field_path(spec, names, versions, limits(), TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT, false)?
+    assert encoded.len() == TWO_SEGMENT_OWNER_BYTES
+    let decoded = decode_field_path(encoded.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert decoded.owner_serialized
+    assert !decoded.normalized_empty
+    assert decoded.owner_package_index == OWNER_EXPORT_REF
+    assert decoded.owner_classification.valid
+    assert decoded.owner_classification.kind == .Export
+    assert decoded.owner_classification.resolved_index == 0
+    assert decoded.segments.len() == TEST_TWO_SEGMENTS
+    assert decoded.segments[0].index == OUTER_INDEX
+    assert decoded.segments[1].index == INNER_INDEX
+    assert decoded.path == "Outer.Inner"
+}
+
+test "release owner gate also serializes the owner" {
+    let names = make_names()?
+    let versions = make_versions(NO_CUSTOM_VERSION, RELEASE_OWNER_GATE_TEST)
+    let spec = FieldPathSpec {
+        owner_package_index: OWNER_EXPORT_REF,
+        segments: one_segment(),
+    }
+    let encoded = encode_field_path(spec, names, versions, limits(), TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT, false)?
+    assert encoded.len() == ONE_SEGMENT_OWNER_BYTES
+    let decoded = decode_field_path(encoded.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert decoded.owner_serialized
+    assert decoded.owner_package_index == OWNER_EXPORT_REF
+}
+
+test "pre-owner-gate path is count and segments only" {
+    let names = make_names()?
+    let versions = make_versions(NO_CUSTOM_VERSION, NO_CUSTOM_VERSION)
+    let empty_spec = FieldPathSpec {}
+    let encoded = encode_field_path(empty_spec, names, versions, limits(), TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT, false)?
+    assert encoded.len() == EMPTY_COUNT_BYTES
+    let decoded = decode_field_path(encoded.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert !decoded.owner_serialized
+    assert decoded.segments.is_empty()
+    assert decoded.path == ""
+
+    let with_owner = FieldPathSpec {
+        owner_package_index: OWNER_EXPORT_REF,
+        segments: one_segment(),
+    }
+    let rejected = encode_field_path(with_owner, names, versions, limits(), TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT, false)
+    assert expect_encode_error_code(rejected, .UnsupportedVersion)
+}
+
+test "single None segment and null owner normalize to an empty path" {
+    let names = make_names()?
+    let versions = owner_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(TEST_SEGMENT_COUNT_ONE)
+    writer.write_fname(name_ref(NONE_INDEX, ZERO_NAME_NUMBER))
+    writer.write_i32(OWNER_EXPORT_REF)
+    let bytes = writer.take_bytes().into_vec()
+    let decoded = decode_field_path(bytes.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert decoded.normalized_empty
+    assert decoded.segments.is_empty()
+    assert decoded.path == ""
+    assert decoded.owner_classification.valid
+
+    let writer_null_owner = libuasset.format.binary.Writer.new()
+    writer_null_owner.write_i32(TEST_SEGMENT_COUNT_ONE)
+    writer_null_owner.write_fname(name_ref(OUTER_INDEX, ZERO_NAME_NUMBER))
+    writer_null_owner.write_i32(NULL_OWNER_INDEX)
+    let null_owner_bytes = writer_null_owner.take_bytes().into_vec()
+    let null_decoded = decode_field_path(null_owner_bytes.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert null_decoded.normalized_empty
+    assert null_decoded.segments.is_empty()
+    assert null_decoded.path == ""
+    assert null_decoded.owner_classification.kind == .Null
+}
+
+test "trailing bytes, negative count and bad references are rejected" {
+    let names = make_names()?
+    let versions = owner_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    writer.write_i32(NULL_OWNER_INDEX)
+    writer.write_u8(TRAILING_BYTE)
+    let trailing = writer.take_bytes().into_vec()
+    assert expect_error_code(decode_field_path(trailing.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .MalformedProperty)
+
+    let negative_writer = libuasset.format.binary.Writer.new()
+    negative_writer.write_i32(-TEST_SEGMENT_COUNT_ONE)
+    let negative = negative_writer.take_bytes().into_vec()
+    assert expect_error_code(decode_field_path(negative.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .MalformedProperty)
+
+    let bad_name_writer = libuasset.format.binary.Writer.new()
+    bad_name_writer.write_i32(TEST_SEGMENT_COUNT_ONE)
+    bad_name_writer.write_fname(name_ref(BAD_INDEX, ZERO_NAME_NUMBER))
+    bad_name_writer.write_i32(NULL_OWNER_INDEX)
+    let bad_name = bad_name_writer.take_bytes().into_vec()
+    assert expect_error_code(decode_field_path(bad_name.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .MalformedProperty)
+
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    truncated_writer.write_i32(TEST_SEGMENT_COUNT_TWO)
+    truncated_writer.write_fname(name_ref(OUTER_INDEX, ZERO_NAME_NUMBER))
+    let truncated = truncated_writer.take_bytes().into_vec()
+    assert expect_error_code(decode_field_path(truncated.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .MalformedProperty)
+
+    let bad_owner_writer = libuasset.format.binary.Writer.new()
+    bad_owner_writer.write_i32(0)
+    bad_owner_writer.write_i32(OWNER_OUT_OF_RANGE_REF)
+    let bad_owner = bad_owner_writer.take_bytes().into_vec()
+    assert expect_error_code(decode_field_path(bad_owner.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .MalformedProperty)
+
+    let bad_owner_spec = FieldPathSpec {
+        owner_package_index: OWNER_OUT_OF_RANGE_REF,
+        segments: [],
+    }
+    assert expect_encode_error_code(encode_field_path(bad_owner_spec, names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .InvalidArgument)
+}
+
+test "segments without a nonzero owner are rejected on encode" {
+    let names = make_names()?
+    let versions = owner_versions()
+    let spec = FieldPathSpec { segments: one_segment() }
+    assert expect_encode_error_code(encode_field_path(spec, names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false), .InvalidArgument)
+}
+
+test "segment count is bounded by the named maximum and configured limits" {
+    let names = make_names()?
+    let versions = owner_versions()
+    let tight_limits = libuasset.core.parse_limits.ParseLimits {
+        max_container_elements: TEST_LIMIT_MAX_ELEMENTS,
+    }
+    let spec = FieldPathSpec {
+        owner_package_index: OWNER_EXPORT_REF,
+        segments: two_segments(),
+    }
+    let ok = encode_field_path(spec, names, versions, tight_limits, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT, false)
+    assert ok is .Ok(_)
+    let over: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(validate_segment_count(TEST_OVER_LIMIT_ELEMENTS, tight_limits)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_unit_error_code(over, .InvalidArgument)
+    let huge_limits = libuasset.core.parse_limits.ParseLimits {
+        max_container_elements: MAX_SEGMENT_COUNT + 1,
+    }
+    let over_wire_max: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(validate_segment_count(MAX_SEGMENT_COUNT + 1, huge_limits)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_unit_error_code(over_wire_max, .InvalidArgument)
+}
+
+test "field path property tag validation" {
+    let valid_tag = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        modern: true,
+        type_tree: [type_node(OUTER_INDEX, ZERO_NAME_NUMBER, NO_INNER_CHILDREN)],
+        has_value_bytes: true,
+    }
+    assert tag_validation_result(valid_tag) is .Ok(_)
+
+    let wrong_type = libuasset.property.tags.PropertyTag {
+        root_type_name: "IntProperty",
+        has_value_bytes: true,
+    }
+    assert expect_unit_error_code(tag_validation_result(wrong_type),
+        .UnsupportedOperation)
+
+    let legacy_tag = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        has_value_bytes: true,
+    }
+    assert tag_validation_result(legacy_tag) is .Ok(_)
+
+    let child_node = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        modern: true,
+        type_tree: [type_node(OUTER_INDEX, ZERO_NAME_NUMBER, 1)],
+        has_value_bytes: true,
+    }
+    assert expect_unit_error_code(tag_validation_result(child_node),
+        .UnsupportedOperation)
+
+    let numbered_root = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        modern: true,
+        type_tree: [type_node(OUTER_INDEX, NONZERO_NAME_NUMBER, NO_INNER_CHILDREN)],
+        has_value_bytes: true,
+    }
+    assert expect_unit_error_code(tag_validation_result(numbered_root),
+        .UnsupportedOperation)
+
+    let no_value = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        has_value_bytes: false,
+    }
+    assert expect_unit_error_code(tag_validation_result(no_value),
+        .UnsupportedOperation)
+
+    let binary_tag = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        has_binary_or_native_serialize: true,
+        has_value_bytes: true,
+    }
+    assert expect_unit_error_code(tag_validation_result(binary_tag),
+        .UnsupportedOperation)
+
+    let negative_array_index = libuasset.property.tags.PropertyTag {
+        root_type_name: FIELD_PATH_PROPERTY,
+        array_index: -TEST_SEGMENT_COUNT_ONE,
+        has_value_bytes: true,
+    }
+    assert expect_unit_error_code(tag_validation_result(negative_array_index),
+        .MalformedProperty)
+}

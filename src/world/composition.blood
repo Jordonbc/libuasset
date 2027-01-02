@@ -1,0 +1,435 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent FWorldCompositionTile / TArray<FWorldCompositionTile>
+// byte codec mirroring src/world/world_composition_codec.cpp
+// (World Composition tiles, Specifications/20-Worlds section 5).
+
+namespace libuasset.world.composition
+
+/// Tile gate flags for the current UE4=522 FWorldTileInfo layout.
+pub const TILE_FLAG_HAS_3D_POSITION: u32 = 0x1
+pub const TILE_FLAG_HAS_HIDE_AND_PARENT: u32 = 0x2
+pub const TILE_FLAG_KNOWN: u32 =
+    TILE_FLAG_HAS_3D_POSITION | TILE_FLAG_HAS_HIDE_AND_PARENT
+
+/// Bounded decode ceilings matching the C++ codec.
+pub const MAX_LOD_COUNT: u64 = 1_048_576
+pub const MAX_COMPOSITION_TILES: u64 = 1_048_576
+pub const MIN_TILE_BYTES: u64 = 76
+pub const BOUNDS_COUNT: u64 = 6
+pub const LOD_FIELDS_PER_ENTRY: u64 = 5
+
+/// Named wire field widths.
+pub const INT32_BYTES: u64 = 4
+pub const U32_BYTES: u64 = 4
+pub const NAME_REF_BYTES: u64 = 8
+pub const BOOL32_BYTES: u64 = 4
+pub const BOOL32_TRUE: u32 = 1
+pub const BOOL32_FALSE: u32 = 0
+pub const TILE_3D_EXTRA_BYTES: u64 = INT32_BYTES
+pub const TILE_HIDE_PARENT_EXTRA_BYTES: u64 = BOOL32_BYTES + INT32_BYTES
+pub const LOD_ENTRY_BYTES: u64 = LOD_FIELDS_PER_ENTRY * U32_BYTES
+pub const LOD_NAME_REF_BYTES: u64 = NAME_REF_BYTES
+/// Highest wire value that still represents a nonnegative int32 name ref.
+pub const SIGNED_NAME_REF_LIMIT: u32 = 0x7fff_ffff
+
+const POSITION_FIELD_BYTES: u64 = INT32_BYTES * 2
+const BOUNDS_FIELD_BYTES: u64 = BOUNDS_COUNT * U32_BYTES
+const LAYER_SCALAR_FIELDS: u64 = 4
+const LAYER_FIELD_BYTES: u64 = LAYER_SCALAR_FIELDS * INT32_BYTES + BOOL32_BYTES
+
+const DECODE_SECTION: str = "world-composition"
+const ENCODE_SECTION: str = "world-serialization"
+
+/// Decoded FWorldTileInfo fields.
+pub struct WorldTileInfo {
+    pub position_x: i32 = 0
+    pub position_y: i32 = 0
+    pub position_z: i32 = 0
+    pub bounds: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    pub layer_name: str = ""
+    pub layer_reserved0: i32 = 0
+    pub layer_reserved1_x: i32 = 0
+    pub layer_reserved1_y: i32 = 0
+    pub layer_streaming_distance: i32 = 0
+    pub layer_distance_streaming_enabled: bool = false
+    pub hide_in_tile_view: bool = false
+    pub parent_name: str = ""
+    pub lod_count: i32 = 0
+    pub lod_words: Vec<u32> = []
+    pub z_order: i32 = 0
+    pub lod_names: Vec<libuasset.format.binary.NameRef> = []
+    pub has_3d_position: bool = false
+}
+
+/// One decoded FWorldCompositionTile (PackageName, Info, LOD package names).
+pub struct WorldCompositionTile {
+    pub package_name: libuasset.format.binary.NameRef =
+        libuasset.format.binary.NameRef {}
+    pub tile_info: WorldTileInfo = WorldTileInfo {}
+}
+
+/// One decoded tile plus the exact bytes consumed.
+pub struct TileDecodeResult {
+    pub tile: WorldCompositionTile = WorldCompositionTile {}
+    pub consumed: u64 = 0
+}
+
+/// Decoded persisted TArray<FWorldCompositionTile> plus bytes consumed.
+pub struct TilesDecodeResult {
+    pub tiles: Vec<WorldCompositionTile> = []
+    pub consumed: u64 = 0
+}
+
+priv fn composition_error(code: libuasset.core.error.ErrorCode, message: str, section: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), section)
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    composition_error(.MalformedStructure, message, DECODE_SECTION)
+}
+
+priv fn invalid_encode(message: str) -> libuasset.core.error.Error {
+    composition_error(.InvalidArgument, message, ENCODE_SECTION)
+}
+
+fn has_3d_position(flags: u32) -> bool {
+    (flags & TILE_FLAG_HAS_3D_POSITION) != 0
+}
+
+fn has_hide_and_parent(flags: u32) -> bool {
+    (flags & TILE_FLAG_HAS_HIDE_AND_PARENT) != 0
+}
+
+priv fn min_tile_bytes(flags: u32) -> u64 {
+    let bytes = MIN_TILE_BYTES
+    if has_3d_position(flags) {
+        bytes += TILE_3D_EXTRA_BYTES
+    }
+    if has_hide_and_parent(flags) {
+        bytes += TILE_HIDE_PARENT_EXTRA_BYTES
+    }
+    bytes
+}
+
+priv fn max_lod_count(limits: libuasset.core.parse_limits.ParseLimits) -> u64 {
+    libuasset.core.parse_limits.effective_max_entries_with_cap(limits, MAX_LOD_COUNT)
+}
+
+priv fn max_composition_tiles(limits: libuasset.core.parse_limits.ParseLimits) -> u64 {
+    libuasset.core.parse_limits.effective_max_entries_with_cap(limits,
+        MAX_COMPOSITION_TILES)
+}
+
+/// Returns true when wire name words are nonnegative under the C++ int32 NameRef.
+priv fn name_ref_is_negative(name_ref: libuasset.format.binary.NameRef) -> bool {
+    name_ref.index > SIGNED_NAME_REF_LIMIT || name_ref.number > SIGNED_NAME_REF_LIMIT
+}
+
+/// Decodes one FString, enforcing ParseLimits::max_string_characters like the C++ reader.
+priv fn read_tile_fstring(mut reader: libuasset.format.binary.Reader,
+    limits: libuasset.core.parse_limits.ParseLimits) -> str
+    fails { libuasset.core.error.Error } {
+    let wire = libuasset.property.fstring.read_fstring(mut reader,
+        limits.max_string_characters)?
+    if wire.ansi_bytes.len() > limits.max_string_characters ||
+        wire.utf16_units.len() > limits.max_string_characters {
+        fail malformed("FString length exceeds configured limit")
+    }
+    wire.text
+}
+
+/// Validates and writes one FString with the C++ encode-side error category.
+priv fn write_tile_fstring(mut writer: libuasset.format.binary.Writer, value: str,
+    limits: libuasset.core.parse_limits.ParseLimits, field: str)
+    fails { libuasset.core.error.Error } {
+    if value.len() > limits.max_string_characters {
+        fail composition_error(.MalformedProperty, "$field exceeds string limits",
+            ENCODE_SECTION)
+    }
+    writer.write_fstring(value)?
+}
+
+/// Reads a bool32 mapping truncation and invalid values to the field message.
+priv fn read_bool32_for_field(mut reader: libuasset.format.binary.Reader, message: str)
+    -> bool fails { libuasset.core.error.Error } {
+    if reader.remaining() < BOOL32_BYTES {
+        fail malformed(message)
+    }
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail malformed(message)
+    }
+    raw == BOOL32_TRUE
+}
+
+priv fn write_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
+    writer.write_u32(if value { BOOL32_TRUE } else { BOOL32_FALSE })
+}
+
+/// Decodes one tile record from the current reader position.
+priv fn read_tile(mut reader: libuasset.format.binary.Reader, flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits) -> WorldCompositionTile
+    fails { libuasset.core.error.Error } {
+    let has_3d = has_3d_position(flags)
+    let has_hide_parent = has_hide_and_parent(flags)
+    let information = WorldTileInfo {}
+    information.has_3d_position = has_3d
+
+    let package_name = reader.read_fname()?
+
+    if reader.remaining() < POSITION_FIELD_BYTES {
+        fail malformed("World tile position is truncated")
+    }
+    information.position_x = reader.read_i32()?
+    information.position_y = reader.read_i32()?
+    if has_3d {
+        if reader.remaining() < TILE_3D_EXTRA_BYTES {
+            fail malformed("World tile Z position is truncated")
+        }
+        information.position_z = reader.read_i32()?
+    } else {
+        information.position_z = 0
+    }
+
+    if reader.remaining() < BOUNDS_FIELD_BYTES {
+        fail malformed("World tile bounds are truncated")
+    }
+    let bounds: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for bound_index in 0..BOUNDS_COUNT {
+        bounds[bound_index] = std.f32.from_bits(reader.read_u32()?)
+    }
+    information.bounds = bounds
+
+    information.layer_name = read_tile_fstring(mut reader, limits)?
+
+    if reader.remaining() < LAYER_FIELD_BYTES {
+        fail malformed("World tile layer fields are truncated")
+    }
+    information.layer_reserved0 = reader.read_i32()?
+    information.layer_reserved1_x = reader.read_i32()?
+    information.layer_reserved1_y = reader.read_i32()?
+    information.layer_streaming_distance = reader.read_i32()?
+    information.layer_distance_streaming_enabled =
+        read_bool32_for_field(mut reader, "World tile layer fields are truncated")?
+
+    if has_hide_parent {
+        information.hide_in_tile_view =
+            read_bool32_for_field(mut reader, "World tile hide flag is truncated")?
+        information.parent_name = read_tile_fstring(mut reader, limits)?
+    }
+
+    let lod_limit = max_lod_count(limits)
+    if reader.remaining() < INT32_BYTES {
+        fail malformed("World tile LOD count is invalid")
+    }
+    let lod_count = reader.read_i32()?
+    if lod_count < 0 || lod_count.to_u64() > lod_limit {
+        fail malformed("World tile LOD count is invalid")
+    }
+    information.lod_count = lod_count
+    let lod_bytes = lod_count.to_u64() * LOD_ENTRY_BYTES
+    if lod_bytes > reader.remaining() {
+        fail malformed("World tile LOD entries are truncated")
+    }
+    for _entry_index in 0..lod_count.to_u64() {
+        for _word_index in 0..LOD_FIELDS_PER_ENTRY {
+            information.lod_words.push(reader.read_u32()?)
+        }
+    }
+
+    if reader.remaining() < INT32_BYTES {
+        fail malformed("World tile ZOrder is truncated")
+    }
+    information.z_order = reader.read_i32()?
+
+    if reader.remaining() < INT32_BYTES {
+        fail malformed("World composition LOD package count is invalid")
+    }
+    let lod_name_count = reader.read_i32()?
+    if lod_name_count < 0 || lod_name_count.to_u64() > lod_limit {
+        fail malformed("World composition LOD package count is invalid")
+    }
+    let lod_name_bytes = lod_name_count.to_u64() * LOD_NAME_REF_BYTES
+    if lod_name_bytes > reader.remaining() {
+        fail malformed("World composition LOD package names are truncated")
+    }
+    for _name_index in 0..lod_name_count.to_u64() {
+        let name_ref = libuasset.format.binary.NameRef {
+            index: reader.read_u32()?,
+            number: reader.read_u32()?,
+        }
+        information.lod_names.push(name_ref)
+    }
+
+    let tile = WorldCompositionTile {}
+    tile.package_name = package_name
+    tile.tile_info = information
+    tile
+}
+
+priv fn validate_decode_flags(flags: u32) fails { libuasset.core.error.Error } {
+    if (flags & TILE_FLAG_KNOWN) != flags {
+        fail composition_error(.InvalidArgument,
+            "World composition tile gate flags contain unknown bits", DECODE_SECTION)
+    }
+}
+
+priv fn validate_encode_flags(flags: u32) fails { libuasset.core.error.Error } {
+    if (flags & TILE_FLAG_KNOWN) != flags {
+        fail composition_error(.UnsupportedOperation,
+            "World composition tile gate flags contain unknown bits; older sub-gate ordinals and layouts are unspecified (specification U-006), only documented 2D/3D and hide/parent flags 0x1/0x2 are supported",
+            ENCODE_SECTION)
+    }
+}
+
+/// Decodes one standalone FWorldCompositionTile wire region.
+pub fn decode_tile(swapped: bool, data: [u8], flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<TileDecodeResult, libuasset.core.error.Error> {
+    try {
+        validate_decode_flags(flags)?
+        let reader = libuasset.format.binary.Reader.from_bytes(data)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+        let tile = read_tile(mut reader, flags, limits)?
+        .Ok(TileDecodeResult { tile, consumed: libuasset.format.binary.Reader.position(reader) })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes a standalone persisted TArray<FWorldCompositionTile> wire region.
+pub fn decode_tiles(swapped: bool, data: [u8], flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<TilesDecodeResult, libuasset.core.error.Error> {
+    try {
+        validate_decode_flags(flags)?
+        let reader = libuasset.format.binary.Reader.from_bytes(data)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+        if reader.remaining() < INT32_BYTES {
+            fail malformed("World composition tile count is invalid")
+        }
+        let tile_count = reader.read_i32()?
+        let tile_limit = max_composition_tiles(limits)
+        if tile_count < 0 || tile_count.to_u64() > tile_limit {
+            fail malformed("World composition tile count is invalid")
+        }
+        let needed = tile_count.to_u64() * min_tile_bytes(flags)
+        if needed > reader.remaining() {
+            fail malformed("World composition tile array is truncated")
+        }
+        let tiles: Vec<WorldCompositionTile> = []
+        for _tile_index in 0..tile_count.to_u64() {
+            tiles.push(read_tile(mut reader, flags, limits)?)
+        }
+        .Ok(TilesDecodeResult { tiles, consumed: reader.position() })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn validate_tile_for_encode(tile: WorldCompositionTile, flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits) fails { libuasset.core.error.Error } {
+    let lod_word_count = tile.tile_info.lod_words.len()
+    if lod_word_count % LOD_FIELDS_PER_ENTRY != 0 || tile.tile_info.lod_count < 0 ||
+        tile.tile_info.lod_count.to_u64() != lod_word_count / LOD_FIELDS_PER_ENTRY {
+        fail invalid_encode("World composition tile lod_count disagrees with array")
+    }
+    let entry_limit = max_lod_count(limits)
+    if tile.tile_info.lod_count.to_u64() > entry_limit {
+        fail invalid_encode("World composition LOD count exceeds limit")
+    }
+    if tile.tile_info.lod_names.len() > entry_limit {
+        fail invalid_encode("World composition LOD name count exceeds limit")
+    }
+    for name_ref in tile.tile_info.lod_names {
+        if name_ref_is_negative(name_ref) {
+            fail invalid_encode("World composition LOD name ref is negative")
+        }
+    }
+    let has_3d = has_3d_position(flags)
+    let has_hide_parent = has_hide_and_parent(flags)
+    if !has_3d && tile.tile_info.position_z != 0 {
+        fail invalid_encode("2D world composition tile gate cannot encode a nonzero Z position")
+    }
+    if !has_hide_parent && (tile.tile_info.hide_in_tile_view ||
+        !tile.tile_info.parent_name.is_empty()) {
+        fail invalid_encode("Hide/parent gate is disabled but hide flag or parent package name is present")
+    }
+    if tile.tile_info.layer_name.len() > limits.max_string_characters {
+        fail composition_error(.MalformedProperty, "Layer.Name exceeds string limits",
+            ENCODE_SECTION)
+    }
+    if tile.tile_info.parent_name.len() > limits.max_string_characters {
+        fail composition_error(.MalformedProperty,
+            "ParentTilePackageName exceeds string limits", ENCODE_SECTION)
+    }
+}
+
+/// Encodes one FWorldCompositionTile using explicit gate flags.
+pub fn encode_tile(tile: WorldCompositionTile, swapped: bool, flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        validate_encode_flags(flags)?
+        validate_tile_for_encode(tile, flags, limits)?
+        let has_3d = has_3d_position(flags)
+        let has_hide_parent = has_hide_and_parent(flags)
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        writer.write_fname(tile.package_name)
+        writer.write_i32(tile.tile_info.position_x)
+        writer.write_i32(tile.tile_info.position_y)
+        if has_3d {
+            writer.write_i32(tile.tile_info.position_z)
+        }
+        for bound_index in 0..BOUNDS_COUNT {
+            writer.write_u32(std.f32.to_bits(tile.tile_info.bounds[bound_index]))
+        }
+        write_tile_fstring(mut writer, tile.tile_info.layer_name, limits, "Layer.Name")?
+        writer.write_i32(tile.tile_info.layer_reserved0)
+        writer.write_i32(tile.tile_info.layer_reserved1_x)
+        writer.write_i32(tile.tile_info.layer_reserved1_y)
+        writer.write_i32(tile.tile_info.layer_streaming_distance)
+        write_bool32(mut writer, tile.tile_info.layer_distance_streaming_enabled)
+        if has_hide_parent {
+            write_bool32(mut writer, tile.tile_info.hide_in_tile_view)
+            write_tile_fstring(mut writer, tile.tile_info.parent_name, limits,
+                "ParentTilePackageName")?
+        }
+        writer.write_i32(tile.tile_info.lod_count)
+        for word_index in 0..tile.tile_info.lod_words.len() {
+            writer.write_u32(tile.tile_info.lod_words[word_index])
+        }
+        writer.write_i32(tile.tile_info.z_order)
+        writer.write_i32(tile.tile_info.lod_names.len().to_i32())
+        for name_index in 0..tile.tile_info.lod_names.len() {
+            writer.write_fname(tile.tile_info.lod_names[name_index])
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Encodes a persisted TArray<FWorldCompositionTile>.
+pub fn encode_tiles(tiles: [WorldCompositionTile], swapped: bool, flags: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        validate_encode_flags(flags)?
+        if tiles.len() > max_composition_tiles(limits) {
+            fail invalid_encode("World composition tile count exceeds limit")
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        writer.write_i32(tiles.len().to_i32())
+        for tile_index in 0..tiles.len() {
+            let encoded = encode_tile(tiles[tile_index], swapped, flags, limits)?
+            writer.write_bytes(encoded.view_of())
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}

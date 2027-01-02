@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SoftObjectPath / SoftClassPath value codec mirroring
+// src/package/package_references.cpp (transfer_soft_object_path,
+// finalize_loaded_soft_path) and src/property/soft_path_decoded_internal.cpp.
+// SoftObjectProperty and SoftClassProperty share this value representation.
+
+namespace libuasset.property.soft_path
+
+pub const UE4_ADDED_SOFT_OBJECT_PATH: i32 = libuasset.core.versioning.UE4_SOFT_OBJECT_PATH
+pub const UE5_REMOVE_ASSET_PATH_FNAMES: i32 = 1007
+pub const FORTNITE_MAIN_UTF8_SUBPATHS: i32 =
+    libuasset.core.versioning.FORTNITE_MAIN_SOFT_OBJECT_PATH_UTF8_SUBPATHS
+pub const FORTNITE_MAIN_TRAILING_NULS_MAINTAINED: i32 =
+    libuasset.core.versioning.FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED
+
+const SECTION: str = "soft-object-path"
+const NAME_REF_BYTES: u64 = 8
+const INT32_BYTES: u64 = 4
+const UTF16_UNIT_BYTES: u64 = 2
+const NUL_TERMINATOR: u8 = 0
+const INT32_MIN_VALUE: i32 = -2147483648
+const MAX_UTF8_TEXT_LENGTH: u64 = 2_147_483_646
+const MODERN_DIRECT_MIN_BYTES: u64 = 2 * NAME_REF_BYTES + INT32_BYTES
+const LEGACY_FNAME_FSTRING_MIN_BYTES: u64 = NAME_REF_BYTES + INT32_BYTES
+const PATH_COMPONENT_SEPARATOR: str = "."
+const PATH_SUBPATH_SEPARATOR: str = ":"
+
+/// Wire form selected by package versions.
+@derive(Copy, Eq, Show)
+pub enum SoftPathForm {
+    ModernDirect
+    LegacyFnameFstring
+    LegacyFullFstring
+}
+
+/// Options controlling soft-path value selection.
+/// shortcut: table_count > 0 reports UnsupportedOperation for the indexed form;
+/// resolve the package soft-object-path table before calling this codec.
+@derive(Copy, Eq, Show)
+pub struct SoftPathReadOptions {
+    pub table_count: i32 = 0
+    pub require_end: bool = false
+}
+
+/// Decoded soft object/class path preserving its wire form.
+/// `legacy_raw_sub_path_wire` preserves the pre-Utf8SubPaths modern subpath bytes
+/// (including length prefix) so older modern forms round-trip byte-identically.
+pub struct SoftPath {
+    pub form: SoftPathForm = .ModernDirect
+    pub package_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub asset_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub sub_path: str = ""
+    pub legacy_raw_sub_path_wire: Vec<u8> = []
+    pub legacy_asset_path: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub legacy_sub_path: str = ""
+    pub legacy_full_path: str = ""
+}
+
+priv fn path_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn validate_name_ref(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> () fails { libuasset.core.error.Error } {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        fail path_error(.MalformedStructure, "FName index is outside name table")
+    }
+}
+
+/// Selects the direct encoding form from stored package versions.
+pub fn soft_path_form_for(versions: libuasset.core.versioning.VersionView) -> SoftPathForm {
+    if versions.ue5_at_least(UE5_REMOVE_ASSET_PATH_FNAMES) {
+        .ModernDirect
+    } else if versions.ue4_at_least(UE4_ADDED_SOFT_OBJECT_PATH) {
+        .LegacyFnameFstring
+    } else {
+        .LegacyFullFstring
+    }
+}
+
+/// True when stored versions permit inline two-FName UTF-8 subpaths.
+/// Mirrors soft_path_detail::inline_soft_path_utf8_versions.
+pub fn inline_soft_path_utf8_versions(versions: libuasset.core.versioning.VersionView) -> bool {
+    versions.ue5_at_least(UE5_REMOVE_ASSET_PATH_FNAMES) &&
+        versions.soft_object_path_utf8_subpaths()
+}
+
+/// Requires canonical modern direct soft-path versions (UE5 1007+, FortniteMain 193+).
+/// Mirrors soft_path_detail::require_modern_soft_path_versions.
+pub fn require_modern_soft_path_versions(versions: libuasset.core.versioning.VersionView)
+    -> () fails { libuasset.core.error.Error } {
+    if !versions.ue5_at_least(UE5_REMOVE_ASSET_PATH_FNAMES) ||
+        !versions.soft_object_path_utf8_subpaths() ||
+        !versions.soft_object_path_trailing_nuls_maintained() {
+        fail path_error(.UnsupportedVersion, "Soft paths require UE5 1007+ and FortniteMain 193+")
+    }
+}
+
+/// Reads one bounded FString (int32 length including NUL; negative means UTF-16 units).
+priv fn read_bounded_fstring(mut reader: libuasset.format.binary.Reader, max_characters: u64)
+    -> str fails { libuasset.core.error.Error } {
+    let length = reader.read_i32()?
+    if length == 0 {
+        return ""
+    }
+    if length == INT32_MIN_VALUE {
+        fail path_error(.MalformedStructure, "FString length INT32_MIN cannot be negated")
+    }
+    if length > 0 {
+        let count = length.to_u64()
+        if count - 1 > max_characters {
+            fail path_error(.MalformedStructure, "Soft path FString exceeds configured limit")
+        }
+        if count > reader.remaining() {
+            fail path_error(.MalformedStructure, "Truncated soft path FString")
+        }
+        let raw = reader.read_bytes(count)?
+        if raw[count - 1] != NUL_TERMINATOR {
+            fail path_error(.MalformedStructure, "Soft path FString is missing NUL terminator")
+        }
+        let payload = Vec.with_capacity<u8>(count - 1)
+        for byte_index in 0..count - 1 {
+            payload.push(raw[byte_index])
+        }
+        return std.text.from_utf8_slice(payload.view_of()) catch {
+            std.Malformed { .. } => fail path_error(.MalformedStructure,
+                "Soft path FString payload is not valid UTF-8")
+        }
+    }
+    let units = (0 - length.to_i64()).to_u64()
+    if units - 1 > max_characters || units > reader.remaining() / UTF16_UNIT_BYTES {
+        fail path_error(.MalformedStructure, "Soft path UTF-16 FString exceeds bounds")
+    }
+    let decoded = Vec.with_capacity<u16>(units)
+    for unit_index in 0..units {
+        decoded.push(reader.read_u16()?)
+    }
+    if decoded[units - 1] != 0 {
+        fail path_error(.MalformedStructure, "Soft path UTF-16 FString is missing NUL terminator")
+    }
+    let code_units = Vec.with_capacity<u16>(units - 1)
+    for unit_index in 0..units - 1 {
+        code_units.push(decoded[unit_index])
+    }
+    return std.utf16.utf16_to_utf8_strict(code_units.view_of()) catch {
+        std.Malformed { .. } => fail path_error(.MalformedStructure,
+            "Soft path UTF-16 FString payload is invalid")
+    }
+}
+
+/// Writes one canonical FString (int32 byte count including NUL, no UTF-16).
+priv fn write_bounded_fstring(mut writer: libuasset.format.binary.Writer, value: str)
+    -> () fails { libuasset.core.error.Error } {
+    if value.len() > MAX_UTF8_TEXT_LENGTH {
+        fail path_error(.InvalidArgument, "Soft path FString is too long for int32 length")
+    }
+    writer.write_fstring(value)?
+}
+
+/// Reads the pre-Utf8SubPaths modern subpath compatibility form:
+/// positive byte count or negative UTF-16 unit count, with historical NUL trimming.
+priv fn read_compatible_sub_path(mut reader: libuasset.format.binary.Reader,
+    versions: libuasset.core.versioning.VersionView, max_characters: u64)
+    -> (str, Vec<u8>) fails { libuasset.core.error.Error } {
+    let start = reader.position()
+    let length = reader.read_i32()?
+    let trim_trailing_nuls = !versions.soft_object_path_trailing_nuls_maintained()
+    if length == 0 {
+        return ("", reader.copy_at(start, reader.position() - start)?)
+    }
+    if length == INT32_MIN_VALUE {
+        fail path_error(.MalformedStructure, "Soft object subpath length INT32_MIN cannot be negated")
+    }
+    if length > 0 {
+        let count = length.to_u64()
+        if count > max_characters || count > reader.remaining() {
+            fail path_error(.MalformedStructure,
+                "Compatible soft object subpath length exceeds bounds")
+        }
+        let raw = reader.read_bytes(count)?
+        let logical_length = count
+        if trim_trailing_nuls {
+            while logical_length > 0 && raw[logical_length - 1] == NUL_TERMINATOR {
+                logical_length -= 1
+            }
+        }
+        let logical = Vec.with_capacity<u8>(logical_length)
+        for byte_index in 0..logical_length {
+            logical.push(raw[byte_index])
+        }
+        let text = std.text.from_utf8_lossy(logical.view_of())
+        let wire = reader.copy_at(start, reader.position() - start)?
+        return (text, wire)
+    }
+    let units = (0 - length.to_i64()).to_u64()
+    if units > max_characters || units > reader.remaining() / UTF16_UNIT_BYTES {
+        fail path_error(.MalformedStructure,
+            "Compatible wide soft object subpath length exceeds bounds")
+    }
+    let decoded = Vec.with_capacity<u16>(units)
+    for unit_index in 0..units {
+        decoded.push(reader.read_u16()?)
+    }
+    let logical_units = units
+    if trim_trailing_nuls {
+        while logical_units > 0 && decoded[logical_units - 1] == 0 {
+            logical_units -= 1
+        }
+    }
+    let code_units = Vec.with_capacity<u16>(logical_units)
+    for unit_index in 0..logical_units {
+        code_units.push(decoded[unit_index])
+    }
+    let text = std.utf16.utf16_to_utf8_lossy(code_units.view_of())
+    let wire = reader.copy_at(start, reader.position() - start)?
+    (text, wire)
+}
+
+/// Reads one direct soft object/class path for the supplied version view.
+/// When options.table_count > 0, rejects the 4-byte indexed form as unsupported.
+pub fn read_soft_path(mut reader: libuasset.format.binary.Reader,
+    names: libuasset.package.tables.NameTable, versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits, options: SoftPathReadOptions)
+    -> Result<SoftPath, libuasset.core.error.Error> {
+    try {
+        if options.table_count > 0 {
+            let index = reader.read_i32()?
+            if index < 0 || index.to_u64() >= options.table_count.to_u64() {
+                fail path_error(.MalformedProperty, "Soft path index is outside the package table")
+            }
+            fail path_error(.UnsupportedOperation,
+                "Indexed soft path table is not implemented by this codec")
+        }
+        let form = soft_path_form_for(versions)
+        match form {
+            .ModernDirect => {
+                if reader.remaining() < MODERN_DIRECT_MIN_BYTES {
+                    fail path_error(.MalformedStructure, "Truncated modern soft object path")
+                }
+                let package_name = reader.read_fname()?
+                let asset_name = reader.read_fname()?
+                validate_name_ref(names, package_name)?
+                validate_name_ref(names, asset_name)?
+                let path = SoftPath { form, package_name, asset_name }
+                if versions.soft_object_path_utf8_subpaths() {
+                    let length = reader.read_i32()?
+                    if length < 0 {
+                        fail path_error(.MalformedStructure, "Negative FUtf8String subpath length")
+                    }
+                    let count = length.to_u64()
+                    if count > limits.max_string_characters || count > reader.remaining() {
+                        fail path_error(.MalformedStructure,
+                            "Soft object subpath length exceeds bounds")
+                    }
+                    let raw = reader.read_bytes(count)?
+                    path.sub_path = std.text.from_utf8_lossy(raw.view_of())
+                } else {
+                    let (sub_path, wire) = read_compatible_sub_path(mut reader, versions,
+                        limits.max_string_characters)?
+                    path.sub_path = sub_path
+                    path.legacy_raw_sub_path_wire = wire
+                }
+                if options.require_end && !reader.at_end() {
+                    fail path_error(.MalformedProperty, "Inline soft path has trailing bytes")
+                }
+                .Ok(path)
+            }
+            .LegacyFnameFstring => {
+                if reader.remaining() < LEGACY_FNAME_FSTRING_MIN_BYTES {
+                    fail path_error(.MalformedStructure, "Truncated legacy FName+FString soft path")
+                }
+                let legacy_asset_path = reader.read_fname()?
+                validate_name_ref(names, legacy_asset_path)?
+                let legacy_sub_path = read_bounded_fstring(mut reader,
+                    limits.max_string_characters)?
+                if options.require_end && !reader.at_end() {
+                    fail path_error(.MalformedProperty, "Legacy FName soft path has trailing bytes")
+                }
+                .Ok(SoftPath { form, legacy_asset_path, legacy_sub_path })
+            }
+            .LegacyFullFstring => {
+                let legacy_full_path = read_bounded_fstring(mut reader,
+                    limits.max_string_characters)?
+                if options.require_end && !reader.at_end() {
+                    fail path_error(.MalformedProperty, "Legacy full soft path has trailing bytes")
+                }
+                .Ok(SoftPath { form, legacy_full_path })
+            }
+        }
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Writes one direct soft object/class path; the form must match stored versions.
+pub fn write_soft_path(mut writer: libuasset.format.binary.Writer, path: SoftPath,
+    names: libuasset.package.tables.NameTable, versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> () fails { libuasset.core.error.Error } {
+    let expected = soft_path_form_for(versions)
+    if path.form != expected {
+        fail path_error(.UnsupportedVersion, "Soft path form disagrees with stored versions")
+    }
+    match path.form {
+        .ModernDirect => {
+            validate_name_ref(names, path.package_name)?
+            validate_name_ref(names, path.asset_name)?
+            if path.sub_path.len() > limits.max_string_characters {
+                fail path_error(.InvalidArgument, "Soft path subpath exceeds configured limit")
+            }
+            writer.write_fname(path.package_name)
+            writer.write_fname(path.asset_name)
+            if !versions.soft_object_path_utf8_subpaths() && !path.legacy_raw_sub_path_wire.is_empty() {
+                writer.write_bytes(path.legacy_raw_sub_path_wire.view_of())
+            } else {
+                let bytes = std.bytes.of_str(path.sub_path)
+                if bytes.len() > MAX_UTF8_TEXT_LENGTH {
+                    fail path_error(.InvalidArgument, "Soft path subpath is too long")
+                }
+                writer.write_i32(bytes.len().to_i32())
+                writer.write_bytes(bytes.view_of())
+            }
+        }
+        .LegacyFnameFstring => {
+            validate_name_ref(names, path.legacy_asset_path)?
+            writer.write_fname(path.legacy_asset_path)
+            write_bounded_fstring(mut writer, path.legacy_sub_path)?
+        }
+        .LegacyFullFstring => {
+            write_bounded_fstring(mut writer, path.legacy_full_path)?
+        }
+    }
+}
+
+/// Renders canonical display text: `PackageName.AssetName:SubPath` for modern
+/// paths, `LegacyAssetPath:SubPath` for FName+FString, and the full path for
+/// FString-only paths. None names contribute no component.
+pub fn render_soft_path(path: SoftPath, names: libuasset.package.tables.NameTable)
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        match path.form {
+            .ModernDirect => {
+                let rendered = ""
+                if !names.is_none(path.package_name) {
+                    validate_name_ref(names, path.package_name)?
+                    match names.resolve_name(path.package_name) {
+                        .Ok(text) => { rendered = text }
+                        .Err(error) => { fail path_error(.MalformedProperty, error.message) }
+                    }
+                }
+                let asset_text = if !names.is_none(path.asset_name) {
+                    validate_name_ref(names, path.asset_name)?
+                    match names.resolve_name(path.asset_name) {
+                        .Ok(text) => text
+                        .Err(error) => fail path_error(.MalformedProperty, error.message)
+                    }
+                } else {
+                    ""
+                }
+                if !rendered.is_empty() && !asset_text.is_empty() {
+                    rendered.push(PATH_COMPONENT_SEPARATOR)
+                }
+                rendered.push(asset_text)
+                if !path.sub_path.is_empty() {
+                    rendered.push(PATH_SUBPATH_SEPARATOR)
+                    rendered.push(path.sub_path)
+                }
+                .Ok(rendered)
+            }
+            .LegacyFnameFstring => {
+                validate_name_ref(names, path.legacy_asset_path)?
+                let rendered = match names.resolve_name(path.legacy_asset_path) {
+                    .Ok(text) => text
+                    .Err(error) => fail path_error(.MalformedProperty, error.message)
+                }
+                if !path.legacy_sub_path.is_empty() {
+                    rendered.push(PATH_SUBPATH_SEPARATOR)
+                    rendered.push(path.legacy_sub_path)
+                }
+                .Ok(rendered)
+            }
+            .LegacyFullFstring => .Ok(path.legacy_full_path.clone())
+        }
+    } catch {
+        error => .Err(error)
+    }
+}

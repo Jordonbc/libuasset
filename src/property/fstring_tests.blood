@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.fstring
+
+const ZERO_BYTES: [u8; 4] = b"\x00\x00\x00\x00"
+const LEGACY_EMPTY_ANSI_BYTES: [u8; 5] = b"\x01\x00\x00\x00\x00"
+const LEGACY_EMPTY_UTF16_BYTES: [u8; 6] = b"\xFF\xFF\xFF\xFF\x00\x00"
+const ANSI_HI_BYTES: [u8; 7] = b"\x03\x00\x00\x00Hi\x00"
+const ANSI_NO_NUL_BYTES: [u8; 7] = b"\x03\x00\x00\x00Hi!"
+const UTF16_AB_BYTES: [u8; 10] =
+    b"\xFD\xFF\xFF\xFF\x41\x00\x42\x00\x00\x00"
+const UTF16_NO_NUL_BYTES: [u8; 10] =
+    b"\xFD\xFF\xFF\xFF\x41\x00\x42\x00\x01\x00"
+const UTF16_TRUNCATED_BYTES: [u8; 6] = b"\xFD\xFF\xFF\xFF\x41\x00"
+const UTF16_EMOJI_BYTES: [u8; 10] =
+    b"\xFD\xFF\xFF\xFF\x3D\xD8\x00\xDE\x00\x00"
+const INT32_MIN_BYTES: [u8; 4] = b"\x00\x00\x00\x80"
+const ANSI_TRAILING_BYTES: [u8; 9] = b"\x03\x00\x00\x00Hi\x00ZZ"
+const OVER_LENGTH_BYTES: [u8; 4] = b"\x05\x00\x00\x00"
+const COMPACT_HI_BYTES: [u8; 6] = b"\x02\x00\x00\x00Hi"
+const COMPACT_NEGATIVE_BYTES: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+const COMPACT_INVALID_UTF8_BYTES: [u8; 6] = b"\x02\x00\x00\x00\xFF\xFE"
+const SAMPLE_LIMIT: u64 = 16
+const ONE_CHARACTER_LIMIT: u64 = 1
+const COMPACT_ANSI_LENGTH: u64 = 2
+
+priv fn code_of_compact(bytes: [u8], encoding: u32) -> libuasset.core.error.ErrorCode {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    let outcome: Result<CompactStringValue, libuasset.core.error.Error> = try {
+        Result.Ok(read_compact_string(mut reader, encoding, SAMPLE_LIMIT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    match outcome {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn parse_error_code(bytes: [u8], limit: u64) -> libuasset.core.error.ErrorCode {
+    let outcome: Result<FStringWire, libuasset.core.error.Error> = try {
+        Result.Ok(parse_fstring_exact(bytes, limit)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    match outcome {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "FString preserves every stored form on round trip" {
+    let zero = parse_fstring_exact(ZERO_BYTES, SAMPLE_LIMIT)?
+    assert zero.encoding == .Zero
+    assert zero.text == ""
+    let zero_encoded = encode_fstring(zero)?
+    assert zero_encoded.view_of() == ZERO_BYTES
+
+    let legacy_ansi = parse_fstring_exact(LEGACY_EMPTY_ANSI_BYTES, SAMPLE_LIMIT)?
+    assert legacy_ansi.encoding == .LegacyEmptyAnsi
+    let legacy_ansi_encoded = encode_fstring(legacy_ansi)?
+    assert legacy_ansi_encoded.view_of() == LEGACY_EMPTY_ANSI_BYTES
+
+    let legacy_utf16 = parse_fstring_exact(LEGACY_EMPTY_UTF16_BYTES, SAMPLE_LIMIT)?
+    assert legacy_utf16.encoding == .LegacyEmptyUtf16
+    let legacy_utf16_encoded = encode_fstring(legacy_utf16)?
+    assert legacy_utf16_encoded.view_of() == LEGACY_EMPTY_UTF16_BYTES
+
+    let ansi = parse_fstring_exact(ANSI_HI_BYTES, SAMPLE_LIMIT)?
+    assert ansi.encoding == .Ansi
+    assert ansi.text == "Hi"
+    let ansi_encoded = encode_fstring(ansi)?
+    assert ansi_encoded.view_of() == ANSI_HI_BYTES
+
+    let utf16 = parse_fstring_exact(UTF16_AB_BYTES, SAMPLE_LIMIT)?
+    assert utf16.encoding == .Utf16
+    assert utf16.text == "AB"
+    let utf16_encoded = encode_fstring(utf16)?
+    assert utf16_encoded.view_of() == UTF16_AB_BYTES
+
+    let emoji = parse_fstring_exact(UTF16_EMOJI_BYTES, SAMPLE_LIMIT)?
+    assert emoji.text == "😀"
+    let emoji_encoded = encode_fstring(emoji)?
+    assert emoji_encoded.view_of() == UTF16_EMOJI_BYTES
+}
+
+test "FString rejects malformed wire values" {
+    assert parse_error_code(INT32_MIN_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(ANSI_NO_NUL_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(ANSI_TRAILING_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(UTF16_NO_NUL_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(UTF16_TRUNCATED_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(OVER_LENGTH_BYTES, SAMPLE_LIMIT) == .MalformedStructure
+    assert parse_error_code(ANSI_HI_BYTES, ONE_CHARACTER_LIMIT) == .MalformedStructure
+}
+
+test "compact string property values enforce encoding and limits" {
+    let utf8_reader = libuasset.format.binary.Reader.from_bytes(COMPACT_HI_BYTES)
+    let utf8 = read_compact_string(mut utf8_reader, COMPACT_STRING_UTF8, SAMPLE_LIMIT)?
+    assert utf8.encoding == COMPACT_STRING_UTF8
+    let writer = libuasset.format.binary.Writer.new()
+    write_compact_string(mut writer, utf8)?
+    assert writer.view() == COMPACT_HI_BYTES
+
+    let ansi_reader = libuasset.format.binary.Reader.from_bytes(COMPACT_INVALID_UTF8_BYTES)
+    let ansi = read_compact_string(mut ansi_reader, COMPACT_STRING_ANSI, SAMPLE_LIMIT)?
+    assert ansi.bytes.len() == COMPACT_ANSI_LENGTH
+    assert code_of_compact(COMPACT_INVALID_UTF8_BYTES, COMPACT_STRING_UTF8) == .MalformedStructure
+    assert code_of_compact(COMPACT_NEGATIVE_BYTES, COMPACT_STRING_ANSI) == .MalformedStructure
+}

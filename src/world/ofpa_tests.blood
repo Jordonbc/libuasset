@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only OFPA vectors mirroring tests/unit/world/world_partition_native_asset_tests.cpp
+// and tests/unit/world/world_partition_naming_algorithm_tests.cpp.
+
+namespace libuasset.world.ofpa
+
+const ACTOR_PATH: str = "/Game/Map.Map:PersistentLevel.Actor_1"
+const OTHER_ACTOR_PATH: str = "/Game/Map.Map:PersistentLevel.OtherActor"
+const EXPECTED_KEY: str = "3QEBH505691Z3P9SLL1LLJ95R"
+const EXPECTED_ORIGINAL_FILENAME: str = "H505691Z3P9SLL1LLJ95R"
+const EXPECTED_REDUCED_FILENAME: str = "BH505691Z3P9SLL1LLJ95R"
+const ORIGINAL_SUFFIX: str = "3Q/EB/H505691Z3P9SLL1LLJ95R"
+const REDUCED_SUFFIX: str = "3/QE/BH505691Z3P9SLL1LLJ95R"
+const ORIGINAL_PACKAGE: str = "/Game/__ExternalActors__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R"
+const REDUCED_PACKAGE: str = "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"
+const EXTERNAL_OBJECT_PACKAGE: str =
+    "/Game/__ExternalObjects__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"
+const EXTERNAL_OBJECT_ORIGINAL_PACKAGE: str =
+    "/Game/__ExternalObjects__/Maps/MyMap/3Q/EB/H505691Z3P9SLL1LLJ95R"
+const CONTENT_BUNDLE_PACKAGE: str =
+    "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R"
+const EDL_PACKAGE: str =
+    "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R"
+const BAD_BUNDLE_GUID_PACKAGE: str =
+    "/Game/__ExternalActors__/ContentBundle//Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R"
+const BAD_EDL_GUID_PACKAGE: str =
+    "/Game/__ExternalActors__/EDL//Maps/Map/3/QE/BH505691Z3P9SLL1LLJ95R"
+const TEST_KEY_MISMATCH_MESSAGE: str = "External package key does not match the actor path"
+const MISSING_GUID_MESSAGE: str = "Content-bundle/EDL path GUID segment is missing"
+const OBJECT_SCHEME_MESSAGE: str = "External object packages must use the Reduced scheme"
+
+priv fn unwrap<T>(move result: Result<T, libuasset.core.error.Error>) -> T
+    fails { libuasset.core.error.Error } {
+    match result {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+}
+
+priv fn error_of<T>(move result: Result<T, libuasset.core.error.Error>)
+    -> Option<libuasset.core.error.Error> {
+    match result {
+        .Ok(_) => .None
+        .Err(error) => .Some(error)
+    }
+}
+
+test "infer_scheme maps lengths 21 and 22 and rejects others" {
+    assert unwrap(infer_scheme(EXPECTED_ORIGINAL_FILENAME))? == .Original
+    assert unwrap(infer_scheme(EXPECTED_REDUCED_FILENAME))? == .Reduced
+    let .Some(err) = error_of(infer_scheme("Short")) else { assert false }
+    assert err.code == .MalformedStructure
+    assert err.message == "External actor filename length is neither 21 nor 22"
+    assert err.section == "world-partition"
+}
+
+test "classify_package_path extracts actor prefixes and base filenames" {
+    let original = unwrap(classify_package_path(ORIGINAL_PACKAGE))?
+    assert original.kind == .ExternalActors
+    assert original.scheme == .Original
+    assert original.has_scheme
+    assert original.prefix == "/Game/__ExternalActors__/Maps/MyMap/3Q/EB"
+    assert original.base_filename == EXPECTED_ORIGINAL_FILENAME
+    assert !original.is_external_objects
+    assert !original.has_content_bundle_guid && !original.has_edl_guid
+    assert !original.malformed_prefix_guid
+
+    let reduced = unwrap(classify_package_path(REDUCED_PACKAGE))?
+    assert reduced.kind == .ExternalActors && reduced.scheme == .Reduced
+    assert reduced.prefix == "/Game/__ExternalActors__/Maps/MyMap/3/QE"
+    assert reduced.base_filename == "BH505691Z3P9SLL1LLJ95R"
+
+    let objects = unwrap(classify_package_path(EXTERNAL_OBJECT_PACKAGE))?
+    assert objects.kind == .ExternalObjects && objects.scheme == .Reduced
+    assert objects.is_external_objects
+    assert objects.prefix == "/Game/__ExternalObjects__/Maps/MyMap/3/QE"
+}
+
+test "classify_package_path extracts ContentBundle and EDL prefix GUIDs" {
+    let bundle = unwrap(classify_package_path(CONTENT_BUNDLE_PACKAGE))?
+    assert bundle.kind == .ContentBundle && bundle.scheme == .Reduced
+    assert bundle.has_content_bundle_guid && bundle.content_bundle_guid == "GUID-1"
+    assert !bundle.has_edl_guid && !bundle.malformed_prefix_guid
+    assert bundle.prefix == "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map/3/QE"
+    assert bundle.base_filename == "BH505691Z3P9SLL1LLJ95R"
+
+    let edl = unwrap(classify_package_path(EDL_PACKAGE))?
+    assert edl.kind == .Edl && edl.scheme == .Reduced
+    assert edl.has_edl_guid && edl.edl_guid == "GUID-2"
+    assert !edl.has_content_bundle_guid && !edl.malformed_prefix_guid
+}
+
+test "classify_package_path rejects non-OFPA and malformed base names" {
+    let .Some(non_ofpa) = error_of(classify_package_path("/Game/Maps/Map")) else { assert false }
+    assert non_ofpa.code == .InvalidArgument
+    assert non_ofpa.message == "Path is not an OFPA external package"
+    assert non_ofpa.section == "ofpa"
+
+    let .Some(no_base) = error_of(classify_package_path("/Game/__ExternalActors__/Maps/MyMap/"))
+    else { assert false }
+    assert no_base.code == .MalformedStructure
+    assert no_base.message == "OFPA package path has no base filename"
+    assert no_base.section == "ofpa"
+
+    let .Some(bad_len) =
+        error_of(classify_package_path("/Game/__ExternalActors__/Maps/MyMap/Short"))
+    else { assert false }
+    assert bad_len.code == .MalformedStructure
+    assert bad_len.message == "OFPA base filename length is neither 21 nor 22"
+    assert bad_len.section == "ofpa"
+}
+
+test "classify_package_path reports missing ContentBundle and EDL GUID segments" {
+    let bad_bundle = unwrap(classify_package_path(BAD_BUNDLE_GUID_PACKAGE))?
+    assert bad_bundle.kind == .ContentBundle && bad_bundle.malformed_prefix_guid
+    assert !bad_bundle.has_content_bundle_guid
+
+    let bad_edl = unwrap(classify_package_path(BAD_EDL_GUID_PACKAGE))?
+    assert bad_edl.kind == .Edl && bad_edl.malformed_prefix_guid
+    assert !bad_edl.has_edl_guid
+}
+
+test "actor key derivation matches known MD5 and Base36 vectors" {
+    let words = unwrap(actor_path_guid(ACTOR_PATH))?
+    assert words == libuasset.format.binary.Guid {
+        a: 0x3f0f3692, b: 0x56c491ea, c: 0x91b9f5ba, d: 0xace6ae1f
+    }
+    assert actor_key_base36(ACTOR_PATH) == EXPECTED_KEY
+    assert actor_key_base36("/GAME/MAP.MAP:PERSISTENTLEVEL.ACTOR_1") == EXPECTED_KEY
+    assert actor_key_base36("/Game/Maps/World.World:PersistentLevel.MyActor") ==
+        "88CMQ9UJI5YJQAOO20PYQKG34"
+    assert actor_key_base36("/Temp/UEDPIE_0_World.World:PersistentLevel.Actor_2") ==
+        "6018UMRIH9O33Q5HYOPEAZ572"
+    assert actor_key_base36("/Game/Map.Map:PersistentLevel.Actor") ==
+        "7CADJPJ5YI8SQYJTNH97MNRWA"
+    assert actor_key_base36("") == "BKD4DNIJ2PCD8OGB94X0433DD"
+    assert actor_key_base36("/Game/UPPER.Case:Actor") == "DDRV6JAUDSXGN0ZCADJQMFC6G"
+    assert actor_key_base36("/Game/é") == "4JVP86JEMGJTTS5L4QGA9K13I"
+    assert guid_base36(libuasset.format.binary.Guid {}) == "0000000000000000000000000"
+    assert guid_base36(libuasset.format.binary.Guid {
+        a: 0xffffffff, b: 0xffffffff, c: 0xffffffff, d: 0xffffffff
+    }) == "F5LXX1ZZ5PNORYNQGLHZMSP33"
+    assert guid_base36(libuasset.format.binary.Guid {
+        a: 0x04030201, b: 0x08070605, c: 0x0c0b0a09, d: 0x100f0e0d
+    }) == "08JT1NFLRF4W1N59PI386U5N1"
+}
+
+test "append_key_split formats scheme-specific suffixes" {
+    let original = ""
+    append_key_split(mut original, EXPECTED_KEY, .Original)
+    assert original == ORIGINAL_SUFFIX
+    let reduced = ""
+    append_key_split(mut reduced, EXPECTED_KEY, .Reduced)
+    assert reduced == REDUCED_SUFFIX
+}
+
+test "validate_external_package_path checks key, scheme and prefix GUID" {
+    assert unwrap(validate_external_package_path(ORIGINAL_PACKAGE, ACTOR_PATH))?.kind ==
+        .ExternalActors
+    assert unwrap(validate_external_package_path(REDUCED_PACKAGE, ACTOR_PATH))?.scheme == .Reduced
+    assert unwrap(validate_external_package_path(EXTERNAL_OBJECT_PACKAGE, ACTOR_PATH))?
+        .is_external_objects
+    assert unwrap(validate_external_package_path(CONTENT_BUNDLE_PACKAGE, ACTOR_PATH))?.kind ==
+        .ContentBundle
+    assert unwrap(validate_external_package_path(EDL_PACKAGE, ACTOR_PATH))?.kind == .Edl
+
+    let .Some(mismatch) =
+        error_of(validate_external_package_path(REDUCED_PACKAGE, OTHER_ACTOR_PATH))
+    else { assert false }
+    assert mismatch.code == .MalformedStructure
+    assert mismatch.message == TEST_KEY_MISMATCH_MESSAGE
+    assert mismatch.section == "ofpa-validation"
+
+    let .Some(object_scheme) =
+        error_of(validate_external_package_path(EXTERNAL_OBJECT_ORIGINAL_PACKAGE, ACTOR_PATH))
+    else { assert false }
+    assert object_scheme.code == .MalformedStructure
+    assert object_scheme.message == OBJECT_SCHEME_MESSAGE
+    assert object_scheme.section == "ofpa-validation"
+
+    let .Some(bundle_guid) = error_of(validate_external_package_path(BAD_BUNDLE_GUID_PACKAGE, ""))
+    else { assert false }
+    assert bundle_guid.code == .MalformedStructure
+    assert bundle_guid.message == MISSING_GUID_MESSAGE
+    assert bundle_guid.section == "ofpa-validation"
+    let .Some(edl_guid) = error_of(validate_external_package_path(BAD_EDL_GUID_PACKAGE, ""))
+    else { assert false }
+    assert edl_guid.message == MISSING_GUID_MESSAGE
+
+    let .Some(reconstructed) = error_of(validate_external_package_path(REDUCED_PACKAGE, ""))
+    else { assert false }
+    assert reconstructed.code == .MalformedStructure
+    assert reconstructed.message == TEST_KEY_MISMATCH_MESSAGE
+}
+
+test "validate_external_package_name reports key mismatches as matches false" {
+    assert unwrap(validate_external_package_name(ORIGINAL_PACKAGE, ACTOR_PATH))?.matches
+    assert unwrap(validate_external_package_name(REDUCED_PACKAGE, ACTOR_PATH))?.matches
+    assert unwrap(validate_external_package_name(EXTERNAL_OBJECT_PACKAGE, ACTOR_PATH))?.matches
+    let mismatch = unwrap(validate_external_package_name(REDUCED_PACKAGE, OTHER_ACTOR_PATH))?
+    assert !mismatch.matches && mismatch.classification.kind == .ExternalActors
+
+    let .Some(object_scheme) =
+        error_of(validate_external_package_name(EXTERNAL_OBJECT_ORIGINAL_PACKAGE, ACTOR_PATH))
+    else { assert false }
+    assert object_scheme.code == .MalformedStructure
+    assert object_scheme.message == OBJECT_SCHEME_MESSAGE
+    assert object_scheme.section == "ofpa"
+
+    let .Some(missing_guid) = error_of(validate_external_package_name(BAD_BUNDLE_GUID_PACKAGE, ""))
+    else { assert false }
+    assert missing_guid.message == MISSING_GUID_MESSAGE
+    assert missing_guid.section == "ofpa"
+
+    let .Some(non_ofpa) = error_of(validate_external_package_name("/Game/Maps/Map", ACTOR_PATH))
+    else { assert false }
+    assert non_ofpa.code == .InvalidArgument
+}
+
+test "loading tags and keep-ref predicate mirror C API" {
+    let defaults = loading_tags_allow_external([])
+    assert defaults.allow_external_objects && defaults.allow_external_folders
+
+    let object_tag = loading_tags_allow_external([
+        DONT_LOAD_EXTERNAL_OBJECTS_TAG, "OtherTag"
+    ])
+    assert !object_tag.allow_external_objects && object_tag.allow_external_folders
+
+    let folder_tag = loading_tags_allow_external([DONT_LOAD_EXTERNAL_FOLDERS_TAG])
+    assert folder_tag.allow_external_objects && !folder_tag.allow_external_folders
+
+    assert should_level_keep_ref_if_external(KEEP_REF_CLASS_PATH)
+    assert !should_level_keep_ref_if_external("/Script/Engine.Actor")
+}

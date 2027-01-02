@@ -1,0 +1,879 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Blood mirror of src/format/compressed_buffer.{h,cpp} (FCompressedBuffer
+// header/block validation and CRC) and the legacy SerializeCompressed v1/v2
+// chunk framing plus ECompressionFlags helpers in src/package/bulk_data.{h,cpp}
+// (Specifications/15-Bulk-Data-And-Payloads.md section 5.2).
+
+namespace libuasset.format.compressed_buffer
+
+// FCompressedBuffer header layout (big-endian) and CRC parameters.
+pub const COMPRESSED_BUFFER_MAGIC: u32 = 0xB7756362
+pub const COMPRESSED_BUFFER_HEADER_BYTES: u64 = 64
+pub const COMPRESSED_BUFFER_MAX_BYTES: u64 = 1 << 48
+pub const COMPRESSED_BUFFER_RAW_HASH_BYTES: u64 = 32
+
+pub const MAGIC_OFFSET: u64 = 0
+pub const CRC_OFFSET: u64 = 4
+pub const METHOD_OFFSET: u64 = 8
+pub const COMPRESSOR_OFFSET: u64 = 9
+pub const LEVEL_OFFSET: u64 = 10
+pub const BLOCK_EXPONENT_OFFSET: u64 = 11
+pub const BLOCK_COUNT_OFFSET: u64 = 12
+pub const RAW_SIZE_OFFSET: u64 = 16
+pub const COMPRESSED_SIZE_OFFSET: u64 = 24
+pub const RAW_HASH_OFFSET: u64 = 32
+
+pub const COMPRESSED_METHOD_NONE: u8 = 0
+pub const COMPRESSED_METHOD_OODLE: u8 = 3
+pub const COMPRESSED_METHOD_LZ4: u8 = 4
+
+pub const COMPRESSED_BLOCK_TABLE_ENTRY_BYTES: u64 = 4
+pub const COMPRESSED_NONE_BLOCK_INDEX: u32 = 0
+pub const COMPRESSED_NONE_BLOCK_COUNT: u32 = 0
+pub const COMPRESSED_CRC_INITIAL: u32 = 0xFFFFFFFF
+pub const COMPRESSED_CRC_POLYNOMIAL: u32 = 0x04C11DB7
+pub const COMPRESSED_CRC_TOP_BIT: u32 = 0x80000000
+pub const COMPRESSED_CRC_PLACEHOLDER: u32 = 0
+pub const COMPRESSED_HEADER_CRC_BYTES: u64 = 56
+
+priv const BITS_PER_BYTE: u64 = 8
+priv const CRC_BITS_PER_BYTE: u64 = 8
+priv const CRC_BYTE_SHIFT: u32 = 24
+priv const BYTE_SHIFT_8: u32 = 8
+priv const BYTE_SHIFT_16: u32 = 16
+priv const BYTE_SHIFT_24: u32 = 24
+priv const BYTE_SHIFT_32: u32 = 32
+priv const BYTE_SHIFT_40: u32 = 40
+priv const BYTE_SHIFT_48: u32 = 48
+priv const BYTE_SHIFT_56: u32 = 56
+priv const BYTE_MASK_64: u64 = 0xFF
+priv const U32_BYTE_COUNT: u64 = 4
+priv const U64_BYTE_COUNT: u64 = 8
+priv const FCOMPRESSED_SECTION: str = "compressed-buffer"
+
+// Legacy SerializeCompressed framing constants (Specification 15 section 5.2).
+pub const LEGACY_PACKAGE_FILE_TAG: u64 = 0x9E2A83C1
+pub const LEGACY_ARCHIVE_V2_HEADER_TAG: u64 = 0x222222229E2A83C1
+pub const LEGACY_DEFAULT_CHUNK_SIZE: i64 = 131072
+pub const LEGACY_MAX_SUMMARY_SIZE: i64 = 4611686018427387903
+pub const LEGACY_MAX_CHUNK_SIZE_EXCLUSIVE: i64 = 2147483647
+pub const LEGACY_CHUNK_INFO_BYTES: u64 = 16
+pub const LEGACY_HEADER_MINIMUM_BYTES: u64 = 16
+pub const LEGACY_CHUNK_COUNT_MAX: u64 = 0x7FFFFFFF
+pub const LEGACY_COMPRESSOR_NAME_MAX_BYTES: u64 = 1024
+pub const LEGACY_SECTION: str = "legacy-compressed"
+
+pub const LEGACY_V2_NAME_CUSTOM: u8 = 0
+pub const LEGACY_V2_NAME_NONE: u8 = 1
+pub const LEGACY_V2_NAME_OODLE: u8 = 2
+pub const LEGACY_V2_NAME_ZLIB: u8 = 3
+pub const LEGACY_V2_NAME_GZIP: u8 = 4
+pub const LEGACY_V2_NAME_LZ4: u8 = 5
+pub const LEGACY_COMPRESSOR_INDEX_V1: u8 = 0
+
+// ECompressionFlags values.
+pub const COMPRESSION_FLAG_NONE: u32 = 0x00
+pub const COMPRESSION_FLAG_ZLIB_DEPRECATED: u32 = 0x01
+pub const COMPRESSION_FLAG_GZIP_DEPRECATED: u32 = 0x02
+pub const COMPRESSION_FLAG_CUSTOM_DEPRECATED: u32 = 0x04
+pub const COMPRESSION_FLAG_DEPRECATED_FORMAT_MASK: u32 = 0x0F
+pub const COMPRESSION_FLAG_BIAS_MEMORY: u32 = 0x10
+pub const COMPRESSION_FLAG_BIAS_SPEED: u32 = 0x20
+pub const COMPRESSION_FLAG_SOURCE_IS_PADDED: u32 = 0x80
+pub const COMPRESSION_FLAG_OPTIONS_MASK: u32 = 0xF0
+pub const COMPRESSION_FLAG_FOR_PACKAGING: u32 = 0x100
+pub const COMPRESSION_FLAG_FOR_PURPOSE_MASK: u32 = 0xF00
+pub const COMPRESSION_FLAG_VALID_MASK: u32 =
+    COMPRESSION_FLAG_DEPRECATED_FORMAT_MASK | COMPRESSION_FLAG_OPTIONS_MASK |
+    COMPRESSION_FLAG_FOR_PURPOSE_MASK
+
+priv const ASCII_UPPER_A: u8 = 0x41
+priv const ASCII_UPPER_Z: u8 = 0x5A
+priv const ASCII_LOWER_OFFSET: u8 = 0x20
+
+/// FCompressedBuffer compression method byte (C++ stores the raw byte).
+@derive(Copy, Eq, Show)
+pub enum CompressedBufferMethodKind {
+    None
+    Oodle
+    Lz4
+}
+
+/// Decoded FCompressedBuffer header after structural and CRC validation.
+@derive(Copy, Eq, Show)
+pub struct CompressedBufferHeader {
+    pub magic: u32 = 0
+    pub crc32: u32 = 0
+    pub method: u8 = 0
+    pub compressor: u8 = 0
+    pub compression_level: u8 = 0
+    pub block_size_exponent: u8 = 0
+    pub block_count: u32 = 0
+    pub total_raw_size: u64 = 0
+    pub total_compressed_size: u64 = 0
+    pub raw_hash: [u8; 32] = [0; 32]
+}
+
+/// Decoded header and consumed byte count.
+@derive(Eq, Show)
+pub struct DecodedCompressedBuffer {
+    pub header: CompressedBufferHeader = CompressedBufferHeader {}
+    pub consumed: u64 = 0
+}
+
+/// One validated stored block span within an FCompressedBuffer.
+@derive(Copy, Eq, Show)
+pub struct CompressedBufferBlock {
+    pub offset: u64 = 0
+    pub size: u64 = 0
+}
+
+/// Compression format identifiers mapped from flags and v2 names.
+@derive(Copy, Eq, Show)
+pub enum CompressionFormat {
+    None
+    Zlib
+    Gzip
+    Oodle
+    Lz4
+    Custom
+}
+
+/// Codec level bias selected from ECompressionFlags.
+@derive(Copy, Eq, Show)
+pub enum CompressionLevelBias {
+    DefaultLevel
+    Fastest
+    Best
+}
+
+/// Oodle usage selection derived from ECompressionFlags.
+@derive(Copy, Eq, Show)
+pub enum OodleUsage {
+    Fast
+    HyperFast2
+    Normal
+    Optimal2
+}
+
+/// Oodle compressor ids verified in Specification 15.
+@derive(Copy, Eq, Show)
+pub enum OodleCompressor {
+    NotSet
+    Selkie
+    Mermaid
+    Kraken
+    Leviathan
+}
+
+/// Framing version of a legacy compressed stream.
+@derive(Copy, Eq, Show)
+pub enum LegacyCompressedFormat {
+    V1
+    V2
+}
+
+/// One validated chunk descriptor inside a legacy stream.
+@derive(Copy, Eq, Show)
+pub struct LegacyCompressedChunkInfo {
+    pub compressed_size: i64 = 0
+    pub uncompressed_size: i64 = 0
+    pub payload_offset: u64 = 0
+}
+
+/// Fully framed and structurally validated legacy SerializeCompressed stream.
+pub struct LegacyCompressedStreamInfo {
+    pub format: LegacyCompressedFormat = .V1
+    pub field_swapped: bool = false
+    pub chunk_size: i64 = 0
+    pub compressor_index: u8 = 0
+    pub has_custom_compressor_name: bool = false
+    pub custom_compressor_name: str = ""
+    pub compression_format: CompressionFormat = .Zlib
+    pub compression_format_valid: bool = false
+    pub summary_compressed_size: i64 = 0
+    pub summary_uncompressed_size: i64 = 0
+    pub chunks: Vec<LegacyCompressedChunkInfo> = []
+    pub consumed: u64 = 0
+}
+
+/// Framing metadata view of a legacy compressed stream.
+@derive(Copy, Eq, Show)
+pub struct LegacyCompressedFraming {
+    pub format: LegacyCompressedFormat = .V1
+    pub chunk_size: i64 = 0
+    pub has_compressor_name: bool = false
+    pub compressor_name: libuasset.format.binary.NameRef =
+        libuasset.format.binary.NameRef {}
+    pub summary_compressed_size: i64 = 0
+    pub summary_uncompressed_size: i64 = 0
+    pub consumed: u64 = 0
+}
+
+/// One pre-compressed chunk supplied to the legacy framing encoder.
+pub struct LegacyCompressedChunkInput {
+    pub compressed: Vec<u8> = []
+    pub uncompressed_size: i64 = 0
+}
+
+/// Description of a legacy v1/v2 compressed stream to frame.
+pub struct LegacyCompressedEncodeDesc {
+    pub format: LegacyCompressedFormat = .V2
+    pub chunk_size: i64 = LEGACY_DEFAULT_CHUNK_SIZE
+    pub chunks: Vec<LegacyCompressedChunkInput> = []
+    pub swapped: bool = false
+}
+
+priv fn fcompressed_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), FCOMPRESSED_SECTION), offset)
+}
+
+priv fn legacy_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), LEGACY_SECTION), offset)
+}
+
+priv fn read_be_u32(bytes: [u8], offset: u64) -> u32 {
+    (bytes[offset].to_u32() << BYTE_SHIFT_24) |
+        (bytes[offset + 1].to_u32() << BYTE_SHIFT_16) |
+        (bytes[offset + 2].to_u32() << BYTE_SHIFT_8) |
+        bytes[offset + 3].to_u32()
+}
+
+priv fn read_be_u64(bytes: [u8], offset: u64) -> u64 {
+    (bytes[offset].to_u64() << BYTE_SHIFT_56) |
+        (bytes[offset + 1].to_u64() << BYTE_SHIFT_48) |
+        (bytes[offset + 2].to_u64() << BYTE_SHIFT_40) |
+        (bytes[offset + 3].to_u64() << BYTE_SHIFT_32) |
+        (bytes[offset + 4].to_u64() << BYTE_SHIFT_24) |
+        (bytes[offset + 5].to_u64() << BYTE_SHIFT_16) |
+        (bytes[offset + 6].to_u64() << BYTE_SHIFT_8) |
+        bytes[offset + 7].to_u64()
+}
+
+priv fn read_le_u64(bytes: [u8], offset: u64) -> u64 {
+    bytes[offset].to_u64() |
+        (bytes[offset + 1].to_u64() << BYTE_SHIFT_8) |
+        (bytes[offset + 2].to_u64() << BYTE_SHIFT_16) |
+        (bytes[offset + 3].to_u64() << BYTE_SHIFT_24) |
+        (bytes[offset + 4].to_u64() << BYTE_SHIFT_32) |
+        (bytes[offset + 5].to_u64() << BYTE_SHIFT_40) |
+        (bytes[offset + 6].to_u64() << BYTE_SHIFT_48) |
+        (bytes[offset + 7].to_u64() << BYTE_SHIFT_56)
+}
+
+@overflow(wrap)
+priv fn byteswap64(value: u64) -> u64 {
+    let swapped = 0
+    for byte_index in 0..U64_BYTE_COUNT {
+        let source_shift = byte_index.to_u32() * BITS_PER_BYTE.to_u32()
+        let destination_shift = (U64_BYTE_COUNT - 1 - byte_index).to_u32() *
+            BITS_PER_BYTE.to_u32()
+        swapped |= ((value >> source_shift) & BYTE_MASK_64) << destination_shift
+    }
+    swapped
+}
+
+/// Computes the FCompressedBuffer CRC variant: polynomial 0x04C11DB7 MSB-first,
+/// no reflection or final XOR; initial 0xFFFFFFFF yields CRC-32/MPEG-2.
+@overflow(wrap)
+pub fn compute_crc32_fcompressed(data: [u8], initial: u32) -> u32 {
+    let crc = initial
+    for byte_value in data {
+        crc ^= byte_value.to_u32() << CRC_BYTE_SHIFT
+        for _bit_index in 0..CRC_BITS_PER_BYTE {
+            if (crc & COMPRESSED_CRC_TOP_BIT) != 0u32 {
+                crc = (crc << 1) ^ COMPRESSED_CRC_POLYNOMIAL
+            } else {
+                crc = crc << 1
+            }
+        }
+    }
+    crc
+}
+
+priv fn blake3_32(data: [u8]) -> [u8; 32] {
+    let digest: [u8; 32] = [0; 32]
+    let hasher = std.hash.Blake3.new()
+    hasher.update(data)
+    hasher.finish_into(mut digest)
+    digest
+}
+
+/// True when method is one recognized by the FCompressedBuffer specification.
+pub fn compressed_buffer_method_known(method: u8) -> bool {
+    method == COMPRESSED_METHOD_NONE || method == COMPRESSED_METHOD_OODLE ||
+        method == COMPRESSED_METHOD_LZ4
+}
+
+priv fn method_kind(method: u8) -> CompressedBufferMethodKind {
+    if method == COMPRESSED_METHOD_OODLE {
+        .Oodle
+    } else if method == COMPRESSED_METHOD_LZ4 {
+        .Lz4
+    } else {
+        .None
+    }
+}
+
+/// Maps a recognized method byte to its enum kind; unknown methods map to None.
+pub fn compressed_buffer_method_kind(method: u8) -> CompressedBufferMethodKind {
+    if !compressed_buffer_method_known(method) {
+        return .None
+    }
+    method_kind(method)
+}
+
+priv fn validate_block_table(bytes: [u8], header: CompressedBufferHeader)
+    -> () fails { libuasset.core.error.Error } {
+    if header.method == COMPRESSED_METHOD_NONE {
+        return
+    }
+    let payload_bytes = header.total_compressed_size - COMPRESSED_BUFFER_HEADER_BYTES
+    let block_count = header.block_count.to_u64()
+    if block_count > payload_bytes / COMPRESSED_BLOCK_TABLE_ENTRY_BYTES {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed block table exceeds buffer size", COMPRESSED_BUFFER_HEADER_BYTES)
+    }
+    let table_bytes = block_count * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+    if table_bytes > payload_bytes {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed block table exceeds payload region", COMPRESSED_BUFFER_HEADER_BYTES)
+    }
+    let block_sum: u64 = 0
+    for block_index in 0..block_count {
+        let entry_offset = COMPRESSED_BUFFER_HEADER_BYTES +
+            block_index * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+        let block_size = read_be_u32(bytes, entry_offset).to_u64()
+        if block_size > payload_bytes - table_bytes - block_sum {
+            fail fcompressed_error(.MalformedStructure,
+                "Compressed block sizes exceed payload region", entry_offset)
+        }
+        block_sum += block_size
+    }
+    if block_sum != payload_bytes - table_bytes {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed block sizes do not cover payload data", COMPRESSED_BUFFER_HEADER_BYTES)
+    }
+}
+
+/// Decodes and validates one complete FCompressedBuffer header and structure.
+pub fn decode_compressed_buffer(bytes: [u8]) -> DecodedCompressedBuffer
+    fails { libuasset.core.error.Error } {
+    if bytes.len() < COMPRESSED_BUFFER_HEADER_BYTES {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed buffer is shorter than its 64-byte header", 0)
+    }
+    let magic = read_be_u32(bytes, MAGIC_OFFSET)
+    if magic != COMPRESSED_BUFFER_MAGIC {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed buffer magic is invalid; expected 0xB7756362", MAGIC_OFFSET)
+    }
+    let crc32 = read_be_u32(bytes, CRC_OFFSET)
+    let method = bytes[METHOD_OFFSET]
+    let compressor = bytes[COMPRESSOR_OFFSET]
+    let compression_level = bytes[LEVEL_OFFSET]
+    let block_size_exponent = bytes[BLOCK_EXPONENT_OFFSET]
+    let block_count = read_be_u32(bytes, BLOCK_COUNT_OFFSET)
+    let total_raw_size = read_be_u64(bytes, RAW_SIZE_OFFSET)
+    let total_compressed_size = read_be_u64(bytes, COMPRESSED_SIZE_OFFSET)
+    let raw_hash: [u8; 32] = [0; 32]
+    for hash_index in 0..COMPRESSED_BUFFER_RAW_HASH_BYTES {
+        raw_hash[hash_index] = bytes[RAW_HASH_OFFSET + hash_index]
+    }
+    let header = CompressedBufferHeader {
+        magic: magic,
+        crc32: crc32,
+        method: method,
+        compressor: compressor,
+        compression_level: compression_level,
+        block_size_exponent: block_size_exponent,
+        block_count: block_count,
+        total_raw_size: total_raw_size,
+        total_compressed_size: total_compressed_size,
+        raw_hash: raw_hash,
+    }
+    if !compressed_buffer_method_known(header.method) {
+        fail fcompressed_error(.UnsupportedCompression,
+            "Compressed buffer method is unsupported", METHOD_OFFSET)
+    }
+    if header.total_compressed_size < COMPRESSED_BUFFER_HEADER_BYTES ||
+        header.total_compressed_size > COMPRESSED_BUFFER_MAX_BYTES ||
+        header.total_compressed_size > bytes.len() {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed buffer TotalCompressedSize is outside the input bounds",
+            COMPRESSED_SIZE_OFFSET)
+    }
+    if header.method == COMPRESSED_METHOD_NONE {
+        if header.total_raw_size > COMPRESSED_BUFFER_MAX_BYTES - COMPRESSED_BUFFER_HEADER_BYTES ||
+            header.total_compressed_size !=
+                header.total_raw_size + COMPRESSED_BUFFER_HEADER_BYTES {
+            fail fcompressed_error(.MalformedStructure,
+                "Uncompressed FCompressedBuffer sizes do not satisfy raw + header = compressed",
+                COMPRESSED_SIZE_OFFSET)
+        }
+    }
+    validate_block_table(bytes, header)?
+    let metadata_bytes = if header.method == COMPRESSED_METHOD_NONE {
+        0u64
+    } else {
+        header.block_count.to_u64() * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+    }
+    if metadata_bytes > bytes.len() - COMPRESSED_BUFFER_HEADER_BYTES {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed method metadata exceeds the buffer bounds", COMPRESSED_BUFFER_HEADER_BYTES)
+    }
+    let crc_covered_size = (COMPRESSED_BUFFER_HEADER_BYTES - METHOD_OFFSET) + metadata_bytes
+    let computed = compute_crc32_fcompressed(
+        bytes[METHOD_OFFSET..METHOD_OFFSET + crc_covered_size], COMPRESSED_CRC_INITIAL)
+    if computed != header.crc32 {
+        fail fcompressed_error(.MalformedStructure,
+            "Compressed buffer CRC-32 does not match header", CRC_OFFSET)
+    }
+    DecodedCompressedBuffer { header: header, consumed: header.total_compressed_size }
+}
+
+/// Locates one validated block inside an FCompressedBuffer. Method None exposes
+/// one implicit block (index 0, offset 64, size TotalRawSize).
+pub fn decode_compressed_buffer_block(bytes: [u8], index: u32) -> CompressedBufferBlock
+    fails { libuasset.core.error.Error } {
+    let decoded = decode_compressed_buffer(bytes)?
+    let header = decoded.header
+    if header.method == COMPRESSED_METHOD_NONE {
+        if index != COMPRESSED_NONE_BLOCK_INDEX {
+            fail fcompressed_error(.InvalidArgument,
+                "Uncompressed buffer has one implicit block",
+                COMPRESSED_NONE_BLOCK_INDEX.to_u64())
+        }
+        return CompressedBufferBlock {
+            offset: COMPRESSED_BUFFER_HEADER_BYTES,
+            size: header.total_raw_size,
+        }
+    }
+    if index >= header.block_count {
+        fail fcompressed_error(.InvalidArgument,
+            "Compressed block index is out of range", index.to_u64())
+    }
+    let table_bytes = header.block_count.to_u64() * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+    let offset: u64 = COMPRESSED_BUFFER_HEADER_BYTES + table_bytes
+    for current_index in 0..index.to_u64() {
+        let entry_offset = COMPRESSED_BUFFER_HEADER_BYTES +
+            current_index * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+        offset += read_be_u32(bytes, entry_offset).to_u64()
+    }
+    let block_entry_offset = COMPRESSED_BUFFER_HEADER_BYTES +
+        index.to_u64() * COMPRESSED_BLOCK_TABLE_ENTRY_BYTES
+    CompressedBufferBlock {
+        offset: offset,
+        size: read_be_u32(bytes, block_entry_offset).to_u64(),
+    }
+}
+
+/// Verifies the stored Blake3 RawHash for a method None FCompressedBuffer.
+pub fn verify_compressed_buffer_raw_hash(bytes: [u8]) -> bool
+    fails { libuasset.core.error.Error } {
+    let decoded = decode_compressed_buffer(bytes)?
+    let header = decoded.header
+    if header.method != COMPRESSED_METHOD_NONE {
+        fail fcompressed_error(.UnsupportedOperation,
+            "RawHash verification supports method None only", METHOD_OFFSET)
+    }
+    let raw_end = COMPRESSED_BUFFER_HEADER_BYTES + header.total_raw_size
+    let digest = blake3_32(bytes[COMPRESSED_BUFFER_HEADER_BYTES..raw_end])
+    for hash_index in 0..COMPRESSED_BUFFER_RAW_HASH_BYTES {
+        if digest[hash_index] != header.raw_hash[hash_index] {
+            return false
+        }
+    }
+    true
+}
+
+/// Encodes one uncompressed method None FCompressedBuffer (big-endian header,
+/// Blake3 RawHash, CRC-32 over bytes 8..64, then raw bytes appended).
+pub fn encode_compressed_buffer_none(raw: [u8], compressor: u8, compression_level: u8,
+    block_size_exponent: u8) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let raw_size = raw.len()
+    if raw_size > COMPRESSED_BUFFER_MAX_BYTES - COMPRESSED_BUFFER_HEADER_BYTES {
+        fail fcompressed_error(.UnsupportedOperation,
+            "Uncompressed FCompressedBuffer total size exceeds the format bound",
+            COMPRESSED_SIZE_OFFSET)
+    }
+    let total = raw_size + COMPRESSED_BUFFER_HEADER_BYTES
+    let hash = blake3_32(raw)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    writer.write_u32(COMPRESSED_BUFFER_MAGIC)
+    writer.write_u32(COMPRESSED_CRC_PLACEHOLDER)
+    writer.write_u8(COMPRESSED_METHOD_NONE)
+    writer.write_u8(compressor)
+    writer.write_u8(compression_level)
+    writer.write_u8(block_size_exponent)
+    writer.write_u32(COMPRESSED_NONE_BLOCK_COUNT)
+    writer.write_u64(raw_size)
+    writer.write_u64(total)
+    writer.write_bytes(hash)
+    let crc = compute_crc32_fcompressed(
+        writer.view()[METHOD_OFFSET..COMPRESSED_BUFFER_HEADER_BYTES], COMPRESSED_CRC_INITIAL)
+    writer.patch_u32(CRC_OFFSET, crc)?
+    writer.write_bytes(raw)
+    writer.take_bytes().into_vec()
+}
+
+/// Returns true when compression flags contain only documented bits.
+pub fn compression_flags_valid(flags: u32) -> bool {
+    (flags & ~COMPRESSION_FLAG_VALID_MASK) == 0u32
+}
+
+/// Maps deprecated low-nibble compression flags to a format (None otherwise).
+pub fn compression_format_from_deprecated_flags(flags: u32) -> CompressionFormat {
+    if (flags & COMPRESSION_FLAG_ZLIB_DEPRECATED) != 0u32 {
+        return .Zlib
+    }
+    if (flags & COMPRESSION_FLAG_GZIP_DEPRECATED) != 0u32 {
+        return .Gzip
+    }
+    if (flags & COMPRESSION_FLAG_CUSTOM_DEPRECATED) != 0u32 {
+        return .Oodle
+    }
+    .None
+}
+
+/// Selects Zlib/LZ4HC level bias from ECompressionFlags.
+pub fn compression_level_bias(flags: u32) -> CompressionLevelBias {
+    if (flags & COMPRESSION_FLAG_BIAS_SPEED) != 0u32 {
+        return .Fastest
+    }
+    if (flags & COMPRESSION_FLAG_BIAS_MEMORY) != 0u32 {
+        return .Best
+    }
+    .DefaultLevel
+}
+
+/// Selects the Oodle compressor/usage pair from ECompressionFlags.
+pub fn oodle_compression_selection(flags: u32) -> (OodleCompressor, OodleUsage) {
+    if (flags & COMPRESSION_FLAG_FOR_PACKAGING) != 0u32 {
+        return (.Kraken, .Optimal2)
+    }
+    if (flags & COMPRESSION_FLAG_BIAS_SPEED) != 0u32 {
+        return (.Mermaid, .HyperFast2)
+    }
+    if (flags & COMPRESSION_FLAG_BIAS_MEMORY) != 0u32 {
+        return (.Kraken, .Normal)
+    }
+    (.Kraken, .Fast)
+}
+
+priv fn ascii_equal_ignore_case(actual: str, expected_lower: str) -> bool {
+    if actual.len() != expected_lower.len() {
+        return false
+    }
+    for byte_index in 0..actual.len() {
+        let actual_byte = actual.byte(byte_index)
+        let lowered = if actual_byte >= ASCII_UPPER_A && actual_byte <= ASCII_UPPER_Z {
+            actual_byte + ASCII_LOWER_OFFSET
+        } else {
+            actual_byte
+        }
+        if lowered != expected_lower.byte(byte_index) {
+            return false
+        }
+    }
+    true
+}
+
+/// Maps a v2 compressor name index and optional custom string to a format.
+pub fn compression_format_from_v2_name(index: u8, custom_name: str) -> CompressionFormat {
+    match index {
+        LEGACY_V2_NAME_CUSTOM => {
+            if ascii_equal_ignore_case(custom_name, "zlib") {
+                .Zlib
+            } else if ascii_equal_ignore_case(custom_name, "gzip") {
+                .Gzip
+            } else if ascii_equal_ignore_case(custom_name, "oodle") {
+                .Oodle
+            } else if ascii_equal_ignore_case(custom_name, "lz4") ||
+                ascii_equal_ignore_case(custom_name, "lz4hc") {
+                .Lz4
+            } else if ascii_equal_ignore_case(custom_name, "none") ||
+                custom_name.len() == 0 {
+                .None
+            } else {
+                .Custom
+            }
+        }
+        LEGACY_V2_NAME_NONE => .None
+        LEGACY_V2_NAME_OODLE => .Oodle
+        LEGACY_V2_NAME_ZLIB => .Zlib
+        LEGACY_V2_NAME_GZIP => .Gzip
+        LEGACY_V2_NAME_LZ4 => .Lz4
+        _ => .None
+    }
+}
+
+/// Encoded compressor name index for a built-in format.
+pub fn compression_v2_name_index(format: CompressionFormat) -> u8 {
+    match format {
+        .None => LEGACY_V2_NAME_NONE
+        .Oodle => LEGACY_V2_NAME_OODLE
+        .Zlib => LEGACY_V2_NAME_ZLIB
+        .Gzip => LEGACY_V2_NAME_GZIP
+        .Lz4 => LEGACY_V2_NAME_LZ4
+        .Custom => LEGACY_V2_NAME_CUSTOM
+    }
+}
+
+priv fn compression_format_is_valid(format: CompressionFormat) -> bool {
+    format == .Zlib || format == .Gzip || format == .Oodle || format == .Lz4
+}
+
+/// Expected uncompressed size of a legacy compressed stream.
+@derive(Copy, Eq, Show)
+pub enum LegacyExpectedSize {
+    Unchecked
+    Exact(i64)
+    PartialAtMost(i64)
+}
+
+/// Decodes and structurally validates a complete legacy SerializeCompressed
+/// v1/v2 chunk stream. No decompression is performed. Any non-Zlib compressor is
+/// rejected as unsupported unless structural_only is set.
+pub fn decode_legacy_compressed_stream(data: [u8], expected: LegacyExpectedSize,
+    structural_only: bool) -> LegacyCompressedStreamInfo fails { libuasset.core.error.Error } {
+    let require_zlib = !structural_only
+    if data.len() < LEGACY_HEADER_MINIMUM_BYTES {
+        fail legacy_error(.MalformedStructure,
+            "Truncated legacy compressed bulk header", data.len())
+    }
+    let raw_little_tag = read_le_u64(data, 0)
+    let legacy_v1_swapped = byteswap64(LEGACY_PACKAGE_FILE_TAG)
+    let legacy_v2_swapped = byteswap64(LEGACY_ARCHIVE_V2_HEADER_TAG)
+    let is_v2 = if raw_little_tag == LEGACY_ARCHIVE_V2_HEADER_TAG ||
+        raw_little_tag == legacy_v2_swapped {
+        true
+    } else if raw_little_tag == LEGACY_PACKAGE_FILE_TAG ||
+        raw_little_tag == legacy_v1_swapped {
+        false
+    } else {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed bulk header tag is not recognized", 0)
+    }
+    let field_swapped = raw_little_tag == legacy_v2_swapped ||
+        raw_little_tag == legacy_v1_swapped
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    reader.set_byte_swapped(field_swapped)
+    let _tag = reader.read_u64()?
+    let raw_chunk_size = reader.read_i64()?
+    let info = LegacyCompressedStreamInfo {
+        format: if is_v2 { .V2 } else { .V1 },
+        field_swapped: field_swapped,
+    }
+    let chunk_size = if !is_v2 &&
+        raw_chunk_size == LEGACY_PACKAGE_FILE_TAG.to_i64() {
+        LEGACY_DEFAULT_CHUNK_SIZE
+    } else {
+        raw_chunk_size
+    }
+    if chunk_size <= 0 || chunk_size >= LEGACY_MAX_CHUNK_SIZE_EXCLUSIVE {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed bulk chunk size is invalid", 8)
+    }
+    info.chunk_size = chunk_size
+    if is_v2 {
+        let index = reader.read_u8()?
+        info.compressor_index = index
+        if index == LEGACY_V2_NAME_CUSTOM {
+            let custom_name = reader.read_fstring()?
+            if custom_name.len() > LEGACY_COMPRESSOR_NAME_MAX_BYTES {
+                fail legacy_error(.MalformedStructure,
+                    "Legacy compressed compressor custom name exceeds the limit", reader.position())
+            }
+            info.has_custom_compressor_name = true
+            info.custom_compressor_name = custom_name
+        }
+        info.compression_format = compression_format_from_v2_name(
+            index, info.custom_compressor_name)
+    } else {
+        info.compressor_index = LEGACY_COMPRESSOR_INDEX_V1
+        info.compression_format = .Zlib
+    }
+    info.compression_format_valid = compression_format_is_valid(info.compression_format)
+    if require_zlib && info.compression_format != .Zlib {
+        fail legacy_error(.UnsupportedCompression,
+            "Legacy compressed bulk stream is not Zlib-compressed", reader.position())
+    }
+    if !info.compression_format_valid {
+        fail legacy_error(.UnsupportedCompression,
+            "Legacy compressed bulk compressor format is not valid", reader.position())
+    }
+    let summary_compressed = reader.read_i64()?
+    let summary_uncompressed = reader.read_i64()?
+    if summary_compressed < 0 || summary_compressed > LEGACY_MAX_SUMMARY_SIZE ||
+        summary_uncompressed < 0 || summary_uncompressed > LEGACY_MAX_SUMMARY_SIZE {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed bulk summary size is invalid", reader.position())
+    }
+    match expected {
+        .Unchecked => {}
+        .Exact(expected_size) => {
+            if expected_size >= 0 && summary_uncompressed != expected_size {
+                fail legacy_error(.MalformedStructure,
+                    "Legacy compressed summary disagrees with requested read length",
+                    reader.position())
+            }
+        }
+        .PartialAtMost(expected_size) => {
+            if expected_size >= 0 && summary_uncompressed > expected_size {
+                fail legacy_error(.MalformedStructure,
+                    "Legacy compressed summary exceeds requested partial output",
+                    reader.position())
+            }
+        }
+    }
+    info.summary_compressed_size = summary_compressed
+    info.summary_uncompressed_size = summary_uncompressed
+    let chunk_count = (summary_uncompressed / chunk_size).to_u64()
+    let remainder_nonzero = summary_uncompressed % chunk_size != 0
+    let count = if remainder_nonzero { chunk_count + 1 } else { chunk_count }
+    if count > reader.remaining() / LEGACY_CHUNK_INFO_BYTES {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed chunk table exceeds available bytes", reader.position())
+    }
+    let sum_compressed: i64 = 0
+    let sum_uncompressed: i64 = 0
+    for _chunk_ordinal in 0..count {
+        let chunk_compressed = reader.read_i64()?
+        let chunk_uncompressed = reader.read_i64()?
+        if chunk_compressed < 0 || chunk_compressed > LEGACY_MAX_SUMMARY_SIZE ||
+            chunk_uncompressed < 0 || chunk_uncompressed > LEGACY_MAX_SUMMARY_SIZE {
+            fail legacy_error(.MalformedStructure,
+                "Legacy compressed chunk size is invalid", reader.position())
+        }
+        if sum_compressed > LEGACY_MAX_SUMMARY_SIZE - chunk_compressed ||
+            sum_uncompressed > LEGACY_MAX_SUMMARY_SIZE - chunk_uncompressed {
+            fail legacy_error(.MalformedStructure,
+                "Legacy compressed chunk size sum overflows", reader.position())
+        }
+        sum_compressed += chunk_compressed
+        sum_uncompressed += chunk_uncompressed
+        info.chunks.push(LegacyCompressedChunkInfo {
+            compressed_size: chunk_compressed,
+            uncompressed_size: chunk_uncompressed,
+            payload_offset: 0,
+        })
+    }
+    if sum_compressed != summary_compressed || sum_uncompressed != summary_uncompressed {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed chunk table sums disagree with summary", reader.position())
+    }
+    let payload_start = reader.position()
+    if summary_compressed.to_u64() != reader.remaining() {
+        fail legacy_error(.MalformedStructure,
+            "Legacy compressed chunk payloads disagree with summary or have trailing bytes",
+            payload_start)
+    }
+    let payload_cursor = payload_start
+    for chunk in mut info.chunks {
+        chunk.payload_offset = payload_cursor
+        payload_cursor += chunk.compressed_size.to_u64()
+    }
+    info.consumed = data.len()
+    info
+}
+
+/// Decodes legacy SerializeCompressed framing metadata without a codec check.
+pub fn decode_legacy_compressed_framing(data: [u8]) -> LegacyCompressedFraming
+    fails { libuasset.core.error.Error } {
+    let stream = decode_legacy_compressed_stream(data, .Unchecked, true)?
+    LegacyCompressedFraming {
+        format: stream.format,
+        chunk_size: stream.chunk_size,
+        has_compressor_name: stream.format == .V2,
+        compressor_name: libuasset.format.binary.NameRef {
+            index: stream.compressor_index.to_u32(),
+            number: 0,
+        },
+        summary_compressed_size: stream.summary_compressed_size,
+        summary_uncompressed_size: stream.summary_uncompressed_size,
+        consumed: stream.consumed,
+    }
+}
+
+/// Frames pre-compressed Zlib chunks into a structurally valid legacy stream.
+/// Only Zlib is emitted (v2 index 3, v1 implicit); chunk uncompressed sizes must
+/// exactly cover ceil(total/chunk_size) chunks.
+pub fn encode_legacy_compressed_stream(desc: LegacyCompressedEncodeDesc) -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    if desc.chunk_size <= 0 || desc.chunk_size >= LEGACY_MAX_CHUNK_SIZE_EXCLUSIVE {
+        fail legacy_error(.InvalidArgument,
+            "Legacy compressed chunk size is out of range", 0)
+    }
+    if desc.chunks.len() > LEGACY_CHUNK_COUNT_MAX {
+        fail legacy_error(.InvalidArgument,
+            "Legacy compressed chunk count is too large", 0)
+    }
+    if desc.chunks.len() == 0 {
+        fail legacy_error(.InvalidArgument,
+            "Legacy compressed stream requires at least one chunk", 0)
+    }
+    let total_uncompressed: i64 = 0
+    let total_compressed: i64 = 0
+    let chunk_count = desc.chunks.len()
+    let seen_chunks: u64 = 0
+    for chunk in desc.chunks {
+        if chunk.uncompressed_size <= 0 || chunk.uncompressed_size > desc.chunk_size {
+            fail legacy_error(.InvalidArgument,
+                "Legacy compressed chunk uncompressed size exceeds chunk size", seen_chunks)
+        }
+        if seen_chunks + 1 < chunk_count && chunk.uncompressed_size != desc.chunk_size {
+            fail legacy_error(.InvalidArgument,
+                "Legacy compressed non-final chunk must equal chunk size", seen_chunks)
+        }
+        if chunk.compressed.len() > LEGACY_MAX_SUMMARY_SIZE.to_u64() {
+            fail legacy_error(.InvalidArgument,
+                "Legacy compressed chunk payload is too large", seen_chunks)
+        }
+        let compressed_size = chunk.compressed.len().to_i64()
+        if total_uncompressed > LEGACY_MAX_SUMMARY_SIZE - chunk.uncompressed_size ||
+            total_compressed > LEGACY_MAX_SUMMARY_SIZE - compressed_size {
+            fail legacy_error(.InvalidArgument,
+                "Legacy compressed stream sizes overflow", seen_chunks)
+        }
+        total_uncompressed += chunk.uncompressed_size
+        total_compressed += compressed_size
+        seen_chunks += 1
+    }
+    let expected_chunks = (total_uncompressed / desc.chunk_size).to_u64()
+    let expected_count = if total_uncompressed % desc.chunk_size != 0 {
+        expected_chunks + 1
+    } else {
+        expected_chunks
+    }
+    if expected_count != chunk_count {
+        fail legacy_error(.InvalidArgument,
+            "Legacy compressed chunk list does not match ceil(total/chunk_size)", 0)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(desc.swapped)
+    if desc.format == .V2 {
+        writer.write_u64(LEGACY_ARCHIVE_V2_HEADER_TAG)
+        writer.write_i64(desc.chunk_size)
+        writer.write_u8(compression_v2_name_index(.Zlib))
+    } else {
+        writer.write_u64(LEGACY_PACKAGE_FILE_TAG)
+        writer.write_i64(desc.chunk_size)
+    }
+    writer.write_i64(total_compressed)
+    writer.write_i64(total_uncompressed)
+    for chunk in desc.chunks {
+        writer.write_i64(chunk.compressed.len().to_i64())
+        writer.write_i64(chunk.uncompressed_size)
+    }
+    for chunk in desc.chunks {
+        writer.write_bytes(chunk.compressed.view_of())
+    }
+    writer.take_bytes().into_vec()
+}

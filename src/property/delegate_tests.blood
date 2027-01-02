@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.delegate
+
+const UE4_CURRENT_TEST: i32 = 522
+const NAME_PREFIX_BYTES: u64 = 16
+const TEST_EXPORT_COUNT: i64 = 3
+const TEST_IMPORT_COUNT: i64 = 2
+const NONE_INDEX: u32 = 0
+const ON_CLICK_INDEX: u32 = 1
+const SUFFIX_FUNCTION_INDEX: u32 = 2
+const BAD_INDEX: u32 = 99
+const ZERO_NAME_NUMBER: u32 = 0
+const BOUND_OBJECT_INDEX: i32 = 1
+const BAD_OBJECT_INDEX: i32 = 99
+const FORTNITE_PRE_PAYLOAD_TEST: i32 = 200
+const FORTNITE_MARKER_TEST: i32 = 262
+const FORTNITE_COMPACT_TEST: i32 = 263
+const NO_FORTNITE_VERSION: i32 = -1
+const TEST_BOOL_FALSE: u32 = 0
+const TEST_BOOL_TRUE: u32 = 1
+const TEST_BOOL_INVALID: u32 = 2
+const MULTICAST_COUNT_ONE: i32 = 1
+const MULTICAST_COUNT_TWO: i32 = 2
+const TRUNCATED_MULTICAST_COUNT: i32 = 2
+const TRAILING_BYTE: u8 = 0x5A
+const PAYLOAD_FIRST_BYTE: u8 = 0xDE
+const PAYLOAD_SECOND_BYTE: u8 = 0xAD
+const PAYLOAD_THIRD_BYTE: u8 = 0xBE
+const PAYLOAD_FOURTH_BYTE: u8 = 0xEF
+const UNBOUND_RECORD_BYTES: u64 = 12
+const V262_UNBOUND_RECORD_BYTES: u64 = 16
+const V262_PAYLOAD_RECORD_BYTES: u64 = 20
+const COMPACT_PAYLOAD_RECORD_BYTES: u64 = 16
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn make_names() -> libuasset.package.tables.NameTable
+    fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("OnClick"))
+    entries.push(name_entry("OnClick[bHasPayload]"))
+    let writer = libuasset.format.binary.Writer.new()
+    for _prefix in 0..NAME_PREFIX_BYTES {
+        writer.write_u8(0)
+    }
+    libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT_TEST)?
+    let bytes = writer.take_bytes()
+    let size = bytes.len()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+    libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+        NAME_PREFIX_BYTES, UE4_CURRENT_TEST, size)?
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: ZERO_NAME_NUMBER }
+}
+
+priv fn make_versions(fortnite: i32) -> libuasset.core.versioning.VersionView {
+    let custom = libuasset.core.versioning.CustomVersionContainer.new()
+    if fortnite >= 0 {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY, fortnite))
+    }
+    let file = libuasset.core.versioning.PackageFileVersion { ue4: UE4_CURRENT_TEST, ue5: 0 }
+    libuasset.core.versioning.VersionView.new(file, custom)
+}
+
+priv fn payload_bytes() -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    bytes.push(PAYLOAD_FIRST_BYTE)
+    bytes.push(PAYLOAD_SECOND_BYTE)
+    bytes.push(PAYLOAD_THIRD_BYTE)
+    bytes.push(PAYLOAD_FOURTH_BYTE)
+    bytes
+}
+
+priv fn limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+priv fn expect_code<T>(result: Result<T, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+test "unbound delegate decodes and encodes without payload" {
+    let names = make_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    writer.write_fname(name_ref(NONE_INDEX))
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == UNBOUND_RECORD_BYTES
+
+    let versions_263 = make_versions(FORTNITE_COMPACT_TEST)
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions_263,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert decoded.is_unbound
+    assert decoded.is_compactable
+    assert !decoded.has_function_name
+    assert !decoded.payload_present
+    assert decoded.payload_form == .None
+    assert decoded.wire_size == UNBOUND_RECORD_BYTES
+
+    let spec = DelegateSpec {}
+    let encoded = encode_delegate_record(spec, names, versions_263, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT)?
+    assert encoded.len() == bytes.len()
+    for position in 0..bytes.len() {
+        assert encoded[position] == bytes[position]
+    }
+}
+
+test "v262 unbound delegate carries a false payload marker" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_MARKER_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    writer.write_fname(name_ref(NONE_INDEX))
+    writer.write_u32(TEST_BOOL_FALSE)
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == V262_UNBOUND_RECORD_BYTES
+
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert decoded.is_unbound
+    assert decoded.has_payload_marker
+    assert !decoded.payload_marker
+    assert !decoded.payload_present
+    assert decoded.payload_form == .V262Marker
+    assert decoded.payload_bytes.is_empty()
+
+    let spec = DelegateSpec {}
+    let encoded = encode_delegate_record(spec, names, versions, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT)?
+    assert encoded.len() == bytes.len()
+}
+
+test "bound delegate without payload validates object and function" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_COMPACT_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    let bytes = writer.take_bytes().into_vec()
+
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert !decoded.is_unbound
+    assert !decoded.is_compactable
+    assert decoded.has_function_name
+    assert decoded.classification.valid
+    assert decoded.classification.kind == .Export
+    assert decoded.classification.resolved_index == 0
+    assert decoded.payload_form == .None
+
+    let spec = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(ON_CLICK_INDEX),
+    }
+    let encoded = encode_delegate_record(spec, names, versions, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT)?
+    assert encoded.len() == bytes.len()
+}
+
+test "v262 marker true exposes opaque payload bytes and round-trips" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_MARKER_TEST)
+    let opaque = payload_bytes()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    writer.write_u32(TEST_BOOL_TRUE)
+    writer.write_bytes(opaque.view_of())
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == V262_PAYLOAD_RECORD_BYTES
+
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert decoded.has_payload_marker
+    assert decoded.payload_marker
+    assert decoded.payload_present
+    assert decoded.payload_form == .V262Marker
+    assert decoded.payload_bytes.len() == opaque.len()
+    for position in 0..opaque.len() {
+        assert decoded.payload_bytes[position] == opaque[position]
+    }
+    assert decoded.wire_size == bytes.len()
+
+    let spec = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(ON_CLICK_INDEX),
+        payload_present: true,
+        payload_bytes: opaque,
+    }
+    let encoded = encode_delegate_record(spec, names, versions, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT)?
+    assert encoded.len() == bytes.len()
+    for position in 0..bytes.len() {
+        assert encoded[position] == bytes[position]
+    }
+}
+
+test "invalid v262 bool32 marker is rejected" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_MARKER_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    writer.write_u32(TEST_BOOL_INVALID)
+    let bytes = writer.take_bytes().into_vec()
+    let result: Result<DecodedDelegate, libuasset.core.error.Error> = try {
+        Result.Ok(decode_delegate_record(bytes.view_of(), names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(result, .MalformedProperty)
+}
+
+test "v263 compact suffix exposes opaque payload bytes and round-trips" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_COMPACT_TEST)
+    let opaque = payload_bytes()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(SUFFIX_FUNCTION_INDEX))
+    writer.write_bytes(opaque.view_of())
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == COMPACT_PAYLOAD_RECORD_BYTES
+
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert decoded.compact_payload_suffix
+    assert !decoded.has_payload_marker
+    assert decoded.payload_present
+    assert decoded.payload_form == .V263CompactSuffix
+    assert decoded.payload_bytes.len() == opaque.len()
+    assert decoded.wire_size == bytes.len()
+
+    let spec = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(SUFFIX_FUNCTION_INDEX),
+        payload_present: true,
+        payload_bytes: opaque,
+    }
+    let encoded = encode_delegate_record(spec, names, versions, TEST_EXPORT_COUNT,
+        TEST_IMPORT_COUNT)?
+    assert encoded.len() == bytes.len()
+    for position in 0..bytes.len() {
+        assert encoded[position] == bytes[position]
+    }
+
+    let wrong_plain = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(ON_CLICK_INDEX),
+        payload_present: true,
+        payload_bytes: payload_bytes(),
+    }
+    let plain_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+        Result.Ok(encode_delegate_record(wrong_plain, names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(plain_result, .InvalidArgument)
+
+    let wrong_suffix = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(SUFFIX_FUNCTION_INDEX),
+    }
+    let suffix_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+        Result.Ok(encode_delegate_record(wrong_suffix, names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(suffix_result, .InvalidArgument)
+}
+
+test "pre-v262 delegate rejects payload encoding and decodes header only" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_PRE_PAYLOAD_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    let bytes = writer.take_bytes().into_vec()
+    let decoded = decode_delegate_record(bytes.view_of(), names, versions,
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert decoded.payload_form == .None
+    assert !decoded.payload_present
+
+    let spec = DelegateSpec {
+        object_index: BOUND_OBJECT_INDEX,
+        function: name_ref(ON_CLICK_INDEX),
+        payload_present: true,
+        payload_bytes: payload_bytes(),
+    }
+    let result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+        Result.Ok(encode_delegate_record(spec, names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(result, .UnsupportedVersion)
+}
+
+test "invalid object index, function index and trailing bytes are rejected" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_COMPACT_TEST)
+    let bad_object = libuasset.format.binary.Writer.new()
+    bad_object.write_i32(BAD_OBJECT_INDEX)
+    bad_object.write_fname(name_ref(ON_CLICK_INDEX))
+    let bad_object_bytes = bad_object.take_bytes().into_vec()
+    let bad_object_result: Result<DecodedDelegate, libuasset.core.error.Error> = try {
+        Result.Ok(decode_delegate_record(bad_object_bytes.view_of(), names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(bad_object_result, .MalformedProperty)
+
+    let bad_function = libuasset.format.binary.Writer.new()
+    bad_function.write_i32(BOUND_OBJECT_INDEX)
+    bad_function.write_fname(name_ref(BAD_INDEX))
+    let bad_function_bytes = bad_function.take_bytes().into_vec()
+    let bad_function_result: Result<DecodedDelegate, libuasset.core.error.Error> = try {
+        Result.Ok(decode_delegate_record(bad_function_bytes.view_of(), names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(bad_function_result, .MalformedProperty)
+
+    let trailing = libuasset.format.binary.Writer.new()
+    trailing.write_i32(BOUND_OBJECT_INDEX)
+    trailing.write_fname(name_ref(ON_CLICK_INDEX))
+    trailing.write_u8(TRAILING_BYTE)
+    let trailing_bytes = trailing.take_bytes().into_vec()
+    let trailing_result: Result<DecodedDelegate, libuasset.core.error.Error> = try {
+        Result.Ok(decode_delegate_record(trailing_bytes.view_of(), names, versions,
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(trailing_result, .MalformedProperty)
+}
+
+test "multicast count, compaction and truncation" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_COMPACT_TEST)
+    let empty = libuasset.format.binary.Writer.new()
+    empty.write_i32(0)
+    let empty_bytes = empty.take_bytes().into_vec()
+    let empty_entries = decode_multicast_delegate(empty_bytes.view_of(), names, versions,
+        limits(), TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert empty_entries.is_empty()
+
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(MULTICAST_COUNT_TWO)
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    writer.write_i32(0)
+    writer.write_fname(name_ref(NONE_INDEX))
+    let bytes = writer.take_bytes().into_vec()
+
+    let all = decode_multicast_delegate(bytes.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert all.len() == MULTICAST_COUNT_TWO.to_u64()
+    assert all[0].object_index == BOUND_OBJECT_INDEX
+    assert !all[0].is_compactable
+    assert all[1].is_unbound
+
+    let compacted = decode_multicast_delegate(bytes.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, true)?
+    assert compacted.len() == MULTICAST_COUNT_ONE.to_u64()
+    assert compacted[0].object_index == BOUND_OBJECT_INDEX
+
+    let spec_a = DelegateSpec { object_index: BOUND_OBJECT_INDEX, function: name_ref(ON_CLICK_INDEX) }
+    let spec_b = DelegateSpec {}
+    let specs: Vec<DelegateSpec> = []
+    specs.push(spec_a)
+    specs.push(spec_b)
+    let encoded = encode_multicast_delegate(specs.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT)?
+    assert encoded.len() == 4 + UNBOUND_RECORD_BYTES
+
+    let negative = libuasset.format.binary.Writer.new()
+    negative.write_i32(-MULTICAST_COUNT_ONE)
+    let negative_bytes = negative.take_bytes().into_vec()
+    let negative_result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(negative_bytes.view_of(), names, versions, limits(),
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(negative_result, .MalformedProperty)
+
+    let huge = libuasset.format.binary.Writer.new()
+    huge.write_i32(TRUNCATED_MULTICAST_COUNT)
+    huge.write_i32(BOUND_OBJECT_INDEX)
+    huge.write_fname(name_ref(ON_CLICK_INDEX))
+    let huge_bytes = huge.take_bytes().into_vec()
+    let huge_result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(huge_bytes.view_of(), names, versions, limits(),
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(huge_result, .MalformedProperty)
+
+    let truncated = libuasset.format.binary.Writer.new()
+    truncated.write_i32(MULTICAST_COUNT_ONE)
+    truncated.write_i32(BOUND_OBJECT_INDEX)
+    let truncated_bytes = truncated.take_bytes().into_vec()
+    let truncated_result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(truncated_bytes.view_of(), names, versions, limits(),
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(truncated_result, .MalformedProperty)
+}
+
+test "v262 multicast uses the 16-byte minimum record bound" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_MARKER_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(MULTICAST_COUNT_ONE)
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(ON_CLICK_INDEX))
+    writer.write_u32(TEST_BOOL_FALSE)
+    let bytes = writer.take_bytes().into_vec()
+    let entries = decode_multicast_delegate(bytes.view_of(), names, versions, limits(),
+        TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?
+    assert entries.len() == MULTICAST_COUNT_ONE.to_u64()
+    assert entries[0].has_payload_marker
+    assert !entries[0].payload_marker
+    assert entries[0].wire_size == V262_UNBOUND_RECORD_BYTES
+
+    let short_writer = libuasset.format.binary.Writer.new()
+    short_writer.write_i32(MULTICAST_COUNT_ONE)
+    short_writer.write_i32(BOUND_OBJECT_INDEX)
+    short_writer.write_fname(name_ref(ON_CLICK_INDEX))
+    let short_bytes = short_writer.take_bytes().into_vec()
+    let short_result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(short_bytes.view_of(), names, versions, limits(),
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(short_result, .MalformedProperty)
+
+    let payload_writer = libuasset.format.binary.Writer.new()
+    payload_writer.write_i32(MULTICAST_COUNT_ONE)
+    payload_writer.write_i32(BOUND_OBJECT_INDEX)
+    payload_writer.write_fname(name_ref(ON_CLICK_INDEX))
+    payload_writer.write_u32(TEST_BOOL_TRUE)
+    payload_writer.write_bytes(payload_bytes().view_of())
+    let payload_multicast = payload_writer.take_bytes().into_vec()
+    let payload_result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(payload_multicast.view_of(), names, versions,
+            limits(), TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(payload_result, .UnsupportedOperation)
+}
+
+test "v263 compact payload suffix in multicast is unsupported" {
+    let names = make_names()?
+    let versions = make_versions(FORTNITE_COMPACT_TEST)
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(MULTICAST_COUNT_ONE)
+    writer.write_i32(BOUND_OBJECT_INDEX)
+    writer.write_fname(name_ref(SUFFIX_FUNCTION_INDEX))
+    writer.write_bytes(payload_bytes().view_of())
+    let bytes = writer.take_bytes().into_vec()
+    let result: Result<Vec<DecodedDelegate>, libuasset.core.error.Error> = try {
+        Result.Ok(decode_multicast_delegate(bytes.view_of(), names, versions, limits(),
+            TEST_EXPORT_COUNT, TEST_IMPORT_COUNT, false)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_code(result, .UnsupportedOperation)
+}

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Known-answer vectors from the official Google CityHash v1.1 test suite
+// (city-test.cc, MIT, pinned commit
+// f5dc54147fcce12cefd16548c8e760d68ac04226): deterministic pseudorandom data
+// at offset i*i, length i. The 16-byte case distinguishes v1.1 from v1.0.3.
+
+namespace cityhash
+
+const SEED0: u64 = 1234567
+const SEED1: u64 = 0xc3a5c85c97cb3127
+const GENERATOR_A_START: u64 = 9
+const GENERATOR_B_START: u64 = 777
+const GENERATOR_K0: u64 = 0xc3a5c85c97cb3127
+const GENERATOR_SHIFT_A: u32 = 41
+const GENERATOR_SHIFT_B: u32 = 41
+const GENERATOR_SHIFT_OUT: u32 = 37
+const BYTE_MASK: u64 = 0xff
+
+const VECTOR_0_LEN: u64 = 0
+const VECTOR_0_OFFSET: u64 = VECTOR_0_LEN * VECTOR_0_LEN
+const VECTOR_0_HASH: u64 = 0x9ae16a3b2f90404f
+const VECTOR_0_SEEDED: u64 = 0x75106db890237a4a
+const VECTOR_0_SEEDS: u64 = 0x3feac5f636039766
+
+const VECTOR_1_LEN: u64 = 1
+const VECTOR_1_OFFSET: u64 = VECTOR_1_LEN * VECTOR_1_LEN
+const VECTOR_1_HASH: u64 = 0x541150e87f415e96
+const VECTOR_1_SEEDED: u64 = 0x1aef0d24b3148a1a
+const VECTOR_1_SEEDS: u64 = 0xbacc300e1e82345a
+
+const VECTOR_2_LEN: u64 = 2
+const VECTOR_2_OFFSET: u64 = VECTOR_2_LEN * VECTOR_2_LEN
+const VECTOR_2_HASH: u64 = 0x0f3786a4b25827c1
+const VECTOR_2_SEEDED: u64 = 0x34ee1a2bf767bd1c
+const VECTOR_2_SEEDS: u64 = 0x2f15ca2ebfb631f2
+
+const VECTOR_16_LEN: u64 = 16
+const VECTOR_16_OFFSET: u64 = VECTOR_16_LEN * VECTOR_16_LEN
+const VECTOR_16_HASH: u64 = 0x03ead5f21d344056
+const VECTOR_16_SEEDED: u64 = 0xfb6420393cfb05c3
+const VECTOR_16_SEEDS: u64 = 0x407932394cbbd303
+
+const VECTOR_17_LEN: u64 = 17
+const VECTOR_17_OFFSET: u64 = VECTOR_17_LEN * VECTOR_17_LEN
+const VECTOR_17_HASH: u64 = 0x6abbfde37ee03b5b
+const VECTOR_17_SEEDED: u64 = 0x83febf188d2cc113
+const VECTOR_17_SEEDS: u64 = 0xcda7b62d94d5b8ee
+
+const VECTOR_32_LEN: u64 = 32
+const VECTOR_32_OFFSET: u64 = VECTOR_32_LEN * VECTOR_32_LEN
+const VECTOR_32_HASH: u64 = 0x782fa1b08b475e7
+const VECTOR_32_SEEDED: u64 = 0xfb7138951c61b23b
+const VECTOR_32_SEEDS: u64 = 0x9829105e234fb11e
+
+const VECTOR_33_LEN: u64 = 33
+const VECTOR_33_OFFSET: u64 = VECTOR_33_LEN * VECTOR_33_LEN
+const VECTOR_33_HASH: u64 = 0xc5dc19b876d37a80
+const VECTOR_33_SEEDED: u64 = 0x15ffcff666cfd710
+const VECTOR_33_SEEDS: u64 = 0xe8c30c72003103e2
+
+const VECTOR_64_LEN: u64 = 64
+const VECTOR_64_OFFSET: u64 = VECTOR_64_LEN * VECTOR_64_LEN
+const VECTOR_64_HASH: u64 = 0xe88419922b87176f
+const VECTOR_64_SEEDED: u64 = 0xbcf32f41a7ddbf6f
+const VECTOR_64_SEEDS: u64 = 0xd6ebefd8085c1a0f
+
+const VECTOR_65_LEN: u64 = 65
+const VECTOR_65_OFFSET: u64 = VECTOR_65_LEN * VECTOR_65_LEN
+const VECTOR_65_HASH: u64 = 0x105191e0ec8f7f60
+const VECTOR_65_SEEDED: u64 = 0x5918dbfcca971e79
+const VECTOR_65_SEEDS: u64 = 0x6b285c8a944767b9
+
+const VECTOR_200_LEN: u64 = 200
+const VECTOR_200_OFFSET: u64 = VECTOR_200_LEN * VECTOR_200_LEN
+const VECTOR_200_HASH: u64 = 0x07fc98006e25cac9
+const VECTOR_200_SEEDED: u64 = 0x77fee0484cda86a7
+const VECTOR_200_SEEDS: u64 = 0x376ec3d447060456
+
+const DATA_SIZE: u64 = VECTOR_200_OFFSET + VECTOR_200_LEN
+
+const SEQUENTIAL_33_HASH: u64 = 0x46e1378cbc22daba
+
+const WORLD_PARTITION_EMPTY_HASH: u64 = 0x9ae16a3b2f90404f
+const WORLD_PARTITION_ACTOR_TEXT: str = "Actor"
+const WORLD_PARTITION_ACTOR_SEEDS_HASH: u64 = 0xebdf6640bbcc264d
+const WORLD_PARTITION_ACTOR_SEED0: u64 = 123
+const WORLD_PARTITION_ACTOR_SEED1: u64 = 456
+const WORLD_PARTITION_GUID_BYTES_HASH: u64 = 0x4c37b8bd3a7afcfc
+const WORLD_PARTITION_GUID_BYTES_SEEDED_HASH: u64 = 0xd23d1291516935de
+const WORLD_PARTITION_GUID_SEED: u64 = 0x07fe25948822802a
+const GUID_BYTE_COUNT: u64 = 16
+const FIRST_GUID_BYTE: u64 = 1
+
+@overflow(wrap)
+priv fn generate_test_data() -> Vec<u8> {
+    let data = Vec.with_capacity<u8>(DATA_SIZE)
+    let generator_a: u64 = GENERATOR_A_START
+    let generator_b: u64 = GENERATOR_B_START
+    for index in 0..DATA_SIZE {
+        generator_a = generator_a + generator_b
+        generator_b = generator_b + generator_a
+        let mixed_a = (generator_a ^ (generator_a >> GENERATOR_SHIFT_A)) * GENERATOR_K0
+        let mixed_b = ((generator_b ^ (generator_b >> GENERATOR_SHIFT_B)) * GENERATOR_K0) + index
+        generator_a = mixed_a
+        generator_b = mixed_b
+        let word = generator_b >> GENERATOR_SHIFT_OUT
+        data.push((word & BYTE_MASK).to_u8())
+    }
+    data
+}
+
+test "cityhash64 v1.1 known-answer vectors" {
+    let data = generate_test_data()
+    let vectors = [
+        (VECTOR_0_OFFSET, VECTOR_0_LEN, VECTOR_0_HASH, VECTOR_0_SEEDED, VECTOR_0_SEEDS),
+        (VECTOR_1_OFFSET, VECTOR_1_LEN, VECTOR_1_HASH, VECTOR_1_SEEDED, VECTOR_1_SEEDS),
+        (VECTOR_2_OFFSET, VECTOR_2_LEN, VECTOR_2_HASH, VECTOR_2_SEEDED, VECTOR_2_SEEDS),
+        (VECTOR_16_OFFSET, VECTOR_16_LEN, VECTOR_16_HASH, VECTOR_16_SEEDED, VECTOR_16_SEEDS),
+        (VECTOR_17_OFFSET, VECTOR_17_LEN, VECTOR_17_HASH, VECTOR_17_SEEDED, VECTOR_17_SEEDS),
+        (VECTOR_32_OFFSET, VECTOR_32_LEN, VECTOR_32_HASH, VECTOR_32_SEEDED, VECTOR_32_SEEDS),
+        (VECTOR_33_OFFSET, VECTOR_33_LEN, VECTOR_33_HASH, VECTOR_33_SEEDED, VECTOR_33_SEEDS),
+        (VECTOR_64_OFFSET, VECTOR_64_LEN, VECTOR_64_HASH, VECTOR_64_SEEDED, VECTOR_64_SEEDS),
+        (VECTOR_65_OFFSET, VECTOR_65_LEN, VECTOR_65_HASH, VECTOR_65_SEEDED, VECTOR_65_SEEDS),
+        (
+            VECTOR_200_OFFSET,
+            VECTOR_200_LEN,
+            VECTOR_200_HASH,
+            VECTOR_200_SEEDED,
+            VECTOR_200_SEEDS,
+        ),
+    ]
+    for vector in vectors {
+        let input = data[vector.0..vector.0 + vector.1]
+        assert cityhash64(input) == vector.2
+        assert cityhash64_with_seed(input, SEED0) == vector.3
+        assert cityhash64_with_seeds(input, SEED0, SEED1) == vector.4
+    }
+}
+
+test "cityhash64 hashes sequential bytes" {
+    let input: Vec<u8> = Vec.new()
+    for byte_value in 0..VECTOR_33_LEN {
+        input.push(byte_value.to_u8())
+    }
+    assert input.len() == VECTOR_33_LEN
+    assert cityhash64(input.view_of()) == SEQUENTIAL_33_HASH
+}
+
+test "cityhash64 matches world partition naming vectors" {
+    let empty: Vec<u8> = Vec.new()
+    assert cityhash64(empty.view_of()) == WORLD_PARTITION_EMPTY_HASH
+    let actor_bytes = Vec.with_capacity<u8>(WORLD_PARTITION_ACTOR_TEXT.len())
+    for byte_index in 0..WORLD_PARTITION_ACTOR_TEXT.len() {
+        actor_bytes.push(WORLD_PARTITION_ACTOR_TEXT.byte(byte_index))
+    }
+    assert cityhash64_with_seeds(
+        actor_bytes.view_of(),
+        WORLD_PARTITION_ACTOR_SEED0,
+        WORLD_PARTITION_ACTOR_SEED1,
+    ) == WORLD_PARTITION_ACTOR_SEEDS_HASH
+    let guid_bytes = Vec.with_capacity<u8>(GUID_BYTE_COUNT)
+    for guid_value in FIRST_GUID_BYTE..=GUID_BYTE_COUNT {
+        guid_bytes.push(guid_value.to_u8())
+    }
+    assert cityhash64(guid_bytes.view_of()) == WORLD_PARTITION_GUID_BYTES_HASH
+    assert cityhash64_with_seed(guid_bytes.view_of(), WORLD_PARTITION_GUID_SEED) ==
+        WORLD_PARTITION_GUID_BYTES_SEEDED_HASH
+}

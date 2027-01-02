@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SavedHash verification mirroring src/format/saved_hash.{h,cpp}.
+// Stored size and coverage from Specifications/03-Package-Summary.md section 8:
+// the hash is the 20-byte BLAKE3 prefix over [0, coverage_end) with the stored
+// 20-byte field at field_offset treated as zero; coverage_end is
+// payload_toc_offset when a trailer is present, otherwise the file size.
+namespace libuasset.format.saved_hash
+
+/// Size of the stored SavedHash BLAKE3 prefix in bytes.
+pub const SAVED_HASH_SIZE: u64 = 20
+
+/// Stored field location and hashed coverage range.
+@derive(Copy, Eq, Show)
+pub struct SavedHashCoverage {
+    pub present: bool = false
+    pub valid: bool = false
+    pub field_offset: u64 = 0
+    pub coverage_end: u64 = 0
+}
+
+/// Outcome of recomputing the stored SavedHash.
+@derive(Copy, Eq, Show)
+pub enum SavedHashCheckStatus {
+    Absent
+    Verified
+    Mismatch
+    InvalidRange
+}
+
+/// Recomputed coverage, digest and comparison outcome.
+@derive(Copy, Eq, Show)
+pub struct SavedHashCheck {
+    pub status: SavedHashCheckStatus = .Absent
+    pub coverage: SavedHashCoverage = SavedHashCoverage {}
+    pub computed: [u8; 20] = [0; 20]
+}
+
+/// Resolves the SavedHash field offset and hashed coverage range.
+pub fn compute_saved_hash_coverage(
+    has_saved_hash: bool,
+    saved_hash_offset: u64,
+    payload_toc_offset: i64,
+    file_size: u64,
+) -> SavedHashCoverage {
+    let coverage = SavedHashCoverage { present: has_saved_hash, valid: false, field_offset: 0, coverage_end: 0 }
+    if !has_saved_hash {
+        return coverage
+    }
+    coverage.field_offset = saved_hash_offset
+    let has_trailer = payload_toc_offset > 0
+    let hash_end = if has_trailer { payload_toc_offset.to_u64() } else { file_size }
+    coverage.coverage_end = hash_end
+    if hash_end > file_size || saved_hash_offset > hash_end || SAVED_HASH_SIZE > hash_end - saved_hash_offset {
+        return coverage
+    }
+    coverage.valid = true
+    coverage
+}
+
+/// Computes the stored BLAKE3 prefix over [0, coverage_end) with [field_offset,
+/// field_offset + SAVED_HASH_SIZE) treated as zero. Returns all zeros for an invalid range.
+pub fn compute_saved_hash_digest(bytes: [u8], field_offset: u64, coverage_end: u64)
+    -> [u8; 20] {
+    let digest: [u8; 20] = [0; 20]
+    if coverage_end > bytes.len() || field_offset > coverage_end ||
+        SAVED_HASH_SIZE > coverage_end - field_offset {
+        return digest
+    }
+    let hasher = std.hash.Blake3.new()
+    hasher.update(bytes[0..field_offset])
+    let zeros: [u8; 20] = [0; 20]
+    hasher.update(zeros)
+    hasher.update(bytes[field_offset + SAVED_HASH_SIZE..coverage_end])
+    hasher.finish_into(mut digest)
+    digest
+}
+
+/// Verifies the stored SavedHash against the supplied package bytes.
+pub fn check_saved_hash(
+    has_saved_hash: bool,
+    saved_hash_offset: u64,
+    payload_toc_offset: i64,
+    stored_hash: [u8],
+    bytes: [u8],
+) -> SavedHashCheck {
+    let check = SavedHashCheck {
+        status: .Absent,
+        coverage: compute_saved_hash_coverage(has_saved_hash, saved_hash_offset, payload_toc_offset, bytes.len()),
+        computed: [0; 20],
+    }
+    if !has_saved_hash {
+        return check
+    }
+    if !check.coverage.valid {
+        check.status = .InvalidRange
+        return check
+    }
+    check.computed = compute_saved_hash_digest(bytes, check.coverage.field_offset, check.coverage.coverage_end)
+    check.status = if check.computed == stored_hash { .Verified } else { .Mismatch }
+    check
+}

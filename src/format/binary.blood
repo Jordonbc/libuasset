@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.format.binary
+
+const BITS_PER_BYTE: u64 = 8
+const BYTE_SHIFT_16: u16 = 8
+const BYTE_SHIFT_32: u32 = 8
+const HIGH_WORD_SHIFT_32: u32 = 24
+const U8_SIZE: u64 = 1
+const U16_SIZE: u64 = 2
+const U32_SIZE: u64 = 4
+const U64_SIZE: u64 = 8
+const LOW_BYTE_MASK_16: u16 = 0xff
+const LOW_BYTE_MASK_32: u32 = 0xff
+const LOW_BYTE_MASK_64: u64 = 0xff
+const SECOND_BYTE_MASK_32: u32 = 0xff00
+const NUL_TERMINATOR: u8 = 0
+const MAX_FSTRING_TEXT_LENGTH: u64 = 2_147_483_646
+
+/// In-package FName reference: name table index and number suffix.
+@derive(Copy, Eq, Show)
+pub struct NameRef {
+    pub index: u32 = 0
+    pub number: u32 = 0
+}
+
+/// FGuid: four uint32 words A, B, C, D.
+@derive(Copy, Eq, Show)
+pub struct Guid {
+    pub a: u32 = 0
+    pub b: u32 = 0
+    pub c: u32 = 0
+    pub d: u32 = 0
+}
+
+/// Cursor over an owned byte buffer with optional byte-swapped multi-byte reads.
+pub struct Reader {
+    bytes: Vec<u8>
+    position: u64 = 0
+    byte_swapped: bool = false
+}
+
+pub fn Reader.from_bytes(bytes: [u8]) -> Reader {
+    let owned = Vec.with_capacity<u8>(bytes.len())
+    for byte_value in bytes {
+        owned.push(byte_value)
+    }
+    Reader { bytes: owned, position: 0, byte_swapped: false }
+}
+
+pub fn Reader.from_vec(move bytes: Vec<u8>) -> Reader {
+    Reader { bytes, position: 0, byte_swapped: false }
+}
+
+pub fn Reader.size(reader: Reader) -> u64 { reader.bytes.len() }
+pub fn Reader.position(reader: Reader) -> u64 { reader.position }
+pub fn Reader.remaining(reader: Reader) -> u64 { reader.bytes.len() - reader.position }
+pub fn Reader.byte_swapped(reader: Reader) -> bool { reader.byte_swapped }
+pub fn Reader.at_end(reader: Reader) -> bool { reader.position == reader.bytes.len() }
+
+pub fn Reader.set_byte_swapped(mut reader: Reader, swapped: bool) {
+    reader.byte_swapped = swapped
+}
+
+pub fn Reader.seek(mut reader: Reader, absolute_position: u64) -> () fails { libuasset.core.error.Error } {
+    if absolute_position > reader.bytes.len() {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "seek past end of input")
+    }
+    reader.position = absolute_position
+}
+
+pub fn Reader.skip(mut reader: Reader, count: u64) -> () fails { libuasset.core.error.Error } {
+    if count > reader.remaining() {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "skip past end of input")
+    }
+    reader.position += count
+}
+
+priv fn check(reader: Reader, count: u64) -> u64 fails { libuasset.core.error.Error } {
+    if count > reader.remaining() {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "read past end of input")
+    }
+    reader.position
+}
+
+priv fn take_u(mut reader: Reader, count: u64) -> u64 fails { libuasset.core.error.Error } {
+    let start = check(reader, count)?
+    let accumulator = 0
+    for byte_index in 0..count {
+        accumulator |= reader.bytes[start + byte_index].to_u64() << (byte_index * BITS_PER_BYTE)
+    }
+    reader.position += count
+    accumulator
+}
+
+priv fn bswap16(value: u16) -> u16 {
+    ((value & LOW_BYTE_MASK_16) << BYTE_SHIFT_16) | (value >> BYTE_SHIFT_16)
+}
+
+priv fn bswap32(value: u32) -> u32 {
+    ((value & LOW_BYTE_MASK_32) << HIGH_WORD_SHIFT_32) |
+        ((value & SECOND_BYTE_MASK_32) << BYTE_SHIFT_32) |
+        ((value >> BYTE_SHIFT_32) & SECOND_BYTE_MASK_32) |
+        ((value >> HIGH_WORD_SHIFT_32) & LOW_BYTE_MASK_32)
+}
+
+priv fn bswap64(value: u64) -> u64 {
+    let swapped = 0
+    for byte_index in 0..U64_SIZE {
+        let source_shift = byte_index * BITS_PER_BYTE
+        let destination_shift = (U64_SIZE - 1 - byte_index) * BITS_PER_BYTE
+        swapped |= ((value >> source_shift) & LOW_BYTE_MASK_64) << destination_shift
+    }
+    swapped
+}
+
+pub fn Reader.read_u8(mut reader: Reader) -> u8 fails { libuasset.core.error.Error } {
+    take_u(mut reader, U8_SIZE)?.to_u8()
+}
+
+pub fn Reader.read_i8(mut reader: Reader) -> i8 fails { libuasset.core.error.Error } {
+    reader.read_u8()?.to_i8()
+}
+
+pub fn Reader.read_u16(mut reader: Reader) -> u16 fails { libuasset.core.error.Error } {
+    let raw = take_u(mut reader, U16_SIZE)?.to_u16()
+    if reader.byte_swapped { bswap16(raw) } else { raw }
+}
+
+pub fn Reader.read_i16(mut reader: Reader) -> i16 fails { libuasset.core.error.Error } {
+    reader.read_u16()?.to_i16()
+}
+
+pub fn Reader.read_u32(mut reader: Reader) -> u32 fails { libuasset.core.error.Error } {
+    let raw = take_u(mut reader, U32_SIZE)?.to_u32()
+    if reader.byte_swapped { bswap32(raw) } else { raw }
+}
+
+pub fn Reader.read_i32(mut reader: Reader) -> i32 fails { libuasset.core.error.Error } {
+    reader.read_u32()?.to_i32()
+}
+
+pub fn Reader.read_u64(mut reader: Reader) -> u64 fails { libuasset.core.error.Error } {
+    let raw = take_u(mut reader, U64_SIZE)?
+    if reader.byte_swapped { bswap64(raw) } else { raw }
+}
+
+pub fn Reader.read_i64(mut reader: Reader) -> i64 fails { libuasset.core.error.Error } {
+    reader.read_u64()?.to_i64()
+}
+
+pub fn Reader.read_bytes(mut reader: Reader, count: u64) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let start = check(reader, count)?
+    let copied = Vec.with_capacity<u8>(count)
+    for byte_index in 0..count {
+        copied.push(reader.bytes[start + byte_index])
+    }
+    reader.position += count
+    copied
+}
+
+pub fn Reader.copy_at(reader: Reader, absolute_offset: u64, length: u64)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let size = reader.bytes.len()
+    if absolute_offset > size || length > size - absolute_offset {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "read past end of input")
+    }
+    let copied = Vec.with_capacity<u8>(length)
+    for byte_index in 0..length {
+        copied.push(reader.bytes[absolute_offset + byte_index])
+    }
+    copied
+}
+
+pub fn Reader.read_fname(mut reader: Reader) -> NameRef fails { libuasset.core.error.Error } {
+    let index = reader.read_u32()?
+    let number = reader.read_u32()?
+    NameRef { index, number }
+}
+
+pub fn Reader.read_guid(mut reader: Reader) -> Guid fails { libuasset.core.error.Error } {
+    let word_a = reader.read_u32()?
+    let word_b = reader.read_u32()?
+    let word_c = reader.read_u32()?
+    let word_d = reader.read_u32()?
+    Guid { a: word_a, b: word_b, c: word_c, d: word_d }
+}
+
+/// Reads a serialized FString (int32 length; positive means UTF-8/ASCII bytes plus NUL).
+pub fn Reader.read_fstring(mut reader: Reader) -> str fails { libuasset.core.error.Error } {
+    let length = reader.read_i32()?
+    if length == 0 {
+        return ""
+    }
+    if length < 0 {
+        // shortcut: UTF-16 FStrings are unsupported; add UTF-16 decoding when needed.
+        fail libuasset.core.error.Error.new(.UnsupportedOperation, "UTF-16 FString is unsupported")
+    }
+    let count = length.to_u64()
+    let raw = reader.read_bytes(count)?
+    if raw[count - 1] != NUL_TERMINATOR {
+        fail libuasset.core.error.Error.new(.MalformedStructure, "FString payload is missing NUL terminator")
+    }
+    let payload_length = count - 1
+    let payload = Vec.with_capacity<u8>(payload_length)
+    for byte_index in 0..payload_length {
+        payload.push(raw[byte_index])
+    }
+    std.bytes.validate_utf8(payload) catch {
+        std.Malformed { .. } => fail libuasset.core.error.Error.new(.MalformedStructure, "FString payload is not valid UTF-8")
+    }
+    std.text.from_utf8_slice(payload) ?? ""
+}
+
+/// Owning byte-buffer writer with optional byte swapping.
+pub struct Writer {
+    bytes: std.bytes.Bytes
+    byte_swapped: bool = false
+}
+
+pub fn Writer.new() -> Writer {
+    Writer { bytes: std.bytes.Bytes.new(), byte_swapped: false }
+}
+
+pub fn Writer.with_byte_swapped(swapped: bool) -> Writer {
+    Writer { bytes: std.bytes.Bytes.new(), byte_swapped: swapped }
+}
+
+pub fn Writer.len(writer: Writer) -> u64 { writer.bytes.len() }
+pub fn Writer.byte_swapped(writer: Writer) -> bool { writer.byte_swapped }
+pub fn Writer.view(writer: Writer) -> [u8] { writer.bytes.view_of() }
+
+pub fn Writer.set_byte_swapped(mut writer: Writer, swapped: bool) {
+    writer.byte_swapped = swapped
+}
+
+pub fn Writer.take_bytes(move writer: Writer) -> std.bytes.Bytes {
+    writer.bytes
+}
+
+pub fn Writer.write_u8(mut writer: Writer, value: u8) {
+    writer.bytes.push_byte(value)
+}
+
+pub fn Writer.write_i8(mut writer: Writer, value: i8) {
+    writer.bytes.push_byte(value.to_u8())
+}
+
+pub fn Writer.write_u16(mut writer: Writer, value: u16) {
+    if writer.byte_swapped {
+        writer.bytes.push_u16_be(value)
+    } else {
+        writer.bytes.push_u16_le(value)
+    }
+}
+
+pub fn Writer.write_i16(mut writer: Writer, value: i16) {
+    writer.write_u16(value.to_u16())
+}
+
+pub fn Writer.write_u32(mut writer: Writer, value: u32) {
+    if writer.byte_swapped {
+        writer.bytes.push_u32_be(value)
+    } else {
+        writer.bytes.push_u32_le(value)
+    }
+}
+
+pub fn Writer.write_i32(mut writer: Writer, value: i32) {
+    writer.write_u32(value.to_u32())
+}
+
+pub fn Writer.write_u64(mut writer: Writer, value: u64) {
+    if writer.byte_swapped {
+        writer.bytes.push_u64_be(value)
+    } else {
+        writer.bytes.push_u64_le(value)
+    }
+}
+
+pub fn Writer.write_i64(mut writer: Writer, value: i64) {
+    writer.write_u64(value.to_u64())
+}
+
+pub fn Writer.write_bytes(mut writer: Writer, bytes: [u8]) {
+    writer.bytes.push_bytes(bytes)
+}
+
+pub fn Writer.write_fname(mut writer: Writer, value: NameRef) {
+    writer.write_u32(value.index)
+    writer.write_u32(value.number)
+}
+
+pub fn Writer.write_guid(mut writer: Writer, value: Guid) {
+    writer.write_u32(value.a)
+    writer.write_u32(value.b)
+    writer.write_u32(value.c)
+    writer.write_u32(value.d)
+}
+
+pub fn Writer.write_fstring(mut writer: Writer, value: str) -> () fails { libuasset.core.error.Error } {
+    let byte_length = value.len()
+    if byte_length == 0 {
+        writer.write_i32(0)
+        return
+    }
+    if byte_length > MAX_FSTRING_TEXT_LENGTH {
+        fail libuasset.core.error.Error.new(.InvalidArgument, "FString is too long for int32 length")
+    }
+    writer.write_i32((byte_length + 1).to_i32())
+    writer.bytes.push_str(value)
+    writer.write_u8(NUL_TERMINATOR)
+}
+
+/// Patches a uint32 in place using the writer's byte order.
+pub fn Writer.patch_u32(mut writer: Writer, offset: u64, value: u32)
+    -> () fails { libuasset.core.error.Error } {
+    let writer_length = writer.bytes.len()
+    if offset > writer_length || writer_length - offset < U32_SIZE {
+        fail libuasset.core.error.Error.new(.Internal, "patch offset out of bounds")
+    }
+    if writer.byte_swapped {
+        writer.bytes.put_u32_be(offset, value)
+    } else {
+        writer.bytes.put_u32_le(offset, value)
+    }
+}

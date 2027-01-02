@@ -1,0 +1,564 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.tags
+
+const NAME_PREFIX_BYTES: u64 = 16
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const UE5_EXTENSION_LAYOUT: i32 = 1011
+const UE5_LEGACY_TAGS: i32 = 1010
+const UE4_BEFORE_GUID_GATE: i32 = 502
+const UE4_BEFORE_STRUCT_GUID: i32 = 440
+const UE4_BEFORE_ARRAY_INNER: i32 = 281
+const UE4_BEFORE_SET_MAP: i32 = 508
+const MAX_TAGS_DEFAULT: u64 = MAX_PROPERTY_TAGS
+const MAX_TAGS_TINY: u64 = 1
+const TEST_NEGATIVE_COUNT: i32 = -1
+const TEST_INT_VALUE: i32 = 42
+const TEST_ARRAY_INDEX: i32 = 3
+const TEST_OVERRIDDEN_OPERATION_REPLACE: u8 = 2
+const TEST_EXTENSION_MASK_BIT_3: u8 = 0x08
+const TEST_EXTENSION_MASK_BIT_7: u8 = 0x80
+
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_B_FLAG: u32 = 8
+const NAME_INDEX_BOOL_PROPERTY: u32 = 9
+const NAME_INDEX_COUNT: u32 = 10
+const NAME_INDEX_INT_PROPERTY: u32 = 11
+const NAME_INDEX_B_ENABLED: u32 = 12
+const NAME_INDEX_ARRAY_PROPERTY: u32 = 14
+const NAME_INDEX_STRUCT_PROPERTY: u32 = 15
+const NAME_INDEX_F_MY_STRUCT: u32 = 16
+const NAME_INDEX_MY_GAME: u32 = 17
+const NAME_INDEX_A: u32 = 20
+const NAME_INDEX_STRUCT_NAME: u32 = 22
+const NAME_INDEX_BYTE_PROPERTY: u32 = 23
+const NAME_INDEX_ENUM_NAME: u32 = 24
+const NAME_INDEX_MAP_PROPERTY: u32 = 25
+
+const TV04_STREAM_LENGTH: u64 = 38
+const TV04_STRUCT_STREAM_LENGTH: u64 = 37
+const TV04_CONTROL_LENGTH: u64 = 1
+const TV04_TAG_LENGTH: u64 = 25
+const TV04_NAME_LENGTH: u64 = 8
+const TV04_TYPE_TREE_LENGTH: u64 = 12
+const TV05_STREAM_LENGTH: u64 = 34
+const TV06_TREE_LENGTH: u64 = 48
+const TV07_STREAM_LENGTH: u64 = 35
+const TV07_LEGACY_TAG_LENGTH: u64 = 27
+const TV08_STREAM_LENGTH: u64 = 37
+
+/// TV-04: modern UClass stream with IntProperty = 42 (Specifications/29 TV-04).
+const TV04_BYTES: [u8; 38] =
+    b"\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x2a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+/// TV-05: modern tagged BoolProperty = true (Specifications/29 TV-05).
+const TV05_BYTES: [u8; 34] =
+    b"\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x0d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00"
+
+/// TV-06: complete type tree ArrayProperty(StructProperty(FMyStruct(MyGame))) (29 TV-06).
+const TV06_BYTES: [u8; 48] =
+    b"\x0e\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x11\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+/// TV-07: legacy BoolProperty stream at UE5 1011, struct stream (29 TV-07).
+const TV07_BYTES: [u8; 35] =
+    b"\x08\x00\x00\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+/// TV-08: nested tagged struct value with one IntField (29 TV-08).
+const TV08_BYTES: [u8; 37] =
+    b"\x14\x00\x00\x00\x00\x00\x00\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+const GUID_SAMPLE_WORD_A: u32 = 0x11223344
+const GUID_SAMPLE_WORD_B: u32 = 0x55667788
+const GUID_SAMPLE_WORD_C: u32 = 0x99AABBCC
+const GUID_SAMPLE_WORD_D: u32 = 0xDDEEFF00
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+/// Synthetic name table matching the indices required by TV-04..TV-08.
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable, libuasset.core.error.Error> {
+    try {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("Unused1"))
+    entries.push(name_entry("Unused2"))
+    entries.push(name_entry("Unused3"))
+    entries.push(name_entry("Unused4"))
+    entries.push(name_entry("Unused5"))
+    entries.push(name_entry("Unused6"))
+    entries.push(name_entry("Unused7"))
+    entries.push(name_entry("bFlag"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("Count"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("bEnabled"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("FMyStruct"))
+    entries.push(name_entry("MyGame"))
+    entries.push(name_entry("Unused18"))
+    entries.push(name_entry("Unused19"))
+    entries.push(name_entry("A"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("FMyOtherStruct"))
+    entries.push(name_entry("ByteProperty"))
+    entries.push(name_entry("EMyEnum"))
+    entries.push(name_entry("MapProperty"))
+
+    let w = libuasset.format.binary.Writer.new()
+    for _i in 0..NAME_PREFIX_BYTES { w.write_u8(0) }
+    libuasset.package.tables.write_name_table(mut w, entries.view_of(), UE4_CURRENT)?
+    let bytes = w.take_bytes()
+    let size = bytes.len()
+    let r = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+    .Ok(libuasset.package.tables.read_name_table(mut r, entries.len().to_i64(), NAME_PREFIX_BYTES,
+        UE4_CURRENT, size)?)
+    } catch {
+        e => .Err(e)
+    }
+}
+
+priv fn parse_stream(bytes: [u8], names: libuasset.package.tables.NameTable,
+    ue4: i32, ue5: i32, class_stream: bool)
+    -> Result<TaggedPropertyStream, libuasset.core.error.Error> {
+    parse_tagged_property_bytes(bytes, names, ue4, ue5, class_stream, MAX_TAGS_DEFAULT)
+}
+
+priv fn error_code(result: Result<TaggedPropertyStream, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(e) => e.code
+    }
+}
+
+test "TV-04 modern UClass IntProperty stream" {
+    let names = sample_names()?
+    let stream = parse_stream(TV04_BYTES, names, UE4_CURRENT, UE5_CURRENT, true)?
+    assert stream.consumed_size == TV04_STREAM_LENGTH
+    assert stream.has_root_class_control
+    assert stream.root_control_mask == 0
+    assert stream.root_overridden_operation.is_none()
+    assert stream.properties.len() == 2
+    assert stream.terminator_offset == TV04_STREAM_LENGTH - TV04_NAME_LENGTH
+
+    let entry = stream.properties[0]
+    assert !entry.terminator
+    assert entry.modern
+    assert entry.name_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_COUNT, number: 0 }
+    assert entry.name_text == "Count"
+    assert entry.root_type_name == "IntProperty"
+    assert entry.type_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 }
+    assert entry.type_tree.len() == 1
+    assert entry.type_tree[0] == TypeNode {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 },
+        inner_count: 0,
+    }
+    assert entry.size == INT32_WIRE_BYTES.to_i32()
+    assert entry.flags == 0
+    assert entry.array_index == 0
+    assert !entry.has_property_guid
+    assert entry.has_value_bytes
+    assert entry.value_offset == TV04_CONTROL_LENGTH + TV04_TAG_LENGTH
+    assert entry.value_size == INT32_WIRE_BYTES
+    assert entry.value == b"\x2a\x00\x00\x00"
+    assert entry.raw_tag.len() == TV04_TAG_LENGTH
+
+    let terminator = stream.properties[1]
+    assert terminator.terminator
+    assert terminator.name_text == "None"
+    assert terminator.raw_tag == TV04_BYTES[TV04_STREAM_LENGTH - TV04_NAME_LENGTH..TV04_STREAM_LENGTH]
+
+    let written = libuasset.format.binary.Writer.new()
+    write_tagged_property_stream(mut written, stream)
+    assert written.view() == TV04_BYTES
+}
+
+test "TV-04 struct stream omits root control byte" {
+    let names = sample_names()?
+    let without_control = TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH]
+    let stream = parse_stream(without_control, names, UE4_CURRENT, UE5_CURRENT, false)?
+    assert !stream.has_root_class_control
+    assert stream.consumed_size == TV04_STRUCT_STREAM_LENGTH
+    assert stream.properties.len() == 2
+    assert stream.properties[0].name_text == "Count"
+    assert stream.properties[0].value == b"\x2a\x00\x00\x00"
+    assert stream.properties[0].value_offset == TV04_TAG_LENGTH
+}
+
+test "TV-05 modern BoolProperty true has no value bytes" {
+    let names = sample_names()?
+    let stream = parse_stream(TV05_BYTES, names, UE4_CURRENT, UE5_CURRENT, true)?
+    assert stream.consumed_size == TV05_STREAM_LENGTH
+    assert stream.properties.len() == 2
+    let entry = stream.properties[0]
+    assert entry.name_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_B_ENABLED, number: 0 }
+    assert entry.root_type_name == "BoolProperty"
+    assert entry.size == 0
+    assert entry.flags == TAG_FLAG_BOOL_TRUE
+    assert entry.bool_true
+    assert !entry.has_value_bytes
+    assert entry.value_size == 0
+    assert entry.value_offset == TV05_STREAM_LENGTH - TV04_NAME_LENGTH
+    assert stream.properties[1].terminator
+
+    let written = libuasset.format.binary.Writer.new()
+    write_tagged_property_stream(mut written, stream)
+    assert written.view() == TV05_BYTES
+}
+
+test "TV-06 complete type tree with four preorder nodes" {
+    let names = sample_names()?
+    let r = libuasset.format.binary.Reader.from_bytes(TV06_BYTES)
+    let tree = read_type_name_tree(mut r, names)?
+    assert r.position() == TV06_TREE_LENGTH
+    assert tree.len() == 4
+    assert tree[0] == TypeNode {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_ARRAY_PROPERTY, number: 0 },
+        inner_count: 1,
+    }
+    assert tree[1] == TypeNode {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_STRUCT_PROPERTY, number: 0 },
+        inner_count: 1,
+    }
+    assert tree[2] == TypeNode {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_F_MY_STRUCT, number: 0 },
+        inner_count: 1,
+    }
+    assert tree[3] == TypeNode {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_MY_GAME, number: 0 },
+        inner_count: 0,
+    }
+
+    let written = libuasset.format.binary.Writer.new()
+    write_type_name_tree(mut written, tree.view_of())
+    assert written.view() == TV06_BYTES
+}
+
+test "TV-07 legacy BoolProperty at UE5 1011 struct stream" {
+    let names = sample_names()?
+    let stream = parse_stream(TV07_BYTES, names, UE4_CURRENT, UE5_EXTENSION_LAYOUT, false)?
+    assert !stream.has_root_class_control
+    assert stream.consumed_size == TV07_STREAM_LENGTH
+    assert stream.properties.len() == 2
+    let entry = stream.properties[0]
+    assert !entry.modern
+    assert entry.name_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_B_FLAG, number: 0 }
+    assert entry.type_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_BOOL_PROPERTY, number: 0 }
+    assert entry.root_type_name == "BoolProperty"
+    assert entry.size == 0
+    assert entry.array_index == 0
+    assert entry.legacy_bool_value == .Some(true)
+    assert entry.bool_true
+    assert !entry.has_property_guid
+    assert entry.extensions is .Some(ext) && ext.mask == 0
+    assert !entry.has_value_bytes
+    assert entry.tag_size == TV07_LEGACY_TAG_LENGTH
+    assert stream.properties[1].terminator
+
+    let written = libuasset.format.binary.Writer.new()
+    write_tagged_property_stream(mut written, stream)
+    assert written.view() == TV07_BYTES
+}
+
+test "TV-07 legacy extension and GUID gates" {
+    let names = sample_names()?
+    let without_extensions = TV07_BYTES[0..TV07_STREAM_LENGTH - 1]
+    let stream = parse_stream(without_extensions, names, UE4_CURRENT, UE5_LEGACY_TAGS, false)?
+    assert stream.consumed_size == TV07_STREAM_LENGTH - 1
+    assert stream.properties[0].extensions.is_none()
+    assert stream.properties[1].terminator
+
+    // Below UE4 503 the legacy HasPropertyGuid byte is absent; byte 25 is the extension mask.
+    let no_guid = libuasset.format.binary.Writer.new()
+    no_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_B_FLAG, number: 0 })
+    no_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_BOOL_PROPERTY, number: 0 })
+    no_guid.write_i32(0)
+    no_guid.write_i32(0)
+    no_guid.write_u8(LEGACY_BOOL_TRUE_BYTE)
+    no_guid.write_u8(0)
+    no_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+    let no_guid_bytes = no_guid.take_bytes()
+    let no_guid_stream = parse_stream(no_guid_bytes.view_of(), names,
+        UE4_BEFORE_GUID_GATE, UE5_EXTENSION_LAYOUT, false)?
+    assert no_guid_stream.consumed_size == no_guid_bytes.len()
+    assert !no_guid_stream.properties[0].has_property_guid
+    assert no_guid_stream.properties[0].extensions is .Some(ext) && ext.mask == 0
+
+    // At UE4 503 a 0/1 flag precedes the GUID and extension mask.
+    let with_guid = libuasset.format.binary.Writer.new()
+    with_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_B_FLAG, number: 0 })
+    with_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_BOOL_PROPERTY, number: 0 })
+    with_guid.write_i32(0)
+    with_guid.write_i32(0)
+    with_guid.write_u8(LEGACY_BOOL_TRUE_BYTE)
+    with_guid.write_u8(LEGACY_BOOL_TRUE_BYTE)
+    with_guid.write_guid(libuasset.format.binary.Guid {
+        a: GUID_SAMPLE_WORD_A,
+        b: GUID_SAMPLE_WORD_B,
+        c: GUID_SAMPLE_WORD_C,
+        d: GUID_SAMPLE_WORD_D,
+    })
+    with_guid.write_u8(0)
+    with_guid.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+    let with_guid_bytes = with_guid.take_bytes()
+    let with_guid_stream = parse_stream(with_guid_bytes.view_of(), names,
+        UE4_PROPERTY_GUID_IN_TAG, UE5_EXTENSION_LAYOUT, false)?
+    assert with_guid_stream.consumed_size == with_guid_bytes.len()
+    assert with_guid_stream.properties[0].has_property_guid
+    assert with_guid_stream.properties[0].property_guid == .Some(libuasset.format.binary.Guid {
+        a: GUID_SAMPLE_WORD_A,
+        b: GUID_SAMPLE_WORD_B,
+        c: GUID_SAMPLE_WORD_C,
+        d: GUID_SAMPLE_WORD_D,
+    })
+}
+
+test "TV-08 nested tagged struct value" {
+    let names = sample_names()?
+    let stream = parse_stream(TV08_BYTES, names, UE4_CURRENT, UE5_CURRENT, false)?
+    assert stream.consumed_size == TV08_STREAM_LENGTH
+    assert stream.properties.len() == 2
+    let entry = stream.properties[0]
+    assert entry.name_ref == libuasset.format.binary.NameRef { index: NAME_INDEX_A, number: 0 }
+    assert entry.root_type_name == "IntProperty"
+    assert entry.size == INT32_WIRE_BYTES.to_i32()
+    assert entry.value == b"\x05\x00\x00\x00"
+    assert entry.value_offset == TV08_STREAM_LENGTH - TV04_NAME_LENGTH - INT32_WIRE_BYTES
+}
+
+test "root control gate and unknown root control bits" {
+    let names = sample_names()?
+    // TV-04 root control 0x02 + operation 1 followed by the TV-04 struct stream.
+    let w = libuasset.format.binary.Writer.new()
+    w.write_u8(ROOT_CONTROL_MASK_OVERRIDDEN)
+    w.write_u8(LEGACY_BOOL_TRUE_BYTE)
+    w.write_bytes(TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH])
+    let bytes = w.take_bytes()
+    let stream = parse_stream(bytes.view_of(), names, UE4_CURRENT, UE5_CURRENT, true)?
+    assert stream.has_root_class_control
+    assert stream.root_control_mask == ROOT_CONTROL_MASK_OVERRIDDEN
+    assert stream.root_overridden_operation == .Some(LEGACY_BOOL_TRUE_BYTE)
+    assert stream.properties[0].name_text == "Count"
+    assert stream.consumed_size == bytes.len()
+
+    // A struct stream has no root control byte; feeding the class stream to it misparses.
+    let wrong_gate = parse_stream(bytes.view_of(), names, UE4_CURRENT, UE5_CURRENT, false)
+    assert wrong_gate.is_err()
+
+    let bad_mask = libuasset.format.binary.Writer.new()
+    bad_mask.write_u8(EXTENSION_MASK_RESERVED)
+    bad_mask.write_bytes(TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH])
+    let bad_mask_bytes = bad_mask.take_bytes()
+    assert error_code(parse_stream(bad_mask_bytes.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, true)) == .MalformedProperty
+
+    let bad_op = libuasset.format.binary.Writer.new()
+    bad_op.write_u8(ROOT_CONTROL_MASK_OVERRIDDEN)
+    bad_op.write_u8(MAX_OVERRIDDEN_PROPERTY_OPERATION + 1)
+    bad_op.write_bytes(TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH])
+    let bad_op_bytes = bad_op.take_bytes()
+    assert error_code(parse_stream(bad_op_bytes.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, true)) == .MalformedProperty
+}
+
+test "truncated tags and missing terminator report malformed structure" {
+    let names = sample_names()?
+    assert error_code(parse_stream(TV04_BYTES[0..TV04_TAG_LENGTH],
+        names, UE4_CURRENT, UE5_CURRENT, true)) == .MalformedStructure
+    assert error_code(parse_stream(TV04_BYTES[0..TV04_STREAM_LENGTH - TV04_NAME_LENGTH],
+        names, UE4_CURRENT, UE5_CURRENT, true)) == .MalformedStructure
+    assert error_code(parse_stream(b"", names, UE4_CURRENT, UE5_CURRENT, false)) == .MalformedStructure
+    assert error_code(parse_stream(TV07_BYTES[0..TV07_STREAM_LENGTH - 1],
+        names, UE4_CURRENT, UE5_EXTENSION_LAYOUT, false)) == .MalformedStructure
+}
+
+test "invalid type tree counts are rejected" {
+    let names = sample_names()?
+    let negative = libuasset.format.binary.Writer.new()
+    negative.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+    negative.write_i32(TEST_NEGATIVE_COUNT)
+    let neg_bytes = negative.take_bytes()
+    let neg_reader = libuasset.format.binary.Reader.from_bytes(neg_bytes.view_of())
+    assert error_code_for_tree(mut neg_reader, names) == .MalformedProperty
+
+    let huge = libuasset.format.binary.Writer.new()
+    huge.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+    huge.write_i32(MAX_TYPE_TREE_NODES.to_i32())
+    let huge_bytes = huge.take_bytes()
+    let huge_reader = libuasset.format.binary.Reader.from_bytes(huge_bytes.view_of())
+    assert error_code_for_tree(mut huge_reader, names) == .MalformedProperty
+
+    let overrun = libuasset.format.binary.Writer.new()
+    overrun.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_ARRAY_PROPERTY, number: 0 })
+    overrun.write_i32(3)
+    overrun.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+    overrun.write_i32(0)
+    let overrun_bytes = overrun.take_bytes()
+    let overrun_reader = libuasset.format.binary.Reader.from_bytes(overrun_bytes.view_of())
+    assert error_code_for_tree(mut overrun_reader, names) == .MalformedProperty
+}
+
+priv fn error_code_for_tree(mut reader: libuasset.format.binary.Reader,
+    names: libuasset.package.tables.NameTable) -> libuasset.core.error.ErrorCode {
+    match read_type_name_tree(mut reader, names) {
+        .Ok(_) => .Internal
+        .Err(e) => e.code
+    }
+}
+
+test "modern tag flags, GUID, array index and extension block" {
+    let names = sample_names()?
+    let sample_guid = libuasset.format.binary.Guid {
+        a: GUID_SAMPLE_WORD_A,
+        b: GUID_SAMPLE_WORD_B,
+        c: GUID_SAMPLE_WORD_C,
+        d: GUID_SAMPLE_WORD_D,
+    }
+    let w = libuasset.format.binary.Writer.new()
+    w.write_u8(0)
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_COUNT, number: 0 })
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+    w.write_i32(0)
+    w.write_i32(4)
+    let flags = TAG_FLAG_HAS_ARRAY_INDEX | TAG_FLAG_HAS_PROPERTY_GUID |
+        TAG_FLAG_HAS_EXTENSIONS | TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE
+    w.write_u8(flags)
+    w.write_i32(TEST_ARRAY_INDEX)
+    w.write_guid(sample_guid)
+    w.write_u8(EXTENSION_MASK_OVERRIDABLE)
+    w.write_u8(TEST_OVERRIDDEN_OPERATION_REPLACE)
+    w.write_u32(BOOL32_TRUE)
+    w.write_i32(TEST_INT_VALUE)
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+    let bytes = w.take_bytes()
+    let stream = parse_stream(bytes.view_of(), names, UE4_CURRENT, UE5_CURRENT, true)?
+    assert stream.consumed_size == bytes.len()
+    let entry = stream.properties[0]
+    assert entry.flags == flags
+    assert entry.array_index == TEST_ARRAY_INDEX
+    assert entry.has_property_guid
+    assert entry.property_guid == .Some(sample_guid)
+    assert entry.has_binary_or_native_serialize
+    assert entry.extensions is .Some(ext) &&
+        ext.mask == EXTENSION_MASK_OVERRIDABLE &&
+        ext.overridden_property_operation == TEST_OVERRIDDEN_OPERATION_REPLACE &&
+        ext.experimental_overridable_logic
+    assert entry.value == b"\x2a\x00\x00\x00"
+
+    let written = libuasset.format.binary.Writer.new()
+    write_tagged_property_stream(mut written, stream)
+    assert written.view() == bytes.view_of()
+}
+
+test "unknown extension mask bits and invalid operation are rejected" {
+    let names = sample_names()?
+    for bad_mask in [EXTENSION_MASK_RESERVED,
+        TEST_EXTENSION_MASK_BIT_3, TEST_EXTENSION_MASK_BIT_7] {
+        let w = libuasset.format.binary.Writer.new()
+        w.write_u8(0)
+        w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_COUNT, number: 0 })
+        w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+        w.write_i32(0)
+        w.write_i32(0)
+        w.write_u8(TAG_FLAG_HAS_EXTENSIONS)
+        w.write_u8(bad_mask)
+        w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+        let bytes = w.take_bytes()
+        assert error_code(parse_stream(bytes.view_of(), names,
+            UE4_CURRENT, UE5_CURRENT, true)) == .MalformedProperty
+    }
+    let bad_op = libuasset.format.binary.Writer.new()
+    bad_op.write_u8(0)
+    bad_op.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_COUNT, number: 0 })
+    bad_op.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_INT_PROPERTY, number: 0 })
+    bad_op.write_i32(0)
+    bad_op.write_i32(0)
+    bad_op.write_u8(TAG_FLAG_HAS_EXTENSIONS)
+    bad_op.write_u8(EXTENSION_MASK_OVERRIDABLE)
+    bad_op.write_u8(MAX_OVERRIDDEN_PROPERTY_OPERATION + 1)
+    bad_op.write_u32(0)
+    bad_op.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+    let bad_op_bytes = bad_op.take_bytes()
+    assert error_code(parse_stream(bad_op_bytes.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, true)) == .MalformedProperty
+}
+
+test "legacy extras for struct bool enum array set and map" {
+    let names = sample_names()?
+    let w = libuasset.format.binary.Writer.new()
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_A, number: 0 })
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_STRUCT_PROPERTY, number: 0 })
+    w.write_i32(0)
+    w.write_i32(0)
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_STRUCT_NAME, number: 0 })
+    w.write_guid(libuasset.format.binary.Guid {
+        a: GUID_SAMPLE_WORD_A,
+        b: GUID_SAMPLE_WORD_B,
+        c: GUID_SAMPLE_WORD_C,
+        d: GUID_SAMPLE_WORD_D,
+    })
+    w.write_u8(0)
+    w.write_u8(0)
+    w.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+    let bytes = w.take_bytes()
+    let stream = parse_stream(bytes.view_of(), names, UE4_CURRENT, UE5_LEGACY_TAGS, false)?
+    let entry = stream.properties[0]
+    assert entry.root_type_name == "StructProperty"
+    assert entry.legacy_struct_name == .Some(
+        libuasset.format.binary.NameRef { index: NAME_INDEX_STRUCT_NAME, number: 0 })
+    assert entry.legacy_struct_guid == .Some(libuasset.format.binary.Guid {
+        a: GUID_SAMPLE_WORD_A,
+        b: GUID_SAMPLE_WORD_B,
+        c: GUID_SAMPLE_WORD_C,
+        d: GUID_SAMPLE_WORD_D,
+    })
+    assert !entry.legacy_bool_value.is_some()
+    assert entry.has_value_bytes
+    assert entry.value_size == 0
+    assert stream.properties[1].terminator
+
+    let extras_no_struct_guid = legacy_tag_extras_for(STRUCT_PROPERTY, UE4_BEFORE_STRUCT_GUID)
+    assert extras_no_struct_guid.struct_name && !extras_no_struct_guid.struct_guid
+    let extras_array_before = legacy_tag_extras_for(ARRAY_PROPERTY, UE4_BEFORE_ARRAY_INNER)
+    assert !extras_array_before.inner_type
+    let extras_array = legacy_tag_extras_for(ARRAY_PROPERTY, UE4_ARRAY_PROPERTY_INNER_TAGS)
+    assert extras_array.inner_type
+    let extras_optional = legacy_tag_extras_for(OPTIONAL_PROPERTY, UE4_CURRENT)
+    assert extras_optional.inner_type
+    let extras_byte = legacy_tag_extras_for(BYTE_PROPERTY, UE4_CURRENT)
+    assert extras_byte.enum_name
+    let extras_enum = legacy_tag_extras_for(ENUM_PROPERTY, UE4_CURRENT)
+    assert extras_enum.enum_name
+    let extras_map_before = legacy_tag_extras_for(MAP_PROPERTY, UE4_BEFORE_SET_MAP)
+    assert !extras_map_before.inner_type && !extras_map_before.value_type
+    let extras_map = legacy_tag_extras_for(MAP_PROPERTY, UE4_SET_MAP_TAG_SUPPORT)
+    assert extras_map.inner_type && extras_map.value_type
+    let extras_set = legacy_tag_extras_for(SET_PROPERTY, UE4_SET_MAP_TAG_SUPPORT)
+    assert extras_set.inner_type && !extras_set.value_type
+}
+
+test "max tag limit rejects excess tags" {
+    let names = sample_names()?
+    let nominal = parse_tagged_property_bytes(TV04_BYTES, names,
+        UE4_CURRENT, UE5_CURRENT, true, MAX_TAGS_TINY)
+    assert nominal.is_ok()
+
+    let w = libuasset.format.binary.Writer.new()
+    w.write_bytes(TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH - TV04_NAME_LENGTH])
+    w.write_bytes(TV04_BYTES[TV04_CONTROL_LENGTH..TV04_STREAM_LENGTH])
+    let two_tags = w.take_bytes()
+    let limited = parse_tagged_property_bytes(two_tags.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT, true, MAX_TAGS_TINY)
+    assert error_code(limited) == .MalformedProperty
+
+    let bad_limit = libuasset.format.binary.Reader.from_bytes(TV04_BYTES)
+    let result = parse_tagged_property_stream(mut bad_limit, names,
+        UE4_CURRENT, UE5_CURRENT, true, 0)
+    match result {
+        .Ok(_) => assert false
+        .Err(e) => assert e.code == .InvalidArgument
+    }
+}

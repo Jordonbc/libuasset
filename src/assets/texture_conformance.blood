@@ -1,0 +1,939 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Blood mirror of the package-independent UTexture2D cooked/platform branch
+// codecs in src/assets/texture_conformance.{h,cpp} and the embedded
+// FByteBulkData record codec in src/package/bulk_data.cpp
+// (Specifications/21-Asset-Types/Media-Meshes-Audio-And-Interaction.md 1.2
+// and 15-Bulk-Data-And-Payloads.md).
+//
+// Wire scope after bSerializeMipData: cooked bUsingDerivedData bool8,
+// derived-data-reference branch, fixed 15-byte all-zero cooked placeholder,
+// FTexturePlatformData field order (OptData, CPU copy, mips, bIsVirtual),
+// opaque text/CPU-copy tails, and per-mip and VT-chunk inline payload
+// boundaries. VT built-data outer arrays, codec payload bytes and derived-data
+// mip reference tails stay opaque. int32 sign bits are checked on raw u32
+// words so negated counts never wrap.
+
+namespace libuasset.assets.texture_conformance
+
+const SECTION: str = "texture-conformance"
+
+pub const COOKED_PLACEHOLDER_BYTES: u64 = 15
+pub const BULK_DATA_HASH_BYTES: u64 = 20
+const SIGN_BIT_32: u32 = 0x80000000
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const BOOL8_FALSE: u8 = 0
+const BOOL8_TRUE: u8 = 1
+const ZERO_BYTE: u8 = 0
+const MIN_NONNEGATIVE: i64 = 0
+const I32_MAX_VALUE: i64 = 2147483647
+
+// ParseLimits absolute caps (src/core/parse_limits.h).
+const ABSOLUTE_MAX_STRING_CHARACTERS: u64 = 1 << 20
+const ABSOLUTE_MAX_ENTRIES: u64 = 1 << 24
+
+// FBulkData flag bits (src/package/bulk_data.h bulk_flags).
+const BULK_FLAG_PAYLOAD_AT_END_OF_FILE: u32 = 0x00000001
+const BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB: u32 = 0x00000002
+const BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION: u32 = 0x00000004
+const BULK_FLAG_SINGLE_USE: u32 = 0x00000008
+const BULK_FLAG_UNUSED: u32 = 0x00000020
+const BULK_FLAG_FORCE_INLINE_PAYLOAD: u32 = 0x00000040
+const BULK_FLAG_FORCE_STREAM_PAYLOAD: u32 = 0x00000080
+const BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE: u32 = 0x00000100
+const BULK_FLAG_SERIALIZE_COMPRESSED_BIT_WINDOW: u32 = 0x00000200
+const BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD: u32 = 0x00000400
+const BULK_FLAG_OPTIONAL_PAYLOAD: u32 = 0x00000800
+const BULK_FLAG_MEMORY_MAPPED_PAYLOAD: u32 = 0x00001000
+const BULK_FLAG_SIZE64_BIT: u32 = 0x00002000
+const BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD: u32 = 0x00004000
+const BULK_FLAG_BAD_DATA_VERSION: u32 = 0x00008000
+const BULK_FLAG_NO_OFFSET_FIX_UP: u32 = 0x00010000
+const BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD: u32 = 0x00020000
+const BULK_FLAG_LAZY_LOADABLE: u32 = 0x00040000
+const BULK_FLAG_KNOWN_MASK: u32 = BULK_FLAG_PAYLOAD_AT_END_OF_FILE |
+    BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB | BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION |
+    BULK_FLAG_SINGLE_USE | BULK_FLAG_UNUSED | BULK_FLAG_FORCE_INLINE_PAYLOAD |
+    BULK_FLAG_FORCE_STREAM_PAYLOAD | BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE |
+    BULK_FLAG_SERIALIZE_COMPRESSED_BIT_WINDOW | BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD |
+    BULK_FLAG_OPTIONAL_PAYLOAD | BULK_FLAG_MEMORY_MAPPED_PAYLOAD | BULK_FLAG_SIZE64_BIT |
+    BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD | BULK_FLAG_BAD_DATA_VERSION |
+    BULK_FLAG_NO_OFFSET_FIX_UP | BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD | BULK_FLAG_LAZY_LOADABLE
+const BULK_FLAG_USES_IO_DISPATCHER: u32 = 0x80000000
+const BULK_FLAG_DATA_IS_MEMORY_MAPPED: u32 = 0x40000000
+const BULK_FLAG_HAS_ASYNC_READ_PENDING: u32 = 0x20000000
+const BULK_FLAG_ALWAYS_ALLOW_DISCARD: u32 = 0x10000000
+const BULK_FLAG_RUNTIME_ONLY_MASK: u32 = BULK_FLAG_USES_IO_DISPATCHER |
+    BULK_FLAG_DATA_IS_MEMORY_MAPPED | BULK_FLAG_HAS_ASYNC_READ_PENDING |
+    BULK_FLAG_ALWAYS_ALLOW_DISCARD
+
+/// Generic FBulkData/FBulkMetaResource record metadata.
+@derive(Copy, Eq, Show)
+pub struct BulkRecordInfo {
+    pub flags: u32 = 0
+    pub element_count: i64 = 0
+    pub size_on_disk: i64 = 0
+    pub offset: i64 = 0
+    pub has_bad_data_version: bool = false
+    pub bad_data_version: u16 = 0
+    pub has_duplicate: bool = false
+    pub duplicate_flags: u32 = 0
+    pub duplicate_size_on_disk: i64 = 0
+    pub duplicate_offset: i64 = 0
+    pub has_unknown_flags: bool = false
+}
+
+/// FOptTexturePlatformData metadata.
+@derive(Copy, Eq, Show)
+pub struct TextureOptData {
+    pub ext_data: u32 = 0
+    pub num_mips_in_tail: u32 = 0
+}
+
+/// Optional CPU-copy shared image metadata and raw bytes.
+pub struct TextureCpuCopy {
+    pub size_x: i32 = 0
+    pub size_y: i32 = 0
+    pub num_slices: i32 = 0
+    pub format: u8 = 0
+    pub gamma_space: bool = false
+    pub raw_data: Vec<u8> = []
+}
+
+/// One FTexture2DMipMap entry; inline payload bytes stay opaque.
+@derive(Eq, Show)
+pub struct Texture2DMipMap {
+    pub has_bulk: bool = false
+    pub bulk: BulkRecordInfo = BulkRecordInfo {}
+    pub has_inline_payload: bool = false
+    pub inline_payload_offset: u64 = 0
+    pub inline_payload_size: u64 = 0
+    pub size_x: i32 = 0
+    pub size_y: i32 = 0
+    pub size_z: i32 = 0
+    pub has_editor_region: bool = false
+    pub file_region_type: u8 = 0
+    pub paged_to_derived_data: bool = false
+}
+
+/// Write-side mip entry carrying its caller-preserved inline payload.
+pub struct Texture2DMipMapWrite {
+    pub bulk: BulkRecordInfo = BulkRecordInfo {}
+    pub inline_payload: Vec<u8> = []
+    pub size_x: i32 = 0
+    pub size_y: i32 = 0
+    pub size_z: i32 = 0
+    pub file_region_type: u8 = 0
+    pub paged_to_derived_data: bool = false
+}
+
+/// One VirtualTexture chunk metadata record (no codec/bytecode internals).
+pub struct VirtualTextureChunkMetadata {
+    pub bulk_data_hash: [u8; 20] = [
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE
+    ]
+    pub size_in_bytes: u32 = 0
+    pub codec_payload_size: u32 = 0
+    pub layer_codecs: Vec<u8> = []
+    pub layer_codec_payload_offsets: Vec<u32> = []
+    pub bulk: BulkRecordInfo = BulkRecordInfo {}
+    pub has_inline_payload: bool = false
+    pub inline_payload_offset: u64 = 0
+    pub inline_payload_size: u64 = 0
+    pub has_derived_data_key: bool = false
+    pub derived_data_key: str = ""
+}
+
+/// Write-side VT chunk metadata with its caller-preserved inline payload.
+pub struct VirtualTextureChunkWrite {
+    pub bulk_data_hash: [u8; 20] = [
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+        ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE
+    ]
+    pub size_in_bytes: u32 = 0
+    pub codec_payload_size: u32 = 0
+    pub layer_codecs: Vec<u8> = []
+    pub layer_codec_payload_offsets: Vec<u32> = []
+    pub bulk: BulkRecordInfo = BulkRecordInfo {}
+    pub inline_payload: Vec<u8> = []
+    pub derived_data_key: str = ""
+}
+
+/// Write-side VirtualTexture chunk metadata list.
+pub struct VirtualTextureChunkMetadataWriteList {
+    pub num_chunks: i32 = 0
+    pub chunks: Vec<VirtualTextureChunkWrite> = []
+}
+
+/// Decoded VirtualTexture built-data chunk metadata framing.
+pub struct VirtualTextureChunkMetadataList {
+    pub num_chunks: i32 = 0
+    pub chunks: Vec<VirtualTextureChunkMetadata> = []
+    pub consumed: u64 = 0
+}
+
+/// Options controlling UTexture2D platform-data branch decoding.
+@derive(Eq)
+pub struct TexturePlatformDecodeOptions {
+    pub cooked: bool = false
+    pub serialize_mip_data: bool = false
+    pub editor_non_filtered: bool = false
+    pub has_opt_data: bool = false
+    pub has_cpu_copy: bool = false
+    pub has_virtual_built_data: bool = false
+    pub layer_count_for_vt_chunks: u32 = 0
+    pub vt_chunks_cooked: bool = false
+    pub limits: libuasset.core.parse_limits.ParseLimits =
+        libuasset.core.parse_limits.ParseLimits {}
+}
+
+/// Decoded UTexture2D FTexturePlatformData.
+pub struct TexturePlatformData {
+    pub cooked: bool = false
+    pub using_derived_data: bool = false
+    pub derived_branch: bool = false
+    pub is_virtual_derived: bool = false
+    pub mip_size_x: i32 = 0
+    pub mip_size_y: i32 = 0
+    pub mip_size_z: i32 = 0
+    pub has_derived_tail: bool = false
+    pub derived_mip_size_x: i32 = 0
+    pub derived_mip_size_y: i32 = 0
+    pub derived_mip_size_z: i32 = 0
+    pub derived_tail_offset: u64 = 0
+    pub size_x: i32 = 0
+    pub size_y: i32 = 0
+    pub packed_data: u32 = 0
+    pub has_opt_data: bool = false
+    pub opt_data: TextureOptData = TextureOptData {}
+    pub pixel_format: str = ""
+    pub has_cpu_copy: bool = false
+    pub cpu_copy: TextureCpuCopy = TextureCpuCopy {}
+    pub has_first_mip_to_serialize: bool = false
+    pub first_mip_to_serialize: i32 = 0
+    pub num_mips: i32 = 0
+    pub mips: Vec<Texture2DMipMap> = []
+    pub is_virtual: bool = false
+    pub has_virtual_chunks: bool = false
+    pub virtual_chunks: VirtualTextureChunkMetadataList = VirtualTextureChunkMetadataList {}
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub consumed: u64 = 0
+}
+
+/// Write-side FTexturePlatformData carrying caller-preserved opaque tail bytes.
+pub struct TexturePlatformDataWrite {
+    pub using_derived_data: bool = false
+    pub is_virtual_derived: bool = false
+    pub has_derived_tail: bool = false
+    pub mip_size_x: i32 = 0
+    pub mip_size_y: i32 = 0
+    pub mip_size_z: i32 = 0
+    pub derived_mip_size_x: i32 = 0
+    pub derived_mip_size_y: i32 = 0
+    pub derived_mip_size_z: i32 = 0
+    pub size_x: i32 = 0
+    pub size_y: i32 = 0
+    pub packed_data: u32 = 0
+    pub has_opt_data: bool = false
+    pub opt_data: TextureOptData = TextureOptData {}
+    pub pixel_format: str = ""
+    pub has_cpu_copy: bool = false
+    pub cpu_copy: TextureCpuCopy = TextureCpuCopy {}
+    pub first_mip_to_serialize: i32 = 0
+    pub num_mips: i32 = 0
+    pub mips: Vec<Texture2DMipMapWrite> = []
+    pub is_virtual: bool = false
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Decoded UTexture2D platform data branch including cooked placeholder handling.
+pub struct Texture2DPlatformPrefix {
+    pub cooked: bool = false
+    pub serialize_mip_data: bool = false
+    pub has_cooked_placeholder: bool = false
+    pub platform: TexturePlatformData = TexturePlatformData {}
+    pub consumed: u64 = 0
+}
+
+priv fn texture_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+priv fn effective_max_string_characters(limits: libuasset.core.parse_limits.ParseLimits)
+    -> u64 {
+    libuasset.core.parse_limits.bounded_limit(limits.max_string_characters,
+        ABSOLUTE_MAX_STRING_CHARACTERS)
+}
+
+/// Mirrors effective_max_entries(limits): smaller of container and section caps.
+priv fn effective_max_entries(limits: libuasset.core.parse_limits.ParseLimits) -> u64 {
+    let container_limit = libuasset.core.parse_limits.bounded_limit(
+        limits.max_container_elements, ABSOLUTE_MAX_ENTRIES)
+    let section_limit = libuasset.core.parse_limits.bounded_limit(
+        limits.max_section_entries, ABSOLUTE_MAX_ENTRIES)
+    if container_limit < section_limit { container_limit } else { section_limit }
+}
+
+priv fn read_field_u8(mut reader: libuasset.format.binary.Reader, message: str)
+    -> u8 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_u8() catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+priv fn read_field_u16(mut reader: libuasset.format.binary.Reader, message: str)
+    -> u16 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_u16() catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+priv fn read_field_u32(mut reader: libuasset.format.binary.Reader, message: str)
+    -> u32 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_u32() catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+priv fn read_field_i32(mut reader: libuasset.format.binary.Reader, message: str)
+    -> i32 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_i32() catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+priv fn read_field_i64(mut reader: libuasset.format.binary.Reader, message: str)
+    -> i64 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_i64() catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+priv fn read_field_bytes(mut reader: libuasset.format.binary.Reader, count: u64, message: str)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    reader.read_bytes(count) catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+}
+
+/// Reads a 1-byte bool; any value other than 0/1 is malformed.
+priv fn read_bool8(mut reader: libuasset.format.binary.Reader, message: str)
+    -> bool fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    let raw_value = read_field_u8(mut reader, message)?
+    if raw_value == BOOL8_FALSE {
+        return false
+    }
+    if raw_value == BOOL8_TRUE {
+        return true
+    }
+    fail texture_error(.MalformedStructure, message, field_offset)
+}
+
+/// Reads a validated generic bool32 (0 or 1) with byte-swapped support.
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader, message: str)
+    -> bool fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    let raw_value = read_field_u32(mut reader, message)?
+    if raw_value > BOOL32_TRUE {
+        fail texture_error(.MalformedStructure, message, field_offset)
+    }
+    raw_value == BOOL32_TRUE
+}
+
+priv fn is_negative_i32_word(raw_value: u32) -> bool {
+    (raw_value & SIGN_BIT_32) != 0
+}
+
+/// Reads an int32 word that must be nonnegative and <= max_value.
+priv fn read_bounded_count(mut reader: libuasset.format.binary.Reader, max_value: u64,
+    message: str) -> u64 fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    let raw_value = read_field_u32(mut reader, message)?
+    if is_negative_i32_word(raw_value) || raw_value.to_u64() > max_value {
+        fail texture_error(.MalformedStructure, message, field_offset)
+    }
+    raw_value.to_u64()
+}
+
+/// Reads one FString with a character limit; truncation maps to malformed.
+priv fn read_fstring_text(mut reader: libuasset.format.binary.Reader, max_characters: u64,
+    message: str) -> str fails { libuasset.core.error.Error } {
+    let field_offset = reader.position()
+    let parsed = libuasset.property.fstring.read_fstring(mut reader, max_characters) catch {
+        error => fail texture_error(.MalformedStructure, message, field_offset)
+    }
+    parsed.text
+}
+
+/// Validates UTF-8 like write_pixel_format; failure is invalid_argument.
+priv fn validate_fstring_text(value: str, message: str)
+    -> () fails { libuasset.core.error.Error } {
+    if value.len() > libuasset.property.fstring.INT32_MAX_VALUE - 1 {
+        fail texture_error(.InvalidArgument, message, 0)
+    }
+    if value.is_empty() {
+        return
+    }
+    std.bytes.validate_utf8(std.bytes.of_str(value)) catch {
+        std.Malformed { .. } => fail texture_error(.InvalidArgument, message, 0)
+    }
+}
+
+priv fn write_fstring_text(mut writer: libuasset.format.binary.Writer, value: str, message: str)
+    -> () fails { libuasset.core.error.Error } {
+    validate_fstring_text(value, message)?
+    libuasset.format.binary.Writer.write_fstring(mut writer, value)?
+}
+
+/// Decodes one embedded FByteBulkData record; trailing bytes are not consumed.
+priv fn decode_bulk_record(swapped: bool, data: [u8])
+    -> (BulkRecordInfo, u64) fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let flags = read_field_u32(mut reader, "Bulk record Flags is truncated")?
+    let size64 = (flags & BULK_FLAG_SIZE64_BIT) != 0
+    let element_count = if size64 {
+        read_field_i64(mut reader, "Bulk record ElementCount is truncated")?
+    } else {
+        read_field_i32(mut reader, "Bulk record ElementCount is truncated")?.to_i64()
+    }
+    let size_on_disk = if size64 {
+        read_field_i64(mut reader, "Bulk record SizeOnDisk is truncated")?
+    } else {
+        read_field_i32(mut reader, "Bulk record SizeOnDisk is truncated")?.to_i64()
+    }
+    let offset = read_field_i64(mut reader, "Bulk record Offset is truncated")?
+    let has_bad_data_version = (flags & BULK_FLAG_BAD_DATA_VERSION) != 0
+    let bad_data_version = if has_bad_data_version {
+        read_field_u16(mut reader, "Bulk record BadDataVersionDummy is truncated")?
+    } else {
+        0
+    }
+    let has_duplicate = (flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
+    let duplicate_flags = if has_duplicate {
+        read_field_u32(mut reader, "Bulk record DuplicateFlags is truncated")?
+    } else {
+        0
+    }
+    let duplicate_size_on_disk = if has_duplicate {
+        if size64 {
+            read_field_i64(mut reader, "Bulk record DuplicateSizeOnDisk is truncated")?
+        } else {
+            read_field_i32(mut reader, "Bulk record DuplicateSizeOnDisk is truncated")?.to_i64()
+        }
+    } else {
+        0
+    }
+    let duplicate_offset = if has_duplicate {
+        read_field_i64(mut reader, "Bulk record DuplicateOffset is truncated")?
+    } else {
+        0
+    }
+    if element_count < MIN_NONNEGATIVE || size_on_disk < MIN_NONNEGATIVE {
+        fail texture_error(.MalformedStructure,
+            "Bulk record has negative count or size", reader.position())
+    }
+    if has_duplicate && (duplicate_size_on_disk < MIN_NONNEGATIVE ||
+        duplicate_offset < MIN_NONNEGATIVE) {
+        fail texture_error(.MalformedStructure,
+            "Bulk record has negative duplicate size or offset", reader.position())
+    }
+    (BulkRecordInfo {
+        flags, element_count, size_on_disk, offset,
+        has_bad_data_version, bad_data_version,
+        has_duplicate, duplicate_flags, duplicate_size_on_disk, duplicate_offset,
+        has_unknown_flags: (flags & ~BULK_FLAG_KNOWN_MASK) != 0,
+    }, reader.position())
+}
+
+/// Encodes one embedded FByteBulkData record matching package/bulk_data.cpp.
+priv fn encode_bulk_record(swapped: bool, record: BulkRecordInfo) -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    if (record.flags & BULK_FLAG_RUNTIME_ONLY_MASK) != 0 {
+        fail texture_error(.MalformedStructure,
+            "Bulk record flags contain runtime-only bits", 0)
+    }
+    if record.element_count < MIN_NONNEGATIVE || record.size_on_disk < MIN_NONNEGATIVE ||
+        record.offset < MIN_NONNEGATIVE {
+        fail texture_error(.InvalidArgument,
+            "Bulk record count, size and offset must be nonnegative", 0)
+    }
+    let has_bad_version = (record.flags & BULK_FLAG_BAD_DATA_VERSION) != 0
+    let has_duplicate = (record.flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
+    if has_bad_version != record.has_bad_data_version {
+        fail texture_error(.InvalidArgument, "BadDataVersion flag and field disagree", 0)
+    }
+    if has_duplicate != record.has_duplicate {
+        fail texture_error(.InvalidArgument, "Duplicate flag and extension disagree", 0)
+    }
+    if has_duplicate && (record.duplicate_size_on_disk < MIN_NONNEGATIVE ||
+        record.duplicate_offset < MIN_NONNEGATIVE) {
+        fail texture_error(.InvalidArgument, "Duplicate size or offset is negative", 0)
+    }
+    if !has_bad_version && record.bad_data_version != 0 {
+        fail texture_error(.InvalidArgument, "BadDataVersion dummy is nonzero without its flag", 0)
+    }
+    let flags = record.flags
+    if record.element_count > I32_MAX_VALUE || record.size_on_disk > I32_MAX_VALUE ||
+        (has_duplicate && record.duplicate_size_on_disk > I32_MAX_VALUE) {
+        flags |= BULK_FLAG_SIZE64_BIT
+    }
+    let size64 = (flags & BULK_FLAG_SIZE64_BIT) != 0
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(flags)
+    if size64 {
+        writer.write_i64(record.element_count)
+        writer.write_i64(record.size_on_disk)
+    } else {
+        writer.write_i32(record.element_count.to_i32())
+        writer.write_i32(record.size_on_disk.to_i32())
+    }
+    writer.write_i64(record.offset)
+    if has_bad_version {
+        writer.write_u16(record.bad_data_version)
+    }
+    if has_duplicate {
+        writer.write_u32(record.duplicate_flags)
+        if size64 {
+            writer.write_i64(record.duplicate_size_on_disk)
+        } else {
+            writer.write_i32(record.duplicate_size_on_disk.to_i32())
+        }
+        writer.write_i64(record.duplicate_offset)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes a VirtualTexture chunk metadata list (codec payload stays opaque).
+pub fn decode_virtual_texture_chunk_metadata(swapped: bool, bytes: [u8], cooked: bool,
+    layer_count: u32, limits: libuasset.core.parse_limits.ParseLimits)
+    -> VirtualTextureChunkMetadataList fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let max_entries = effective_max_entries(limits)
+    let max_string = effective_max_string_characters(limits)
+    let count_offset = reader.position()
+    let count_raw = read_field_u32(mut reader, "Virtual texture chunk count is invalid")?
+    if is_negative_i32_word(count_raw) || count_raw.to_u64() > max_entries {
+        fail texture_error(.MalformedStructure,
+            "Virtual texture chunk count is invalid", count_offset)
+    }
+    let count = count_raw.to_i32()
+    let chunks: Vec<VirtualTextureChunkMetadata> = []
+    for ordinal in 0..count {
+        let chunk = VirtualTextureChunkMetadata {}
+        let raw_hash = read_field_bytes(mut reader, BULK_DATA_HASH_BYTES,
+            "Virtual texture chunk metadata is truncated")?
+        for byte_index in 0..BULK_DATA_HASH_BYTES {
+            chunk.bulk_data_hash[byte_index] = raw_hash[byte_index]
+        }
+        chunk.size_in_bytes = read_field_u32(mut reader,
+            "Virtual texture chunk metadata is truncated")?
+        chunk.codec_payload_size = read_field_u32(mut reader,
+            "Virtual texture chunk metadata is truncated")?
+        for layer in 0..layer_count {
+            let layer_codec = read_field_u8(mut reader,
+                "Virtual texture layer codec metadata is truncated")?
+            let payload_offset = read_field_u32(mut reader,
+                "Virtual texture layer codec metadata is truncated")?
+            chunk.layer_codecs.push(layer_codec)
+            chunk.layer_codec_payload_offsets.push(payload_offset)
+        }
+        let remaining = bytes[reader.position()..bytes.len()]
+        let (bulk, bulk_consumed) = decode_bulk_record(swapped, remaining)?
+        reader.skip(bulk_consumed)?
+        chunk.bulk = bulk
+        if (chunk.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+            chunk.bulk.size_on_disk > MIN_NONNEGATIVE {
+            let payload_size = chunk.bulk.size_on_disk.to_u64()
+            if payload_size > reader.remaining() {
+                fail texture_error(.MalformedStructure,
+                    "Virtual texture chunk inline payload is truncated", reader.position())
+            }
+            chunk.has_inline_payload = true
+            chunk.inline_payload_offset = reader.position()
+            chunk.inline_payload_size = payload_size
+            reader.skip(payload_size)?
+        }
+        if !cooked {
+            let key = read_fstring_text(mut reader, max_string,
+                "Virtual texture chunk DerivedDataKey FString is malformed")?
+            chunk.has_derived_data_key = true
+            chunk.derived_data_key = key
+        }
+        chunks.push(chunk)
+    }
+    VirtualTextureChunkMetadataList {
+        num_chunks: count, chunks, consumed: reader.position()
+    }
+}
+
+/// Encodes a VirtualTexture chunk metadata list.
+pub fn encode_virtual_texture_chunk_metadata(swapped: bool,
+    list: VirtualTextureChunkMetadataWriteList, cooked: bool,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let max_entries = effective_max_entries(limits)
+    if list.num_chunks < 0 || list.num_chunks.to_u64() > max_entries {
+        fail texture_error(.InvalidArgument,
+            "Virtual texture chunk count exceeds configured limits", 0)
+    }
+    if list.num_chunks.to_u64() != list.chunks.len() {
+        fail texture_error(.InvalidArgument,
+            "Virtual texture chunk count disagrees with chunk list", 0)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(list.num_chunks)
+    for chunk in list.chunks {
+        if chunk.layer_codecs.len() != chunk.layer_codec_payload_offsets.len() {
+            fail texture_error(.InvalidArgument,
+                "Virtual texture layer codec metadata sizes disagree", 0)
+        }
+        for byte_index in 0..BULK_DATA_HASH_BYTES {
+            writer.write_u8(chunk.bulk_data_hash[byte_index])
+        }
+        writer.write_u32(chunk.size_in_bytes)
+        writer.write_u32(chunk.codec_payload_size)
+        for layer_index in 0..chunk.layer_codecs.len() {
+            writer.write_u8(chunk.layer_codecs[layer_index])
+            writer.write_u32(chunk.layer_codec_payload_offsets[layer_index])
+        }
+        let bulk_bytes = encode_bulk_record(swapped, chunk.bulk)?
+        writer.write_bytes(bulk_bytes.view_of())
+        let expects_inline = (chunk.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+            chunk.bulk.size_on_disk > MIN_NONNEGATIVE
+        if expects_inline {
+            if chunk.inline_payload.len() != chunk.bulk.size_on_disk.to_u64() {
+                fail texture_error(.InvalidArgument,
+                    "Virtual texture chunk inline payload size disagrees with bulk record", 0)
+            }
+        } else if !chunk.inline_payload.is_empty() {
+            fail texture_error(.InvalidArgument,
+                "Non-inline virtual texture chunk forbids inline payload bytes", 0)
+        }
+        writer.write_bytes(chunk.inline_payload.view_of())
+        if !cooked {
+            write_fstring_text(mut writer, chunk.derived_data_key,
+                "Virtual texture DerivedDataKey is not valid UTF-8")?
+        }
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes UTexture2D post-bSerializeMipData FTexturePlatformData order.
+pub fn decode_texture_platform_data(swapped: bool, bytes: [u8],
+    options: TexturePlatformDecodeOptions)
+    -> TexturePlatformData fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let max_entries = effective_max_entries(options.limits)
+    let max_string = effective_max_string_characters(options.limits)
+    let result = TexturePlatformData { cooked: options.cooked }
+    if options.cooked {
+        result.using_derived_data = read_bool8(mut reader,
+            "Texture platform bUsingDerivedData bool is invalid")?
+    }
+    if result.using_derived_data {
+        result.derived_branch = true
+        result.mip_size_x = read_field_i32(mut reader,
+            "Texture derived-data MipSize fields are truncated")?
+        result.mip_size_y = read_field_i32(mut reader,
+            "Texture derived-data MipSize fields are truncated")?
+        result.mip_size_z = read_field_i32(mut reader,
+            "Texture derived-data MipSize fields are truncated")?
+        result.is_virtual_derived = read_bool32(mut reader,
+            "Texture derived-data bIsVirtual bool is invalid")?
+        if result.is_virtual_derived {
+            result.has_derived_tail = true
+            result.derived_tail_offset = reader.position()
+            result.consumed = reader.position()
+            result.opaque_tail_offset = result.derived_tail_offset
+            result.opaque_tail_size = bytes.len() - result.opaque_tail_offset
+            return result
+        }
+        result.derived_mip_size_x = read_field_i32(mut reader,
+            "Texture derived-data bulk header is truncated")?
+        result.derived_mip_size_y = read_field_i32(mut reader,
+            "Texture derived-data bulk header is truncated")?
+        result.derived_mip_size_z = read_field_i32(mut reader,
+            "Texture derived-data bulk header is truncated")?
+        result.packed_data = read_field_u32(mut reader,
+            "Texture derived-data bulk header is truncated")?
+        if options.serialize_mip_data && options.has_opt_data {
+            result.opt_data.ext_data = read_field_u32(mut reader,
+                "Texture OptData is truncated")?
+            result.opt_data.num_mips_in_tail = read_field_u32(mut reader,
+                "Texture OptData is truncated")?
+            result.has_opt_data = true
+        }
+        result.pixel_format = read_fstring_text(mut reader, max_string,
+            "Texture PixelFormat FString is truncated")?
+        let num_mips_raw = read_field_u32(mut reader,
+            "Texture derived-data mip header is invalid")?
+        if is_negative_i32_word(num_mips_raw) {
+            fail texture_error(.MalformedStructure,
+                "Texture derived-data mip header is invalid", reader.position())
+        }
+        result.num_mips = num_mips_raw.to_i32()
+        result.first_mip_to_serialize = read_field_i32(mut reader,
+            "Texture derived-data mip header is invalid")?
+        result.has_first_mip_to_serialize = true
+        result.has_derived_tail = true
+        result.derived_tail_offset = reader.position()
+        result.consumed = reader.position()
+        result.opaque_tail_offset = result.derived_tail_offset
+        result.opaque_tail_size = bytes.len() - result.opaque_tail_offset
+        return result
+    }
+
+    if options.cooked {
+        let placeholder_offset = reader.position()
+        if reader.remaining() < COOKED_PLACEHOLDER_BYTES {
+            fail texture_error(.MalformedStructure,
+                "Texture cooked 15-byte placeholder is truncated", placeholder_offset)
+        }
+        let placeholder = bytes[placeholder_offset..placeholder_offset + COOKED_PLACEHOLDER_BYTES]
+        for byte_index in 0..COOKED_PLACEHOLDER_BYTES {
+            if placeholder[byte_index] != ZERO_BYTE {
+                fail texture_error(.MalformedStructure,
+                    "Texture cooked 15-byte placeholder is not zero",
+                    placeholder_offset + byte_index)
+            }
+        }
+        reader.skip(COOKED_PLACEHOLDER_BYTES)?
+    }
+    result.size_x = read_field_i32(mut reader,
+        "Texture platform SizeX/SizeY/PackedData is truncated")?
+    result.size_y = read_field_i32(mut reader,
+        "Texture platform SizeX/SizeY/PackedData is truncated")?
+    result.packed_data = read_field_u32(mut reader,
+        "Texture platform SizeX/SizeY/PackedData is truncated")?
+    result.pixel_format = read_fstring_text(mut reader, max_string,
+        "Texture PixelFormat FString is truncated")?
+    if options.serialize_mip_data && options.has_opt_data {
+        result.opt_data.ext_data = read_field_u32(mut reader,
+            "Texture OptData is truncated")?
+        result.opt_data.num_mips_in_tail = read_field_u32(mut reader,
+            "Texture OptData is truncated")?
+        result.has_opt_data = true
+    }
+    if options.has_cpu_copy {
+        result.cpu_copy.size_x = read_field_i32(mut reader,
+            "Texture CPU-copy header is truncated")?
+        result.cpu_copy.size_y = read_field_i32(mut reader,
+            "Texture CPU-copy header is truncated")?
+        result.cpu_copy.num_slices = read_field_i32(mut reader,
+            "Texture CPU-copy header is truncated")?
+        result.cpu_copy.format = read_field_u8(mut reader,
+            "Texture CPU-copy header is truncated")?
+        result.cpu_copy.gamma_space = read_bool32(mut reader,
+            "Texture CPU-copy GammaSpace bool is invalid")?
+        let raw_size_offset = reader.position()
+        let raw_size_raw = read_field_u32(mut reader,
+            "Texture CPU-copy RawData is invalid")?
+        if is_negative_i32_word(raw_size_raw) || raw_size_raw.to_u64() > max_entries ||
+            raw_size_raw.to_u64() > reader.remaining() {
+            fail texture_error(.MalformedStructure, "Texture CPU-copy RawData is invalid",
+                raw_size_offset)
+        }
+        result.cpu_copy.raw_data = read_field_bytes(mut reader, raw_size_raw.to_u64(),
+            "Texture CPU-copy RawData is truncated")?
+        result.has_cpu_copy = true
+    }
+    if options.cooked {
+        result.first_mip_to_serialize = read_field_i32(mut reader,
+            "Texture FirstMipToSerialize is truncated")?
+        result.has_first_mip_to_serialize = true
+    }
+    let num_mips = read_bounded_count(mut reader, max_entries, "Texture NumMips is invalid")?
+    result.num_mips = num_mips.to_i32()
+    for ordinal in 0..num_mips {
+        let mip = Texture2DMipMap {}
+        if options.serialize_mip_data {
+            let remaining = bytes[reader.position()..bytes.len()]
+            let (bulk, bulk_consumed) = decode_bulk_record(swapped, remaining)?
+            reader.skip(bulk_consumed)?
+            mip.has_bulk = true
+            mip.bulk = bulk
+            if (mip.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+                mip.bulk.size_on_disk > MIN_NONNEGATIVE {
+                let payload_size = mip.bulk.size_on_disk.to_u64()
+                if payload_size > reader.remaining() {
+                    fail texture_error(.MalformedStructure,
+                        "Texture mip inline payload is truncated", reader.position())
+                }
+                mip.has_inline_payload = true
+                mip.inline_payload_offset = reader.position()
+                mip.inline_payload_size = payload_size
+                reader.skip(payload_size)?
+            }
+        }
+        mip.size_x = read_field_i32(mut reader, "Texture mip SizeX/Y/Z is truncated")?
+        mip.size_y = read_field_i32(mut reader, "Texture mip SizeX/Y/Z is truncated")?
+        mip.size_z = read_field_i32(mut reader, "Texture mip SizeX/Y/Z is truncated")?
+        if options.editor_non_filtered {
+            mip.file_region_type = read_field_u8(mut reader,
+                "Texture mip FileRegionType is truncated")?
+            mip.paged_to_derived_data = read_bool32(mut reader,
+                "Texture mip bPagedToDerivedData is invalid")?
+            mip.has_editor_region = true
+        }
+        result.mips.push(mip)
+    }
+    result.is_virtual = read_bool32(mut reader, "Texture bIsVirtual bool is invalid")?
+    if result.is_virtual && options.has_virtual_built_data {
+        result.has_virtual_chunks = true
+        // VirtualTextureBuiltData outer arrays precede chunk metadata; keep them opaque.
+        result.opaque_tail_offset = reader.position()
+        result.opaque_tail_size = reader.remaining()
+        result.consumed = reader.position()
+        return result
+    }
+    result.opaque_tail_offset = reader.position()
+    result.opaque_tail_size = reader.remaining()
+    result.consumed = reader.position()
+    result
+}
+
+/// Encodes UTexture2D FTexturePlatformData fields in documented order.
+pub fn encode_texture_platform_data(swapped: bool, data: TexturePlatformDataWrite,
+    options: TexturePlatformDecodeOptions) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let max_entries = effective_max_entries(options.limits)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if options.cooked {
+        writer.write_u8(if data.using_derived_data { BOOL8_TRUE } else { BOOL8_FALSE })
+    }
+    if data.using_derived_data {
+        if data.has_derived_tail {
+            fail texture_error(.InvalidArgument,
+                "Texture derived-data mip reference tail is opaque; cannot encode", 0)
+        }
+        writer.write_i32(data.mip_size_x)
+        writer.write_i32(data.mip_size_y)
+        writer.write_i32(data.mip_size_z)
+        writer.write_u32(if data.is_virtual_derived { BOOL32_TRUE } else { BOOL32_FALSE })
+        if data.is_virtual_derived {
+            return writer.take_bytes().into_vec()
+        }
+        writer.write_i32(data.derived_mip_size_x)
+        writer.write_i32(data.derived_mip_size_y)
+        writer.write_i32(data.derived_mip_size_z)
+        writer.write_u32(data.packed_data)
+        if options.serialize_mip_data && options.has_opt_data {
+            writer.write_u32(data.opt_data.ext_data)
+            writer.write_u32(data.opt_data.num_mips_in_tail)
+        }
+        write_fstring_text(mut writer, data.pixel_format,
+            "Texture PixelFormat is not valid UTF-8")?
+        writer.write_i32(data.num_mips)
+        writer.write_i32(data.first_mip_to_serialize)
+        return writer.take_bytes().into_vec()
+    }
+    if options.cooked {
+        for byte_index in 0..COOKED_PLACEHOLDER_BYTES {
+            writer.write_u8(ZERO_BYTE)
+        }
+    }
+    writer.write_i32(data.size_x)
+    writer.write_i32(data.size_y)
+    writer.write_u32(data.packed_data)
+    write_fstring_text(mut writer, data.pixel_format,
+        "Texture PixelFormat is not valid UTF-8")?
+    if options.serialize_mip_data && options.has_opt_data {
+        writer.write_u32(data.opt_data.ext_data)
+        writer.write_u32(data.opt_data.num_mips_in_tail)
+    }
+    if options.has_cpu_copy {
+        writer.write_i32(data.cpu_copy.size_x)
+        writer.write_i32(data.cpu_copy.size_y)
+        writer.write_i32(data.cpu_copy.num_slices)
+        writer.write_u8(data.cpu_copy.format)
+        writer.write_u32(if data.cpu_copy.gamma_space { BOOL32_TRUE } else { BOOL32_FALSE })
+        if data.cpu_copy.raw_data.len() > max_entries ||
+            data.cpu_copy.raw_data.len() > I32_MAX_VALUE.to_u64() {
+            fail texture_error(.InvalidArgument, "Texture CPU-copy RawData exceeds limits", 0)
+        }
+        writer.write_i32(data.cpu_copy.raw_data.len().to_i32())
+        writer.write_bytes(data.cpu_copy.raw_data.view_of())
+    }
+    if options.cooked {
+        writer.write_i32(data.first_mip_to_serialize)
+    }
+    if data.mips.len() > max_entries || data.mips.len() > I32_MAX_VALUE.to_u64() {
+        fail texture_error(.InvalidArgument, "Texture mip count exceeds configured limits", 0)
+    }
+    writer.write_i32(data.mips.len().to_i32())
+    for mip in data.mips {
+        if options.serialize_mip_data {
+            let bulk_bytes = encode_bulk_record(swapped, mip.bulk)?
+            writer.write_bytes(bulk_bytes.view_of())
+            let expects_inline = (mip.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+                mip.bulk.size_on_disk > MIN_NONNEGATIVE
+            if expects_inline {
+                if mip.inline_payload.len() != mip.bulk.size_on_disk.to_u64() {
+                    fail texture_error(.InvalidArgument,
+                        "Texture mip inline payload size disagrees with bulk record", 0)
+                }
+            } else if !mip.inline_payload.is_empty() {
+                fail texture_error(.InvalidArgument,
+                    "Non-inline texture mip forbids inline payload bytes", 0)
+            }
+            writer.write_bytes(mip.inline_payload.view_of())
+        } else if !mip.inline_payload.is_empty() {
+            fail texture_error(.InvalidArgument,
+                "Texture mip inline payload requires bSerializeMipData", 0)
+        }
+        writer.write_i32(mip.size_x)
+        writer.write_i32(mip.size_y)
+        writer.write_i32(mip.size_z)
+        if options.editor_non_filtered {
+            writer.write_u8(mip.file_region_type)
+            writer.write_u32(if mip.paged_to_derived_data { BOOL32_TRUE } else { BOOL32_FALSE })
+        }
+    }
+    writer.write_u32(if data.is_virtual { BOOL32_TRUE } else { BOOL32_FALSE })
+    if data.is_virtual && options.has_virtual_built_data {
+        if !data.opaque_tail.is_empty() {
+            fail texture_error(.InvalidArgument,
+                "VirtualTextureBuiltData outer framing is opaque; cannot encode", 0)
+        }
+    }
+    writer.write_bytes(data.opaque_tail.view_of())
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes UTexture2D platform data branch including cooked placeholder handling.
+pub fn decode_texture2d_platform_branch(swapped: bool, bytes: [u8], cooked: bool,
+    serialize_mip_data: bool, options: TexturePlatformDecodeOptions)
+    -> Texture2DPlatformPrefix fails { libuasset.core.error.Error } {
+    let local = options
+    local.cooked = cooked
+    local.serialize_mip_data = serialize_mip_data
+    let decoded = decode_texture_platform_data(swapped, bytes, local)?
+    let has_placeholder = cooked && !decoded.using_derived_data && !decoded.derived_branch
+    let consumed = decoded.consumed
+    Texture2DPlatformPrefix {
+        cooked,
+        serialize_mip_data,
+        has_cooked_placeholder: has_placeholder,
+        platform: decoded,
+        consumed,
+    }
+}

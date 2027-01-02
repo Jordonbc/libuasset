@@ -1,0 +1,820 @@
+// SPDX-License-Identifier: MPL-2.0
+// Tests for libuasset.schema.match over synthetic schema lists and tagged streams.
+namespace libuasset.schema.match
+
+const NAME_PREFIX_BYTES: u64 = 16
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const UE5_LEGACY: i32 = 1010
+const MAX_TAGS: u64 = 65_536
+const ARRAY_DIM_ONE: i32 = 1
+const ARRAY_DIM_TWO: i32 = 2
+const ELEMENT_SIZE_INT: i32 = 4
+const ELEMENT_SIZE_VARIABLE: i32 = 0
+const ARRAY_INDEX_SECOND: i32 = 1
+const ARRAY_INDEX_NEGATIVE: i32 = -1
+const ARRAY_INDEX_OUT_OF_RANGE: i32 = 5
+
+const NAME_NONE: u32 = 0
+const NAME_INT_PROPERTY: u32 = 1
+const NAME_STR_PROPERTY: u32 = 2
+const NAME_STRUCT_PROPERTY: u32 = 3
+const NAME_ARRAY_PROPERTY: u32 = 4
+const NAME_MAP_PROPERTY: u32 = 5
+const NAME_ENUM_PROPERTY: u32 = 6
+const NAME_BYTE_PROPERTY: u32 = 7
+const NAME_FIELD_A: u32 = 8
+const NAME_FIELD_B: u32 = 9
+const NAME_FIELD_A_DUP: u32 = 10
+const NAME_OLD_STRUCT: u32 = 11
+const NAME_NEW_STRUCT: u32 = 12
+const NAME_MY_GAME: u32 = 13
+const NAME_GAME_PATH: u32 = 14
+const NAME_ESTATE: u32 = 15
+const NAME_OTHER_STRUCT: u32 = 16
+const NAME_GUID_TEXT: u32 = 17
+const NAME_COUNT: u64 = 18
+
+const LEGACY_GUID_BYTES: u64 = 16
+const LEGACY_GUID_FIRST: u8 = 0x44
+const LEGACY_GUID_LAST: u8 = 0xDD
+const FIELD_REF: i32 = -1
+const ENUM_REF: i32 = -1
+const EXPORT_COUNT: i64 = 1
+const IMPORT_COUNT: i64 = 4
+const TABLE_OFFSET: u64 = 16
+const FIXTURE_FILE_SIZE: u64 = 1 << 20
+const EMPTY_BYTE: u8 = 0
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+/// Builds a name table covering all synthetic schema/tag names.
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable, libuasset.core.error.Error> {
+    try {
+        let texts: Vec<str> = []
+        texts.push("None")
+        texts.push("IntProperty")
+        texts.push("StrProperty")
+        texts.push("StructProperty")
+        texts.push("ArrayProperty")
+        texts.push("MapProperty")
+        texts.push("EnumProperty")
+        texts.push("ByteProperty")
+        texts.push("FieldA")
+        texts.push("FieldB")
+        texts.push("FieldA")
+        texts.push("OldStruct")
+        texts.push("NewStruct")
+        texts.push("MyGame")
+        texts.push("/Script/MyGame")
+        texts.push("EState")
+        texts.push("OtherStruct")
+        texts.push("GuidText")
+        assert texts.len() == NAME_COUNT
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        for text in texts.view_of() {
+            entries.push(name_entry(text.clone()))
+        }
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix_index in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        let size = reader.size()
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn wire_name(mut writer: libuasset.format.binary.Writer, index: u32, number: u32) {
+    writer.write_fname(libuasset.format.binary.NameRef { index, number })
+}
+
+priv fn wire_ffield(mut writer: libuasset.format.binary.Writer, name: u32) {
+    wire_name(mut writer, name, 0)
+    writer.write_u32(0)
+    writer.write_u32(0)
+}
+
+priv fn wire_fproperty(mut writer: libuasset.format.binary.Writer, array_dim: i32,
+    element_size: i32) {
+    writer.write_i32(array_dim)
+    writer.write_i32(element_size)
+    writer.write_u64(0)
+    writer.write_u16(0)
+    wire_name(mut writer, NAME_NONE, 0)
+    writer.write_u8(0)
+}
+
+priv fn wire_scalar_field(mut writer: libuasset.format.binary.Writer, type_name: u32,
+    field_name: u32, array_dim: i32) {
+    wire_name(mut writer, type_name, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, array_dim, ELEMENT_SIZE_INT)
+}
+
+/// Builds an array schema field whose inner field is the given scalar type.
+priv fn wire_array_field(mut writer: libuasset.format.binary.Writer, field_name: u32,
+    inner_type: u32) {
+    wire_name(mut writer, NAME_ARRAY_PROPERTY, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, ARRAY_DIM_ONE, ELEMENT_SIZE_VARIABLE)
+    wire_scalar_field(mut writer, inner_type, NAME_NONE, ARRAY_DIM_ONE)
+}
+
+/// Builds a map schema field with key/value scalar fields.
+priv fn wire_map_field(mut writer: libuasset.format.binary.Writer, field_name: u32) {
+    wire_name(mut writer, NAME_MAP_PROPERTY, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, ARRAY_DIM_ONE, ELEMENT_SIZE_VARIABLE)
+    wire_scalar_field(mut writer, NAME_STR_PROPERTY, NAME_NONE, ARRAY_DIM_ONE)
+    wire_array_field(mut writer, NAME_NONE, NAME_INT_PROPERTY)
+}
+
+/// Builds a struct schema field with a primary package reference.
+priv fn wire_struct_field(mut writer: libuasset.format.binary.Writer, field_name: u32,
+    object_ref: i32) {
+    wire_name(mut writer, NAME_STRUCT_PROPERTY, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, ARRAY_DIM_ONE, ELEMENT_SIZE_VARIABLE)
+    writer.write_i32(object_ref)
+}
+
+/// Builds an enum schema field referencing an enum import with an underlying scalar.
+priv fn wire_enum_field(mut writer: libuasset.format.binary.Writer, field_name: u32,
+    enum_ref: i32, underlying_type: u32) {
+    wire_name(mut writer, NAME_ENUM_PROPERTY, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, ARRAY_DIM_ONE, ELEMENT_SIZE_INT)
+    writer.write_i32(enum_ref)
+    wire_scalar_field(mut writer, underlying_type, NAME_NONE, ARRAY_DIM_ONE)
+    if underlying_type == NAME_BYTE_PROPERTY {
+        writer.write_i32(0)
+    }
+}
+
+priv fn parse_schema(move writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.schema.schema_list.SchemaList, libuasset.core.error.Error> {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    libuasset.schema.schema_list.parse_schema_list(reader, names,
+        libuasset.core.parse_limits.ParseLimits.new(),
+        libuasset.schema.schema_list.SchemaListGate {
+            editor_metadata: true, core_fproperties_supported: true, filtered_package: false,
+            export_count: EXPORT_COUNT, import_count: IMPORT_COUNT,
+        })
+}
+
+priv fn writer_for_schema(count: i32) -> libuasset.format.binary.Writer {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(count)
+    writer
+}
+
+/// Appends one modern leaf tag: Name, type tree node, Size, Flags, optional ArrayIndex.
+priv fn wire_tag(mut writer: libuasset.format.binary.Writer, name: u32, type_name: u32,
+    has_array_index: bool, array_index: i32) {
+    wire_name(mut writer, name, 0)
+    wire_name(mut writer, type_name, 0)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    if has_array_index {
+        writer.write_u8(libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX)
+        writer.write_i32(array_index)
+    } else {
+        writer.write_u8(0)
+    }
+}
+
+/// Appends one modern tag with a full nested type tree given as preorder (name, children).
+priv fn wire_tag_tree(mut writer: libuasset.format.binary.Writer, name: u32,
+    root_type: u32, tree_names: Vec<u32>, tree_counts: Vec<i32>) {
+    wire_name(mut writer, name, 0)
+    for index in 0..tree_names.len() {
+        wire_name(mut writer, tree_names[index], 0)
+        writer.write_i32(tree_counts[index])
+    }
+    writer.write_i32(0)
+    writer.write_u8(0)
+}
+
+priv fn wire_terminator(mut writer: libuasset.format.binary.Writer) {
+    wire_name(mut writer, NAME_NONE, 0)
+}
+
+priv fn parse_stream(move writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    libuasset.property.tags.parse_tagged_property_stream(mut reader, names, UE4_CURRENT,
+        UE5_CURRENT, false, MAX_TAGS)
+}
+
+priv fn parse_legacy_stream(move writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    libuasset.property.tags.parse_tagged_property_stream(mut reader, names, UE4_CURRENT,
+        UE5_LEGACY, false, MAX_TAGS)
+}
+
+test "name and type and type tree match with omitted order" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(2)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    wire_scalar_field(mut schema_writer, NAME_STR_PROPERTY, NAME_FIELD_B, ARRAY_DIM_ONE)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_INT_PROPERTY, false, 0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.counts.tag_count == 1
+    assert report.tags[0].schema_node_index == .Some(1)
+    assert report.tags[0].matched_flags ==
+        (MATCH_NAME | MATCH_TYPE | MATCH_ARRAY_INDEX | MATCH_TYPE_TREE)
+    assert !report.tags[0].is_duplicate
+    assert report.omitted.len() == 1
+    assert report.omitted[0].schema_node_index == 2
+    assert report.omitted[0].property_kind == .Str
+}
+
+test "duplicate tag flags later match" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_INT_PROPERTY, false, 0)
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_INT_PROPERTY, false, 0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags.len() == 2
+    assert !report.tags[0].is_duplicate
+    assert report.tags[1].is_duplicate
+    assert report.counts.duplicate_count == 1
+}
+
+test "type mismatch matches only name and omitted stays" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_STR_PROPERTY, false, 0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags[0].matched_flags == (MATCH_NAME | MATCH_ARRAY_INDEX)
+}
+
+test "best match scoring picks type match over name only" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(2)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    wire_scalar_field(mut schema_writer, NAME_STR_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_STR_PROPERTY, false, 0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags[0].schema_node_index == .Some(2)
+    assert report.omitted.len() == 1
+    assert report.omitted[0].schema_node_index == 1
+}
+
+test "array index flags and negative index error" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_TWO)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_A, NAME_INT_PROPERTY, true, ARRAY_INDEX_SECOND)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags[0].array_index == ARRAY_INDEX_SECOND
+    assert report.tags[0].has_array_index
+    assert (report.tags[0].matched_flags & MATCH_ARRAY_INDEX) != 0
+
+    let negative_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut negative_writer, NAME_FIELD_A, NAME_INT_PROPERTY, true, ARRAY_INDEX_NEGATIVE)
+    wire_terminator(mut negative_writer)
+    let negative_stream = parse_stream(negative_writer, names)?
+    match match_schema_properties(negative_stream, schema, names, MatchOptions {}, .None, .None) {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+
+    let out_of_range_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut out_of_range_writer, NAME_FIELD_A, NAME_INT_PROPERTY, true,
+        ARRAY_INDEX_OUT_OF_RANGE)
+    wire_terminator(mut out_of_range_writer)
+    let out_of_range_stream = parse_stream(out_of_range_writer, names)?
+    match match_schema_properties(out_of_range_stream, schema, names, MatchOptions {}, .None, .None) {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+}
+
+test "greater than dim errors only when field matches" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_tag(mut stream_writer, NAME_FIELD_B, NAME_INT_PROPERTY, true, ARRAY_INDEX_OUT_OF_RANGE)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags[0].schema_node_index == .None
+    assert report.tags[0].matched_flags == 0
+    assert report.omitted.len() == 1
+}
+
+test "array inner type tree mismatch clears type tree flag" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_array_field(mut schema_writer, NAME_FIELD_A, NAME_INT_PROPERTY)
+    let schema = parse_schema(schema_writer, names)?
+
+    let match_writer = libuasset.format.binary.Writer.new()
+    let names_tree = Vec.new<u32>()
+    names_tree.push(NAME_ARRAY_PROPERTY)
+    names_tree.push(NAME_INT_PROPERTY)
+    let counts_tree = Vec.new<i32>()
+    counts_tree.push(1)
+    counts_tree.push(0)
+    wire_tag_tree(mut match_writer, NAME_FIELD_A, NAME_ARRAY_PROPERTY, names_tree, counts_tree)
+    wire_terminator(mut match_writer)
+    let match_stream = parse_stream(match_writer, names)?
+    let report = match match_schema_properties(match_stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (report.tags[0].matched_flags & MATCH_TYPE_TREE) != 0
+
+    let mismatch_writer = libuasset.format.binary.Writer.new()
+    let mismatch_names: Vec<u32> = []
+    mismatch_names.push(NAME_ARRAY_PROPERTY)
+    mismatch_names.push(NAME_STR_PROPERTY)
+    let mismatch_counts: Vec<i32> = []
+    mismatch_counts.push(1)
+    mismatch_counts.push(0)
+    wire_tag_tree(mut mismatch_writer, NAME_FIELD_A, NAME_ARRAY_PROPERTY, mismatch_names,
+        mismatch_counts)
+    wire_terminator(mut mismatch_writer)
+    let mismatch_stream = parse_stream(mismatch_writer, names)?
+    let mismatch_report = match match_schema_properties(mismatch_stream, schema, names, MatchOptions {},
+        .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (mismatch_report.tags[0].matched_flags & MATCH_TYPE) != 0
+    assert (mismatch_report.tags[0].matched_flags & MATCH_TYPE_TREE) == 0
+
+    let missing_child_writer = libuasset.format.binary.Writer.new()
+    let leaf_names: Vec<u32> = []
+    leaf_names.push(NAME_ARRAY_PROPERTY)
+    let leaf_counts: Vec<i32> = []
+    leaf_counts.push(0)
+    wire_tag_tree(mut missing_child_writer, NAME_FIELD_A, NAME_ARRAY_PROPERTY, leaf_names,
+        leaf_counts)
+    wire_terminator(mut missing_child_writer)
+    let missing_child_stream = parse_stream(missing_child_writer, names)?
+    let missing_child_report = match match_schema_properties(missing_child_stream, schema, names,
+        MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (missing_child_report.tags[0].matched_flags & MATCH_TYPE_TREE) == 0
+}
+
+test "map key and value type trees must both match" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_map_field(mut schema_writer, NAME_FIELD_A)
+    let schema = parse_schema(schema_writer, names)?
+
+    let match_writer = libuasset.format.binary.Writer.new()
+    let names_tree = Vec.new<u32>()
+    names_tree.push(NAME_MAP_PROPERTY)
+    names_tree.push(NAME_STR_PROPERTY)
+    names_tree.push(NAME_ARRAY_PROPERTY)
+    names_tree.push(NAME_INT_PROPERTY)
+    let counts_tree = Vec.new<i32>()
+    counts_tree.push(2)
+    counts_tree.push(0)
+    counts_tree.push(1)
+    counts_tree.push(0)
+    wire_tag_tree(mut match_writer, NAME_FIELD_A, NAME_MAP_PROPERTY, names_tree, counts_tree)
+    wire_terminator(mut match_writer)
+    let match_stream = parse_stream(match_writer, names)?
+    let report = match match_schema_properties(match_stream, schema, names, MatchOptions {}, .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (report.tags[0].matched_flags & MATCH_TYPE_TREE) != 0
+
+    let mismatch_writer = libuasset.format.binary.Writer.new()
+    let mismatch_names: Vec<u32> = []
+    mismatch_names.push(NAME_MAP_PROPERTY)
+    mismatch_names.push(NAME_STR_PROPERTY)
+    mismatch_names.push(NAME_ARRAY_PROPERTY)
+    mismatch_names.push(NAME_STR_PROPERTY)
+    let mismatch_counts: Vec<i32> = []
+    mismatch_counts.push(2)
+    mismatch_counts.push(0)
+    mismatch_counts.push(1)
+    mismatch_counts.push(0)
+    wire_tag_tree(mut mismatch_writer, NAME_FIELD_A, NAME_MAP_PROPERTY, mismatch_names,
+        mismatch_counts)
+    wire_terminator(mut mismatch_writer)
+    let mismatch_stream = parse_stream(mismatch_writer, names)?
+    let mismatch_report = match match_schema_properties(mismatch_stream, schema, names, MatchOptions {},
+        .None, .None) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (mismatch_report.tags[0].matched_flags & MATCH_TYPE_TREE) == 0
+}
+
+test "malformed type tree fails type tree match" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_scalar_field(mut schema_writer, NAME_INT_PROPERTY, NAME_FIELD_A, ARRAY_DIM_ONE)
+    let _schema = parse_schema(schema_writer, names)?
+
+    // Tree claims one child beyond the serialized nodes: parser rejects the stream.
+    let bad_writer = libuasset.format.binary.Writer.new()
+    wire_name(mut bad_writer, NAME_FIELD_A, 0)
+    wire_name(mut bad_writer, NAME_INT_PROPERTY, 0)
+    bad_writer.write_i32(1)
+    let bad_result = parse_stream(bad_writer, names)
+    assert bad_result.is_err()
+}
+
+test "legacy struct mapping flags path and guid and expected guid" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_struct_field(mut schema_writer, NAME_FIELD_A, FIELD_REF)
+    let schema = parse_schema(schema_writer, names)?
+
+    let context = make_path_context(names, NAME_NEW_STRUCT)?
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_name(mut stream_writer, NAME_FIELD_A, 0)
+    wire_name(mut stream_writer, NAME_STRUCT_PROPERTY, 0)
+    stream_writer.write_i32(0)
+    stream_writer.write_i32(0)
+    wire_name(mut stream_writer, NAME_OLD_STRUCT, 0)
+    for byte_index in 0..LEGACY_GUID_BYTES {
+        if byte_index == 0 {
+            stream_writer.write_u8(LEGACY_GUID_FIRST)
+        } else if byte_index == LEGACY_GUID_BYTES - 1 {
+            stream_writer.write_u8(LEGACY_GUID_LAST)
+        } else {
+            stream_writer.write_u8(0)
+        }
+    }
+    stream_writer.write_u8(0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_legacy_stream(stream_writer, names)?
+
+    let legacy_entries: Vec<StructMapEntry> = []
+    legacy_entries.push(StructMapEntry {
+        kind: .Path,
+        stored_text: "oldstruct",
+        expected_path: "/script/mygame.newstruct",
+    })
+    let path_report = match match_schema_properties(stream, schema, names, MatchOptions {},
+        .Some(legacy_entries), .Some(context.clone())) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert path_report.tags[0].schema_node_index == .Some(1)
+    assert (path_report.tags[0].matched_flags & MATCH_TYPE_TREE) != 0
+    assert (path_report.tags[0].matched_flags & MATCH_STRUCT_PATH) != 0
+    assert (path_report.tags[0].matched_flags & MATCH_STRUCT_GUID) == 0
+    assert path_report.tags[0].has_struct_identity
+    assert path_report.tags[0].struct_path == "OldStruct"
+
+    let guid_entries: Vec<StructMapEntry> = []
+    let guid_bytes: Vec<u8> = []
+    for byte_index in 0..LEGACY_GUID_BYTES {
+        if byte_index == 0 {
+            guid_bytes.push(LEGACY_GUID_FIRST)
+        } else if byte_index == LEGACY_GUID_BYTES - 1 {
+            guid_bytes.push(LEGACY_GUID_LAST)
+        } else {
+            guid_bytes.push(0)
+        }
+    }
+    guid_entries.push(StructMapEntry {
+        kind: .LegacyGuid,
+        expected_path: "newstruct",
+        stored_legacy_guid: guid_bytes,
+    })
+    let guid_report = match match_schema_properties(stream, schema, names, MatchOptions {},
+        .Some(guid_entries), .Some(context.clone())) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (guid_report.tags[0].matched_flags & MATCH_STRUCT_GUID) != 0
+    assert (guid_report.tags[0].matched_flags & MATCH_STRUCT_PATH) == 0
+
+    let expected_entries: Vec<StructMapEntry> = []
+    let expected_bytes: Vec<u8> = []
+    for byte_index in 0..LEGACY_GUID_BYTES {
+        if byte_index == 0 {
+            expected_bytes.push(LEGACY_GUID_FIRST)
+        } else if byte_index == LEGACY_GUID_BYTES - 1 {
+            expected_bytes.push(LEGACY_GUID_LAST)
+        } else {
+            expected_bytes.push(0)
+        }
+    }
+    expected_entries.push(StructMapEntry {
+        kind: .ExpectedGuid,
+        expected_path: "newstruct",
+        expected_legacy_guid: expected_bytes,
+    })
+    let expected_report = match match_schema_properties(stream, schema, names, MatchOptions {},
+        .Some(expected_entries), .Some(context)) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (expected_report.tags[0].matched_flags & MATCH_STRUCT_EXPECTED_GUID) != 0
+}
+
+test "ambiguous struct mappings rejected" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_struct_field(mut schema_writer, NAME_FIELD_A, FIELD_REF)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_name(mut stream_writer, NAME_FIELD_A, 0)
+    wire_name(mut stream_writer, NAME_STRUCT_PROPERTY, 0)
+    stream_writer.write_i32(0)
+    stream_writer.write_i32(0)
+    wire_name(mut stream_writer, NAME_OLD_STRUCT, 0)
+    for _guid_byte_index in 0..LEGACY_GUID_BYTES { stream_writer.write_u8(0) }
+    stream_writer.write_u8(0)
+    wire_terminator(mut stream_writer)
+    let stream = parse_legacy_stream(stream_writer, names)?
+
+    let entries: Vec<StructMapEntry> = []
+    entries.push(StructMapEntry {
+        kind: .Path,
+        stored_text: "OldStruct",
+        expected_path: "NewStruct",
+    })
+    entries.push(StructMapEntry {
+        kind: .Path,
+        stored_text: "OldStruct",
+        expected_path: "OtherStruct",
+    })
+    match match_schema_properties(stream, schema, names, MatchOptions {}, .Some(entries), .None) {
+        .Err(error) => assert error.code == .InvalidArgument
+        .Ok(_) => assert false
+    }
+}
+
+test "modern struct with guid child and expected guid mapping" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_struct_field(mut schema_writer, NAME_FIELD_A, FIELD_REF)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    let names_tree = Vec.new<u32>()
+    names_tree.push(NAME_STRUCT_PROPERTY)
+    names_tree.push(NAME_OLD_STRUCT)
+    names_tree.push(NAME_GAME_PATH)
+    names_tree.push(NAME_GUID_TEXT)
+    let counts_tree = Vec.new<i32>()
+    counts_tree.push(2)
+    counts_tree.push(1)
+    counts_tree.push(0)
+    counts_tree.push(0)
+    wire_tag_tree(mut stream_writer, NAME_FIELD_A, NAME_STRUCT_PROPERTY, names_tree, counts_tree)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let entries: Vec<StructMapEntry> = []
+    entries.push(StructMapEntry {
+        kind: .ModernGuid,
+        stored_text: "guidtext",
+        expected_path: "newstruct",
+    })
+    let context = make_path_context(names, NAME_NEW_STRUCT)?
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .Some(entries),
+        .Some(context)) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert report.tags[0].has_struct_guid_name
+    assert report.tags[0].struct_guid_name_text == "GuidText"
+    assert report.tags[0].has_struct_identity
+    assert (report.tags[0].matched_flags & MATCH_STRUCT_GUID) != 0
+}
+
+test "enum identity path checked through package path context" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_enum_field(mut schema_writer, NAME_FIELD_A, ENUM_REF, NAME_BYTE_PROPERTY)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    let names_tree = Vec.new<u32>()
+    names_tree.push(NAME_ENUM_PROPERTY)
+    names_tree.push(NAME_ESTATE)
+    names_tree.push(NAME_MY_GAME)
+    names_tree.push(NAME_BYTE_PROPERTY)
+    let counts_tree = Vec.new<i32>()
+    counts_tree.push(2)
+    counts_tree.push(1)
+    counts_tree.push(0)
+    counts_tree.push(0)
+    wire_tag_tree(mut stream_writer, NAME_FIELD_A, NAME_ENUM_PROPERTY, names_tree, counts_tree)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    // Without a path context the schema enum reference cannot resolve.
+    let no_context = match match_schema_properties(stream, schema, names, MatchOptions {}, .None,
+        .None) {
+        .Ok(value) => value
+        .Err(_) => {
+            assert false
+            return
+        }
+    }
+    assert (no_context.tags[0].matched_flags & MATCH_TYPE) != 0
+    assert (no_context.tags[0].matched_flags & MATCH_TYPE_TREE) == 0
+
+    let context = make_path_context(names, NAME_ESTATE)?
+    let with_context = match match_schema_properties(stream, schema, names, MatchOptions {}, .None,
+        .Some(context)) {
+        .Ok(value) => value
+        .Err(_) => {
+            assert false
+            return
+        }
+    }
+    assert (with_context.tags[0].matched_flags & MATCH_TYPE_TREE) != 0
+}
+
+test "struct path resolution through package context matches direct identity" {
+    let names = sample_names()?
+    let schema_writer = writer_for_schema(1)
+    wire_struct_field(mut schema_writer, NAME_FIELD_A, FIELD_REF)
+    let schema = parse_schema(schema_writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    let names_tree = Vec.new<u32>()
+    names_tree.push(NAME_STRUCT_PROPERTY)
+    names_tree.push(NAME_NEW_STRUCT)
+    names_tree.push(NAME_MY_GAME)
+    let counts_tree = Vec.new<i32>()
+    counts_tree.push(1)
+    counts_tree.push(1)
+    counts_tree.push(0)
+    wire_tag_tree(mut stream_writer, NAME_FIELD_A, NAME_STRUCT_PROPERTY, names_tree, counts_tree)
+    wire_terminator(mut stream_writer)
+    let stream = parse_stream(stream_writer, names)?
+
+    let context = make_path_context(names, NAME_NEW_STRUCT)?
+    let report = match match_schema_properties(stream, schema, names, MatchOptions {}, .None,
+        .Some(context)) {
+        .Ok(value) => value
+        .Err(error) => {
+            assert false
+            return
+        }
+    }
+    assert (report.tags[0].matched_flags & MATCH_TYPE_TREE) != 0
+}
+
+/// Builds a package path context with one imported type under /Script/MyGame.
+priv fn make_path_context(names: libuasset.package.tables.NameTable, object_name_index: u32)
+    -> Result<PackagePathContext, libuasset.core.error.Error> {
+    let import_entries: Vec<libuasset.package.tables.ImportEntry> = []
+    import_entries.push(libuasset.package.tables.ImportEntry {
+        class_package: libuasset.format.binary.NameRef { index: 0, number: 0 },
+        class_name: libuasset.format.binary.NameRef { index: 0, number: 0 },
+        outer_index: 0,
+        object_name: libuasset.format.binary.NameRef { index: object_name_index, number: 0 },
+        package_name: libuasset.format.binary.NameRef { index: NAME_GAME_PATH, number: 0 },
+        import_optional: false,
+    })
+    let import_writer = libuasset.format.binary.Writer.new()
+    for _prefix_index in 0..TABLE_OFFSET { import_writer.write_u8(EMPTY_BYTE) }
+    libuasset.package.tables.write_import_table(mut import_writer,
+        import_entries.view_of(), UE4_CURRENT, UE5_CURRENT)
+    let import_bytes = import_writer.take_bytes()
+    let import_reader = libuasset.format.binary.Reader.from_bytes(import_bytes.view_of())
+    let imports = match libuasset.package.tables.read_import_table(mut import_reader,
+        import_entries.len().to_i64(), TABLE_OFFSET, UE4_CURRENT, UE5_CURRENT,
+        import_bytes.len(), names, 0) {
+        .Ok(value) => value
+        .Err(error) => return .Err(error)
+    }
+    let export_writer = libuasset.format.binary.Writer.new()
+    for _prefix_index in 0..TABLE_OFFSET { export_writer.write_u8(EMPTY_BYTE) }
+    let export_bytes = export_writer.take_bytes()
+    let export_reader = libuasset.format.binary.Reader.from_bytes(export_bytes.view_of())
+    let exports = match libuasset.package.tables.read_export_table(mut export_reader, 0,
+        TABLE_OFFSET, UE4_CURRENT, UE5_CURRENT, export_bytes.len(), names,
+        imports.len().to_i64(), FIXTURE_FILE_SIZE) {
+        .Ok(value) => value
+        .Err(error) => return .Err(error)
+    }
+    .Ok(PackagePathContext {
+        names: names.clone(),
+        imports,
+        exports,
+        package_segment: "MyGame",
+    })
+}

@@ -1,0 +1,897 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package trailer (payload TOC) and legacy offset table codecs, mirroring
+// src/package/package_sections_trailer.cpp, package_sections_offset_table.cpp,
+// package_writer_trailer.cpp and package_writer_offset_table.cpp; wire layouts
+// from Specifications/16-Package-Trailers.md and 02-Package-Layout.md section 5.
+
+namespace libuasset.package.trailer
+
+const TRAILER_FOOTER_SIZE: u64 = 20
+const TRAILER_HEADER_SIZE: u64 = 28
+const TRAILER_HEADER_SIZE_V0: u64 = 29
+const TRAILER_ENTRY_SIZE_V0: u64 = 44
+const TRAILER_ENTRY_SIZE_V1: u64 = 45
+const TRAILER_ENTRY_SIZE_V2: u64 = 49
+const TRAILER_MIN_SIZE: u64 = TRAILER_HEADER_SIZE + TRAILER_FOOTER_SIZE
+const TRAILER_IDENTIFIER_SIZE: u64 = 20
+const TRAILER_HEADER_MAGIC: u64 = 0xD1C43B2E80A5F697
+const TRAILER_FOOTER_MAGIC: u64 = 0x29BFCA045138DE76
+const TRAILER_VERSION_ZERO: i32 = 0
+const TRAILER_VERSION_ONE: i32 = 1
+const TRAILER_VERSION_TWO: i32 = 2
+const TRAILER_ACCESS_MODE_LOCAL: u8 = 0
+const TRAILER_ACCESS_MODE_REFERENCED: u8 = 1
+const TRAILER_ACCESS_MODE_VIRTUALIZED: u8 = 2
+const TRAILER_ACCESS_MODE_MAX: u8 = TRAILER_ACCESS_MODE_VIRTUALIZED
+const TRAILER_KNOWN_FILTER_FLAGS_MASK: u16 = 0x001F
+const TRAILER_VIRTUALIZED_OFFSET_SENTINEL: i64 = -1
+const TRAILER_VIRTUALIZED_SIZE_SENTINEL: u64 = std.u64.MAX
+const TRAILER_LOCAL_OFFSET_SENTINEL: i64 = -1
+
+const TRAILER_FOOTER_LENGTH_OFFSET: u64 = 8
+const TRAILER_FOOTER_PACKAGE_TAG_OFFSET: u64 = 16
+const TRAILER_HEADER_LENGTH_OFFSET: u64 = 12
+const TRAILER_NUM_PAYLOADS_OFFSET: u64 = 24
+const TRAILER_NUM_PAYLOADS_OFFSET_V0: u64 = 25
+const TRAILER_LEGACY_ACCESS_MODE_OFFSET: u64 = 24
+const COMPRESSED_BUFFER_TOTAL_COMPRESSED_OFFSET: u64 = 24
+
+const OFFSET_TABLE_VERSION: u8 = 1
+const OFFSET_TABLE_ENTRY_SIZE: u8 = 16
+const OFFSET_TABLE_FIXED_HEADER_SIZE: u64 = 16
+const OFFSET_TABLE_ALIGNMENT_MASK: u64 = 3
+const OFFSET_TABLE_VALUE_LIMIT: u64 = 0xFFFFFFFFFF
+const OFFSET_TABLE_FOURCC_BYTES: u64 = 4
+const OFFSET_TABLE_BITS_PER_WORD: u32 = 32
+const OFFSET_TABLE_MAX_CHAIN: u64 = 64
+const OFFSET_TABLE_HEADER_SLOTS: u64 = 1
+const PACKAGE_END_TAG_SIZE: u64 = 4
+const ZERO_U64: u64 = 0
+const ZERO_U8: u8 = 0
+const LOW_BYTE_MASK: u8 = 0xFF
+const LOW_BYTE_MASK_64: u64 = 0xFF
+const BYTE_SHIFT_8: u64 = 8
+const BYTE_SHIFT_16: u64 = 16
+const BYTE_SHIFT_24: u64 = 24
+const BYTE_SHIFT_32: u64 = 32
+const BYTE_SHIFT_40: u64 = 40
+const BYTE_SHIFT_48: u64 = 48
+const BYTE_SHIFT_56: u64 = 56
+
+const ERROR_SECTION_TRAILER: str = "trailer"
+const ERROR_SECTION_TRAILER_FOOTER: str = "trailer-footer"
+const ERROR_SECTION_TRAILER_HEADER: str = "trailer-header"
+const ERROR_SECTION_TRAILER_ENTRY: str = "trailer-entry"
+const ERROR_SECTION_TRAILER_PAYLOAD: str = "trailer-payload"
+const ERROR_SECTION_OFFSET_TABLE: str = "offset-table"
+
+/// One trailer lookup entry (version 0: 44 bytes, v1: 45 bytes, v2: 49 bytes).
+@derive(Copy, Eq, Show)
+pub struct TrailerLookupEntry {
+    pub identifier: [u8; 20] = [0; 20]
+    pub offset_in_file: i64 = TRAILER_LOCAL_OFFSET_SENTINEL
+    pub compressed_size: u64 = 0
+    pub raw_size: u64 = 0
+    pub flags: u16 = 0
+    pub filter_flags: u16 = 0
+    pub access_mode: u8 = TRAILER_ACCESS_MODE_LOCAL
+}
+
+/// Decoded package trailer header plus footer length and lookup entries.
+@derive(Eq, Show)
+pub struct PackageTrailerInfo {
+    pub present: bool = false
+    pub offset: u64 = 0
+    pub version: i32 = 0
+    pub header_length: u32 = 0
+    pub payloads_data_length: u64 = 0
+    pub num_payloads: i32 = 0
+    pub trailer_length: u64 = 0
+    pub entries: Vec<TrailerLookupEntry> = []
+}
+
+/// True only when this entry's encoded payload is stored inside this package.
+pub fn TrailerLookupEntry.is_local(entry: TrailerLookupEntry) -> bool {
+    entry.access_mode == TRAILER_ACCESS_MODE_LOCAL
+}
+
+/// Trailer header and footer field blocks as written on the wire.
+@derive(Copy, Eq, Show)
+pub struct TrailerFooter {
+    pub tag: u64 = TRAILER_FOOTER_MAGIC
+    pub trailer_length: u64 = 0
+    pub package_tag: u32 = libuasset.core.versioning.FILE_TAG
+}
+
+@derive(Copy, Eq, Show)
+pub struct TrailerHeader {
+    pub tag: u64 = TRAILER_HEADER_MAGIC
+    pub version: i32 = 0
+    pub header_length: u32 = 0
+    pub payloads_data_length: u64 = 0
+    pub num_payloads: i32 = 0
+}
+
+/// Legacy offset table row (16 documented bytes plus any extension skipped).
+@derive(Copy, Eq, Show)
+pub struct OffsetTableRow {
+    pub fourcc: [u8; 4] = [0; 4]
+    pub reserved: u16 = 0
+    pub offset: u64 = 0
+    pub size: u64 = 0
+    pub wire_offset: u64 = 0
+}
+
+/// Byte span of one offset table block in the package buffer.
+@derive(Copy, Eq, Show)
+pub struct OffsetTableRange {
+    pub offset: u64 = 0
+    pub end: u64 = 0
+}
+
+/// Decoded legacy offset table with primary/overflow chain metadata.
+@derive(Eq, Show)
+pub struct OffsetTable {
+    pub present: bool = false
+    pub offset: u64 = 0
+    pub version: u8 = 0
+    pub entry_size: u8 = 0
+    pub overflow_offset: u64 = 0
+    pub rows: Vec<OffsetTableRow> = []
+    pub table_offsets: Vec<u64> = []
+    pub table_ranges: Vec<OffsetTableRange> = []
+    pub end_offset: u64 = 0
+}
+
+/// Package bounds used for offset table physical range validation.
+@derive(Copy, Eq, Show)
+pub struct OffsetTableBounds {
+    pub file_size: u64 = 0
+    pub end_tag_offset: u64 = 0
+    pub trailer_start: u64 = 0
+    pub summary_end: u64 = 0
+}
+
+priv fn malformed(section: str, message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedStructure, message), section), offset)
+}
+
+priv fn offset_table_malformed(message: str, offset: u64) -> libuasset.core.error.Error {
+    malformed(ERROR_SECTION_OFFSET_TABLE, message, offset)
+}
+
+priv fn byte_span(offset: u64, length: u64, limit: u64, section: str, field: str)
+    -> () fails { libuasset.core.error.Error } {
+    if offset > limit {
+        fail malformed(section, "${field} offset ${offset} exceeds containing limit ${limit}",
+            offset)
+    }
+    if length > limit - offset {
+        fail malformed(section,
+            "${field} span [${offset}, +${length}) exceeds containing limit ${limit}", offset)
+    }
+}
+
+priv fn reader_for_span(bytes: [u8], offset: u64, length: u64, section: str)
+    -> libuasset.format.binary.Reader fails { libuasset.core.error.Error } {
+    if offset > bytes.len() || length > bytes.len() - offset {
+        fail malformed(section, "section span exceeds input bounds", offset)
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes[offset..offset + length])
+    reader
+}
+
+/// True when a local payload lies entirely inside the payload data region.
+priv fn local_payload_fits(entry: TrailerLookupEntry, region_size: u64) -> bool {
+    if entry.offset_in_file < 0 {
+        return false
+    }
+    let start = entry.offset_in_file.to_u64()
+    start <= region_size && entry.compressed_size <= region_size - start
+}
+
+/// Decodes a big-endian 64-bit word of a stored FCompressedBuffer header.
+priv fn read_big_u64(bytes: [u8], offset: u64) -> u64 {
+    (bytes[offset].to_u64() << BYTE_SHIFT_56) |
+        (bytes[offset + 1].to_u64() << BYTE_SHIFT_48) |
+        (bytes[offset + 2].to_u64() << BYTE_SHIFT_40) |
+        (bytes[offset + 3].to_u64() << BYTE_SHIFT_32) |
+        (bytes[offset + 4].to_u64() << BYTE_SHIFT_24) |
+        (bytes[offset + 5].to_u64() << BYTE_SHIFT_16) |
+        (bytes[offset + 6].to_u64() << BYTE_SHIFT_8) |
+        bytes[offset + 7].to_u64()
+}
+
+/// Decodes the big-endian magic word of a stored FCompressedBuffer header.
+priv fn read_big_u32(bytes: [u8], offset: u64) -> u32 {
+    (bytes[offset].to_u32() << BYTE_SHIFT_24.to_u32()) |
+        (bytes[offset + 1].to_u32() << BYTE_SHIFT_16.to_u32()) |
+        (bytes[offset + 2].to_u32() << BYTE_SHIFT_8.to_u32()) |
+        bytes[offset + 3].to_u32()
+}
+
+/// Header bytes preceding the entries for a given trailer version.
+priv fn header_base_size(version: i32) -> u64 {
+    if version == TRAILER_VERSION_ZERO { TRAILER_HEADER_SIZE_V0 } else { TRAILER_HEADER_SIZE }
+}
+
+/// Per-entry wire width for a supported trailer version.
+priv fn entry_width(version: i32) -> u64 {
+    if version == TRAILER_VERSION_ZERO {
+        TRAILER_ENTRY_SIZE_V0
+    } else if version == TRAILER_VERSION_ONE {
+        TRAILER_ENTRY_SIZE_V1
+    } else {
+        TRAILER_ENTRY_SIZE_V2
+    }
+}
+
+/// Parses and validates one package trailer ending at the end of data.
+/// trailer_offset is the summary PayloadTocOffset (0 means absent).
+pub fn read_package_trailer(data: [u8], trailer_offset: u64, byte_swapped: bool,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<PackageTrailerInfo, libuasset.core.error.Error> {
+    try {
+        if trailer_offset == ZERO_U64 {
+            return .Ok(PackageTrailerInfo {})
+        }
+        let file_size = data.len()
+        if trailer_offset >= file_size ||
+            file_size - trailer_offset < TRAILER_MIN_SIZE {
+            fail malformed(ERROR_SECTION_TRAILER,
+                "Package trailer is too short or outside file bounds", trailer_offset)
+        }
+        let footer_start = file_size - TRAILER_FOOTER_SIZE
+        let footer_reader = reader_for_span(data, footer_start, TRAILER_FOOTER_SIZE,
+            ERROR_SECTION_TRAILER_FOOTER)?
+        footer_reader.set_byte_swapped(byte_swapped)
+        let footer_tag = footer_reader.read_u64()?
+        let footer_trailer_length = footer_reader.read_u64()?
+        let footer_package_tag = footer_reader.read_u32()?
+        if footer_tag != TRAILER_FOOTER_MAGIC {
+            fail malformed(ERROR_SECTION_TRAILER_FOOTER,
+                "Package trailer footer magic mismatch", footer_start)
+        }
+        if footer_package_tag != libuasset.core.versioning.FILE_TAG {
+            fail malformed(ERROR_SECTION_TRAILER_FOOTER,
+                "Package trailer footer package tag mismatch",
+                footer_start + TRAILER_FOOTER_PACKAGE_TAG_OFFSET)
+        }
+        let expected_trailer_length = file_size - trailer_offset
+        if footer_trailer_length != expected_trailer_length {
+            fail malformed(ERROR_SECTION_TRAILER_FOOTER,
+                "Package trailer footer TrailerLength ${footer_trailer_length} does not match file size minus PayloadTocOffset ${expected_trailer_length}",
+                footer_start + TRAILER_FOOTER_LENGTH_OFFSET)
+        }
+        let header_length_total = expected_trailer_length - TRAILER_FOOTER_SIZE
+        let header_reader = reader_for_span(data, trailer_offset, header_length_total,
+            ERROR_SECTION_TRAILER_HEADER)?
+        header_reader.set_byte_swapped(byte_swapped)
+        let header_tag = header_reader.read_u64()?
+        if header_tag != TRAILER_HEADER_MAGIC {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer header magic mismatch", trailer_offset)
+        }
+        let version = header_reader.read_i32()?
+        let header_length = header_reader.read_u32()?
+        let payloads_data_length = header_reader.read_u64()?
+        let legacy_access_mode = ZERO_U8
+        if version == TRAILER_VERSION_ZERO {
+            legacy_access_mode = header_reader.read_u8()?
+            if legacy_access_mode > TRAILER_ACCESS_MODE_MAX {
+                fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                    "Package trailer version 0 LegacyAccessMode ${legacy_access_mode} is invalid",
+                    trailer_offset + TRAILER_LEGACY_ACCESS_MODE_OFFSET)
+            }
+        } else if version != TRAILER_VERSION_ONE && version != TRAILER_VERSION_TWO {
+            fail libuasset.core.error.Error.with_offset(
+                libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.UnsupportedVersion,
+                        "Package trailer version ${version} is unsupported"),
+                    ERROR_SECTION_TRAILER_HEADER), trailer_offset)
+        }
+        let num_payloads_offset = if version == TRAILER_VERSION_ZERO {
+            TRAILER_NUM_PAYLOADS_OFFSET_V0
+        } else {
+            TRAILER_NUM_PAYLOADS_OFFSET
+        }
+        let num_payloads = header_reader.read_i32()?
+        if num_payloads < 0 {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer NumPayloads is negative",
+                trailer_offset + num_payloads_offset)
+        }
+        let num_payloads_u = num_payloads.to_u64()
+        if num_payloads_u > limits.max_section_entries {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer NumPayloads exceeds limit",
+                trailer_offset + num_payloads_offset)
+        }
+        let width = entry_width(version)
+        let base_size = header_base_size(version)
+        if header_length.to_u64() < base_size ||
+            num_payloads_u > (header_length.to_u64() - base_size) / width {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer HeaderLength cannot contain entries",
+                trailer_offset + TRAILER_HEADER_LENGTH_OFFSET)
+        }
+        if expected_trailer_length < TRAILER_FOOTER_SIZE ||
+            header_length.to_u64() > expected_trailer_length - TRAILER_FOOTER_SIZE ||
+            payloads_data_length != expected_trailer_length - TRAILER_FOOTER_SIZE -
+                header_length.to_u64() {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer HeaderLength + PayloadsDataLength + footer does not equal TrailerLength",
+                trailer_offset + TRAILER_HEADER_LENGTH_OFFSET)
+        }
+        let parsed = PackageTrailerInfo {
+            present: true,
+            offset: trailer_offset,
+            version,
+            header_length,
+            payloads_data_length,
+            num_payloads,
+            trailer_length: expected_trailer_length,
+        }
+        let local_ranges: Vec<(u64, u64)> = []
+        for _entry_index in 0..num_payloads_u {
+            let entry = TrailerLookupEntry {}
+            let identifier = header_reader.read_bytes(TRAILER_IDENTIFIER_SIZE)?
+            for identifier_index in 0..TRAILER_IDENTIFIER_SIZE {
+                entry.identifier[identifier_index] = identifier[identifier_index]
+            }
+            entry.offset_in_file = header_reader.read_i64()?
+            entry.compressed_size = header_reader.read_u64()?
+            entry.raw_size = header_reader.read_u64()?
+            if version == TRAILER_VERSION_TWO {
+                entry.flags = header_reader.read_u16()?
+                entry.filter_flags = header_reader.read_u16()?
+            }
+            if version == TRAILER_VERSION_ZERO {
+                entry.access_mode = if entry.offset_in_file !=
+                    TRAILER_VIRTUALIZED_OFFSET_SENTINEL {
+                    legacy_access_mode
+                } else {
+                    TRAILER_ACCESS_MODE_VIRTUALIZED
+                }
+            } else {
+                entry.access_mode = header_reader.read_u8()?
+            }
+            if entry.access_mode > TRAILER_ACCESS_MODE_MAX {
+                fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                    "Package trailer entry has invalid AccessMode ${entry.access_mode}",
+                    trailer_offset)
+            }
+            if entry.access_mode != TRAILER_ACCESS_MODE_VIRTUALIZED &&
+                entry.offset_in_file < 0 {
+                fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                    "Package trailer non-virtualized entry has negative OffsetInFile",
+                    trailer_offset)
+            }
+            if entry.access_mode == TRAILER_ACCESS_MODE_VIRTUALIZED &&
+                entry.offset_in_file != TRAILER_VIRTUALIZED_OFFSET_SENTINEL {
+                fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                    "Package trailer virtualized entry has non-sentinel OffsetInFile",
+                    trailer_offset)
+            }
+            if entry.access_mode == TRAILER_ACCESS_MODE_VIRTUALIZED &&
+                entry.compressed_size != TRAILER_VIRTUALIZED_SIZE_SENTINEL {
+                fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                    "Package trailer virtualized entry has non-sentinel CompressedSize",
+                    trailer_offset)
+            }
+            if entry.is_local() {
+                if !local_payload_fits(entry, payloads_data_length) {
+                    fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                        "Package trailer local payload range exceeds PayloadsDataLength",
+                        trailer_offset)
+                }
+                if entry.compressed_size <
+                    libuasset.format.compressed_buffer.COMPRESSED_BUFFER_HEADER_BYTES {
+                    fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                        "Package trailer local CompressedSize is below the FCompressedBuffer header",
+                        trailer_offset)
+                }
+                let local_start = entry.offset_in_file.to_u64()
+                let local_end = local_start + entry.compressed_size
+                for range_index in 0..local_ranges.len() {
+                    let range = local_ranges[range_index]
+                    if local_start < range.1 && range.0 < local_end {
+                        fail malformed(ERROR_SECTION_TRAILER_ENTRY,
+                            "Package trailer local payload ranges overlap", trailer_offset)
+                    }
+                }
+                local_ranges.push((local_start, local_end))
+                let payload_file_offset = trailer_offset + header_length.to_u64() + local_start
+                let payload_reader = reader_for_span(data, payload_file_offset,
+                    libuasset.format.compressed_buffer.COMPRESSED_BUFFER_HEADER_BYTES,
+                    ERROR_SECTION_TRAILER_PAYLOAD)?
+                let header_bytes = payload_reader.read_bytes(
+                    libuasset.format.compressed_buffer.COMPRESSED_BUFFER_HEADER_BYTES)?
+                if read_big_u32(header_bytes, 0) !=
+                    libuasset.format.compressed_buffer.COMPRESSED_BUFFER_MAGIC {
+                    fail malformed(ERROR_SECTION_TRAILER_PAYLOAD,
+                        "Trailer local payload FCompressedBuffer magic mismatch",
+                        payload_file_offset)
+                }
+                let total_compressed = read_big_u64(header_bytes,
+                    COMPRESSED_BUFFER_TOTAL_COMPRESSED_OFFSET)
+                if total_compressed != entry.compressed_size ||
+                    total_compressed <
+                        libuasset.format.compressed_buffer.COMPRESSED_BUFFER_HEADER_BYTES ||
+                    total_compressed >
+                        libuasset.format.compressed_buffer.COMPRESSED_BUFFER_MAX_BYTES {
+                    fail malformed(ERROR_SECTION_TRAILER_PAYLOAD,
+                        "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
+                        payload_file_offset)
+                }
+                let payload_bytes = libuasset.format.binary.Reader.from_bytes(data).copy_at(
+                    payload_file_offset, entry.compressed_size)?
+                let decoded = libuasset.format.compressed_buffer.decode_compressed_buffer(
+                    payload_bytes.view_of())?
+                if decoded.header.total_raw_size != entry.raw_size {
+                    fail malformed(ERROR_SECTION_TRAILER_PAYLOAD,
+                        "Trailer local payload TotalRawSize inconsistent with lookup entry",
+                        payload_file_offset)
+                }
+            }
+            parsed.entries.push(entry)
+        }
+        if header_reader.position() > header_length.to_u64() {
+            fail malformed(ERROR_SECTION_TRAILER_HEADER,
+                "Package trailer entries exceed HeaderLength", trailer_offset)
+        }
+        .Ok(parsed)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Serializes one trailer lookup entry for a supported version.
+priv fn write_trailer_entry(mut writer: libuasset.format.binary.Writer,
+    entry: TrailerLookupEntry, version: i32) {
+    writer.write_bytes(entry.identifier)
+    writer.write_i64(entry.offset_in_file)
+    writer.write_u64(entry.compressed_size)
+    writer.write_u64(entry.raw_size)
+    if version == TRAILER_VERSION_TWO {
+        writer.write_u16(entry.flags)
+        writer.write_u16(entry.filter_flags)
+    }
+    if version != TRAILER_VERSION_ZERO {
+        writer.write_u8(entry.access_mode)
+    }
+}
+
+/// Encodes a complete trailer from lookup entries and literal payload data.
+/// Only versions 1 and 2 are constructible; version 0 is read-only.
+pub fn encode_package_trailer(version: i32, entries: [TrailerLookupEntry], payload_data: [u8],
+    byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if version == TRAILER_VERSION_ZERO {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedOperation,
+                    "Trailer version 0 is read-only; refusing construction"),
+                ERROR_SECTION_TRAILER)
+        }
+        if version != TRAILER_VERSION_ONE && version != TRAILER_VERSION_TWO {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedVersion,
+                    "Trailer version is unsupported for construction"),
+                ERROR_SECTION_TRAILER)
+        }
+        let width = entry_width(version)
+        let max_entries = (std.u64.MAX - TRAILER_HEADER_SIZE) / width
+        if entries.len() > max_entries || entries.len() > std.i32.MAX.to_u64() {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Trailer header length overflows")
+        }
+        let header_length = TRAILER_HEADER_SIZE + width * entries.len()
+        if header_length > std.u32.MAX.to_u64() ||
+            header_length > std.u64.MAX - payload_data.len() ||
+            header_length + payload_data.len() > std.u64.MAX - TRAILER_FOOTER_SIZE {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Trailer lengths exceed serializable bounds")
+        }
+        let trailer_length = header_length + payload_data.len() + TRAILER_FOOTER_SIZE
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        writer.write_u64(TRAILER_HEADER_MAGIC)
+        writer.write_i32(version)
+        writer.write_u32(header_length.to_u32())
+        writer.write_u64(payload_data.len())
+        writer.write_i32(entries.len().to_i32())
+        for entry in entries {
+            write_trailer_entry(mut writer, entry, version)
+        }
+        writer.write_bytes(payload_data)
+        writer.write_u64(TRAILER_FOOTER_MAGIC)
+        writer.write_u64(trailer_length)
+        writer.write_u32(libuasset.core.versioning.FILE_TAG)
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Encodes an empty version 2 trailer (48 bytes: 28-byte header + 20-byte footer).
+pub fn encode_empty_trailer_v2() -> Vec<u8> {
+    let entries: Vec<TrailerLookupEntry> = []
+    let payload: Vec<u8> = []
+    match encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
+        false) {
+        .Ok(bytes) => bytes
+        .Err(_) => []
+    }
+}
+
+/// Re-assembles a decoded trailer in the same field order as the C++ writer.
+pub fn write_package_trailer(mut writer: libuasset.format.binary.Writer, info: PackageTrailerInfo) {
+    writer.write_u64(TRAILER_HEADER_MAGIC)
+    writer.write_i32(info.version)
+    writer.write_u32(info.header_length)
+    writer.write_u64(info.payloads_data_length)
+    writer.write_i32(info.num_payloads)
+    for entry in info.entries {
+        write_trailer_entry(mut writer, entry, info.version)
+    }
+}
+
+/// Builds the header block for a trailer version and entry count.
+pub fn trailer_header_for(version: i32, num_payloads: i32) -> Result<TrailerHeader,
+    libuasset.core.error.Error> {
+    try {
+        if version == TRAILER_VERSION_ZERO {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedOperation,
+                    "Trailer version 0 is read-only; refusing construction"),
+                ERROR_SECTION_TRAILER)
+        }
+        if version != TRAILER_VERSION_ONE && version != TRAILER_VERSION_TWO {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedVersion,
+                    "Trailer version is unsupported for construction"),
+                ERROR_SECTION_TRAILER)
+        }
+        if num_payloads < 0 {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Trailer NumPayloads is negative")
+        }
+        let header_length = TRAILER_HEADER_SIZE + entry_width(version) * num_payloads.to_u64()
+        if header_length > std.u32.MAX.to_u64() {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Trailer header length overflows")
+        }
+        .Ok(TrailerHeader {
+            tag: TRAILER_HEADER_MAGIC,
+            version,
+            header_length: header_length.to_u32(),
+            payloads_data_length: 0,
+            num_payloads,
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Builds the footer block for a header length and payload data length.
+pub fn trailer_footer_for(header_length: u32, payloads_data_length: u64) -> TrailerFooter {
+    TrailerFooter {
+        tag: TRAILER_FOOTER_MAGIC,
+        trailer_length: header_length.to_u64() + payloads_data_length + TRAILER_FOOTER_SIZE,
+        package_tag: libuasset.core.versioning.FILE_TAG,
+    }
+}
+
+/// Combines 8-bit high and 32-bit low words into a 40-bit value.
+priv fn combine_40(high_byte: u8, low_word: u32) -> u64 {
+    (high_byte.to_u64() << BYTE_SHIFT_32) | low_word.to_u64()
+}
+
+/// Parses the legacy SPOT offset table and its overflow chain.
+/// table_offset is the unpacked LegacyFileVersion offset (0 means absent).
+/// byte_swapped selects the archive byte order for u16/u32 header and row
+/// fields; the FourCC and single-byte fields are order-independent.
+pub fn read_offset_table(data: [u8], table_offset: u64, header_limit: u64,
+    limits: libuasset.core.parse_limits.ParseLimits, overflow_limit: u64,
+    overflow_lower_limit: u64, byte_swapped: bool)
+    -> Result<OffsetTable, libuasset.core.error.Error> {
+    try {
+        let parsed = OffsetTable { offset: table_offset }
+        if table_offset == ZERO_U64 {
+            return .Ok(parsed)
+        }
+        let file_size = data.len()
+        if file_size < PACKAGE_END_TAG_SIZE {
+            fail offset_table_malformed(
+                "Package buffer is too small for offset table bounds", table_offset)
+        }
+        let effective_overflow_limit = if overflow_limit == ZERO_U64 {
+            file_size - PACKAGE_END_TAG_SIZE
+        } else {
+            overflow_limit
+        }
+        let visited: Vec<u64> = []
+        let current = table_offset
+        let primary = true
+        let table_version = ZERO_U8
+        let table_entry_size = ZERO_U8
+        let next_overflow: u64 = 0
+        let primary_end = table_offset
+        while current != ZERO_U64 {
+            if visited.len() >= OFFSET_TABLE_MAX_CHAIN {
+                fail offset_table_malformed("Offset table overflow chain is too long", current)
+            }
+            if (current & OFFSET_TABLE_ALIGNMENT_MASK) != ZERO_U64 {
+                fail offset_table_malformed("Offset table is not 4-byte aligned", current)
+            }
+            for visited_index in 0..visited.len() {
+                if visited[visited_index] == current {
+                    fail offset_table_malformed("Offset table overflow chain cycles", current)
+                }
+            }
+            if !primary && overflow_lower_limit != ZERO_U64 && current < overflow_lower_limit {
+                fail offset_table_malformed(
+                    "Overflow table offset points inside a known earlier region", current)
+            }
+            let allowed_limit = if primary { header_limit } else { effective_overflow_limit }
+            let offset_field = if primary { "OffsetTableOffset" } else { "OverflowOffset" }
+            byte_span(current, OFFSET_TABLE_FIXED_HEADER_SIZE, allowed_limit,
+                ERROR_SECTION_OFFSET_TABLE, offset_field)?
+            visited.push(current)
+            let table_reader = reader_for_span(data, current, allowed_limit - current,
+                ERROR_SECTION_OFFSET_TABLE)?
+            table_reader.set_byte_swapped(byte_swapped)
+            let fourcc = table_reader.read_bytes(OFFSET_TABLE_FOURCC_BYTES)?
+            if fourcc[0] != 'S' || fourcc[1] != 'P' || fourcc[2] != 'O' ||
+                fourcc[3] != 'T' {
+                fail offset_table_malformed("Offset table header FourCC is not 'SPOT'", current)
+            }
+            let version = table_reader.read_u8()?
+            let entry_size = table_reader.read_u8()?
+            let offset_high = table_reader.read_u8()?
+            let _size_high = table_reader.read_u8()?
+            let offset_low = table_reader.read_u32()?
+            let size_low = table_reader.read_u32()?
+            if version != OFFSET_TABLE_VERSION {
+                fail libuasset.core.error.Error.with_offset(
+                    libuasset.core.error.Error.with_section(
+                        libuasset.core.error.Error.new(.UnsupportedVersion,
+                            "Offset table format version ${version} is unsupported"),
+                        ERROR_SECTION_OFFSET_TABLE), current)
+            }
+            if entry_size < OFFSET_TABLE_ENTRY_SIZE {
+                fail offset_table_malformed("Offset table entry size is below 16", current)
+            }
+            let entry_extension = entry_size.to_u64() - OFFSET_TABLE_ENTRY_SIZE.to_u64()
+            if primary {
+                table_version = version
+                table_entry_size = entry_size
+                next_overflow = combine_40(offset_high, offset_low)
+            }
+            if size_low < entry_size.to_u32() ||
+                size_low % entry_size.to_u32() != 0u32 {
+                fail offset_table_malformed("Offset table header size is invalid", current)
+            }
+            let row_count = size_low.to_u64() / entry_size.to_u64() -
+                OFFSET_TABLE_HEADER_SLOTS
+            if row_count > limits.max_section_entries {
+                fail offset_table_malformed("Offset table row count exceeds limit", current)
+            }
+            let table_bytes = size_low.to_u64()
+            byte_span(current, table_bytes, allowed_limit, ERROR_SECTION_OFFSET_TABLE,
+                offset_field)?
+            if entry_extension > table_reader.remaining() {
+                fail offset_table_malformed(
+                    "Offset table header extension exceeds table size", current)
+            }
+            table_reader.skip(entry_extension)?
+            parsed.table_offsets.push(current)
+            parsed.table_ranges.push(OffsetTableRange {
+                offset: current,
+                end: current + table_bytes,
+            })
+            for _row_index in 0..row_count {
+                let wire_offset = current + table_reader.position()
+                let row_fourcc = table_reader.read_bytes(OFFSET_TABLE_FOURCC_BYTES)?
+                let reserved = table_reader.read_u16()?
+                let row_offset_high = table_reader.read_u8()?
+                let row_size_high = table_reader.read_u8()?
+                let row_offset_low = table_reader.read_u32()?
+                let row_size_low = table_reader.read_u32()?
+                if entry_extension > table_reader.remaining() {
+                    fail offset_table_malformed(
+                        "Offset table row extension exceeds table size", wire_offset)
+                }
+                table_reader.skip(entry_extension)?
+                let empty_fourcc = row_fourcc[0] == ZERO_U8 && row_fourcc[1] == ZERO_U8 &&
+                    row_fourcc[2] == ZERO_U8 && row_fourcc[3] == ZERO_U8
+                if empty_fourcc {
+                    continue
+                }
+                let row = OffsetTableRow {
+                    fourcc: [row_fourcc[0], row_fourcc[1], row_fourcc[2], row_fourcc[3]],
+                    wire_offset,
+                    reserved,
+                    offset: combine_40(row_offset_high, row_offset_low),
+                    size: combine_40(row_size_high, row_size_low),
+                }
+                let min_offset = if row.offset < file_size { row.offset } else { file_size }
+                if row.offset > file_size || row.size > file_size - min_offset {
+                    fail offset_table_malformed("Offset table row span exceeds file bounds",
+                        wire_offset)
+                }
+                parsed.rows.push(row)
+            }
+            if primary {
+                primary_end = current + table_bytes
+            }
+            if !primary {
+                current = combine_40(offset_high, offset_low)
+            } else {
+                primary = false
+                current = next_overflow
+            }
+        }
+        parsed.present = true
+        parsed.version = table_version
+        parsed.entry_size = table_entry_size
+        parsed.overflow_offset = next_overflow
+        parsed.end_offset = primary_end
+        .Ok(parsed)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// One physical table block span considered during range validation.
+priv fn physical_range_path(range_index: u64) -> str {
+    "offset-table.ranges[${range_index}].Span"
+}
+
+/// Validates primary table ranges against package bounds, trailer and regions.
+/// Regions are (name, offset, end) triples of decoded nonempty package regions.
+pub fn validate_offset_table_physical_ranges(table: OffsetTable, bounds: OffsetTableBounds,
+    regions: [(str, u64, u64)]) -> Result<(), libuasset.core.error.Error> {
+    try {
+        if !table.present {
+            return .Ok(())
+        }
+        if table.end_offset < table.offset {
+            fail offset_table_malformed("Primary offset table range is inverted", table.offset)
+        }
+        let spans: Vec<(u64, u64, u64)> = []
+        for range_index in 0..table.table_ranges.len() {
+            let range = table.table_ranges[range_index]
+            if range.end < range.offset {
+                fail offset_table_malformed("Offset table range is inverted", range.offset)
+            }
+            if range.end == range.offset {
+                continue
+            }
+            spans.push((range.offset, range.end, range_index))
+        }
+        let has_primary = false
+        for span_index in 0..spans.len() {
+            if spans[span_index].0 == table.offset && spans[span_index].1 == table.end_offset {
+                has_primary = true
+            }
+        }
+        if !has_primary && table.end_offset > table.offset {
+            spans.push((table.offset, table.end_offset, table.table_ranges.len()))
+        }
+        if spans.len() == ZERO_U64 {
+            return .Ok(())
+        }
+        let tag_extent = if bounds.end_tag_offset != ZERO_U64 &&
+            bounds.end_tag_offset <= std.u64.MAX - PACKAGE_END_TAG_SIZE {
+            bounds.end_tag_offset + PACKAGE_END_TAG_SIZE
+        } else {
+            ZERO_U64
+        }
+        let extent = if bounds.file_size > tag_extent { bounds.file_size } else { tag_extent }
+        for span_index in 0..spans.len() {
+            let span = spans[span_index]
+            if extent != ZERO_U64 && span.1 > extent {
+                fail offset_table_malformed("Offset table range exceeds package bounds", span.0)
+            }
+        }
+        if bounds.trailer_start != ZERO_U64 {
+            for span_index in 0..spans.len() {
+                let span = spans[span_index]
+                if span.1 > bounds.trailer_start {
+                    fail offset_table_malformed("Offset table range overlaps the package trailer",
+                        span.0)
+                }
+            }
+        }
+        if bounds.end_tag_offset != ZERO_U64 {
+            for span_index in 0..spans.len() {
+                let span = spans[span_index]
+                if span.1 > bounds.end_tag_offset {
+                    fail offset_table_malformed(
+                        "Offset table range overlaps or follows the package end tag", span.0)
+                }
+            }
+        }
+        let all_regions: Vec<(str, u64, u64)> = []
+        if bounds.summary_end > ZERO_U64 {
+            all_regions.push(("package summary", 0, bounds.summary_end))
+        }
+        for region_index in 0..regions.len() {
+            let decoded_region = regions[region_index]
+            if decoded_region.2 > decoded_region.1 {
+                all_regions.push((decoded_region.0.clone(), decoded_region.1, decoded_region.2))
+            }
+        }
+        for span_index in 0..spans.len() {
+            let span = spans[span_index]
+            for region_index in 0..all_regions.len() {
+                let decoded_region = all_regions[region_index]
+                if span.0 < decoded_region.2 && decoded_region.1 < span.1 {
+                    fail offset_table_malformed(
+                        "Offset table range overlaps package region ${decoded_region.0}", span.0)
+                }
+            }
+        }
+        for left_index in 0..spans.len() {
+            for right_index in left_index + 1..spans.len() {
+                let first = spans[left_index]
+                let second = spans[right_index]
+                if first.0 < second.1 && second.0 < first.1 {
+                    fail offset_table_malformed("Offset table ranges overlap", second.0)
+                }
+            }
+        }
+        .Ok(())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Serializes one offset table row as 16 documented bytes plus zero extension.
+priv fn write_offset_table_row(mut writer: libuasset.format.binary.Writer,
+    row: OffsetTableRow, entry_extension: u64) {
+    writer.write_bytes(row.fourcc)
+    writer.write_u16(row.reserved)
+    writer.write_u8((row.offset >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+    writer.write_u8((row.size >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+    writer.write_u32(row.offset.to_u32())
+    writer.write_u32(row.size.to_u32())
+    for _extension_index in 0..entry_extension {
+        writer.write_u8(ZERO_U8)
+    }
+}
+
+/// Encodes a canonical version-1 16-byte-entry offset table block.
+/// size_low is (rows + 1) * 16; rows exceeding 40-bit bounds are rejected.
+pub fn encode_offset_table(rows: [OffsetTableRow], overflow_offset: u64,
+    byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let table_bytes = (rows.len() + OFFSET_TABLE_HEADER_SLOTS) *
+            OFFSET_TABLE_ENTRY_SIZE.to_u64()
+        if table_bytes > std.u32.MAX.to_u64() {
+            fail offset_table_malformed("Offset table size exceeds serializable bounds", 0)
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        let magic: [u8; 4] = ['S', 'P', 'O', 'T']
+        writer.write_bytes(magic)
+        writer.write_u8(OFFSET_TABLE_VERSION)
+        writer.write_u8(OFFSET_TABLE_ENTRY_SIZE)
+        writer.write_u8((overflow_offset >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+        writer.write_u8(ZERO_U8)
+        writer.write_u32(overflow_offset.to_u32())
+        writer.write_u32(table_bytes.to_u32())
+        for row in rows {
+            if row.offset > OFFSET_TABLE_VALUE_LIMIT || row.size > OFFSET_TABLE_VALUE_LIMIT {
+                fail offset_table_malformed("Offset table row exceeds the 40-bit value limit",
+                    row.wire_offset)
+            }
+            write_offset_table_row(mut writer, row, 0)
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}

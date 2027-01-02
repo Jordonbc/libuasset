@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.soft_path
+
+const UE4_CURRENT_TEST: i32 = 522
+const UE4_LEGACY_FNAME_TEST: i32 = 514
+const UE4_PRE_SOFT_PATH_TEST: i32 = 513
+const UE5_MODERN_TEST: i32 = 1007
+const FORTNITE_UTF8_SUBPATHS_TEST: i32 = 192
+const FORTNITE_TRAILING_NULS_TEST: i32 = 193
+const FORTNITE_PRE_UTF8_TEST: i32 = 191
+const NO_FORTNITE_VERSION: i32 = -1
+const NAME_PREFIX_BYTES: u64 = 16
+const NONE_INDEX: u32 = 0
+const PACKAGE_INDEX: u32 = 1
+const ASSET_INDEX: u32 = 2
+const SUB_PATH_INDEX: u32 = 3
+const LEGACY_PATH_INDEX: u32 = 4
+const LEGACY_FULL_INDEX: u32 = 5
+const BAD_INDEX: u32 = 99
+const EMPTY_SUB_LENGTH: i32 = 0
+const TEST_TABLE_COUNT: i32 = 2
+const TEST_VALID_TABLE_INDEX: i32 = 1
+const TEST_BAD_TABLE_INDEX: i32 = 5
+const TEST_UTF16_UNIT_COUNT: i32 = -4
+const UTF16_S: u16 = 83
+const UTF16_U: u16 = 117
+const UTF16_B: u16 = 98
+const HIGH_BYTE: u8 = 0xC3
+const RAW_SUBPATH_LENGTH: u64 = 4
+const COMPAT_SUBPATH_WIRE_BYTES: u64 = 8
+const MODERN_NAME_BYTES: u64 = 16
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn make_names() -> libuasset.package.tables.NameTable
+    fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Game/Example"))
+    entries.push(name_entry("Asset"))
+    entries.push(name_entry("Sub.Object"))
+    entries.push(name_entry("/Game/Example.Asset"))
+    entries.push(name_entry("/Game/Old.Asset:Inner"))
+    let writer = libuasset.format.binary.Writer.new()
+    for _prefix in 0..NAME_PREFIX_BYTES {
+        writer.write_u8(0)
+    }
+    libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT_TEST)?
+    let bytes = writer.take_bytes()
+    let size = bytes.len()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+    libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+        NAME_PREFIX_BYTES, UE4_CURRENT_TEST, size)?
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn make_versions(ue4: i32, ue5: i32, fortnite: i32)
+    -> libuasset.core.versioning.VersionView {
+    let custom = libuasset.core.versioning.CustomVersionContainer.new()
+    if fortnite >= 0 {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY, fortnite))
+    }
+    let file = libuasset.core.versioning.PackageFileVersion { ue4, ue5 }
+    libuasset.core.versioning.VersionView.new(file, custom)
+}
+
+priv fn modern_versions() -> libuasset.core.versioning.VersionView {
+    make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST, FORTNITE_TRAILING_NULS_TEST)
+}
+
+priv fn limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+priv fn read_options() -> SoftPathReadOptions {
+    SoftPathReadOptions {}
+}
+
+priv fn decode_reader(bytes: [u8], names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView, options: SoftPathReadOptions)
+    -> Result<SoftPath, libuasset.core.error.Error> {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    read_soft_path(mut reader, names, versions, limits(), options)
+}
+
+priv fn expect_error_code(result: Result<SoftPath, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_write_error_code(result: Result<(), libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn build_modern_bytes(sub_path: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(PACKAGE_INDEX))
+    writer.write_fname(name_ref(ASSET_INDEX))
+    writer.write_i32(sub_path.len().to_i32())
+    writer.write_bytes(sub_path)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_legacy_fname_bytes() -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(LEGACY_PATH_INDEX))
+    writer.write_fstring("Sub.Object")?
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_legacy_full_bytes() -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fstring("/Game/Old.Asset:Inner")?
+    writer.take_bytes().into_vec()
+}
+
+test "modern direct path decodes, renders and round-trips" {
+    let names = make_names()?
+    let versions = modern_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(PACKAGE_INDEX))
+    writer.write_fname(name_ref(ASSET_INDEX))
+    writer.write_i32("Sub.Object".len().to_i32())
+    writer.write_bytes(std.bytes.of_str("Sub.Object").view_of())
+    let bytes = writer.take_bytes().into_vec()
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert path.form == .ModernDirect
+    assert path.package_name.index == PACKAGE_INDEX && path.asset_name.index == ASSET_INDEX
+    assert path.sub_path == "Sub.Object"
+    assert path.legacy_raw_sub_path_wire.is_empty()
+    let rendered = render_soft_path(path, names)?
+    assert rendered == "/Game/Example.Asset:Sub.Object"
+
+    let out = libuasset.format.binary.Writer.new()
+    write_soft_path(mut out, path, names, versions, limits())?
+    assert out.len() == bytes.len()
+    let out_bytes = out.take_bytes().into_vec()
+    for position in 0..bytes.len() {
+        assert out_bytes[position] == bytes[position]
+    }
+}
+
+test "modern null path renders empty and round-trips" {
+    let names = make_names()?
+    let versions = modern_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(NONE_INDEX))
+    writer.write_fname(name_ref(NONE_INDEX))
+    writer.write_i32(EMPTY_SUB_LENGTH)
+    let bytes = writer.take_bytes().into_vec()
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert path.form == .ModernDirect
+    assert render_soft_path(path, names)? == ""
+    let out = libuasset.format.binary.Writer.new()
+    write_soft_path(mut out, path, names, versions, limits())?
+    assert out.len() == bytes.len()
+}
+
+test "legacy fname plus fstring path decodes and round-trips" {
+    let names = make_names()?
+    let versions = make_versions(UE4_LEGACY_FNAME_TEST, 0, NO_FORTNITE_VERSION)
+    let bytes = build_legacy_fname_bytes()?
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert path.form == .LegacyFnameFstring
+    assert path.legacy_asset_path.index == LEGACY_PATH_INDEX
+    assert path.legacy_sub_path == "Sub.Object"
+    assert render_soft_path(path, names)? == "/Game/Example.Asset:Sub.Object"
+    let out = libuasset.format.binary.Writer.new()
+    write_soft_path(mut out, path, names, versions, limits())?
+    assert out.len() == bytes.len()
+    let out_bytes = out.take_bytes().into_vec()
+    for position in 0..bytes.len() {
+        assert out_bytes[position] == bytes[position]
+    }
+}
+
+test "legacy full fstring path decodes and round-trips" {
+    let names = make_names()?
+    let versions = make_versions(UE4_PRE_SOFT_PATH_TEST, 0, NO_FORTNITE_VERSION)
+    let bytes = build_legacy_full_bytes()?
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert path.form == .LegacyFullFstring
+    assert path.legacy_full_path == "/Game/Old.Asset:Inner"
+    assert render_soft_path(path, names)? == "/Game/Old.Asset:Inner"
+    let out = libuasset.format.binary.Writer.new()
+    write_soft_path(mut out, path, names, versions, limits())?
+    assert out.take_bytes().len() == bytes.len()
+}
+
+test "version gate selects legacy forms at exact boundaries" {
+    let versions_514 = make_versions(UE4_LEGACY_FNAME_TEST, 0, NO_FORTNITE_VERSION)
+    let versions_513 = make_versions(UE4_PRE_SOFT_PATH_TEST, 0, NO_FORTNITE_VERSION)
+    assert soft_path_form_for(versions_514) == .LegacyFnameFstring
+    assert soft_path_form_for(versions_513) == .LegacyFullFstring
+    let versions_modern_192 = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST,
+        FORTNITE_UTF8_SUBPATHS_TEST)
+    let versions_modern_191 = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST,
+        FORTNITE_PRE_UTF8_TEST)
+    assert soft_path_form_for(versions_modern_192) == .ModernDirect
+    assert soft_path_form_for(versions_modern_191) == .ModernDirect
+    assert inline_soft_path_utf8_versions(versions_modern_192)
+    assert !inline_soft_path_utf8_versions(versions_modern_191)
+    let modern_required: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(require_modern_soft_path_versions(versions_modern_192)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_write_error_code(modern_required, .UnsupportedVersion)
+    let modern_ok: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(require_modern_soft_path_versions(modern_versions())?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert modern_ok is .Ok(_)
+}
+
+test "pre-utf8 subpath compatibility trims trailing NULs but utf8 path keeps them" {
+    let names = make_names()?
+    let bytes = build_modern_bytes(b"Sub\x00")
+    let versions_191 = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST, FORTNITE_PRE_UTF8_TEST)
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions_191, limits(), read_options())?
+    assert path.sub_path == "Sub"
+    assert path.legacy_raw_sub_path_wire.len() == COMPAT_SUBPATH_WIRE_BYTES
+    let out = libuasset.format.binary.Writer.new()
+    write_soft_path(mut out, path, names, versions_191, limits())?
+    let out_bytes = out.take_bytes().into_vec()
+    assert out_bytes.len() == bytes.len()
+    for position in 0..bytes.len() {
+        assert out_bytes[position] == bytes[position]
+    }
+
+    let versions_192 = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST,
+        FORTNITE_UTF8_SUBPATHS_TEST)
+    let utf8_path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions_192, limits(), read_options())?
+    assert utf8_path.sub_path.len() == RAW_SUBPATH_LENGTH
+    assert utf8_path.legacy_raw_sub_path_wire.is_empty()
+}
+
+test "pre-utf8 compatible subpath accepts UTF-16 units" {
+    let names = make_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(PACKAGE_INDEX))
+    writer.write_fname(name_ref(ASSET_INDEX))
+    writer.write_i32(TEST_UTF16_UNIT_COUNT)
+    writer.write_u16(UTF16_S)
+    writer.write_u16(UTF16_U)
+    writer.write_u16(UTF16_B)
+    writer.write_u16(0)
+    let bytes = writer.take_bytes().into_vec()
+    let versions = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST, FORTNITE_PRE_UTF8_TEST)
+    let path = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert path.sub_path == "Sub"
+    assert path.legacy_raw_sub_path_wire.len() == bytes.len() - MODERN_NAME_BYTES
+}
+
+test "invalid name references are rejected for every form" {
+    let names = make_names()?
+    let modern_writer = libuasset.format.binary.Writer.new()
+    modern_writer.write_fname(name_ref(BAD_INDEX))
+    modern_writer.write_fname(name_ref(ASSET_INDEX))
+    modern_writer.write_i32(EMPTY_SUB_LENGTH)
+    let modern_bytes = modern_writer.take_bytes().into_vec()
+    let bad_modern = decode_reader(modern_bytes.view_of(), names, modern_versions(),
+        read_options())
+    assert expect_error_code(bad_modern, .MalformedStructure)
+
+    let legacy_writer = libuasset.format.binary.Writer.new()
+    legacy_writer.write_fname(name_ref(BAD_INDEX))
+    legacy_writer.write_fstring("")?
+    let legacy_bytes = legacy_writer.take_bytes().into_vec()
+    let legacy_versions = make_versions(UE4_LEGACY_FNAME_TEST, 0, NO_FORTNITE_VERSION)
+    let bad_legacy = decode_reader(legacy_bytes.view_of(), names, legacy_versions,
+        read_options())
+    assert expect_error_code(bad_legacy, .MalformedStructure)
+}
+
+test "trailing bytes are rejected only when require_end is set" {
+    let names = make_names()?
+    let versions = modern_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(PACKAGE_INDEX))
+    writer.write_fname(name_ref(ASSET_INDEX))
+    writer.write_i32(EMPTY_SUB_LENGTH)
+    writer.write_u8(HIGH_BYTE)
+    let bytes = writer.take_bytes().into_vec()
+    let relaxed = read_soft_path(mut libuasset.format.binary.Reader.from_bytes(bytes.view_of()),
+        names, versions, limits(), read_options())?
+    assert relaxed.form == .ModernDirect
+    let strict_options = SoftPathReadOptions { table_count: 0, require_end: true }
+    let strict = decode_reader(bytes.view_of(), names, versions, strict_options)
+    assert expect_error_code(strict, .MalformedProperty)
+}
+
+test "negative and truncated modern subpaths are rejected" {
+    let names = make_names()?
+    let versions = modern_versions()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(PACKAGE_INDEX))
+    writer.write_fname(name_ref(ASSET_INDEX))
+    writer.write_i32(INT32_MIN_VALUE)
+    let negative_bytes = writer.take_bytes().into_vec()
+    let negative = decode_reader(negative_bytes.view_of(), names, versions, read_options())
+    assert expect_error_code(negative, .MalformedStructure)
+
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    truncated_writer.write_u8(HIGH_BYTE)
+    let truncated_bytes = truncated_writer.take_bytes().into_vec()
+    let truncated = decode_reader(truncated_bytes.view_of(), names, versions, read_options())
+    assert expect_error_code(truncated, .MalformedStructure)
+}
+
+test "indexed soft path form reports unsupported and validates index bounds" {
+    let names = make_names()?
+    let versions = modern_versions()
+    let options = SoftPathReadOptions { table_count: TEST_TABLE_COUNT, require_end: false }
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(TEST_VALID_TABLE_INDEX)
+    let valid_bytes = writer.take_bytes().into_vec()
+    let indexed = decode_reader(valid_bytes.view_of(), names, versions, options)
+    assert expect_error_code(indexed, .UnsupportedOperation)
+
+    let bad_writer = libuasset.format.binary.Writer.new()
+    bad_writer.write_i32(TEST_BAD_TABLE_INDEX)
+    let bad_bytes = bad_writer.take_bytes().into_vec()
+    let out_of_range = decode_reader(bad_bytes.view_of(), names, versions, options)
+    assert expect_error_code(out_of_range, .MalformedProperty)
+}
+
+test "writing a path form that disagrees with versions is rejected" {
+    let names = make_names()?
+    let modern = make_versions(UE4_CURRENT_TEST, UE5_MODERN_TEST, FORTNITE_TRAILING_NULS_TEST)
+    let legacy = make_versions(UE4_LEGACY_FNAME_TEST, 0, NO_FORTNITE_VERSION)
+    let path = SoftPath { form: .LegacyFullFstring, legacy_full_path: "/Game/Old.Asset" }
+    let out = libuasset.format.binary.Writer.new()
+    let result: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(write_soft_path(mut out, path, names, legacy, limits())?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_write_error_code(result, .UnsupportedVersion)
+    let modern_result: Result<(), libuasset.core.error.Error> = try {
+        Result.Ok(write_soft_path(mut out, path, names, modern, limits())?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_write_error_code(modern_result, .UnsupportedVersion)
+}

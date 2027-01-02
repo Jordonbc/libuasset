@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.variables
+
+const NAME_PREFIX_BYTES: u64 = 16
+const UE4_VERSION: i32 = 522
+const UE5_VERSION: i32 = 1018
+const BLUEPRINTS_VERSION: i32 = 10
+const FRAMEWORK_VERSION: i32 = 40
+const RELEASE_VERSION: i32 = 32
+const UE5_MAIN_VERSION: i32 = 50
+const UE5_RELEASE_VERSION: i32 = 36
+const NO_FLAGS: u8 = 0
+const I32_VALUE_BYTES: u64 = 4
+const SAMPLE_PROPERTY_FLAGS: u64 = 0x1122334455667788
+const SAMPLE_GUID_A: u32 = 0xA1A2A3A4
+const SAMPLE_GUID_B: u32 = 0xB1B2B3B4
+const SAMPLE_GUID_C: u32 = 0xC1C2C3C4
+const SAMPLE_GUID_D: u32 = 0xD1D2D3D4
+const SAMPLE_PIN_GUID_A: u32 = 0x11111111
+const SAMPLE_PIN_GUID_B: u32 = 0x22222222
+const SAMPLE_PIN_GUID_C: u32 = 0x33333333
+const SAMPLE_PIN_GUID_D: u32 = 0x44444444
+const SAMPLE_REPLICATION_CONDITION: u8 = 1
+const SAMPLE_EXTRA_FIELD_VALUE: i32 = 7
+const METADATA_ENTRY_COUNT: i32 = 1
+const VARIABLE_COUNT_ONE: i32 = 1
+const VARIABLE_COUNT_ZERO: i32 = 0
+const NEGATIVE_VARIABLE_COUNT: i32 = -1
+const INVALID_NAME_INDEX: u32 = 0xFFFF
+const NONE_CHILD_COUNT: i32 = 0
+const ONE_CHILD_COUNT: i32 = 1
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let raw_names: Vec<str> = [
+            "None", "NameProperty", "StrProperty", "TextProperty", "StructProperty",
+            "UInt64Property", "ByteProperty", "EnumProperty", "ArrayProperty", "IntProperty",
+            "Guid", "EdGraphPinType", "BPVariableMetaDataEntry", "VarName", "VarGuid", "VarType",
+            "FriendlyName", "Category", "PropertyFlags", "RepNotifyFunc",
+            "ReplicationCondition", "MetaDataArray", "DefaultValue", "ExtraField", "Key", "Value",
+            "MyVar", "MetaKey", "OnRepMyVar", "PinCategory", "PinSubCategory", "MemberName",
+        ]
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        for raw_name in raw_names.view_of() {
+            entries.push(name_entry(raw_name.clone()))
+        }
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix_byte in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_VERSION)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_VERSION, size)?)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn find_name_ref(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn modern_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4: UE4_VERSION,
+        blueprints_object_version: BLUEPRINTS_VERSION,
+        framework_object_version: FRAMEWORK_VERSION,
+        release_object_version: RELEASE_VERSION,
+        ue5_main_stream_version: UE5_MAIN_VERSION,
+        ue5_release_stream_version: UE5_RELEASE_VERSION,
+        has_editor_only_data: true,
+    }
+}
+
+priv fn sample_versions() -> libuasset.core.versioning.PackageFileVersion {
+    libuasset.core.versioning.PackageFileVersion { ue4: UE4_VERSION, ue5: UE5_VERSION }
+}
+
+priv fn write_typed_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, type_names: [str],
+    type_counts: [i32], flags: u8, value: [u8]) {
+    writer.write_fname(find_name_ref(names, property_name))
+    for node_index in 0..type_names.len() {
+        writer.write_fname(find_name_ref(names, type_names[node_index]))
+        writer.write_i32(type_counts[node_index])
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value)
+}
+
+priv fn write_single_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, type_name: str,
+    value: [u8]) {
+    let type_names: Vec<str> = [type_name.clone()]
+    let type_counts: Vec<i32> = [NONE_CHILD_COUNT]
+    write_typed_tag(mut writer, names, property_name, type_names.view_of(),
+        type_counts.view_of(), NO_FLAGS, value)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable) {
+    writer.write_fname(find_name_ref(names, "None"))
+}
+
+priv fn write_fstring_bytes(text: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fstring(text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_fname_bytes(reference: libuasset.format.binary.NameRef) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(reference)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_guid_bytes(a: u32, b: u32, c: u32, d: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_guid(libuasset.format.binary.Guid { a, b, c, d })
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_u64_bytes(value: u64) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u64(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_i32_bytes(value: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_base_ftext_bytes(namespace_text: str, key_text: str, source_text: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(0)
+    writer.write_i8(libuasset.property.ftext.HISTORY_BASE)
+    writer.write_fstring(namespace_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_fstring(key_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_fstring(source_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn sample_pin_type(names: libuasset.package.tables.NameTable)
+    -> libuasset.blueprint.pins.PinType {
+    libuasset.blueprint.pins.PinType {
+        category: libuasset.blueprint.pins.PinNameField {
+            ref: find_name_ref(names, "PinCategory"),
+            text: "",
+            is_fname: true,
+        },
+        sub_category: libuasset.blueprint.pins.PinNameField {
+            ref: find_name_ref(names, "PinSubCategory"),
+            text: "",
+            is_fname: true,
+        },
+        sub_category_object: 0,
+        container_type: .None,
+        terminal: .None,
+        is_reference: false,
+        is_weak_pointer: false,
+        member_parent: 0,
+        member_name: find_name_ref(names, "MemberName"),
+        member_guid: libuasset.format.binary.Guid {
+            a: SAMPLE_PIN_GUID_A,
+            b: SAMPLE_PIN_GUID_B,
+            c: SAMPLE_PIN_GUID_C,
+            d: SAMPLE_PIN_GUID_D,
+        },
+        has_member_reference: true,
+        is_const: true,
+        is_uobject_wrapper: true,
+        is_single_precision: false,
+    }
+}
+
+priv fn write_pin_type_bytes(names: libuasset.package.tables.NameTable) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    try {
+        libuasset.blueprint.pins.write_pin_type(mut writer, modern_format(),
+            sample_pin_type(names))?
+    } catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_metadata_element(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, key_name: str, value_text: str) {
+    let key_value = write_fname_bytes(find_name_ref(names, key_name))
+    write_single_tag(mut writer, names, "Key", "NameProperty", key_value.view_of())
+    let string_value = write_fstring_bytes(value_text)
+    write_single_tag(mut writer, names, "Value", "StrProperty", string_value.view_of())
+    write_terminator(mut writer, names)
+}
+
+priv fn build_metadata_array_value(names: libuasset.package.tables.NameTable) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(METADATA_ENTRY_COUNT)
+    write_metadata_element(mut writer, names, "MetaKey", "ValueA")
+    writer.take_bytes().into_vec()
+}
+
+/// Synthetic variable tagged stream following tests/c/blueprint/blueprint_objects_tests.c.
+priv fn build_sample_variable(names: libuasset.package.tables.NameTable) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+
+    let var_name = write_fname_bytes(find_name_ref(names, "MyVar"))
+    write_single_tag(mut writer, names, "VarName", "NameProperty", var_name.view_of())
+
+    let var_guid = write_guid_bytes(SAMPLE_GUID_A, SAMPLE_GUID_B, SAMPLE_GUID_C, SAMPLE_GUID_D)
+    let guid_types: Vec<str> = ["StructProperty", "Guid"]
+    let guid_counts: Vec<i32> = [ONE_CHILD_COUNT, NONE_CHILD_COUNT]
+    write_typed_tag(mut writer, names, "VarGuid", guid_types.view_of(), guid_counts.view_of(),
+        NO_FLAGS, var_guid.view_of())
+
+    let pin_type = write_pin_type_bytes(names)
+    let pin_types: Vec<str> = ["StructProperty", "EdGraphPinType"]
+    let pin_counts: Vec<i32> = [ONE_CHILD_COUNT, NONE_CHILD_COUNT]
+    write_typed_tag(mut writer, names, "VarType", pin_types.view_of(), pin_counts.view_of(),
+        NO_FLAGS, pin_type.view_of())
+
+    let friendly = write_fstring_bytes("Friendly")
+    write_single_tag(mut writer, names, "FriendlyName", "StrProperty", friendly.view_of())
+
+    let category = write_base_ftext_bytes("NS", "Key", "CategoryText")
+    write_single_tag(mut writer, names, "Category", "TextProperty", category.view_of())
+
+    let flags = write_u64_bytes(SAMPLE_PROPERTY_FLAGS)
+    write_single_tag(mut writer, names, "PropertyFlags", "UInt64Property", flags.view_of())
+
+    let rep_notify = write_fname_bytes(find_name_ref(names, "OnRepMyVar"))
+    write_single_tag(mut writer, names, "RepNotifyFunc", "NameProperty", rep_notify.view_of())
+
+    let replication: Vec<u8> = [SAMPLE_REPLICATION_CONDITION]
+    write_single_tag(mut writer, names, "ReplicationCondition", "ByteProperty",
+        replication.view_of())
+
+    let metadata_value = build_metadata_array_value(names)
+    let metadata_types: Vec<str> = [
+        "ArrayProperty", "StructProperty", "BPVariableMetaDataEntry"
+    ]
+    let metadata_counts: Vec<i32> = [ONE_CHILD_COUNT, ONE_CHILD_COUNT, NONE_CHILD_COUNT]
+    write_typed_tag(mut writer, names, "MetaDataArray", metadata_types.view_of(),
+        metadata_counts.view_of(), NO_FLAGS, metadata_value.view_of())
+
+    let default_text = write_fstring_bytes("42")
+    write_single_tag(mut writer, names, "DefaultValue", "StrProperty", default_text.view_of())
+
+    let extra_field = write_i32_bytes(SAMPLE_EXTRA_FIELD_VALUE)
+    write_single_tag(mut writer, names, "ExtraField", "IntProperty", extra_field.view_of())
+
+    write_terminator(mut writer, names)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_array_value(count: i32, variable_streams: [Vec<u8>]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(count)
+    for variable_stream in variable_streams {
+        writer.write_bytes(variable_stream.view_of())
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn decode_bytes(bytes: [u8], names: libuasset.package.tables.NameTable)
+    -> Result<VariableArray, libuasset.core.error.Error> {
+    decode_variable_array(bytes, names, modern_format(), sample_versions(), false,
+        libuasset.core.parse_limits.ParseLimits.new())
+}
+
+priv fn assert_malformed(bytes: [u8], names: libuasset.package.tables.NameTable) {
+    let decoded = decode_bytes(bytes, names)
+    match decoded {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "full variable array decodes every field and preserves raw stream" {
+    let names = sample_names()?
+    let variable = build_sample_variable(names)
+    let value = build_array_value(VARIABLE_COUNT_ONE, [variable.clone()])
+    let decoded = decode_bytes(value.view_of(), names)
+    match decoded {
+        .Err(_error) => assert false
+        .Ok(array) => {
+            assert array.consumed_size == value.len()
+            assert VariableArray.len(array) == 1
+            assert !VariableArray.is_empty(array)
+            assert VariableArray.entries(array).len() == 1
+            let parsed = array.entries[0]
+            assert parsed.raw.view_of() == variable.view_of()
+            assert parsed.has_var_name
+            assert parsed.var_name_text == "MyVar"
+            assert parsed.var_name_ref == find_name_ref(names, "MyVar")
+            assert parsed.has_var_guid
+            assert parsed.var_guid == libuasset.format.binary.Guid {
+                a: SAMPLE_GUID_A, b: SAMPLE_GUID_B, c: SAMPLE_GUID_C, d: SAMPLE_GUID_D
+            }
+            assert parsed.has_var_type
+            assert parsed.var_type.has_member_reference
+            assert parsed.var_type.container_type == .None
+            assert parsed.var_type.is_const
+            assert parsed.var_type.is_uobject_wrapper
+            assert parsed.var_type.category.ref == find_name_ref(names, "PinCategory")
+            assert parsed.var_type.sub_category.ref == find_name_ref(names, "PinSubCategory")
+            assert parsed.var_type.member_name == find_name_ref(names, "MemberName")
+            assert parsed.var_type.member_guid == libuasset.format.binary.Guid {
+                a: SAMPLE_PIN_GUID_A, b: SAMPLE_PIN_GUID_B,
+                c: SAMPLE_PIN_GUID_C, d: SAMPLE_PIN_GUID_D
+            }
+            assert parsed.has_friendly_name
+            assert parsed.friendly_name == "Friendly"
+            assert parsed.has_category
+            assert parsed.has_category_text
+            assert parsed.category_text == "CategoryText"
+            assert parsed.has_property_flags
+            assert parsed.property_flags == SAMPLE_PROPERTY_FLAGS
+            assert parsed.has_rep_notify
+            assert parsed.rep_notify_text == "OnRepMyVar"
+            assert parsed.rep_notify_ref == find_name_ref(names, "OnRepMyVar")
+            assert parsed.has_replication_condition
+            assert !parsed.has_replication_condition_name
+            assert parsed.replication_condition == SAMPLE_REPLICATION_CONDITION
+            assert parsed.metadata.len() == 1
+            assert parsed.metadata[0].key_text == "MetaKey"
+            assert parsed.metadata[0].key_ref == find_name_ref(names, "MetaKey")
+            assert parsed.metadata[0].value == "ValueA"
+            assert parsed.has_default_value
+            assert parsed.default_value == "42"
+            assert parsed.unknown_property_count == 1
+        }
+    }
+}
+
+test "empty variable array consumes its count field" {
+    let names = sample_names()?
+    let value = write_i32_bytes(VARIABLE_COUNT_ZERO)
+    let decoded = decode_bytes(value.view_of(), names)
+    match decoded {
+        .Err(_error) => assert false
+        .Ok(array) => {
+            assert VariableArray.len(array) == 0
+            assert VariableArray.is_empty(array)
+            assert array.consumed_size == I32_VALUE_BYTES
+        }
+    }
+}
+
+test "malformed array framing is rejected" {
+    let names = sample_names()?
+    let truncated_count: Vec<u8> = [0u8, 0u8, 0u8]
+    assert_malformed(truncated_count.view_of(), names)
+
+    let negative_count = write_i32_bytes(NEGATIVE_VARIABLE_COUNT)
+    assert_malformed(negative_count.view_of(), names)
+
+    let count_without_entries = write_i32_bytes(VARIABLE_COUNT_ONE)
+    assert_malformed(count_without_entries.view_of(), names)
+
+    let trailing_value = write_i32_bytes(VARIABLE_COUNT_ZERO)
+    trailing_value.push(0u8)
+    assert_malformed(trailing_value.view_of(), names)
+
+    let writer = libuasset.format.binary.Writer.new()
+    let var_name = write_fname_bytes(find_name_ref(names, "MyVar"))
+    write_single_tag(mut writer, names, "VarName", "NameProperty", var_name.view_of())
+    let unterminated = writer.take_bytes().into_vec()
+    let missing_terminator = build_array_value(VARIABLE_COUNT_ONE, [unterminated])
+    assert_malformed(missing_terminator.view_of(), names)
+}
+
+test "bad name references and duplicate fields follow variable codec" {
+    let names = sample_names()?
+
+    let writer = libuasset.format.binary.Writer.new()
+    let invalid_name = write_fname_bytes(libuasset.format.binary.NameRef {
+        index: INVALID_NAME_INDEX, number: 0
+    })
+    write_single_tag(mut writer, names, "VarName", "NameProperty", invalid_name.view_of())
+    write_terminator(mut writer, names)
+    let bad_name_stream = writer.take_bytes().into_vec()
+    let bad_name_array = build_array_value(VARIABLE_COUNT_ONE, [bad_name_stream])
+    assert_malformed(bad_name_array.view_of(), names)
+
+    let duplicate_writer = libuasset.format.binary.Writer.new()
+    let first_name = write_fname_bytes(find_name_ref(names, "MyVar"))
+    write_single_tag(mut duplicate_writer, names, "VarName", "NameProperty",
+        first_name.view_of())
+    let second_name = write_fname_bytes(find_name_ref(names, "MetaKey"))
+    write_single_tag(mut duplicate_writer, names, "VarName", "NameProperty",
+        second_name.view_of())
+    write_terminator(mut duplicate_writer, names)
+    let duplicate_stream = duplicate_writer.take_bytes().into_vec()
+    let duplicate_array = build_array_value(VARIABLE_COUNT_ONE, [duplicate_stream])
+    let decoded = decode_bytes(duplicate_array.view_of(), names)
+    match decoded {
+        .Err(_error) => assert false
+        .Ok(array) => {
+            assert VariableArray.len(array) == 1
+            assert array.entries[0].has_var_name
+            assert array.entries[0].var_name_text == "MyVar"
+            assert array.entries[0].unknown_property_count == 1
+        }
+    }
+}

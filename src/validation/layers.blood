@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-level layered validation report orchestration mirroring
+// src/validation/validation_report.cpp, semantic_validation_policy.cpp,
+// soft_dependency_validation.cpp, package_validation.cpp and
+// UnrealPackageFormat/Specifications/27-Validation.md.
+
+namespace libuasset.validation.layers
+
+const SECTION_COMPATIBILITY: str = "validation.compatibility"
+const SECTION_SUMMARY: str = "summary"
+const SECTION_PROPERTY_VALUES: str = "property-values"
+const SECTION_PROPERTY_CONVERT: str = "property-convert"
+const SECTION_SOFT_DEPENDENCIES: str = "soft-dependencies"
+
+const PATH_LEGACY_VERSION: str = "summary.LegacyFileVersion"
+const PATH_GLOBAL_VERSIONS: str = "summary.global_versions"
+const PATH_UE4_VERSION: str = "summary.FileVersionUE4"
+const PATH_UE5_VERSION: str = "summary.FileVersionUE5"
+const PATH_LICENSEE_VERSION: str = "summary.FileVersionLicenseeUE"
+const PATH_PACKAGE_FLAGS: str = "summary.PackageFlags"
+const PATH_COMPRESSION_FLAGS: str = "summary.CompressionFlags"
+const PATH_DATA_RESOURCE: str = "summary.DataResourceOffset"
+const PATH_CELL_EXPORTS: str = "summary.CellExportCount"
+
+const LIMIT_LEGACY_VERSION: str = "supported=-9..-1"
+const LIMIT_GLOBAL_VERSIONS: str = "nonzero-global-version-required"
+const LIMIT_UE4_VERSION: str = "214..522"
+const LIMIT_UE5_VERSION: str = "range=0/1000..1018"
+const LIMIT_LICENSEE_VERSION: str = "maximum=0"
+const LIMIT_UNVERSIONED_FLAGS: str = "unversioned-properties-unsupported"
+const LIMIT_COOKED_FLAGS: str = "cooked-or-filtered-unsupported"
+const LIMIT_COMPRESSION: str = "required=0|empty-chunks"
+const LIMIT_ABSENT_DATA_RESOURCE: str = "absent-sentinel=-1"
+const LIMIT_CELL_TABLES: str = "required=0"
+
+const PKG_COOKED: u32 = 0x00000200
+const PKG_UNVERSIONED_PROPERTIES: u32 = 0x00002000
+const PKG_LOAD_UNCOOKED: u32 = 0x00080000
+const PKG_COOK_GENERATED: u32 = 0x08000000
+const PKG_FILTER_EDITOR_ONLY: u32 = 0x80000000
+const PKG_FORBIDDEN_MASK: u32 = PKG_COOKED | PKG_UNVERSIONED_PROPERTIES |
+    PKG_LOAD_UNCOOKED | PKG_COOK_GENERATED | PKG_FILTER_EDITOR_ONLY
+const INT32_SIZE: u64 = 4
+const LEGACY_SIGN_BOUNDARY: i32 = 0
+
+/// Maps package diagnostic severity onto the report severity taxonomy.
+priv fn report_severity(severity: libuasset.package.Severity)
+    -> libuasset.validation.report.Severity {
+    match severity {
+        .Info => .Info
+        .Warning => .Warning
+        .Error => .Error
+    }
+}
+
+/// Blood package diagnostics carry no category; derive the category from the
+/// section using the same defaults as C++ strict semantic escalation.
+priv fn diagnostic_category(section: str) -> libuasset.core.error.ErrorCode {
+    if section == SECTION_PROPERTY_VALUES || section == SECTION_PROPERTY_CONVERT {
+        return .MalformedProperty
+    }
+    if section == SECTION_SOFT_DEPENDENCIES {
+        return .SchemaUnresolved
+    }
+    .MalformedStructure
+}
+
+/// Converts one recorded package diagnostic into a classified report entry.
+priv fn entry_from_package_diagnostic(diagnostic: libuasset.package.Diagnostic)
+    -> libuasset.validation.report.ValidationEntry {
+    let entry = libuasset.validation.report.ValidationEntry.new(
+        .Structural,
+        report_severity(diagnostic.severity),
+        diagnostic_category(diagnostic.section),
+        diagnostic.message)
+        .with_section(diagnostic.section)
+    if diagnostic.has_offset {
+        return entry.with_offset(diagnostic.offset)
+    }
+    entry
+}
+
+/// Converts a structural validation error into a report entry.
+priv fn entry_from_error(error: libuasset.core.error.Error)
+    -> libuasset.validation.report.ValidationEntry {
+    let entry = libuasset.validation.report.ValidationEntry.new(
+        .Structural, .Error, error.code, error.message)
+    if !error.section.is_empty() {
+        entry = entry.with_section(error.section)
+    }
+    if error.has_offset {
+        entry = entry.with_offset(error.offset)
+    }
+    entry.no_output = error.no_output
+    entry
+}
+
+/// Computes the independent SavedHash state, coverage and digest comparison.
+/// Verification is opt-in; absent/unverified/unsupported states add findings only
+/// for mismatch or invalid coverage, matching C++ append_saved_hash_check.
+priv fn inspect_saved_hash(package: libuasset.package.Package, verify: bool)
+    -> libuasset.validation.report.SavedHashInfo {
+    let info = libuasset.validation.report.SavedHashInfo.new()
+    let summary = package.summary.clone()
+    if !summary.has_saved_hash {
+        return info
+    }
+    info.field_offset = summary.saved_hash_offset
+    for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
+        info.stored_hash[position] = summary.saved_hash[position]
+    }
+    let file_size = if package.loaded_from_source { package.original_bytes.len() } else { 0 }
+    let coverage = libuasset.format.saved_hash.compute_saved_hash_coverage(
+        true, summary.saved_hash_offset, package.payload_toc_offset, file_size)
+    if coverage.valid {
+        info.coverage_offset = 0
+        info.coverage_size = coverage.coverage_end
+    }
+    if !verify {
+        info.state = .Unverified
+        return info
+    }
+    if !package.loaded_from_source {
+        info.state = .Unsupported
+        return info
+    }
+    let stored_hash: [u8; 20] = summary.saved_hash
+    let check = libuasset.format.saved_hash.check_saved_hash(
+        true, summary.saved_hash_offset, package.payload_toc_offset, stored_hash,
+        package.original_bytes.view_of())
+    match check.status {
+        .Verified => {
+            info.state = .Verified
+            for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
+                info.computed_hash[position] = check.computed[position]
+            }
+        }
+        .Mismatch => {
+            info.state = .Mismatch
+            for position in 0..libuasset.validation.report.SAVED_HASH_SIZE {
+                info.computed_hash[position] = check.computed[position]
+            }
+        }
+        .InvalidRange => {
+            info.state = .Invalid
+            info.coverage_size = 0
+        }
+        .Absent => {
+            info.state = .Absent
+        }
+    }
+    info
+}
+
+priv fn append_flag_name(mut names: str, present: bool, flag_name: str) {
+    if !present {
+        return
+    }
+    if !names.is_empty() {
+        names.push(", ")
+    }
+    names.push(flag_name)
+}
+
+priv fn describe_unsupported_flags(flags: u32) -> str {
+    let names = ""
+    append_flag_name(mut names, (flags & PKG_COOKED) != 0, "PKG_Cooked")
+    append_flag_name(mut names, (flags & PKG_UNVERSIONED_PROPERTIES) != 0,
+        "PKG_UnversionedProperties")
+    append_flag_name(mut names, (flags & PKG_LOAD_UNCOOKED) != 0, "PKG_LoadUncooked")
+    append_flag_name(mut names, (flags & PKG_COOK_GENERATED) != 0, "PKG_CookGenerated")
+    append_flag_name(mut names, (flags & PKG_FILTER_EDITOR_ONLY) != 0, "PKG_FilterEditorOnly")
+    names
+}
+
+priv fn push_compatibility_error(mut report: libuasset.validation.report.ValidationReport,
+    category: libuasset.core.error.ErrorCode, message: str, path: str, limit: str) {
+    let entry = libuasset.validation.report.ValidationEntry.new(
+        .CompatibilityScope, .Error, category, message)
+        .with_section(SECTION_COMPATIBILITY)
+        .with_context(path, limit)
+    entry.no_output = true
+    report.add_diagnostic(entry)
+}
+
+/// Classifies stored version, flag, compression, data-resource and cell-table
+/// constraints into the compatibility/scope layer, mirroring C++
+/// append_compatibility_checks.
+priv fn append_compatibility_checks(mut report: libuasset.validation.report.ValidationReport,
+    package: libuasset.package.Package) {
+    let summary = package.summary.clone()
+    let versions = summary.versions
+    if versions.legacy_file_version >= LEGACY_SIGN_BOUNDARY ||
+        versions.legacy_file_version < libuasset.core.versioning.OLDEST_SUPPORTED_LEGACY {
+        push_compatibility_error(mut report, .UnsupportedVersion,
+            "LegacyFileVersion ${versions.legacy_file_version} is outside supported format generations -9..-1",
+            PATH_LEGACY_VERSION, LIMIT_LEGACY_VERSION)
+    }
+    if versions.is_unversioned_native() {
+        push_compatibility_error(mut report, .UnsupportedUnversioned,
+            "All stored global versions are zero (unversioned-native)",
+            PATH_GLOBAL_VERSIONS, LIMIT_GLOBAL_VERSIONS)
+    }
+    if versions.ue4 < libuasset.core.versioning.OLDEST_LOADABLE_UE4 ||
+        versions.ue4 > libuasset.core.versioning.CURRENT_UE4 {
+        push_compatibility_error(mut report, .UnsupportedVersion,
+            "FileVersionUE4 ${versions.ue4} is outside supported range 214..522",
+            PATH_UE4_VERSION, LIMIT_UE4_VERSION)
+    }
+    if (versions.ue5 != 0 && versions.ue5 < libuasset.core.versioning.FIRST_UE5) ||
+        versions.ue5 > libuasset.core.versioning.CURRENT_UE5 {
+        push_compatibility_error(mut report, .UnsupportedVersion,
+            "FileVersionUE5 ${versions.ue5} is outside supported range 0/1000..1018",
+            PATH_UE5_VERSION, LIMIT_UE5_VERSION)
+    }
+    if versions.licensee > libuasset.core.versioning.CURRENT_LICENSEE {
+        push_compatibility_error(mut report, .UnsupportedVersion,
+            "FileVersionLicenseeUE ${versions.licensee} is newer than supported stock version 0",
+            PATH_LICENSEE_VERSION, LIMIT_LICENSEE_VERSION)
+    }
+
+    let forbidden = summary.package_flags & PKG_FORBIDDEN_MASK
+    if forbidden != 0 {
+        let flag_names = describe_unsupported_flags(forbidden)
+        if (forbidden & PKG_UNVERSIONED_PROPERTIES) != 0 {
+            push_compatibility_error(mut report, .UnsupportedUnversioned,
+                "PackageFlags contains unsupported unversioned-properties flag: ${flag_names}",
+                PATH_PACKAGE_FLAGS, LIMIT_UNVERSIONED_FLAGS)
+        } else {
+            push_compatibility_error(mut report, .UnsupportedCooked,
+                "PackageFlags contains unsupported flags: ${flag_names}",
+                PATH_PACKAGE_FLAGS, LIMIT_COOKED_FLAGS)
+        }
+    }
+    if summary.compression_flags != 0 || summary.compressed_chunks.len() > 0 {
+        push_compatibility_error(mut report, .UnsupportedCompression,
+            "Legacy package-level compression flags or compressed chunks are unsupported",
+            PATH_COMPRESSION_FLAGS, LIMIT_COMPRESSION)
+    }
+    if summary.data_resource_offset >= 0 {
+        let entry = libuasset.validation.report.ValidationEntry.new(
+            .CompatibilityScope, .Error, .UnsupportedCooked,
+            "DataResourceOffset is non-negative (${summary.data_resource_offset}), indicating a cooked-only data resource table; the -1 absent sentinel is required")
+            .with_section(SECTION_SUMMARY)
+            .with_context(PATH_DATA_RESOURCE, LIMIT_ABSENT_DATA_RESOURCE)
+        entry.no_output = true
+        let final_entry = if summary.summary_end_offset >= INT32_SIZE {
+            entry.with_offset(summary.summary_end_offset - INT32_SIZE)
+        } else {
+            entry
+        }
+        report.add_diagnostic(final_entry)
+    }
+    if summary.cell_export_count != 0 || summary.cell_import_count != 0 {
+        push_compatibility_error(mut report, .UnsupportedOperation,
+            "Non-empty Verse cell import/export tables are unsupported",
+            PATH_CELL_EXPORTS, LIMIT_CELL_TABLES)
+    }
+    // shortcut: Blood core lacks the registered custom-version table, so custom
+    // version bounds/validators are not checked here; recorded custom-versions
+    // diagnostics are still classified into compatibility scope.
+}
+
+/// Builds a layered validation report for an already parsed package.
+///
+/// Structural checks reuse the core package validator; recorded package
+/// diagnostics are classified by section and severity; SavedHash verification
+/// is opt-in; compatibility/scope constraints are classified from the summary.
+/// Semantic/schema validator checks are not ported to Blood yet, so that layer
+/// is explicitly recorded as skipped while recorded semantic diagnostics are
+/// still passed through the shared report policy.
+pub fn validate_package_layers(package: libuasset.package.Package,
+    options: libuasset.validation.report.ReportOptions)
+    -> libuasset.validation.report.ValidationReport {
+    let report = libuasset.validation.report.ValidationReport.new_with_options(options)
+    report.record_layer_result(.Structural, true)
+    report.record_layer_result(.CompatibilityScope, true)
+    report.record_layer_result(.SemanticSchema, false)
+
+    let semantic_entries: Vec<libuasset.validation.report.ValidationEntry> = []
+    let compatibility_entries: Vec<libuasset.validation.report.ValidationEntry> = []
+    for diagnostic in package.diagnostics {
+        let entry = entry_from_package_diagnostic(diagnostic)
+        let layer = libuasset.validation.report.classify_layer(entry.category, entry.section)
+        if layer == .Structural {
+            report.add_diagnostic(entry.clone())
+        } else if layer == .SemanticSchema {
+            semantic_entries.push(entry.clone())
+        } else {
+            compatibility_entries.push(entry.clone())
+        }
+    }
+
+    match libuasset.package.validate_package(package, false) {
+        .Ok(_) => {}
+        .Err(error) => {
+            report.add_diagnostic(entry_from_error(error))
+        }
+    }
+
+    let saved_hash = inspect_saved_hash(package, options.verify_saved_hash)
+    libuasset.validation.report.apply_saved_hash_result(mut report, saved_hash)
+
+    for entry in semantic_entries {
+        report.add_diagnostic(entry.clone())
+    }
+    for entry in compatibility_entries {
+        report.add_diagnostic(entry.clone())
+    }
+    append_compatibility_checks(mut report, package)
+    report
+}
+
+/// Convenience entry point selecting the validation mode and SavedHash flag.
+pub fn validate_package_layers_with_mode(package: libuasset.package.Package,
+    mode: libuasset.validation.report.ValidationMode, verify_saved_hash: bool)
+    -> libuasset.validation.report.ValidationReport {
+    let options = libuasset.validation.report.ReportOptions {
+        mode,
+        verify_saved_hash
+    }
+    validate_package_layers(package, options)
+}

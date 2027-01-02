@@ -1,0 +1,1101 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.values
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const NAME_PREFIX_BYTES: u64 = 16
+
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_RUNNING: u32 = 20
+const NAME_INDEX_INT_PROPERTY: u32 = 21
+const NAME_INDEX_FIELD_A: u32 = 22
+const NAME_INDEX_NONE_TEXT: str = "None"
+const NAME_INDEX_SOFT_PACKAGE: u32 = 25
+const NAME_INDEX_SOFT_ASSET: u32 = 26
+const NAME_INDEX_DELEGATE_FUNC: u32 = 28
+const NAME_INDEX_DELEGATE_SUFFIX_FUNC: u32 = 29
+const NAME_INDEX_FIELD_OUTER: u32 = 30
+const NAME_INDEX_FIELD_INNER: u32 = 31
+const NAME_INDEX_SOFT_LEGACY_PATH: u32 = 32
+
+const UE4_PRE_SOFT_PATH: i32 = 513
+const UE5_PRE_MODERN: i32 = 0
+const FORTNITE_DELEGATE_MARKER: i32 = 262
+const FORTNITE_DELEGATE_COMPACT: i32 = 263
+const EXPORT_COUNT: i64 = 3
+const IMPORT_COUNT: i64 = 2
+const BOUND_EXPORT_INDEX: i32 = 1
+const NULL_PACKAGE_INDEX: i32 = 0
+const MULTICAST_ENTRY_COUNT: i32 = 2
+const MULTICAST_ENTRY_COUNT_ONE: i32 = 1
+const FIELD_PATH_SEGMENT_COUNT_ONE: i32 = 1
+const FIELD_PATH_SEGMENT_COUNT_TWO: i32 = 2
+const FIELD_PATH_NEGATIVE_COUNT: i32 = -1
+const DELEGATE_MARKER_FALSE: u32 = 0
+const DELEGATE_MARKER_SET: u32 = 1
+const DELEGATE_MARKER_INVALID: u32 = 2
+const DELEGATE_PAYLOAD_LENGTH: u64 = 4
+const DELEGATE_HEADER_SIZE: u64 = 12
+const DELEGATE_V262_HEADER_SIZE: u64 = 16
+const UPDATE_NONE: i32 = -1
+const TEXT_FLAGS_ZERO: u32 = 0
+const TEXT_HISTORY_BASE: i8 = 0
+const TEXT_HISTORY_OTHER: i8 = 11
+const TEXT_BASE_FIELD_COUNT: u64 = 3
+const TEXT_BASE_NOTES_FIELD_COUNT: u64 = 4
+const TEXT_NONE_MARKER_FIELD_COUNT: u64 = 1
+const SOFT_MODERN_BYTES_SIZE: u64 = 2 * 8 + 4 + 3
+const SOFT_TRUNCATED_BYTE: [u8; 1] = b"\x01"
+
+const STRING_FORM_EMPTY_TEST: u32 = 0
+const STRING_FORM_ANSI_TEST: u32 = 1
+const STRING_FORM_UTF16_TEST: u32 = 2
+const STRING_FORM_UTF8_TEST: u32 = 3
+const STRING_FORM_ANSI_COMPACT_TEST: u32 = 4
+
+const TV09_STRING_LEGACY_EMPTY_ANSI: [u8; 5] = b"\x01\x00\x00\x00\x00"
+const TV09_STRING_LEGACY_EMPTY_UTF16: [u8; 6] = b"\xFF\xFF\xFF\xFF\x00\x00"
+const TV09_STRING_UTF16_AB: [u8; 10] =
+    b"\xFD\xFF\xFF\xFF\x41\x00\x42\x00\x00\x00"
+const TV09_STRING_UTF16_AB_SWAPPED: [u8; 10] =
+    b"\xFF\xFF\xFF\xFD\x00\x41\x00\x42\x00\x00"
+const TV09_STRING_ANSI_MISSING_NUL: [u8; 7] = b"\x03\x00\x00\x00Hi!"
+const COMPACT_STRING_HI: [u8; 6] = b"\x02\x00\x00\x00Hi"
+const COMPACT_STRING_INVALID_UTF8: [u8; 6] = b"\x02\x00\x00\x00\xFF\xFE"
+const COMPACT_STRING_NEGATIVE: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+
+const TV09_INT_NEG2_SWAPPED: [u8; 4] = b"\xFF\xFF\xFF\xFE"
+const TV09_FLOAT_ONE_HALF_SWAPPED: [u8; 4] = b"\x3F\xC0\x00\x00"
+
+const FTEXT_BASE_PLAIN: [u8; 19] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00"
+const FTEXT_BASE_NOTES: [u8; 25] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00\x02\x00\x00\x00D\x00"
+const FTEXT_NONE_MARKER_ZERO: [u8; 9] = b"\x00\x00\x00\x00\xFF\x00\x00\x00\x00"
+const FTEXT_NONE_MARKER_ONE: [u8; 15] =
+    b"\x00\x00\x00\x00\xFF\x01\x00\x00\x00\x02\x00\x00\x00A\x00"
+const FTEXT_OTHER_HISTORY: [u8; 7] = b"\x00\x00\x00\x00\x0B\xAA\xBB"
+const FTEXT_BAD_HISTORY: [u8; 5] = b"\x00\x00\x00\x00\x0D"
+const FTEXT_TRAILING_BASE: [u8; 23] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00\x01\x02\x03\x04"
+
+const FIELD_PATH_TWO_SEGMENTS: [u8; 20] =
+    b"\x02\x00\x00\x00\x1E\x00\x00\x00\x00\x00\x00\x00\x1F\x00\x00\x00\x00\x00\x00\x00"
+const FIELD_PATH_ONE_SEGMENT_OWNER: [u8; 16] =
+    b"\x01\x00\x00\x00\x1E\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00"
+const FIELD_PATH_EMPTY_OWNER: [u8; 8] = b"\x00\x00\x00\x00\x01\x00\x00\x00"
+const FIELD_PATH_NONE_SEGMENT_NULL_OWNER: [u8; 16] =
+    b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const FIELD_PATH_TRAILING: [u8; 5] = b"\x00\x00\x00\x00\xAA"
+const FIELD_PATH_NEGATIVE: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+
+const DELEGATE_PAYLOAD: [u8; 4] = b"\xDE\xAD\xBE\xEF"
+const DELEGATE_UNBOUND_RECORD: [u8; 12] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const DELEGATE_BOUND_V263: [u8; 12] =
+    b"\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00"
+const DELEGATE_BOUND_V262_FALSE: [u8; 16] =
+    b"\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const DELEGATE_BOUND_V262_PAYLOAD: [u8; 20] =
+    b"\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\xDE\xAD\xBE\xEF"
+const DELEGATE_BOUND_V263_SUFFIX_PAYLOAD: [u8; 16] =
+    b"\x01\x00\x00\x00\x1D\x00\x00\x00\x00\x00\x00\x00\xDE\xAD\xBE\xEF"
+const DELEGATE_V262_BAD_MARKER: [u8; 16] =
+    b"\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00"
+const DELEGATE_MULTICAST_EMPTY: [u8; 4] = b"\x00\x00\x00\x00"
+const DELEGATE_MULTICAST_TWO: [u8; 28] =
+    b"\x02\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const DELEGATE_MULTICAST_TWO_OFFSET: u64 = 4
+const DELEGATE_TRAILING_RECORD: [u8; 17] =
+    b"\x01\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x00"
+const DELEGATE_MULTICAST_PAYLOAD: [u8; 20] =
+    b"\x01\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00"
+const DELEGATE_BOUND_V263_SWAPPED: [u8; 12] =
+    b"\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x00"
+const NAME_REF_SIZE: u64 = 8
+const INT32_SIZE_TEST: u64 = 4
+const TEXT_HISTORY_NONE_TEST: i8 = -1
+
+const TV09_INT_NEG2: [u8; 4] = b"\xFE\xFF\xFF\xFF"
+const TV09_UINT64_ONE: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const TV09_FLOAT_ONE_HALF: [u8; 4] = b"\x00\x00\xC0\x3F"
+const TV09_DOUBLE_NEG2: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\xC0"
+const TV09_BYTE_FF: [u8; 1] = b"\xFF"
+const TV09_ENUM_RUNNING: [u8; 8] = b"\x14\x00\x00\x00\x00\x00\x00\x00"
+const TV09_ENUM_NONE: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x00"
+const TV09_STRING_HI: [u8; 7] = b"\x03\x00\x00\x00\x48\x69\x00"
+
+const TV10_ARRAY_EMPTY: [u8; 4] = b"\x00\x00\x00\x00"
+const TV10_ARRAY_INT_1_2: [u8; 12] =
+    b"\x02\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00"
+const TV10_ARRAY_BOOL: [u8; 6] = b"\x02\x00\x00\x00\x01\x00"
+const TV10_ARRAY_BYTES: [u8; 6] = b"\x02\x00\x00\x00\xAA\xBB"
+const TV10_SET_EMPTY: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x00"
+const TV10_SET_7: [u8; 12] = b"\x00\x00\x00\x00\x01\x00\x00\x00\x07\x00\x00\x00"
+const TV10_SET_DELTA: [u8; 16] =
+    b"\x01\x00\x00\x00\x03\x00\x00\x00\x01\x00\x00\x00\x07\x00\x00\x00"
+const TV10_MAP_EMPTY: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x00"
+const TV10_MAP_REPLACE: [u8; 8] = b"\xFF\xFF\xFF\xFF\x00\x00\x00\x00"
+const TV10_MAP_INT_BOOL: [u8; 13] =
+    b"\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01"
+const TV10_OPTIONAL_UNSET: [u8; 4] = b"\x00\x00\x00\x00"
+const TV10_OPTIONAL_INT_42: [u8; 8] = b"\x01\x00\x00\x00\x2A\x00\x00\x00"
+const TV10_OPTIONAL_BOOL_TRUE: [u8; 5] = b"\x01\x00\x00\x00\x01"
+
+const NAME_REF_WIRE_BYTES: u64 = 8
+const INT32_WIRE_BYTES: u64 = 4
+const INT8_WIRE_BYTES: u64 = 1
+const FLOAT32_WIRE_BYTES: u64 = 4
+const FLOAT64_WIRE_BYTES: u64 = 8
+const STRUCT_FIELD_VALUE_OFFSET: u64 = 25
+const STRUCT_STREAM_LENGTH: u64 = 37
+const STRUCT_EMPTY_SIZE: u64 = 8
+const SECOND_STRUCT_OFFSET: u64 = 12
+const ARRAY_OF_TWO_STRUCTS: [u8; 20] =
+    b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("ByteProperty"))
+        entries.push(name_entry("BoolProperty"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("Int64Property"))
+        entries.push(name_entry("UInt64Property"))
+        entries.push(name_entry("FloatProperty"))
+        entries.push(name_entry("DoubleProperty"))
+        entries.push(name_entry("NameProperty"))
+        entries.push(name_entry("StrProperty"))
+        entries.push(name_entry("EnumProperty"))
+        entries.push(name_entry("ArrayProperty"))
+        entries.push(name_entry("SetProperty"))
+        entries.push(name_entry("MapProperty"))
+        entries.push(name_entry("OptionalProperty"))
+        entries.push(name_entry("StructProperty"))
+        entries.push(name_entry("ObjectProperty"))
+        entries.push(name_entry("ClassProperty"))
+        entries.push(name_entry("WeakObjectProperty"))
+        entries.push(name_entry("FMyStruct"))
+        entries.push(name_entry("Running"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("A"))
+        entries.push(name_entry("EMyEnum"))
+        entries.push(name_entry("bEnabled"))
+        entries.push(name_entry("/Game/Example"))
+        entries.push(name_entry("Asset"))
+        entries.push(name_entry("SoftObjectProperty"))
+        entries.push(name_entry("OnClick"))
+        entries.push(name_entry("OnClick[bHasPayload]"))
+        entries.push(name_entry("Outer"))
+        entries.push(name_entry("Inner"))
+        entries.push(name_entry("/Game/Example.Asset"))
+
+        let writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn name_ref_for(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn owned_bytes(bytes: [u8]) -> Vec<u8> {
+    let owned: Vec<u8> = []
+    for byte_value in bytes {
+        owned.push(byte_value)
+    }
+    owned
+}
+
+priv fn make_tag(type_name: str, value: [u8]) -> libuasset.property.tags.PropertyTag {
+    libuasset.property.tags.PropertyTag {
+        name_text: "TestProp",
+        root_type_name: type_name.clone(),
+        size: value.len().to_i32(),
+        has_value_bytes: true,
+        value: owned_bytes(value),
+    }
+}
+
+priv fn flatten_type(spec: TypeSpec, names: libuasset.package.tables.NameTable,
+    mut out: Vec<libuasset.property.tags.TypeNode>) {
+    out.push(libuasset.property.tags.TypeNode {
+        name: name_ref_for(names, spec.name),
+        inner_count: spec.children.len().to_i32(),
+    })
+    for child in spec.children {
+        flatten_type(child, names, mut out)
+    }
+}
+
+priv fn make_container_tag(type_name: str, children: [TypeSpec], value: [u8],
+    names: libuasset.package.tables.NameTable) -> libuasset.property.tags.PropertyTag {
+    let tree: Vec<libuasset.property.tags.TypeNode> = []
+    tree.push(libuasset.property.tags.TypeNode {
+        name: name_ref_for(names, type_name),
+        inner_count: children.len().to_i32(),
+    })
+    for child in children {
+        flatten_type(child, names, mut tree)
+    }
+    let tag = make_tag(type_name, value)
+    tag.modern = true
+    tag.type_tree = tree
+    tag
+}
+
+priv fn decode_ok(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable, limits: ValueDecodeLimits)
+    -> Result<ValueTree, libuasset.core.error.Error> {
+    decode_property_value(tag, tag.value.view_of(), names, UE4_CURRENT, UE5_CURRENT, limits)
+}
+
+priv fn decode_default(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable)
+    -> Result<ValueTree, libuasset.core.error.Error> {
+    decode_ok(tag, names, ValueDecodeLimits.new())
+}
+
+priv fn error_code(result: Result<ValueTree, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(parse_error) => parse_error.code
+    }
+}
+
+test "TV-09 scalar integers and floats decode exactly" {
+    let names = sample_names()?
+    let int_tag = make_tag("IntProperty", TV09_INT_NEG2)
+    let int_tree = decode_default(int_tag, names)?
+    assert int_tree.nodes.len() == 1
+    assert int_tree.nodes[0].category == .Integer
+    assert int_tree.nodes[0].role == .Root
+    assert int_tree.nodes[0].parent_index == NO_NODE_INDEX
+    assert int_tree.nodes[0].first_child == NO_NODE_INDEX
+    assert int_tree.nodes[0].child_count == 0
+    assert int_tree.nodes[0].signed_value == -2
+    assert int_tree.nodes[0].value_size == INT32_WIRE_BYTES
+    assert int_tree.value_bytes == TV09_INT_NEG2
+
+    let uint_tag = make_tag("UInt64Property", TV09_UINT64_ONE)
+    let uint_tree = decode_default(uint_tag, names)?
+    assert uint_tree.nodes[0].category == .Unsigned
+    assert uint_tree.nodes[0].unsigned_value == 1
+    assert uint_tree.nodes[0].value_size == FLOAT64_WIRE_BYTES
+
+    let float_tag = make_tag("FloatProperty", TV09_FLOAT_ONE_HALF)
+    let float_tree = decode_default(float_tag, names)?
+    assert float_tree.nodes[0].category == .Float
+    assert float_tree.nodes[0].float_value == 1.5
+    assert float_tree.nodes[0].value_size == FLOAT32_WIRE_BYTES
+
+    let double_tag = make_tag("DoubleProperty", TV09_DOUBLE_NEG2)
+    let double_tree = decode_default(double_tag, names)?
+    assert double_tree.nodes[0].category == .Float
+    assert double_tree.nodes[0].float_value == -2.0
+    assert double_tree.nodes[0].value_size == FLOAT64_WIRE_BYTES
+
+    let byte_tag = make_tag("ByteProperty", TV09_BYTE_FF)
+    let byte_tree = decode_default(byte_tag, names)?
+    assert byte_tree.nodes[0].category == .Unsigned
+    assert byte_tree.nodes[0].unsigned_value == 255
+    assert byte_tree.nodes[0].value_size == INT8_WIRE_BYTES
+
+    let int8_tag = make_tag("Int8Property", TV09_BYTE_FF)
+    let int8_tree = decode_default(int8_tag, names)?
+    assert int8_tree.nodes[0].category == .Integer
+    assert int8_tree.nodes[0].signed_value == -1
+}
+
+test "TV-09 tagged bool uses the tag flag and no value bytes" {
+    let names = sample_names()?
+    let true_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        flags: libuasset.property.tags.TAG_FLAG_BOOL_TRUE,
+        bool_true: true,
+    }
+    let true_tree = decode_default(true_tag, names)?
+    assert true_tree.nodes.len() == 1
+    assert true_tree.nodes[0].category == .Bool
+    assert true_tree.nodes[0].bool_value
+    assert true_tree.nodes[0].value_size == 0
+
+    let false_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        legacy_bool_value: .Some(false),
+    }
+    let false_tree = decode_default(false_tag, names)?
+    assert false_tree.nodes[0].category == .Bool
+    assert !false_tree.nodes[0].bool_value
+
+    let bad_bool_tag = libuasset.property.tags.PropertyTag {
+        name_text: "bEnabled",
+        root_type_name: libuasset.property.tags.BOOL_PROPERTY,
+        size: 1,
+        bool_true: true,
+        has_value_bytes: true,
+        value: owned_bytes(TV09_BYTE_FF),
+    }
+    assert error_code(decode_default(bad_bool_tag, names)) == .MalformedProperty
+}
+
+test "TV-09 enum and name FName values resolve" {
+    let names = sample_names()?
+    let running_tag = make_tag("EnumProperty", TV09_ENUM_RUNNING)
+    let running_tree = decode_default(running_tag, names)?
+    assert running_tree.nodes[0].category == .Enum
+    assert running_tree.nodes[0].has_name_ref
+    assert running_tree.nodes[0].name_ref.index == NAME_INDEX_RUNNING
+    assert running_tree.nodes[0].text == "Running"
+    assert running_tree.nodes[0].value_size == NAME_REF_WIRE_BYTES
+    assert running_tree.nodes[0].payload_size == NAME_REF_WIRE_BYTES
+
+    let none_tag = make_tag("EnumProperty", TV09_ENUM_NONE)
+    let none_tree = decode_default(none_tag, names)?
+    assert none_tree.nodes[0].category == .Enum
+    assert none_tree.nodes[0].name_ref.index == NAME_INDEX_NONE
+    assert none_tree.nodes[0].text == NAME_INDEX_NONE_TEXT
+
+    let name_tag = make_tag("NameProperty", TV09_ENUM_RUNNING)
+    let name_tree = decode_default(name_tag, names)?
+    assert name_tree.nodes[0].category == .Name
+    assert name_tree.nodes[0].text == "Running"
+}
+
+test "TV-09 StrProperty FString decodes text and payload span" {
+    let names = sample_names()?
+    let hi_tag = make_tag("StrProperty", TV09_STRING_HI)
+    let hi_tree = decode_default(hi_tag, names)?
+    assert hi_tree.nodes[0].category == .String
+    assert hi_tree.nodes[0].text == "Hi"
+    assert hi_tree.nodes[0].payload_offset == INT32_WIRE_BYTES
+    assert hi_tree.nodes[0].payload_size == 3
+    assert hi_tree.nodes[0].value_size == TV09_STRING_HI.len()
+
+    let empty_tag = make_tag("StrProperty", TV10_ARRAY_EMPTY)
+    let empty_tree = decode_default(empty_tag, names)?
+    assert empty_tree.nodes[0].category == .String
+    assert empty_tree.nodes[0].text == ""
+    assert empty_tree.nodes[0].payload_size == 0
+}
+
+test "TV-10 array, byte array and direct bool elements" {
+    let names = sample_names()?
+    let empty_tree = decode_default(make_container_tag("ArrayProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_ARRAY_EMPTY, names), names)?
+    assert empty_tree.nodes[0].category == .Array
+    assert empty_tree.nodes[0].element_count == 0
+    assert empty_tree.nodes[0].child_count == 0
+    assert empty_tree.nodes[0].value_size == INT32_WIRE_BYTES
+
+    let int_tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_ARRAY_INT_1_2, names)
+    let int_tree = decode_default(int_tag, names)?
+    assert int_tree.nodes.len() == 3
+    assert int_tree.nodes[0].category == .Array
+    assert int_tree.nodes[0].element_count == 2
+    assert int_tree.nodes[0].first_child == 1
+    assert int_tree.nodes[0].child_count == 2
+    assert int_tree.nodes[1].role == .Element
+    assert int_tree.nodes[1].parent_index == 0
+    assert int_tree.nodes[1].next_sibling == 2
+    assert int_tree.nodes[1].signed_value == 1
+    assert int_tree.nodes[2].role == .Element
+    assert int_tree.nodes[2].next_sibling == NO_NODE_INDEX
+    assert int_tree.nodes[2].signed_value == 2
+    assert int_tree.nodes[0].value_size == TV10_ARRAY_INT_1_2.len()
+
+    let bool_tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "BoolProperty" }], TV10_ARRAY_BOOL, names)
+    let bool_tree = decode_default(bool_tag, names)?
+    assert bool_tree.nodes[0].element_count == 2
+    assert bool_tree.nodes[1].category == .Bool
+    assert bool_tree.nodes[1].bool_value
+    assert bool_tree.nodes[2].category == .Bool
+    assert !bool_tree.nodes[2].bool_value
+    assert bool_tree.nodes[0].value_size == TV10_ARRAY_BOOL.len()
+
+    let bytes_tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "ByteProperty" }], TV10_ARRAY_BYTES, names)
+    let bytes_tree = decode_default(bytes_tag, names)?
+    assert bytes_tree.nodes[0].category == .ByteArray
+    assert bytes_tree.nodes[0].element_count == 2
+    assert bytes_tree.nodes[0].payload_offset == INT32_WIRE_BYTES
+    assert bytes_tree.nodes[0].payload_size == 2
+    assert bytes_tree.nodes[0].child_count == 0
+}
+
+test "TV-10 set removes and adds with distinct roles" {
+    let names = sample_names()?
+    let empty_tree = decode_default(make_container_tag("SetProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_SET_EMPTY, names), names)?
+    assert empty_tree.nodes[0].category == .Set
+    assert empty_tree.nodes[0].element_count == 0
+    assert empty_tree.nodes[0].value_size == TV10_SET_EMPTY.len()
+
+    let single_tree = decode_default(make_container_tag("SetProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_SET_7, names), names)?
+    assert single_tree.nodes[0].element_count == 1
+    assert single_tree.nodes[1].role == .SetElement
+    assert single_tree.nodes[1].signed_value == 7
+
+    let delta_tree = decode_default(make_container_tag("SetProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_SET_DELTA, names), names)?
+    assert delta_tree.nodes[0].child_count == 2
+    assert delta_tree.nodes[1].role == .SetRemoval
+    assert delta_tree.nodes[1].signed_value == 3
+    assert delta_tree.nodes[2].role == .SetElement
+    assert delta_tree.nodes[2].signed_value == 7
+}
+
+test "TV-10 map entries and replace sentinel" {
+    let names = sample_names()?
+    let empty_tree = decode_default(make_container_tag("MapProperty",
+        [TypeSpec { name: "IntProperty" }, TypeSpec { name: "IntProperty" }],
+        TV10_MAP_EMPTY, names), names)?
+    assert empty_tree.nodes[0].category == .Map
+    assert empty_tree.nodes[0].element_count == 0
+    assert !empty_tree.nodes[0].map_replace_sentinel
+
+    let replace_tree = decode_default(make_container_tag("MapProperty",
+        [TypeSpec { name: "IntProperty" }, TypeSpec { name: "IntProperty" }],
+        TV10_MAP_REPLACE, names), names)?
+    assert replace_tree.nodes[0].map_replace_sentinel
+    assert replace_tree.nodes[0].child_count == 0
+    assert replace_tree.nodes[0].value_size == TV10_MAP_REPLACE.len()
+
+    let pair_tree = decode_default(make_container_tag("MapProperty",
+        [TypeSpec { name: "IntProperty" }, TypeSpec { name: "BoolProperty" }],
+        TV10_MAP_INT_BOOL, names), names)?
+    assert pair_tree.nodes.len() == 4
+    assert pair_tree.nodes[0].element_count == 1
+    assert pair_tree.nodes[1].category == .MapEntry
+    assert pair_tree.nodes[1].role == .MapEntry
+    assert pair_tree.nodes[1].child_count == 2
+    assert pair_tree.nodes[2].role == .MapKey
+    assert pair_tree.nodes[2].signed_value == 1
+    assert pair_tree.nodes[3].role == .MapValue
+    assert pair_tree.nodes[3].category == .Bool
+    assert pair_tree.nodes[3].bool_value
+    assert pair_tree.nodes[0].value_size == TV10_MAP_INT_BOOL.len()
+}
+
+test "TV-10 optional presence gate and child value" {
+    let names = sample_names()?
+    let unset_tree = decode_default(make_container_tag("OptionalProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_OPTIONAL_UNSET, names), names)?
+    assert unset_tree.nodes[0].category == .Optional
+    assert unset_tree.nodes[0].element_count == 0
+    assert unset_tree.nodes[0].child_count == 0
+    assert unset_tree.nodes[0].value_size == INT32_WIRE_BYTES
+
+    let int_tree = decode_default(make_container_tag("OptionalProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_OPTIONAL_INT_42, names), names)?
+    assert int_tree.nodes[0].element_count == 1
+    assert int_tree.nodes[1].role == .OptionalValue
+    assert int_tree.nodes[1].signed_value == 42
+    assert int_tree.nodes[1].value_offset == INT32_WIRE_BYTES
+    assert int_tree.nodes[0].value_size == TV10_OPTIONAL_INT_42.len()
+
+    let bool_tree = decode_default(make_container_tag("OptionalProperty",
+        [TypeSpec { name: "BoolProperty" }], TV10_OPTIONAL_BOOL_TRUE, names), names)?
+    assert bool_tree.nodes[1].category == .Bool
+    assert bool_tree.nodes[1].bool_value
+    assert bool_tree.nodes[0].value_size == TV10_OPTIONAL_BOOL_TRUE.len()
+}
+
+test "object and class references preserve package index" {
+    let names = sample_names()?
+    let object_bytes: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+    let object_tree = decode_default(make_tag("ObjectProperty", object_bytes), names)?
+    assert object_tree.nodes[0].category == .Reference
+    assert object_tree.nodes[0].has_package_index
+    assert object_tree.nodes[0].package_index == -1
+    assert object_tree.nodes[0].value_size == INT32_WIRE_BYTES
+
+    let class_bytes: [u8; 4] = b"\x01\x00\x00\x00"
+    let class_tree = decode_default(make_tag("ClassProperty", class_bytes), names)?
+    assert class_tree.nodes[0].category == .Reference
+    assert class_tree.nodes[0].package_index == 1
+
+    let weak_tree = decode_default(make_tag("WeakObjectProperty", TV10_ARRAY_EMPTY), names)?
+    assert weak_tree.nodes[0].category == .Reference
+    assert weak_tree.nodes[0].package_index == 0
+}
+
+test "generic tagged struct stream decodes fields recursively" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref_for(names, "A"))
+    writer.write_fname(name_ref_for(names, "IntProperty"))
+    writer.write_i32(0)
+    writer.write_i32(INT32_WIRE_BYTES.to_i32())
+    writer.write_u8(0)
+    writer.write_i32(5)
+    writer.write_fname(libuasset.format.binary.NameRef {})
+    let struct_bytes = writer.view()
+    let struct_length = struct_bytes.len()
+    assert struct_length == STRUCT_STREAM_LENGTH
+    let owned = owned_bytes(struct_bytes)
+    let tag = make_tag("StructProperty", owned.view_of())
+    let tree = decode_default(tag, names)?
+    assert tree.nodes.len() == 2
+    assert tree.nodes[0].category == .Struct
+    assert tree.nodes[0].child_count == 1
+    assert tree.nodes[0].first_child == 1
+    assert tree.nodes[0].value_size == struct_length
+    assert tree.nodes[1].role == .Field
+    assert tree.nodes[1].category == .Integer
+    assert tree.nodes[1].signed_value == 5
+    assert tree.nodes[1].property_name == "A"
+    assert tree.nodes[1].value_offset == STRUCT_FIELD_VALUE_OFFSET
+    assert tree.value_bytes == owned.view_of()
+}
+
+test "array of tagged struct elements keeps exact offsets" {
+    let names = sample_names()?
+    let tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "StructProperty" }], ARRAY_OF_TWO_STRUCTS, names)
+    let tree = decode_default(tag, names)?
+    assert tree.nodes.len() == 3
+    assert tree.nodes[0].category == .Array
+    assert tree.nodes[0].element_count == 2
+    assert tree.nodes[0].child_count == 2
+    assert tree.nodes[1].category == .Struct
+    assert tree.nodes[1].value_offset == INT32_WIRE_BYTES
+    assert tree.nodes[1].value_size == STRUCT_EMPTY_SIZE
+    assert tree.nodes[2].category == .Struct
+    assert tree.nodes[2].value_offset == SECOND_STRUCT_OFFSET
+    assert tree.nodes[2].value_size == STRUCT_EMPTY_SIZE
+    assert tree.nodes[2].parent_index == 0
+    assert tree.nodes[2].next_sibling == NO_NODE_INDEX
+    assert tree.nodes[0].value_size == ARRAY_OF_TWO_STRUCTS.len()
+}
+
+test "legacy tag extras supply container and enum child types" {
+    let names = sample_names()?
+    let enum_tag = libuasset.property.tags.PropertyTag {
+        name_text: "State",
+        root_type_name: libuasset.property.tags.BYTE_PROPERTY,
+        size: NAME_REF_WIRE_BYTES.to_i32(),
+        has_value_bytes: true,
+        legacy_enum_name: .Some(name_ref_for(names, "EMyEnum")),
+        value: owned_bytes(TV09_ENUM_RUNNING),
+    }
+    let enum_tree = decode_default(enum_tag, names)?
+    assert enum_tree.nodes[0].category == .Enum
+    assert enum_tree.nodes[0].text == "Running"
+
+    let array_tag = libuasset.property.tags.PropertyTag {
+        name_text: "Values",
+        root_type_name: libuasset.property.tags.ARRAY_PROPERTY,
+        size: TV10_ARRAY_INT_1_2.len().to_i32(),
+        has_value_bytes: true,
+        legacy_inner_type: .Some(name_ref_for(names, "IntProperty")),
+        value: owned_bytes(TV10_ARRAY_INT_1_2),
+    }
+    let array_tree = decode_default(array_tag, names)?
+    assert array_tree.nodes[0].category == .Array
+    assert array_tree.nodes[0].element_count == 2
+    assert array_tree.nodes[1].signed_value == 1
+    assert array_tree.nodes[2].signed_value == 2
+}
+
+test "unsupported and native-serialized values preserve raw bytes" {
+    let names = sample_names()?
+    let raw: [u8; 3] = b"\x11\x22\x33"
+    let unknown_tag = libuasset.property.tags.PropertyTag {
+        name_text: "CustomProp",
+        root_type_name: "CustomOpaqueProperty",
+        size: raw.len().to_i32(),
+        has_value_bytes: true,
+        value: owned_bytes(raw),
+    }
+    let unknown_tree = decode_default(unknown_tag, names)?
+    assert unknown_tree.nodes.len() == 1
+    assert unknown_tree.nodes[0].category == .Unknown
+    assert unknown_tree.nodes[0].value_size == 3
+    assert unknown_tree.nodes[0].payload_offset == 0
+    assert unknown_tree.nodes[0].payload_size == 3
+    assert unknown_tree.value_bytes == raw
+
+    let native_tag = make_tag("StructProperty", raw)
+    native_tag.has_binary_or_native_serialize = true
+    let native_tree = decode_default(native_tag, names)?
+    assert native_tree.nodes[0].category == .Unknown
+    assert native_tree.nodes[0].has_binary_or_native_serialize
+    assert native_tree.value_bytes == raw
+}
+
+test "skipped serialize tags produce a None node" {
+    let names = sample_names()?
+    let tag = libuasset.property.tags.PropertyTag {
+        name_text: "SkippedProp",
+        root_type_name: "IntProperty",
+        skipped_serialize: true,
+        has_value_bytes: false,
+    }
+    let tree = decode_default(tag, names)?
+    assert tree.nodes[0].category == .None
+    assert tree.nodes[0].skipped_serialize
+    assert tree.nodes[0].value_size == 0
+}
+
+test "truncation, trailing bytes and invalid markers fail" {
+    let names = sample_names()?
+    let short: [u8; 3] = b"\x01\x00\x00"
+    assert error_code(decode_default(make_tag("IntProperty", short), names)) ==
+        .MalformedStructure
+
+    let long: [u8; 5] = b"\x01\x00\x00\x00\x99"
+    assert error_code(decode_default(make_tag("IntProperty", long), names)) ==
+        .MalformedProperty
+
+    assert error_code(decode_default(make_container_tag("ArrayProperty",
+        [TypeSpec { name: "BoolProperty" }], b"\x01\x00\x00\x00\x02", names), names)) ==
+        .MalformedProperty
+
+    let bad_presence: [u8; 4] = b"\x02\x00\x00\x00"
+    assert error_code(decode_default(make_container_tag("OptionalProperty",
+        [TypeSpec { name: "IntProperty" }], bad_presence, names), names)) ==
+        .MalformedProperty
+
+    let negative_count: [u8; 4] = b"\xFF\xFF\xFF\xFF"
+    assert error_code(decode_default(make_container_tag("ArrayProperty",
+        [TypeSpec { name: "IntProperty" }], negative_count, names), names)) ==
+        .MalformedProperty
+}
+
+test "decode limits reject oversized depth, nodes, bytes and text" {
+    let names = sample_names()?
+    let int_tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "IntProperty" }], TV10_ARRAY_INT_1_2, names)
+
+    let one_node = ValueDecodeLimits { max_nodes: 1 }
+    assert error_code(decode_ok(int_tag, names, one_node)) == .MalformedProperty
+
+    let one_element = ValueDecodeLimits { max_container_elements: 1 }
+    assert error_code(decode_ok(int_tag, names, one_element)) == .MalformedProperty
+
+    let small_bytes = ValueDecodeLimits { max_value_bytes: 3 }
+    assert error_code(decode_ok(make_tag("IntProperty", TV09_INT_NEG2), names,
+        small_bytes)) == .MalformedProperty
+
+    let tiny_text = ValueDecodeLimits { max_text_bytes: 1 }
+    assert error_code(decode_ok(make_tag("StrProperty", TV09_STRING_HI), names,
+        tiny_text)) == .MalformedProperty
+
+    let nested_struct: [u8; 37] =
+        b"\x16\x00\x00\x00\x00\x00\x00\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    let struct_tag = make_container_tag("ArrayProperty",
+        [TypeSpec { name: "StructProperty" }], nested_struct, names)
+    let one_depth = ValueDecodeLimits { max_depth: 1 }
+    assert error_code(decode_ok(struct_tag, names, one_depth)) == .MalformedProperty
+}
+
+test "numeric leaf bytes roundtrip from decoded node payloads" {
+    let names = sample_names()?
+    let int_tree = decode_default(make_tag("IntProperty", TV09_INT_NEG2), names)?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(int_tree.nodes[0].signed_value.to_i32())
+    assert writer.view() == TV09_INT_NEG2
+
+    let uint_tree = decode_default(make_tag("UInt64Property", TV09_UINT64_ONE), names)?
+    let uint_writer = libuasset.format.binary.Writer.new()
+    uint_writer.write_u64(uint_tree.nodes[0].unsigned_value)
+    assert uint_writer.view() == TV09_UINT64_ONE
+
+    let double_tree = decode_default(make_tag("DoubleProperty", TV09_DOUBLE_NEG2), names)?
+    assert double_tree.nodes[0].float_value == -2.0
+    assert double_tree.value_bytes == TV09_DOUBLE_NEG2
+}
+
+priv fn name_ref_at(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn delegate_bytes(object_index: i32, function_index: u32, marker: Option<u32>,
+    payload: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(object_index)
+    writer.write_fname(name_ref_at(function_index))
+    if marker is .Some(marker_value) {
+        writer.write_u32(marker_value)
+    }
+    writer.write_bytes(payload)
+    writer.take_bytes().into_vec()
+}
+
+priv fn multicast_bytes(records: Vec<Vec<u8>>) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(records.len().to_i32())
+    for record in records {
+        writer.write_bytes(record.view_of())
+    }
+    writer.take_bytes().into_vec()
+}
+
+test "StrProperty preserves legacy empty and UTF-16 FString forms" {
+    let names = sample_names()?
+    let legacy_ansi = decode_default(make_tag("StrProperty", TV09_STRING_LEGACY_EMPTY_ANSI),
+        names)?
+    assert legacy_ansi.nodes[0].category == .String
+    assert legacy_ansi.nodes[0].string_form == STRING_FORM_ANSI_TEST
+    assert legacy_ansi.nodes[0].text == ""
+    assert legacy_ansi.nodes[0].value_size == TV09_STRING_LEGACY_EMPTY_ANSI.len()
+
+    let legacy_utf16 = decode_default(make_tag("StrProperty", TV09_STRING_LEGACY_EMPTY_UTF16),
+        names)?
+    assert legacy_utf16.nodes[0].string_form == STRING_FORM_UTF16_TEST
+    assert legacy_utf16.nodes[0].text == ""
+    assert legacy_utf16.nodes[0].string_units == 0
+
+    let utf16 = decode_default(make_tag("StrProperty", TV09_STRING_UTF16_AB), names)?
+    assert utf16.nodes[0].string_form == STRING_FORM_UTF16_TEST
+    assert utf16.nodes[0].text == "AB"
+    assert utf16.nodes[0].string_units == 2
+    assert !utf16.nodes[0].string_swapped
+    assert utf16.nodes[0].payload_offset == INT32_WIRE_BYTES
+    assert utf16.nodes[0].payload_size == TV09_STRING_UTF16_AB.len() - INT32_WIRE_BYTES
+    assert utf16.value_bytes == TV09_STRING_UTF16_AB
+
+    let zero = decode_default(make_tag("StrProperty", TV10_ARRAY_EMPTY), names)?
+    assert zero.nodes[0].string_form == STRING_FORM_EMPTY_TEST
+
+    assert error_code(decode_default(make_tag("StrProperty", TV09_STRING_ANSI_MISSING_NUL),
+        names)) == .MalformedStructure
+}
+
+test "compact Utf8Str and AnsiStr properties decode" {
+    let names = sample_names()?
+    let utf8_tree = decode_default(make_tag("Utf8StrProperty", COMPACT_STRING_HI), names)?
+    assert utf8_tree.nodes[0].category == .String
+    assert utf8_tree.nodes[0].string_form == STRING_FORM_UTF8_TEST
+    assert utf8_tree.nodes[0].text == "Hi"
+    assert utf8_tree.nodes[0].string_units == 2
+    assert utf8_tree.nodes[0].payload_offset == INT32_WIRE_BYTES
+    assert utf8_tree.nodes[0].payload_size == 2
+    assert utf8_tree.nodes[0].value_size == COMPACT_STRING_HI.len()
+
+    let ansi_tree = decode_default(make_tag("AnsiStrProperty", COMPACT_STRING_HI), names)?
+    assert ansi_tree.nodes[0].string_form == STRING_FORM_ANSI_COMPACT_TEST
+    assert ansi_tree.nodes[0].text == "Hi"
+
+    let ansi_raw = decode_default(make_tag("AnsiStrProperty", COMPACT_STRING_INVALID_UTF8),
+        names)?
+    assert ansi_raw.nodes[0].string_form == STRING_FORM_ANSI_COMPACT_TEST
+    assert ansi_raw.nodes[0].string_units == 2
+    assert ansi_raw.value_bytes == COMPACT_STRING_INVALID_UTF8
+
+    assert error_code(decode_default(make_tag("Utf8StrProperty", COMPACT_STRING_INVALID_UTF8),
+        names)) == .MalformedStructure
+    assert error_code(decode_default(make_tag("AnsiStrProperty", COMPACT_STRING_NEGATIVE),
+        names)) == .MalformedStructure
+}
+
+test "TextProperty decodes Base and None histories" {
+    let names = sample_names()?
+    let base_tree = decode_default(make_tag("TextProperty", FTEXT_BASE_PLAIN), names)?
+    assert base_tree.nodes[0].category == .Text
+    assert base_tree.nodes[0].has_text_history
+    assert base_tree.nodes[0].text_history == TEXT_HISTORY_BASE
+    assert base_tree.nodes[0].text_flags == TEXT_FLAGS_ZERO
+    assert base_tree.nodes[0].child_count == TEXT_BASE_FIELD_COUNT
+    assert base_tree.nodes[1].role == .TextField
+    assert base_tree.nodes[1].category == .String
+    assert base_tree.nodes[1].text == ""
+    assert base_tree.nodes[2].text == "A"
+    assert base_tree.nodes[3].text == ""
+    assert base_tree.nodes[0].value_size == FTEXT_BASE_PLAIN.len()
+
+    let notes_limits = ValueDecodeLimits { ftext_serialize_dev_notes: true }
+    let notes_tree = decode_ok(make_tag("TextProperty", FTEXT_BASE_NOTES), names, notes_limits)?
+    assert notes_tree.nodes[0].child_count == TEXT_BASE_NOTES_FIELD_COUNT
+    assert notes_tree.nodes[4].text == "D"
+
+    let marker_limits = ValueDecodeLimits { ftext_culture_invariant_marker_serialized: true }
+    let none_absent = decode_ok(make_tag("TextProperty", FTEXT_NONE_MARKER_ZERO), names,
+        marker_limits)?
+    assert none_absent.nodes[0].category == .Text
+    assert none_absent.nodes[0].text_history == TEXT_HISTORY_NONE_TEST
+    assert none_absent.nodes[0].child_count == 0
+
+    let none_present = decode_ok(make_tag("TextProperty", FTEXT_NONE_MARKER_ONE), names,
+        marker_limits)?
+    assert none_present.nodes[0].child_count == TEXT_NONE_MARKER_FIELD_COUNT
+    assert none_present.nodes[1].role == .TextField
+    assert none_present.nodes[1].text == "A"
+
+    let other = decode_default(make_tag("TextProperty", FTEXT_OTHER_HISTORY), names)?
+    assert other.nodes[0].category == .Unknown
+    assert other.nodes[0].value_size == FTEXT_OTHER_HISTORY.len()
+    assert other.value_bytes == FTEXT_OTHER_HISTORY
+
+    assert error_code(decode_default(make_tag("TextProperty", FTEXT_BAD_HISTORY), names)) ==
+        .MalformedProperty
+    assert error_code(decode_default(make_tag("TextProperty", FTEXT_TRAILING_BASE), names)) ==
+        .MalformedProperty
+}
+
+test "soft object, class and legacy paths decode to reference nodes" {
+    let names = sample_names()?
+    let modern_limits = ValueDecodeLimits {
+        soft_path_utf8_subpaths: true,
+        soft_path_trailing_nuls_maintained: true,
+    }
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref_at(NAME_INDEX_SOFT_PACKAGE))
+    writer.write_fname(name_ref_at(NAME_INDEX_SOFT_ASSET))
+    writer.write_i32(3)
+    writer.write_bytes(std.bytes.of_str("Sub").view_of())
+    let modern_bytes = writer.take_bytes().into_vec()
+    assert modern_bytes.len() == SOFT_MODERN_BYTES_SIZE
+
+    let modern_result = decode_ok(make_tag("SoftObjectProperty", modern_bytes.view_of()), names,
+        modern_limits)
+    assert error_code(modern_result) == .Internal
+    let modern_tree = modern_result?
+    assert modern_tree.nodes[0].category == .Reference
+    assert modern_tree.nodes[0].has_soft_path_form
+    assert modern_tree.nodes[0].soft_path_form == .ModernDirect
+    assert modern_tree.nodes[0].has_soft_path_names
+    assert modern_tree.nodes[0].soft_package_name.index == NAME_INDEX_SOFT_PACKAGE
+    assert modern_tree.nodes[0].soft_asset_name.index == NAME_INDEX_SOFT_ASSET
+    assert modern_tree.nodes[0].text == "/Game/Example.Asset:Sub"
+    assert modern_tree.nodes[0].sub_path == "Sub"
+    assert modern_tree.nodes[0].value_size == modern_bytes.len()
+    assert modern_tree.value_bytes == modern_bytes.view_of()
+
+    let class_result = decode_ok(make_tag("SoftClassProperty", modern_bytes.view_of()), names,
+        modern_limits)
+    assert error_code(class_result) == .Internal
+    let class_tree = class_result?
+    assert class_tree.nodes[0].category == .Reference
+    assert class_tree.nodes[0].soft_path_form == .ModernDirect
+
+    let legacy_limits = ValueDecodeLimits { soft_path_trailing_nuls_maintained: true }
+    let legacy_result = decode_ok(make_tag("SoftObjectProperty", modern_bytes.view_of()), names,
+        legacy_limits)
+    assert error_code(legacy_result) == .Internal
+    let legacy_tree = legacy_result?
+    assert legacy_tree.nodes[0].category == .Reference
+    assert legacy_tree.nodes[0].text == "/Game/Example.Asset:Sub"
+
+    let empty_tree = decode_ok(make_tag("SoftObjectProperty", SOFT_TRUNCATED_BYTE), names,
+        modern_limits)
+    assert error_code(empty_tree) == .MalformedStructure
+}
+
+test "legacy full soft path with trailing nuls gate" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fstring("/Game/Example.Asset")?
+    let bytes = writer.take_bytes().into_vec()
+    let limits = ValueDecodeLimits { soft_path_trailing_nuls_maintained: true }
+    let tree = decode_property_value(make_tag("AssetObjectProperty", bytes.view_of()),
+        bytes.view_of(), names, UE4_PRE_SOFT_PATH, UE5_PRE_MODERN, limits)?
+    assert tree.nodes[0].soft_path_form == .LegacyFullFstring
+    assert tree.nodes[0].text == "/Game/Example.Asset"
+}
+
+test "FieldPathProperty decodes segments and owner" {
+    let names = sample_names()?
+    let no_owner_limits = ValueDecodeLimits { export_count: EXPORT_COUNT, import_count: IMPORT_COUNT }
+    let no_owner = decode_ok(make_tag("FieldPathProperty", FIELD_PATH_TWO_SEGMENTS), names,
+        no_owner_limits)?
+    assert no_owner.nodes[0].category == .FieldPath
+    assert !no_owner.nodes[0].field_path_owner_serialized
+    assert no_owner.nodes[0].text == "Outer.Inner"
+    assert no_owner.nodes[0].child_count == 2
+    assert no_owner.nodes[1].role == .PathSegment
+    assert no_owner.nodes[1].category == .Name
+    assert no_owner.nodes[1].text == "Outer"
+    assert no_owner.nodes[1].has_name_ref
+    assert no_owner.nodes[2].text == "Inner"
+    assert no_owner.nodes[0].value_size == FIELD_PATH_TWO_SEGMENTS.len()
+
+    let owner_limits = ValueDecodeLimits {
+        field_path_owner_serialized: true,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+    let owner = decode_ok(make_tag("FieldPathProperty", FIELD_PATH_ONE_SEGMENT_OWNER), names,
+        owner_limits)?
+    assert owner.nodes[0].field_path_owner_serialized
+    assert owner.nodes[0].has_package_index
+    assert owner.nodes[0].package_index == BOUND_EXPORT_INDEX
+    assert owner.nodes[0].text == "Outer"
+    assert owner.nodes[0].child_count == 1
+
+    let normalized = decode_ok(make_tag("FieldPathProperty", FIELD_PATH_NONE_SEGMENT_NULL_OWNER),
+        names, owner_limits)?
+    assert normalized.nodes[0].field_path_normalized_empty
+    assert normalized.nodes[0].text == ""
+    assert normalized.nodes[0].child_count == 0
+
+    let empty = decode_ok(make_tag("FieldPathProperty", FIELD_PATH_EMPTY_OWNER), names,
+        owner_limits)?
+    assert empty.nodes[0].text == ""
+    assert empty.nodes[0].child_count == 0
+
+    assert error_code(decode_ok(make_tag("FieldPathProperty", FIELD_PATH_TRAILING), names,
+        no_owner_limits)) == .MalformedProperty
+    assert error_code(decode_ok(make_tag("FieldPathProperty", FIELD_PATH_NEGATIVE), names,
+        no_owner_limits)) == .MalformedProperty
+    assert error_code(decode_ok(make_tag("FieldPathProperty", FIELD_PATH_TWO_SEGMENTS), names,
+        owner_limits)) == .MalformedStructure
+}
+
+test "delegate properties decode metadata and preserve payload framing" {
+    let names = sample_names()?
+    let base_limits = ValueDecodeLimits { export_count: EXPORT_COUNT, import_count: IMPORT_COUNT }
+
+    let unbound = decode_ok(make_tag("DelegateProperty", DELEGATE_UNBOUND_RECORD), names,
+        base_limits)?
+    assert unbound.nodes[0].category == .Delegate
+    assert unbound.nodes[0].has_delegate
+    assert unbound.nodes[0].delegate_unbound
+    assert unbound.nodes[0].delegate_compactable
+    assert !unbound.nodes[0].delegate_payload_present
+    assert unbound.nodes[0].has_package_index
+    assert unbound.nodes[0].package_index == NULL_PACKAGE_INDEX
+    assert unbound.nodes[0].text == NAME_INDEX_NONE_TEXT
+    assert unbound.nodes[0].value_size == DELEGATE_UNBOUND_RECORD.len()
+
+    let marker_limits = ValueDecodeLimits {
+        delegate_payload_version: FORTNITE_DELEGATE_MARKER,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+    let marker_false = decode_ok(make_tag("DelegateProperty", DELEGATE_BOUND_V262_FALSE), names,
+        marker_limits)?
+    assert !marker_false.nodes[0].delegate_unbound
+    assert marker_false.nodes[0].delegate_has_payload_marker
+    assert !marker_false.nodes[0].delegate_payload_marker
+    assert marker_false.nodes[0].package_index == BOUND_EXPORT_INDEX
+    assert marker_false.nodes[0].text == "OnClick"
+    assert marker_false.nodes[0].value_size == DELEGATE_V262_HEADER_SIZE
+
+    let with_payload = decode_ok(make_tag("DelegateProperty", DELEGATE_BOUND_V262_PAYLOAD), names,
+        marker_limits)?
+    assert with_payload.nodes[0].delegate_payload_present
+    assert with_payload.nodes[0].delegate_payload_marker
+    assert with_payload.nodes[0].payload_size == DELEGATE_PAYLOAD_LENGTH
+    assert with_payload.nodes[0].value_size == DELEGATE_BOUND_V262_PAYLOAD.len()
+    assert with_payload.value_bytes == DELEGATE_BOUND_V262_PAYLOAD
+
+    let compact_limits = ValueDecodeLimits {
+        delegate_payload_version: FORTNITE_DELEGATE_COMPACT,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+    let compact = decode_ok(make_tag("DelegateProperty", DELEGATE_BOUND_V263_SUFFIX_PAYLOAD),
+        names, compact_limits)?
+    assert compact.nodes[0].delegate_compact_payload_suffix
+    assert compact.nodes[0].delegate_payload_present
+    assert compact.nodes[0].payload_size == DELEGATE_PAYLOAD_LENGTH
+
+    assert error_code(decode_ok(make_tag("DelegateProperty", DELEGATE_V262_BAD_MARKER), names,
+        marker_limits)) == .MalformedProperty
+    let trailing = delegate_bytes(BOUND_EXPORT_INDEX, NAME_INDEX_DELEGATE_FUNC, .None, b"\x5A")
+    assert error_code(decode_ok(make_tag("DelegateProperty", trailing.view_of()), names,
+        base_limits)) == .MalformedProperty
+}
+
+test "multicast delegate properties decode invocation lists" {
+    let names = sample_names()?
+    let base_limits = ValueDecodeLimits { export_count: EXPORT_COUNT, import_count: IMPORT_COUNT }
+    let compact_limits = ValueDecodeLimits {
+        delegate_payload_version: FORTNITE_DELEGATE_COMPACT,
+        export_count: EXPORT_COUNT,
+        import_count: IMPORT_COUNT,
+    }
+
+    let empty = decode_ok(make_tag("MulticastInlineDelegateProperty",
+        DELEGATE_MULTICAST_EMPTY), names, base_limits)?
+    assert empty.nodes[0].category == .Delegate
+    assert empty.nodes[0].element_count == 0
+    assert empty.nodes[0].child_count == 0
+    assert empty.nodes[0].value_size == INT32_SIZE_TEST
+
+    let two = decode_ok(make_tag("MulticastSparseDelegateProperty", DELEGATE_MULTICAST_TWO),
+        names, compact_limits)?
+    assert two.nodes[0].element_count == 2
+    assert two.nodes[0].child_count == 2
+    assert two.nodes[1].role == .Element
+    assert two.nodes[1].text == "OnClick"
+    assert two.nodes[1].package_index == BOUND_EXPORT_INDEX
+    assert two.nodes[2].delegate_unbound
+    assert two.nodes[0].value_size == DELEGATE_MULTICAST_TWO.len()
+
+    let payload = decode_ok(make_tag("MulticastInlineDelegateProperty",
+        DELEGATE_MULTICAST_PAYLOAD), names, ValueDecodeLimits {
+            delegate_payload_version: FORTNITE_DELEGATE_MARKER,
+            export_count: EXPORT_COUNT,
+            import_count: IMPORT_COUNT,
+        })?
+    assert payload.nodes[0].category == .Unknown
+    assert payload.value_bytes == DELEGATE_MULTICAST_PAYLOAD
+
+    let trailing_record = make_tag("MulticastInlineDelegateProperty",
+        DELEGATE_TRAILING_RECORD)
+    assert error_code(decode_ok(trailing_record, names, base_limits)) == .MalformedProperty
+
+    let negative = make_tag("MulticastInlineDelegateProperty",
+        b"\xFF\xFF\xFF\xFF\x00\x00\x00\x00\x00\x00\x00\x00")
+    assert error_code(decode_ok(negative, names, base_limits)) == .MalformedProperty
+}
+
+test "byte swapped package values decode with swapped order" {
+    let names = sample_names()?
+    let swapped_limits = ValueDecodeLimits { byte_swapped: true }
+    let int_tree = decode_ok(make_tag("IntProperty", TV09_INT_NEG2_SWAPPED), names,
+        swapped_limits)?
+    assert int_tree.nodes[0].signed_value == -2
+    assert int_tree.value_bytes == TV09_INT_NEG2_SWAPPED
+
+    let float_tree = decode_ok(make_tag("FloatProperty", TV09_FLOAT_ONE_HALF_SWAPPED), names,
+        swapped_limits)?
+    assert float_tree.nodes[0].float_value == 1.5
+
+    let utf16_tree = decode_ok(make_tag("StrProperty", TV09_STRING_UTF16_AB_SWAPPED), names,
+        swapped_limits)?
+    assert utf16_tree.nodes[0].text == "AB"
+    assert utf16_tree.nodes[0].string_swapped
+    assert utf16_tree.value_bytes == TV09_STRING_UTF16_AB_SWAPPED
+
+    let delegate_tree = decode_ok(make_tag("DelegateProperty", DELEGATE_BOUND_V263_SWAPPED),
+        names, ValueDecodeLimits {
+            byte_swapped: true,
+            export_count: EXPORT_COUNT,
+            import_count: IMPORT_COUNT,
+        })?
+    assert delegate_tree.nodes[0].package_index == BOUND_EXPORT_INDEX
+    assert delegate_tree.nodes[0].name_ref.index == NAME_INDEX_DELEGATE_FUNC
+    assert delegate_tree.nodes[0].text == "OnClick"
+}

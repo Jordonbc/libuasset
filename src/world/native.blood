@@ -1,0 +1,1034 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent native layout codecs for UWorld, ULevel, AActor,
+// UActorComponent and AWorldSettings. Mirrors the byte-order, gate order and
+// opaque-tail boundaries of src/world/world_native_decode.cpp,
+// src/world/world_serialization_internal.cpp and src/world/world_actor_native.cpp
+// using explicit version and reference-table inputs instead of Package.
+
+namespace libuasset.world.native
+
+/// UWorld native gate flags (caller-selected UE4 ordinals without listed values).
+pub const WORLD_NATIVE_FLAG_LEGACY_EDITOR_VIEWS: u32 = 0x1
+pub const WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY: u32 = 0x2
+pub const WORLD_NATIVE_FLAG_PIE_DUPLICATE: u32 = 0x4
+pub const WORLD_NATIVE_FLAG_PERSISTENT_SAVE_EDITOR: u32 = 0x8
+pub const WORLD_NATIVE_FLAG_KNOWN_FLAGS: u32 = 0xF
+
+/// UWorld archive modes (wire-layout choice, not I/O direction).
+pub const WORLD_ARCHIVE_MODE_LOADING_SAVING: u32 = 0
+pub const WORLD_ARCHIVE_MODE_NON_LOADING: u32 = 1
+pub const WORLD_ARCHIVE_MODE_LEGACY_EDITORS: u32 = 2
+
+/// ULevel native gate flags.
+pub const LEVEL_NATIVE_FLAG_LEGACY_TRANS_ARRAY: u32 = 0x1
+pub const LEVEL_NATIVE_FLAG_TRANSACTING: u32 = 0x2
+pub const LEVEL_NATIVE_FLAG_PIE_DUPLICATE: u32 = 0x4
+pub const LEVEL_NATIVE_FLAG_LEGACY_LOAD_BLOCKS: u32 = 0x8
+pub const LEVEL_NATIVE_FLAG_FILTER_EDITOR_ONLY: u32 = 0x10
+pub const LEVEL_NATIVE_FLAG_KNOWN_FLAGS: u32 = 0x1F
+
+/// Native AActor archive branch flags.
+pub const ACTOR_NATIVE_FLAG_PIE_DUPLICATE: u32 = 0x1
+pub const ACTOR_NATIVE_FLAG_COOKED_SAVE: u32 = 0x2
+pub const ACTOR_NATIVE_FLAG_COOKED_LOAD: u32 = 0x4
+pub const ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS: u32 = 0x8
+pub const ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE: u32 = 0x10
+pub const ACTOR_NATIVE_FLAG_KNOWN_FLAGS: u32 = 0x1F
+
+/// Native UActorComponent archive branch flags.
+pub const COMPONENT_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS: u32 = 0x1
+pub const COMPONENT_NATIVE_FLAG_KNOWN_FLAGS: u32 = 0x1
+
+/// Custom-version stream keys used by the native gates.
+pub const UE5_SPECIAL_PROJECT_STREAM_KEY: libuasset.core.versioning.Guid =
+    libuasset.core.versioning.Guid {
+        a: 0x59DA5D52, b: 0x12324948, c: 0xB8785978, d: 0x70B8E98B
+    }
+pub const FORTNITE_RELEASE_BRANCH_KEY: libuasset.core.versioning.Guid =
+    libuasset.core.versioning.Guid {
+        a: 0xE7086368, b: 0x6B234C58, c: 0x84391B70, d: 0x16265E91
+    }
+pub const ENTERPRISE_OBJECT_VERSION_KEY: libuasset.core.versioning.Guid =
+    libuasset.core.versioning.Guid {
+        a: 0x9DFFBCD6, b: 0x494F0158, c: 0xE2211282, d: 0x3C92A888
+    }
+
+/// Numeric custom-version thresholds (src/core/versioning.h).
+pub const UE5_SCRIPT_SERIALIZATION_OFFSET: i32 = 1010
+pub const UE5_SPECIAL_PROJECT_ACTOR_LABEL_COOKED: i32 = 4
+pub const FORTNITE_MAIN_LEVEL_INSTANCE_STATIC_LIGHTING: i32 = 150
+pub const FORTNITE_RELEASE_UCS_SPARSE_STORAGE: i32 = 4
+pub const RELEASE_CONVERT_HLOD_SCREEN_SIZE: i32 = 6
+pub const ENTERPRISE_BOOKMARK_EXTENSIBILITY_UPGRADE: i32 = 2
+pub const WORLD_SETTING_DEPRECATED_HIERARCHICAL_LOD: i32 = 1
+
+/// Wire field widths and bounded defaults.
+pub const U32_BYTES: u64 = 4
+pub const PACKAGE_INDEX_BYTES: u64 = 4
+pub const NAME_REF_BYTES: u64 = 8
+pub const GUID_BYTES: u64 = 16
+pub const SIMPLE_MEMBER_REFERENCE_BYTES: u64 = PACKAGE_INDEX_BYTES + NAME_REF_BYTES + GUID_BYTES
+pub const INT_VECTOR_COMPONENTS: u64 = 3
+pub const GUID_PAIR_COUNT: u64 = 2
+pub const GUID_WORD_COUNT: u64 = 4
+pub const GUID_WORD_A_OFFSET: u64 = 0
+pub const GUID_WORD_B_OFFSET: u64 = 1
+pub const GUID_WORD_C_OFFSET: u64 = 2
+pub const GUID_WORD_D_OFFSET: u64 = 3
+pub const ACTOR_INSTANCE_GUID_WORDS: u64 = 8
+pub const BOOL32_TRUE: u32 = 1
+pub const BOOL32_FALSE: u32 = 0
+pub const DEFAULT_MAX_ENTRIES: u64 = 1 << 20
+pub const DEFAULT_MAX_STRING_CHARACTERS: u64 = 1 << 20
+
+/// Error sections matching the C++ native readers.
+pub const WORLD_LEVELS_SECTION: str = "world-levels"
+pub const ACTOR_NATIVE_SECTION: str = "world-actor-native"
+pub const WORLD_SERIALIZATION_SECTION: str = "world-serialization"
+pub const BINARY_READER_SECTION: str = "binary-reader"
+pub const NAME_TABLE_SECTION: str = "name-table"
+
+/// Explicit package-independent reference table and string budgets.
+@derive(Copy, Eq)
+pub struct NativeContext {
+    pub byte_swapped: bool = false
+    pub export_count: i64 = 0
+    pub import_count: i64 = 0
+    pub name_count: i64 = 0
+    pub max_entries: u64 = DEFAULT_MAX_ENTRIES
+    pub max_string_characters: u64 = DEFAULT_MAX_STRING_CHARACTERS
+}
+
+/// Explicit script-offset and flag gates for one AActor export payload.
+@derive(Copy, Eq)
+pub struct ActorNativeGates {
+    pub flags: u32 = 0
+    pub has_script_offsets: bool = false
+    pub script_serialization_start_offset: i64 = 0
+    pub script_serialization_end_offset: i64 = 0
+}
+
+/// Explicit flag and pre-Super gates for one UActorComponent native tail.
+@derive(Copy, Eq)
+pub struct ComponentNativeGates {
+    pub flags: u32 = 0
+    pub has_pre_super_bytes: bool = false
+}
+
+/// Decoded UWorld native prefix through the specified boundary.
+pub struct WorldNativePrefixDecoded {
+    pub persistent_level: i32 = 0
+    pub current_level: i32 = 0
+    pub native_end_offset: u64 = 0
+    pub flags: u32 = 0
+    pub legacy_savegame_summary_ref: i32 = 0
+    pub levels: Vec<i32> = []
+    pub extra_referenced_objects: Vec<i32> = []
+    pub streaming_levels: Vec<i32> = []
+    pub url: str = ""
+    pub net_driver: i32 = 0
+    pub physics_field: i32 = 0
+    pub game_state: i32 = 0
+    pub authority_game_mode: i32 = 0
+    pub network_manager: i32 = 0
+    pub navigation_system: i32 = 0
+    pub avoidance_manager: i32 = 0
+    pub line_batchers: Vec<i32> = []
+    pub pie_origin_location: [i32; 3] = [0, 0, 0]
+    pub pie_requested_origin_location: [i32; 3] = [0, 0, 0]
+    pub pie_original_world_name: str = ""
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+}
+
+/// Structured UWorld native encoding input.
+pub struct WorldNativeEncodeInput {
+    pub archive_mode: u32 = 0
+    pub flags: u32 = 0
+    pub persistent_level: i32 = 0
+    pub legacy_savegame_summary_ref: i32 = 0
+    pub levels: Vec<i32> = []
+    pub current_level: i32 = 0
+    pub url: str = ""
+    pub net_driver: i32 = 0
+    pub line_batchers: Vec<i32> = []
+    pub physics_field: i32 = 0
+    pub game_state: i32 = 0
+    pub authority_game_mode: i32 = 0
+    pub network_manager: i32 = 0
+    pub navigation_system: i32 = 0
+    pub avoidance_manager: i32 = 0
+    pub extra_referenced_objects: Vec<i32> = []
+    pub streaming_levels: Vec<i32> = []
+    pub pie_origin_location: [i32; 3] = [0, 0, 0]
+    pub pie_requested_origin_location: [i32; 3] = [0, 0, 0]
+    pub pie_original_world_name: Option<str> = .None
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Decoded ULevel Actors header plus its first actor reference offset.
+@derive(Copy, Eq)
+pub struct LevelActorsDecode {
+    pub actor_count: u32 = 0
+    pub actors_offset: u64 = PACKAGE_INDEX_BYTES
+    pub consumed: u64 = 0
+}
+
+/// Decoded ULevel native prefix through the Actors array.
+pub struct LevelNativeDecoded {
+    pub actors: Vec<i32> = []
+    pub url: str = ""
+    pub model: i32 = 0
+    pub model_components: Vec<i32> = []
+    pub level_script_blueprint: i32 = 0
+    pub level_script_actor: i32 = 0
+    pub nav_list_start: i32 = 0
+    pub nav_list_end: i32 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub native_end_offset: u64 = 0
+}
+
+/// Structured ULevel native encoding input.
+pub struct LevelNativeEncodeInput {
+    pub flags: u32 = 0
+    pub actors: Vec<i32> = []
+    pub url: str = ""
+    pub model: i32 = 0
+    pub model_components: Vec<i32> = []
+    pub level_script_blueprint: i32 = 0
+    pub level_script_actor: i32 = 0
+    pub nav_list_start: i32 = 0
+    pub nav_list_end: i32 = 0
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Decoded AActor native sequence after UObject Super (and optional pre-Super block).
+pub struct ActorNativeDecoded {
+    pub has_pre_super_owned_components: bool = false
+    pub pre_super_owned_components: Vec<i32> = []
+    pub has_cooked_label: bool = false
+    pub is_cooked: bool = false
+    pub actor_label: str = ""
+    pub has_actor_instance_guid: bool = false
+    pub actor_instance_guid_words: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Structured AActor native encode input.
+pub struct ActorNativeEncodeInput {
+    pub flags: u32 = 0
+    pub super_bytes: Vec<u8> = []
+    pub pre_super_owned_components: Vec<i32> = []
+    pub has_cooked_label: bool = false
+    pub is_cooked: bool = false
+    pub actor_label: Option<str> = .None
+    pub has_actor_instance_guid: bool = false
+    pub actor_instance_guid_words: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// One FSimpleMemberReference (28 bytes).
+@derive(Copy, Eq)
+pub struct SimpleMemberReference {
+    pub member_parent: i32 = 0
+    pub member_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub member_guid_words: [u32; 4] = [0, 0, 0, 0]
+}
+
+/// Decoded UActorComponent native sequence after UObject Super.
+pub struct ComponentNativeDecoded {
+    pub has_ucs_modified_properties: bool = false
+    pub ucs_modified_properties: Vec<SimpleMemberReference> = []
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Structured UActorComponent native encode input.
+pub struct ComponentNativeEncodeInput {
+    pub flags: u32 = 0
+    pub super_bytes: Vec<u8> = []
+    pub has_ucs_modified_properties: bool = false
+    pub ucs_modified_properties: Vec<SimpleMemberReference> = []
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Decoded AWorldSettings fixup-only native boundary and version gates.
+@derive(Copy, Eq)
+pub struct WorldSettingsNativeDecoded {
+    pub native_size: u64 = 0
+    pub has_release_version: bool = false
+    pub release_version: i32 = 0
+    pub has_enterprise_version: bool = false
+    pub enterprise_version: i32 = 0
+    pub has_world_setting_version: bool = false
+    pub world_setting_version: i32 = 0
+    pub fixup_convert_hlod_screen_size: bool = false
+    pub fixup_bookmark_extensibility: bool = false
+    pub fixup_deprecated_hierarchical_lod: bool = false
+    pub fixup_override_gravity_flag: bool = false
+}
+
+priv fn native_error(code: libuasset.core.error.ErrorCode, message: str, section: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), section)
+}
+
+priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, message: str,
+    section: str) -> () fails { libuasset.core.error.Error } {
+    if count > reader.remaining() {
+        fail native_error(.MalformedStructure, message, section)
+    }
+}
+
+priv fn make_reader(data: [u8], context: NativeContext) -> libuasset.format.binary.Reader {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, context.byte_swapped)
+    reader
+}
+
+priv fn make_writer(context: NativeContext) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(context.byte_swapped)
+}
+
+priv fn copy_tail(data: [u8], start: u64) -> Vec<u8> {
+    let tail = Vec.with_capacity<u8>(data.len() - start)
+    for byte_index in start..data.len() {
+        tail.push(data[byte_index])
+    }
+    tail
+}
+
+/// Reads a validated 0/1 bool32 in wire byte order.
+pub fn read_bool32(mut reader: libuasset.format.binary.Reader, section: str)
+    -> bool fails { libuasset.core.error.Error } {
+    require_remaining(reader, U32_BYTES, "Generic 32-bit boolean is truncated", section)?
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail native_error(.MalformedStructure,
+            "Generic 32-bit boolean has invalid value $raw", BINARY_READER_SECTION)
+    }
+    raw == BOOL32_TRUE
+}
+
+/// Reads one i32 package reference and validates it against explicit table counts.
+pub fn read_validated_reference(mut reader: libuasset.format.binary.Reader,
+    context: NativeContext, label: str, section: str)
+    -> i32 fails { libuasset.core.error.Error } {
+    require_remaining(reader, PACKAGE_INDEX_BYTES, "$label reference is truncated", section)?
+    let raw = reader.read_i32()?
+    validate_reference(raw, context, label, section)?
+    raw
+}
+
+/// Validates one i32 package reference against explicit export/import counts.
+pub fn validate_reference(reference: i32, context: NativeContext, label: str, section: str)
+    -> () fails { libuasset.core.error.Error } {
+    let classification = libuasset.package.paths.classify_reference(
+        reference, context.export_count, context.import_count)
+    if !classification.valid {
+        fail native_error(.MalformedStructure,
+            "$label package index $reference is out of range", section)
+    }
+}
+
+/// Reads a bounded i32 reference array with explicit table-count validation.
+pub fn read_validated_reference_array(mut reader: libuasset.format.binary.Reader,
+    context: NativeContext, label: str, section: str)
+    -> Vec<i32> fails { libuasset.core.error.Error } {
+    require_remaining(reader, PACKAGE_INDEX_BYTES, "$label count is truncated", section)?
+    let count = reader.read_i32()?
+    if count < 0 || count.to_u64() > context.max_entries {
+        fail native_error(.MalformedStructure, "$label count is invalid", section)
+    }
+    let needed = count.to_u64() * PACKAGE_INDEX_BYTES
+    require_remaining(reader, needed, "$label array is truncated", section)?
+    let references: Vec<i32> = []
+    for _array_index in 0..count.to_u64() {
+        references.push(read_validated_reference(mut reader, context, label, section)?)
+    }
+    references
+}
+
+/// Reads three int32 values for PIE OriginLocation/RequestedOriginLocation.
+pub fn read_int_vector(mut reader: libuasset.format.binary.Reader, label: str, section: str)
+    -> [i32; 3] fails { libuasset.core.error.Error } {
+    require_remaining(reader, INT_VECTOR_COMPONENTS * PACKAGE_INDEX_BYTES,
+        "$label is truncated", section)?
+    let values = [0, 0, 0]
+    for axis_index in 0..INT_VECTOR_COMPONENTS {
+        values[axis_index] = reader.read_i32()?
+    }
+    values
+}
+
+/// Reads one FString bounded by the explicit character budget.
+pub fn read_fstring_wire(mut reader: libuasset.format.binary.Reader, context: NativeContext)
+    -> str fails { libuasset.core.error.Error } {
+    let parsed = libuasset.property.fstring.read_fstring(mut reader,
+        context.max_string_characters)?
+    parsed.text
+}
+
+/// Reads one FName reference and validates its index against the explicit name count.
+pub fn read_validated_name_ref(mut reader: libuasset.format.binary.Reader,
+    context: NativeContext, section: str)
+    -> libuasset.format.binary.NameRef fails { libuasset.core.error.Error } {
+    require_remaining(reader, NAME_REF_BYTES, "FName reference is truncated", section)?
+    let name_ref = reader.read_fname()?
+    validate_name_ref(name_ref, context, section)?
+    name_ref
+}
+
+/// Validates one FName reference against the explicit name count.
+pub fn validate_name_ref(name_ref: libuasset.format.binary.NameRef, context: NativeContext,
+    section: str) -> () fails { libuasset.core.error.Error } {
+    let signed_index = name_ref.index.to_i32().to_i64()
+    if signed_index < 0 || signed_index >= context.name_count {
+        fail native_error(.MalformedStructure,
+            "FName index $signed_index is outside name table of ${context.name_count} entries",
+            section)
+    }
+}
+
+/// Reads one FGuid as four u32 words.
+pub fn read_guid_words(mut reader: libuasset.format.binary.Reader)
+    -> [u32; 4] fails { libuasset.core.error.Error } {
+    let guid = reader.read_guid()?
+    [guid.a, guid.b, guid.c, guid.d]
+}
+
+/// Validates an explicit i32 reference array for encoding.
+pub fn validate_reference_array(references: [i32], context: NativeContext, label: str,
+    section: str) -> () fails { libuasset.core.error.Error } {
+    if references.len() > context.max_entries {
+        fail native_error(.MalformedStructure, "$label array exceeds limits", section)
+    }
+    for _entry_index in 0..references.len() {
+        validate_reference(references[_entry_index], context, label, section)?
+    }
+}
+
+priv fn write_reference_array(mut writer: libuasset.format.binary.Writer, references: [i32]) {
+    writer.write_i32(references.len().to_i32())
+    for _entry_index in 0..references.len() {
+        writer.write_i32(references[_entry_index])
+    }
+}
+
+priv fn write_int_vector(mut writer: libuasset.format.binary.Writer, values: [i32; 3]) {
+    for axis_index in 0..INT_VECTOR_COMPONENTS {
+        writer.write_i32(values[axis_index])
+    }
+}
+
+priv fn write_fstring_checked(mut writer: libuasset.format.binary.Writer, value: str,
+    context: NativeContext, label: str, section: str)
+    -> () fails { libuasset.core.error.Error } {
+    if value.len() > context.max_string_characters {
+        fail native_error(.MalformedProperty, "$label exceeds string limits", section)
+    }
+    libuasset.format.binary.Writer.write_fstring(mut writer, value)?
+}
+
+/// Decodes the UWorld native layout from bytes after Super/lazy GUID marker.
+/// Non-loading mode stops before FURL; loading mode rejects trailing bytes.
+pub fn decode_world_prefix(data: [u8], context: NativeContext,
+    archive_mode: u32, flags: u32) -> WorldNativePrefixDecoded
+    fails { libuasset.core.error.Error } {
+    if (flags & WORLD_NATIVE_FLAG_KNOWN_FLAGS) != flags {
+        fail native_error(.InvalidArgument, "UWorld native flag bits are invalid",
+            WORLD_LEVELS_SECTION)
+    }
+    if archive_mode == WORLD_ARCHIVE_MODE_LEGACY_EDITORS {
+        fail native_error(.UnsupportedOperation,
+            "Legacy UWorld EditorViews layout is not specified", WORLD_LEVELS_SECTION)
+    }
+    let loading = archive_mode == WORLD_ARCHIVE_MODE_LOADING_SAVING
+    if !loading && archive_mode != WORLD_ARCHIVE_MODE_NON_LOADING {
+        fail native_error(.InvalidArgument, "UWorld archive mode value is invalid",
+            WORLD_LEVELS_SECTION)
+    }
+    let reader = make_reader(data, context)
+    let decoded = WorldNativePrefixDecoded { flags: flags }
+    decoded.persistent_level = read_validated_reference(mut reader, context,
+        "UWorld PersistentLevel", WORLD_LEVELS_SECTION)?
+    if (flags & WORLD_NATIVE_FLAG_LEGACY_EDITOR_VIEWS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy FLevelViewportInfo layout is not specified", WORLD_LEVELS_SECTION)
+    }
+    if (flags & WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY) != 0 {
+        decoded.legacy_savegame_summary_ref = read_validated_reference(mut reader, context,
+            "UWorld legacy savegame summary", WORLD_LEVELS_SECTION)?
+    }
+    if !loading {
+        decoded.levels = read_validated_reference_array(mut reader, context,
+            "UWorld Levels", WORLD_LEVELS_SECTION)?
+        decoded.current_level = read_validated_reference(mut reader, context,
+            "UWorld CurrentLevel", WORLD_LEVELS_SECTION)?
+        // shortcut: FURL and following fields have no verified wire codec;
+        // upgrade when their widths are verified.
+        decoded.native_end_offset = reader.position()
+        decoded.opaque_tail_offset = reader.position()
+        decoded.opaque_tail_size = reader.remaining()
+        return decoded
+    }
+    decoded.extra_referenced_objects = read_validated_reference_array(mut reader, context,
+        "UWorld ExtraReferencedObjects", WORLD_LEVELS_SECTION)?
+    decoded.streaming_levels = read_validated_reference_array(mut reader, context,
+        "UWorld StreamingLevels", WORLD_LEVELS_SECTION)?
+    if (flags & WORLD_NATIVE_FLAG_PIE_DUPLICATE) != 0 {
+        decoded.pie_origin_location = read_int_vector(mut reader, "UWorld OriginLocation",
+            WORLD_LEVELS_SECTION)?
+        decoded.pie_requested_origin_location = read_int_vector(mut reader,
+            "UWorld RequestedOriginLocation", WORLD_LEVELS_SECTION)?
+        decoded.pie_original_world_name = read_fstring_wire(mut reader, context)?
+    }
+    if reader.remaining() != 0 {
+        fail native_error(.MalformedStructure,
+            "UWorld native layout has unexpected trailing bytes", WORLD_LEVELS_SECTION)
+    }
+    decoded.native_end_offset = reader.position()
+    decoded
+}
+
+/// Encodes the UWorld native layout from explicit gates and version input.
+pub fn encode_world_prefix(context: NativeContext, input: WorldNativeEncodeInput,
+    ue5_version: i32) -> Vec<u8> fails { libuasset.core.error.Error } {
+    if input.archive_mode == WORLD_ARCHIVE_MODE_LEGACY_EDITORS {
+        fail native_error(.UnsupportedOperation,
+            "Legacy UWorld EditorViews layout is not specified", WORLD_SERIALIZATION_SECTION)
+    }
+    let loading = input.archive_mode == WORLD_ARCHIVE_MODE_LOADING_SAVING
+    if !loading && input.archive_mode != WORLD_ARCHIVE_MODE_NON_LOADING {
+        fail native_error(.InvalidArgument, "UWorld archive mode value is invalid",
+            WORLD_SERIALIZATION_SECTION)
+    }
+    if (input.flags & WORLD_NATIVE_FLAG_KNOWN_FLAGS) != input.flags {
+        fail native_error(.InvalidArgument, "UWorld native flag bits are invalid",
+            WORLD_SERIALIZATION_SECTION)
+    }
+    let pie = (input.flags & WORLD_NATIVE_FLAG_PIE_DUPLICATE) != 0
+    validate_reference(input.persistent_level, context, "UWorld PersistentLevel",
+        WORLD_SERIALIZATION_SECTION)?
+    if (input.flags & WORLD_NATIVE_FLAG_LEGACY_EDITOR_VIEWS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy FLevelViewportInfo layout is not specified", WORLD_SERIALIZATION_SECTION)
+    }
+    if (input.flags & WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY) != 0 {
+        validate_reference(input.legacy_savegame_summary_ref, context,
+            "UWorld legacy savegame summary", WORLD_SERIALIZATION_SECTION)?
+    }
+    let has_non_persistent_payload = input.levels.len() != 0 || input.current_level != 0 ||
+        !input.url.is_empty() || input.net_driver != 0 || input.line_batchers.len() != 0 ||
+        input.physics_field != 0 || input.game_state != 0 || input.authority_game_mode != 0 ||
+        input.network_manager != 0 || input.navigation_system != 0 ||
+        input.avoidance_manager != 0 || input.opaque_tail.len() != 0
+    if loading {
+        if has_non_persistent_payload {
+            fail native_error(.InvalidArgument,
+                "UWorld loading/saving mode carries no non-persistent fields",
+                WORLD_SERIALIZATION_SECTION)
+        }
+        if ue5_version < UE5_SCRIPT_SERIALIZATION_OFFSET {
+            fail native_error(.UnsupportedOperation,
+                "UWorld loading/saving prefix requires UE5 script offsets",
+                WORLD_SERIALIZATION_SECTION)
+        }
+        validate_reference_array(input.extra_referenced_objects.view_of(), context,
+            "UWorld ExtraReferencedObjects reference", WORLD_SERIALIZATION_SECTION)?
+        validate_reference_array(input.streaming_levels.view_of(), context,
+            "UWorld StreamingLevels reference", WORLD_SERIALIZATION_SECTION)?
+    } else {
+        validate_reference_array(input.levels.view_of(), context, "UWorld Levels reference",
+            WORLD_SERIALIZATION_SECTION)?
+        validate_reference(input.current_level, context, "UWorld CurrentLevel",
+            WORLD_SERIALIZATION_SECTION)?
+        if !input.url.is_empty() || input.net_driver != 0 || input.line_batchers.len() != 0 ||
+            input.physics_field != 0 || input.game_state != 0 || input.authority_game_mode != 0 ||
+            input.network_manager != 0 || input.navigation_system != 0 ||
+            input.avoidance_manager != 0 || input.extra_referenced_objects.len() != 0 ||
+            input.streaming_levels.len() != 0 {
+            fail native_error(.UnsupportedOperation,
+                "UWorld FURL and following non-persistent fields have no verified wire codec; supply them as opaque_tail bytes", WORLD_SERIALIZATION_SECTION)
+        }
+    }
+    if pie {
+        if input.pie_original_world_name is .None {
+            fail native_error(.InvalidArgument, "UWorld PIE OriginalWorldName is required",
+                WORLD_SERIALIZATION_SECTION)
+        }
+    } else if input.pie_origin_location != [0, 0, 0] ||
+        input.pie_requested_origin_location != [0, 0, 0] ||
+        (input.pie_original_world_name is .Some(original_world_name) &&
+            !original_world_name.is_empty()) {
+        fail native_error(.InvalidArgument,
+            "UWorld PIE fields require the PIE-duplicate gate", WORLD_SERIALIZATION_SECTION)
+    }
+    let writer = make_writer(context)
+    writer.write_i32(input.persistent_level)
+    if (input.flags & WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY) != 0 {
+        writer.write_i32(input.legacy_savegame_summary_ref)
+    }
+    if !loading {
+        write_reference_array(mut writer, input.levels.view_of())
+        writer.write_i32(input.current_level)
+        writer.write_bytes(input.opaque_tail.view_of())
+        return writer.take_bytes().into_vec()
+    }
+    write_reference_array(mut writer, input.extra_referenced_objects.view_of())
+    write_reference_array(mut writer, input.streaming_levels.view_of())
+    if pie {
+        write_int_vector(mut writer, input.pie_origin_location)
+        write_int_vector(mut writer, input.pie_requested_origin_location)
+        if input.pie_original_world_name is .Some(original_world_name) {
+            write_fstring_checked(mut writer, original_world_name, context,
+                "World.OriginalWorldName", WORLD_SERIALIZATION_SECTION)?
+        }
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes one ULevel Actors array header, bounded by explicit limits.
+pub fn decode_level_actors(data: [u8], context: NativeContext)
+    -> LevelActorsDecode fails { libuasset.core.error.Error } {
+    let reader = make_reader(data, context)
+    require_remaining(reader, PACKAGE_INDEX_BYTES, "ULevel Actors count is truncated",
+        WORLD_LEVELS_SECTION)?
+    let count = reader.read_i32()?
+    if count < 0 || count.to_u64() > context.max_entries {
+        fail native_error(.MalformedStructure, "ULevel Actors count is invalid",
+            WORLD_LEVELS_SECTION)
+    }
+    let needed = count.to_u64() * PACKAGE_INDEX_BYTES
+    require_remaining(reader, needed, "ULevel Actors array is truncated", WORLD_LEVELS_SECTION)?
+    LevelActorsDecode {
+        actor_count: count.to_u32(),
+        actors_offset: PACKAGE_INDEX_BYTES,
+        consumed: PACKAGE_INDEX_BYTES + needed,
+    }
+}
+
+/// Reads one actor reference from a decoded ULevel Actors array.
+pub fn read_level_actor_ref(data: [u8], context: NativeContext, index: u32)
+    -> i32 fails { libuasset.core.error.Error } {
+    let reader = make_reader(data, context)
+    require_remaining(reader, PACKAGE_INDEX_BYTES, "ULevel Actors count is truncated",
+        WORLD_LEVELS_SECTION)?
+    let count = reader.read_i32()?
+    if count < 0 || index >= count.to_u32() {
+        fail native_error(.InvalidArgument, "Actor index is out of range or count is invalid",
+            WORLD_LEVELS_SECTION)
+    }
+    let offset = PACKAGE_INDEX_BYTES + index.to_u64() * PACKAGE_INDEX_BYTES
+    reader.seek(offset)?
+    require_remaining(reader, PACKAGE_INDEX_BYTES,
+        "Actor reference is truncated", WORLD_LEVELS_SECTION)?
+    reader.read_i32()?
+}
+
+/// Decodes the ULevel native Actors prefix, preserving following bytes opaque.
+pub fn decode_level_native(data: [u8], context: NativeContext, flags: u32)
+    -> LevelNativeDecoded fails { libuasset.core.error.Error } {
+    if (flags & LEVEL_NATIVE_FLAG_KNOWN_FLAGS) != flags {
+        fail native_error(.InvalidArgument, "ULevel native flag bits are invalid",
+            WORLD_LEVELS_SECTION)
+    }
+    if (flags & LEVEL_NATIVE_FLAG_LEGACY_TRANS_ARRAY) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy ULevel TTransArray actor layout is not specified", WORLD_LEVELS_SECTION)
+    }
+    if (flags & LEVEL_NATIVE_FLAG_LEGACY_LOAD_BLOCKS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy ULevel texture-streaming/light/tile load blocks are not specified",
+            WORLD_LEVELS_SECTION)
+    }
+    let reader = make_reader(data, context)
+    let decoded = LevelNativeDecoded {}
+    decoded.actors = read_validated_reference_array(mut reader, context,
+        "ULevel Actors", WORLD_LEVELS_SECTION)?
+    // shortcut: FURL and following fields have no verified wire codec;
+    // upgrade when those layouts are verified.
+    decoded.opaque_tail_offset = reader.position()
+    decoded.opaque_tail_size = reader.remaining()
+    decoded.native_end_offset = data.len()
+    decoded
+}
+
+/// Encodes the ULevel Actors prefix plus an opaque tail.
+pub fn encode_level_native(context: NativeContext, input: LevelNativeEncodeInput)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if (input.flags & LEVEL_NATIVE_FLAG_KNOWN_FLAGS) != input.flags {
+        fail native_error(.InvalidArgument, "ULevel native flag bits are invalid",
+            WORLD_SERIALIZATION_SECTION)
+    }
+    if (input.flags & LEVEL_NATIVE_FLAG_LEGACY_TRANS_ARRAY) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy ULevel TTransArray actor layout is not specified",
+            WORLD_SERIALIZATION_SECTION)
+    }
+    if (input.flags & LEVEL_NATIVE_FLAG_LEGACY_LOAD_BLOCKS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "Legacy ULevel texture-streaming/light/tile load blocks are not specified",
+            WORLD_SERIALIZATION_SECTION)
+    }
+    validate_reference_array(input.actors.view_of(), context, "ULevel Actors reference",
+        WORLD_SERIALIZATION_SECTION)?
+    if !input.url.is_empty() || input.model != 0 || input.model_components.len() != 0 ||
+        input.level_script_blueprint != 0 || input.level_script_actor != 0 ||
+        input.nav_list_start != 0 || input.nav_list_end != 0 {
+        fail native_error(.UnsupportedOperation,
+            "ULevel FURL and following fields have no verified wire codec; supply them as opaque_tail bytes", WORLD_SERIALIZATION_SECTION)
+    }
+    let writer = make_writer(context)
+    write_reference_array(mut writer, input.actors.view_of())
+    writer.write_bytes(input.opaque_tail.view_of())
+    writer.take_bytes().into_vec()
+}
+
+/// Locates AActor native fields after Super and the lazy-GUID annotation.
+pub fn locate_actor_native_start(data: [u8], context: NativeContext,
+    gates: ActorNativeGates, versions: libuasset.core.versioning.VersionView)
+    -> u64 fails { libuasset.core.error.Error } {
+    if !versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET) || !gates.has_script_offsets {
+        fail native_error(.UnsupportedOperation,
+            "Native layout requires authoritative UE5 script offsets", ACTOR_NATIVE_SECTION)
+    }
+    let start = gates.script_serialization_start_offset
+    let end = gates.script_serialization_end_offset
+    if start < 0 || end < start || end.to_u64() > data.len() {
+        fail native_error(.MalformedStructure, "Export script offsets exceed the payload",
+            ACTOR_NATIVE_SECTION)
+    }
+    let reader = make_reader(data, context)
+    reader.seek(end.to_u64())?
+    require_remaining(reader, U32_BYTES, "Object lazy-GUID marker is truncated",
+        ACTOR_NATIVE_SECTION)?
+    let has_guid = read_bool32(mut reader, ACTOR_NATIVE_SECTION)?
+    if !has_guid {
+        return reader.position()
+    }
+    require_remaining(reader, GUID_BYTES, "Object lazy-GUID annotation is truncated",
+        ACTOR_NATIVE_SECTION)?
+    reader.skip(GUID_BYTES)?
+    reader.position()
+}
+
+/// Decodes one AActor native payload including the optional pre-Super block.
+pub fn decode_actor_native(data: [u8], context: NativeContext, gates: ActorNativeGates,
+    versions: libuasset.core.versioning.VersionView)
+    -> ActorNativeDecoded fails { libuasset.core.error.Error } {
+    if (gates.flags & ACTOR_NATIVE_FLAG_KNOWN_FLAGS) != gates.flags {
+        fail native_error(.InvalidArgument, "AActor native flag bits are invalid",
+            ACTOR_NATIVE_SECTION)
+    }
+    if (gates.flags & ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "AActor remote-object migration block is not normal package payload",
+            ACTOR_NATIVE_SECTION)
+    }
+    let pie = (gates.flags & ACTOR_NATIVE_FLAG_PIE_DUPLICATE) != 0
+    let decoded = ActorNativeDecoded {}
+    let pre_super = if gates.has_script_offsets &&
+        gates.script_serialization_start_offset > 0 {
+        gates.script_serialization_start_offset.to_u64()
+    } else {
+        0
+    }
+    if pre_super > 0 {
+        if !pie {
+            fail native_error(.MalformedStructure,
+                "AActor has unexpected pre-Super bytes without the PIE-duplicate gate",
+                ACTOR_NATIVE_SECTION)
+        }
+        if pre_super > data.len() {
+            fail native_error(.MalformedStructure, "AActor script start exceeds payload",
+                ACTOR_NATIVE_SECTION)
+        }
+        let pre_reader = make_reader(data[0..pre_super], context)
+        decoded.pre_super_owned_components = read_validated_reference_array(mut pre_reader,
+            context, "AActor OwnedComponents", ACTOR_NATIVE_SECTION)?
+        if pre_reader.remaining() != 0 {
+            fail native_error(.MalformedStructure, "AActor pre-Super block has trailing bytes",
+                ACTOR_NATIVE_SECTION)
+        }
+        decoded.has_pre_super_owned_components = true
+    } else if pie {
+        decoded.has_pre_super_owned_components = true
+    }
+    let native_start = locate_actor_native_start(data, context, gates, versions)?
+    let special = versions.custom_version(UE5_SPECIAL_PROJECT_STREAM_KEY)
+    let label_gate = (gates.flags & ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE) != 0 &&
+        libuasset.core.versioning.custom_version_gate_present(special,
+            UE5_SPECIAL_PROJECT_ACTOR_LABEL_COOKED)
+    if label_gate {
+        let reader = make_reader(data, context)
+        reader.seek(native_start)?
+        require_remaining(reader, U32_BYTES, "AActor bIsCooked is truncated",
+            ACTOR_NATIVE_SECTION)?
+        decoded.is_cooked = read_bool32(mut reader, ACTOR_NATIVE_SECTION)?
+        decoded.has_cooked_label = true
+        if decoded.is_cooked {
+            decoded.actor_label = read_fstring_wire(mut reader, context)?
+        }
+        native_start = reader.position()
+    }
+    let cooked = (gates.flags & (ACTOR_NATIVE_FLAG_COOKED_SAVE | ACTOR_NATIVE_FLAG_COOKED_LOAD)) != 0
+    let guid_gate = cooked &&
+        versions.fortnite_main_at_least(FORTNITE_MAIN_LEVEL_INSTANCE_STATIC_LIGHTING)
+    if guid_gate {
+        let reader = make_reader(data, context)
+        reader.seek(native_start)?
+        decoded.has_actor_instance_guid = true
+        for guid_index in 0..GUID_PAIR_COUNT {
+            let raw = reader.read_guid() catch {
+                error => fail native_error(.MalformedStructure,
+                    "AActor FActorInstanceGuid is truncated", ACTOR_NATIVE_SECTION)
+            }
+            let offset = guid_index * GUID_WORD_COUNT
+            decoded.actor_instance_guid_words[offset + GUID_WORD_A_OFFSET] = raw.a
+            decoded.actor_instance_guid_words[offset + GUID_WORD_B_OFFSET] = raw.b
+            decoded.actor_instance_guid_words[offset + GUID_WORD_C_OFFSET] = raw.c
+            decoded.actor_instance_guid_words[offset + GUID_WORD_D_OFFSET] = raw.d
+        }
+        native_start = reader.position()
+    }
+    decoded.opaque_tail = copy_tail(data, native_start)
+    decoded
+}
+
+/// Encodes one AActor native payload, concatenating caller-supplied Super bytes.
+pub fn encode_actor_native(context: NativeContext, input: ActorNativeEncodeInput,
+    versions: libuasset.core.versioning.VersionView)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if (input.flags & ACTOR_NATIVE_FLAG_KNOWN_FLAGS) != input.flags {
+        fail native_error(.InvalidArgument, "AActor native flag bits are invalid",
+            ACTOR_NATIVE_SECTION)
+    }
+    if (input.flags & ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "AActor remote-object migration block is not normal package payload",
+            ACTOR_NATIVE_SECTION)
+    }
+    let pie = (input.flags & ACTOR_NATIVE_FLAG_PIE_DUPLICATE) != 0
+    if !pie && input.pre_super_owned_components.len() != 0 {
+        fail native_error(.InvalidArgument,
+            "AActor pre-Super owned components require the PIE-duplicate gate",
+            ACTOR_NATIVE_SECTION)
+    }
+    validate_reference_array(input.pre_super_owned_components.view_of(), context,
+        "AActor OwnedComponents reference", ACTOR_NATIVE_SECTION)?
+    let special = versions.custom_version(UE5_SPECIAL_PROJECT_STREAM_KEY)
+    let label_gate = (input.flags & ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE) != 0 &&
+        libuasset.core.versioning.custom_version_gate_present(special,
+            UE5_SPECIAL_PROJECT_ACTOR_LABEL_COOKED)
+    let label_has_text = match input.actor_label {
+        .Some(value) => !value.is_empty()
+        .None => false
+    }
+    let label_payload = input.has_cooked_label || input.is_cooked || label_has_text
+    if label_payload && !label_gate {
+        fail native_error(.UnsupportedVersion,
+            "AActor cooked ActorLabel requires the persistent SerializeActorLabelInCookedBuilds gate", ACTOR_NATIVE_SECTION)
+    }
+    if input.is_cooked && input.actor_label is .None {
+        fail native_error(.InvalidArgument, "AActor cooked ActorLabel is required",
+            ACTOR_NATIVE_SECTION)
+    }
+    if input.actor_label is .Some(label_text) {
+        if label_text.len() > context.max_string_characters {
+            fail native_error(.MalformedProperty, "FString exceeds string limits",
+                ACTOR_NATIVE_SECTION)
+        }
+    }
+    let cooked = (input.flags & (ACTOR_NATIVE_FLAG_COOKED_SAVE | ACTOR_NATIVE_FLAG_COOKED_LOAD)) != 0
+    let guid_gate = cooked &&
+        versions.fortnite_main_at_least(FORTNITE_MAIN_LEVEL_INSTANCE_STATIC_LIGHTING)
+    if input.has_actor_instance_guid && !guid_gate {
+        fail native_error(.UnsupportedVersion,
+            "AActor FActorInstanceGuid requires cooked archive and FM >= LevelInstanceStaticLightingSupport", ACTOR_NATIVE_SECTION)
+    }
+    if guid_gate && !input.has_actor_instance_guid {
+        fail native_error(.InvalidArgument,
+            "AActor FActorInstanceGuid is required by the gate", ACTOR_NATIVE_SECTION)
+    }
+    let writer = make_writer(context)
+    if pie {
+        write_reference_array(mut writer, input.pre_super_owned_components.view_of())
+    }
+    writer.write_bytes(input.super_bytes.view_of())
+    if label_gate {
+        writer.write_u32(if input.is_cooked { BOOL32_TRUE } else { BOOL32_FALSE })
+        if input.is_cooked {
+            if input.actor_label is .Some(label_text) {
+                libuasset.format.binary.Writer.write_fstring(mut writer, label_text)?
+            }
+        }
+    }
+    if guid_gate {
+        for guid_index in 0..GUID_PAIR_COUNT {
+            let offset = guid_index * GUID_WORD_COUNT
+            writer.write_guid(libuasset.format.binary.Guid {
+                a: input.actor_instance_guid_words[offset + GUID_WORD_A_OFFSET],
+                b: input.actor_instance_guid_words[offset + GUID_WORD_B_OFFSET],
+                c: input.actor_instance_guid_words[offset + GUID_WORD_C_OFFSET],
+                d: input.actor_instance_guid_words[offset + GUID_WORD_D_OFFSET],
+            })
+        }
+    }
+    writer.write_bytes(input.opaque_tail.view_of())
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes one FSimpleMemberReference (28 bytes).
+pub fn decode_simple_member_reference(mut reader: libuasset.format.binary.Reader,
+    context: NativeContext, label: str, section: str)
+    -> SimpleMemberReference fails { libuasset.core.error.Error } {
+    require_remaining(reader, SIMPLE_MEMBER_REFERENCE_BYTES,
+        "$label is truncated", section)?
+    let member = SimpleMemberReference {}
+    member.member_parent = reader.read_i32()?
+    member.member_name = reader.read_fname()?
+    let raw_guid = reader.read_guid()?
+    member.member_guid_words = [raw_guid.a, raw_guid.b, raw_guid.c, raw_guid.d]
+    validate_reference(member.member_parent, context,
+        "$label MemberParent", section)?
+    validate_name_ref(member.member_name, context, section)?
+    member
+}
+
+/// Decodes the UActorComponent native tail after Super.
+pub fn decode_actor_component_native(data: [u8], context: NativeContext,
+    gates: ComponentNativeGates, versions: libuasset.core.versioning.VersionView)
+    -> ComponentNativeDecoded fails { libuasset.core.error.Error } {
+    if (gates.flags & COMPONENT_NATIVE_FLAG_KNOWN_FLAGS) != gates.flags {
+        fail native_error(.InvalidArgument, "UActorComponent native flag bits are invalid",
+            ACTOR_NATIVE_SECTION)
+    }
+    if (gates.flags & COMPONENT_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "UActorComponent remote-object migration block is not normal package payload",
+            ACTOR_NATIVE_SECTION)
+    }
+    if gates.has_pre_super_bytes {
+        fail native_error(.MalformedStructure,
+            "UActorComponent has unexpected pre-Super bytes", ACTOR_NATIVE_SECTION)
+    }
+    let reader = make_reader(data, context)
+    let decoded = ComponentNativeDecoded {}
+    let gate = libuasset.core.versioning.custom_version_gate_present(
+        versions.custom_version(FORTNITE_RELEASE_BRANCH_KEY),
+        FORTNITE_RELEASE_UCS_SPARSE_STORAGE)
+    if gate {
+        decoded.has_ucs_modified_properties = true
+        require_remaining(reader, PACKAGE_INDEX_BYTES,
+            "UCSModifiedProperties count is truncated", ACTOR_NATIVE_SECTION)?
+        let count = reader.read_i32()?
+        if count < 0 || count.to_u64() > context.max_entries {
+            fail native_error(.MalformedStructure, "UCSModifiedProperties count is invalid",
+                ACTOR_NATIVE_SECTION)
+        }
+        let needed = count.to_u64() * SIMPLE_MEMBER_REFERENCE_BYTES
+        require_remaining(reader, needed,
+            "UCSModifiedProperties array is truncated", ACTOR_NATIVE_SECTION)?
+        for _entry_index in 0..count.to_u64() {
+            decoded.ucs_modified_properties.push(decode_simple_member_reference(mut reader,
+                context, "FSimpleMemberReference", ACTOR_NATIVE_SECTION)?)
+        }
+    }
+    decoded.opaque_tail = copy_tail(data, reader.position())
+    decoded
+}
+
+/// Encodes the UActorComponent native tail, concatenating caller-supplied Super bytes.
+pub fn encode_actor_component_native(context: NativeContext,
+    input: ComponentNativeEncodeInput, versions: libuasset.core.versioning.VersionView)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if (input.flags & COMPONENT_NATIVE_FLAG_KNOWN_FLAGS) != input.flags {
+        fail native_error(.InvalidArgument, "UActorComponent native flag bits are invalid",
+            ACTOR_NATIVE_SECTION)
+    }
+    if (input.flags & COMPONENT_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS) != 0 {
+        fail native_error(.UnsupportedOperation,
+            "UActorComponent remote-object migration block is not normal package payload",
+            ACTOR_NATIVE_SECTION)
+    }
+    let gate = libuasset.core.versioning.custom_version_gate_present(
+        versions.custom_version(FORTNITE_RELEASE_BRANCH_KEY),
+        FORTNITE_RELEASE_UCS_SPARSE_STORAGE)
+    if input.has_ucs_modified_properties && !gate {
+        fail native_error(.UnsupportedVersion,
+            "UCSModifiedProperties requires FortniteRelease sparse-storage gate",
+            ACTOR_NATIVE_SECTION)
+    }
+    if !gate && input.ucs_modified_properties.len() != 0 {
+        fail native_error(.UnsupportedVersion,
+            "UCSModifiedProperties entries require FortniteRelease sparse-storage gate",
+            ACTOR_NATIVE_SECTION)
+    }
+    let writer = make_writer(context)
+    writer.write_bytes(input.super_bytes.view_of())
+    if gate {
+        if input.ucs_modified_properties.len() > context.max_entries {
+            fail native_error(.MalformedStructure,
+                "UCSModifiedProperties array exceeds limits", ACTOR_NATIVE_SECTION)
+        }
+        writer.write_i32(input.ucs_modified_properties.len().to_i32())
+        for entry_index in 0..input.ucs_modified_properties.len() {
+            let member = input.ucs_modified_properties[entry_index]
+            validate_reference(member.member_parent, context,
+                "FSimpleMemberReference MemberParent", ACTOR_NATIVE_SECTION)?
+            validate_name_ref(member.member_name, context, ACTOR_NATIVE_SECTION)?
+            writer.write_i32(member.member_parent)
+            writer.write_fname(member.member_name)
+            writer.write_guid(libuasset.format.binary.Guid {
+                a: member.member_guid_words[GUID_WORD_A_OFFSET],
+                b: member.member_guid_words[GUID_WORD_B_OFFSET],
+                c: member.member_guid_words[GUID_WORD_C_OFFSET],
+                d: member.member_guid_words[GUID_WORD_D_OFFSET],
+            })
+        }
+    }
+    writer.write_bytes(input.opaque_tail.view_of())
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes AWorldSettings native fixup state (requires zero native field bytes).
+pub fn decode_world_settings_native(has_pre_super_bytes: bool, data: [u8],
+    versions: libuasset.core.versioning.VersionView)
+    -> WorldSettingsNativeDecoded fails { libuasset.core.error.Error } {
+    if has_pre_super_bytes {
+        fail native_error(.MalformedStructure,
+            "AWorldSettings has unexpected pre-Super bytes", ACTOR_NATIVE_SECTION)
+    }
+    if data.len() != 0 {
+        fail native_error(.MalformedStructure,
+            "AWorldSettings has unexpected native field bytes after UObject Super",
+            ACTOR_NATIVE_SECTION)
+    }
+    let decoded = WorldSettingsNativeDecoded {}
+    if versions.custom_version(libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY) is .Some(release_version) {
+        decoded.has_release_version = true
+        decoded.release_version = release_version
+        decoded.fixup_convert_hlod_screen_size = release_version < RELEASE_CONVERT_HLOD_SCREEN_SIZE
+    }
+    if versions.custom_version(ENTERPRISE_OBJECT_VERSION_KEY) is .Some(enterprise_version) {
+        decoded.has_enterprise_version = true
+        decoded.enterprise_version = enterprise_version
+        decoded.fixup_bookmark_extensibility =
+            enterprise_version < ENTERPRISE_BOOKMARK_EXTENSIBILITY_UPGRADE
+    }
+    if versions.custom_version(libuasset.core.versioning.WORLD_SETTING_VERSION_KEY) is .Some(world_setting_version) {
+        decoded.has_world_setting_version = true
+        decoded.world_setting_version = world_setting_version
+        decoded.fixup_deprecated_hierarchical_lod =
+            world_setting_version < WORLD_SETTING_DEPRECATED_HIERARCHICAL_LOD
+    }
+    decoded
+}
+
+/// Encodes AWorldSettings native bytes (always zero field bytes).
+pub fn encode_world_settings_native() -> Vec<u8> {
+    []
+}

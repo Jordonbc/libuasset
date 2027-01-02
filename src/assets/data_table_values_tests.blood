@@ -1,0 +1,494 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Tests for libuasset.assets.data_table_values: row value decoding against a
+// caller-supplied RowStruct schema list over synthetic memory payloads.
+
+namespace libuasset.assets.data_table_values
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const NAME_PREFIX_BYTES: u64 = 16
+const NAME_INDEX_NONE: u32 = 0
+const NAME_INDEX_INT_PROPERTY: u32 = 1
+const NAME_INDEX_STR_PROPERTY: u32 = 2
+const NAME_INDEX_ARRAY_PROPERTY: u32 = 3
+const NAME_INDEX_FIELD_INT: u32 = 4
+const NAME_INDEX_FIELD_STR: u32 = 5
+const NAME_INDEX_FIELD_ARRAY: u32 = 6
+const NAME_INDEX_FIELD_MISSING: u32 = 7
+const NAME_INDEX_ROW_ONE: u32 = 8
+const NAME_INDEX_ROW_TWO: u32 = 9
+const NAME_INDEX_UINT16_PROPERTY: u32 = 10
+const NAME_INDEX_FIELD_UNKNOWN: u32 = 11
+const NAME_INDEX_COUNT: u64 = 12
+const SCHEMA_FIELD_COUNT_THREE: u32 = 3
+const SCHEMA_FIELD_COUNT_TWO: u32 = 2
+const SCHEMA_FIELD_COUNT_ONE: u32 = 1
+const SCHEMA_ARRAY_DIM_ONE: i32 = 1
+const SCHEMA_ARRAY_DIM_TWO: i32 = 2
+const ELEMENT_SIZE_INT: i32 = 4
+const ELEMENT_SIZE_VARIABLE: i32 = 0
+const SCHEMA_NODE_ROOT: u32 = 0
+const SCHEMA_NODE_INT: u32 = 1
+const SCHEMA_NODE_STR: u32 = 2
+const SCHEMA_NODE_ARRAY: u32 = 3
+const SCHEMA_NODE_ARRAY_INNER: u32 = 4
+const ROW_INT_VALUE: i32 = 42
+const ARRAY_FIRST_VALUE: i32 = 7
+const ARRAY_SECOND_VALUE: i32 = 9
+const ARRAY_ELEMENT_COUNT: i32 = 2
+const TAG_MODERN_INNER_NONE: i32 = 0
+const TAG_FLAGS_NONE: u8 = 0
+const TAG_ARRAY_INDEX_FLAG: u8 = 0x01
+const ARRAY_INDEX_OUT_OF_RANGE: i32 = 1
+const ARRAY_INDEX_SECOND: i32 = 1
+const U64_ONE: u64 = 1
+const ROW_STRUCT_NULL: i32 = 0
+const HELLO_TEXT: str = "hello"
+const FSTRING_HEADER_SIZE: u64 = 4
+const NUL_BYTE: u8 = 0
+const INT32_SIZE: u64 = 4
+const ROOT_CONTROL_NONE: u8 = 0
+const LAZY_GUID_FALSE: u32 = 0
+const ROW_COUNT_ONE: i32 = 1
+const TRAILING_BYTE: u8 = 0x7F
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let texts: Vec<str> = []
+        texts.push("None")
+        texts.push("IntProperty")
+        texts.push("StrProperty")
+        texts.push("ArrayProperty")
+        texts.push("FieldInt")
+        texts.push("FieldStr")
+        texts.push("FieldArray")
+        texts.push("FieldMissing")
+        texts.push("Row1")
+        texts.push("Row2")
+        texts.push("UInt16Property")
+        texts.push("FieldUnknown")
+        assert texts.len() == NAME_INDEX_COUNT
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        for text in texts.view_of() {
+            entries.push(name_entry(text.clone()))
+        }
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix_index in 0..NAME_PREFIX_BYTES { writer.write_u8(NUL_BYTE) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        error_value => .Err(error_value)
+    }
+}
+
+priv fn wire_name(mut writer: libuasset.format.binary.Writer, index: u32, number: u32) {
+    writer.write_fname(libuasset.format.binary.NameRef { index, number })
+}
+
+priv fn wire_ffield(mut writer: libuasset.format.binary.Writer, name: u32) {
+    wire_name(mut writer, name, 0)
+    writer.write_u32(0)
+    writer.write_u32(0)
+}
+
+priv fn wire_fproperty(mut writer: libuasset.format.binary.Writer, array_dim: i32,
+    element_size: i32) {
+    writer.write_i32(array_dim)
+    writer.write_i32(element_size)
+    writer.write_u64(0)
+    writer.write_u16(0)
+    wire_name(mut writer, NAME_INDEX_NONE, 0)
+    writer.write_u8(0)
+}
+
+priv fn wire_scalar_field(mut writer: libuasset.format.binary.Writer, type_name: u32,
+    field_name: u32, array_dim: i32) {
+    wire_name(mut writer, type_name, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, array_dim, ELEMENT_SIZE_INT)
+}
+
+priv fn wire_array_field(mut writer: libuasset.format.binary.Writer, field_name: u32,
+    inner_type: u32) {
+    wire_name(mut writer, NAME_INDEX_ARRAY_PROPERTY, 0)
+    wire_ffield(mut writer, field_name)
+    wire_fproperty(mut writer, SCHEMA_ARRAY_DIM_ONE, ELEMENT_SIZE_VARIABLE)
+    wire_scalar_field(mut writer, inner_type, NAME_INDEX_NONE, SCHEMA_ARRAY_DIM_ONE)
+}
+
+priv fn parse_schema(move writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.schema.schema_list.SchemaList, libuasset.core.error.Error> {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    libuasset.schema.schema_list.parse_schema_list(reader, names,
+        libuasset.core.parse_limits.ParseLimits.new(),
+        libuasset.schema.schema_list.SchemaListGate {
+            editor_metadata: true, core_fproperties_supported: true,
+            filtered_package: false,
+        })
+}
+
+/// Schema with Int FieldInt, Str FieldStr, Int[] FieldArray, Int FieldMissing.
+/// Node indices: 1=FieldInt, 2=FieldStr, 3=FieldArray, 4=FieldArray inner, 5=FieldMissing.
+priv fn default_schema(names: libuasset.package.tables.NameTable)
+    -> Result<libuasset.schema.schema_list.SchemaList, libuasset.core.error.Error> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(4)
+    wire_scalar_field(mut writer, NAME_INDEX_INT_PROPERTY, NAME_INDEX_FIELD_INT,
+        SCHEMA_ARRAY_DIM_ONE)
+    wire_scalar_field(mut writer, NAME_INDEX_STR_PROPERTY, NAME_INDEX_FIELD_STR,
+        SCHEMA_ARRAY_DIM_ONE)
+    wire_array_field(mut writer, NAME_INDEX_FIELD_ARRAY, NAME_INDEX_INT_PROPERTY)
+    wire_scalar_field(mut writer, NAME_INDEX_INT_PROPERTY, NAME_INDEX_FIELD_MISSING,
+        SCHEMA_ARRAY_DIM_ONE)
+    parse_schema(writer, names)
+}
+
+/// Modern leaf tag header with no inner type tree: Name, Type, InnerCount, Size, Flags.
+priv fn wire_tag_header(mut writer: libuasset.format.binary.Writer, name: u32, type_name: u32,
+    value_size: u32) {
+    wire_name(mut writer, name, 0)
+    wire_name(mut writer, type_name, 0)
+    writer.write_i32(TAG_MODERN_INNER_NONE)
+    writer.write_i32(value_size.to_i32())
+    writer.write_u8(TAG_FLAGS_NONE)
+}
+
+priv fn wire_int_tag(mut writer: libuasset.format.binary.Writer, name: u32, value: i32) {
+    wire_tag_header(mut writer, name, NAME_INDEX_INT_PROPERTY, INT32_SIZE.to_u32())
+    writer.write_i32(value)
+}
+
+priv fn wire_str_value(mut writer: libuasset.format.binary.Writer, text: str) {
+    let text_bytes = std.bytes.of_str(text)
+    writer.write_i32((text_bytes.len() + 1).to_i32())
+    writer.write_bytes(text_bytes.view_of())
+    writer.write_u8(NUL_BYTE)
+}
+
+priv fn wire_str_tag(mut writer: libuasset.format.binary.Writer, name: u32, text: str) {
+    let text_size = FSTRING_HEADER_SIZE + std.bytes.of_str(text).len() + 1
+    wire_tag_header(mut writer, name, NAME_INDEX_STR_PROPERTY, text_size.to_u32())
+    wire_str_value(mut writer, text)
+}
+
+/// ArrayProperty tag with one Int inner type node and a count-prefixed value.
+priv fn wire_int_array_tag(mut writer: libuasset.format.binary.Writer, name: u32,
+    first: i32, second: i32) {
+    let value_size = (ARRAY_ELEMENT_COUNT.to_u64() + 1) * INT32_SIZE
+    wire_name(mut writer, name, 0)
+    wire_name(mut writer, NAME_INDEX_ARRAY_PROPERTY, 0)
+    writer.write_i32(1)
+    wire_name(mut writer, NAME_INDEX_INT_PROPERTY, 0)
+    writer.write_i32(TAG_MODERN_INNER_NONE)
+    writer.write_i32(value_size.to_u32().to_i32())
+    writer.write_u8(TAG_FLAGS_NONE)
+    writer.write_i32(ARRAY_ELEMENT_COUNT)
+    writer.write_i32(first)
+    writer.write_i32(second)
+}
+
+/// Int tag carrying an explicit out-of-range or second ArrayIndex.
+priv fn wire_int_tag_with_index(mut writer: libuasset.format.binary.Writer, name: u32,
+    array_index: i32, value: i32) {
+    wire_name(mut writer, name, 0)
+    wire_name(mut writer, NAME_INDEX_INT_PROPERTY, 0)
+    writer.write_i32(TAG_MODERN_INNER_NONE)
+    writer.write_i32(INT32_SIZE.to_u32().to_i32())
+    writer.write_u8(TAG_ARRAY_INDEX_FLAG)
+    writer.write_i32(array_index)
+    writer.write_i32(value)
+}
+
+priv fn wire_terminator(mut writer: libuasset.format.binary.Writer) {
+    wire_name(mut writer, NAME_INDEX_NONE, 0)
+}
+
+priv fn make_row_stream(names: libuasset.package.tables.NameTable) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    wire_int_tag(mut writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
+    wire_str_tag(mut writer, NAME_INDEX_FIELD_STR, HELLO_TEXT)
+    wire_int_array_tag(mut writer, NAME_INDEX_FIELD_ARRAY, ARRAY_FIRST_VALUE, ARRAY_SECOND_VALUE)
+    wire_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+/// Builds a one-row DataTable payload wrapping the supplied row stream.
+priv fn make_payload(move row_stream: Vec<u8>,
+    names: libuasset.package.tables.NameTable)
+    -> Result<DataTableRowsPayload, libuasset.core.error.Error> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    wire_name(mut writer, NAME_INDEX_NONE, 0)
+    writer.write_u32(LAZY_GUID_FALSE)
+    writer.write_i32(ROW_COUNT_ONE)
+    wire_name(mut writer, NAME_INDEX_ROW_ONE, 0)
+    writer.write_bytes(row_stream.view_of())
+    let bytes = writer.take_bytes().into_vec()
+    let rows = libuasset.assets.data_table.parse_data_table_payload(bytes.view_of(), names,
+        UE4_CURRENT, UE5_CURRENT,
+        libuasset.assets.data_table.DataTableFrameFlags {
+            byte_swapped: false, has_lazy_guid_marker: true,
+        },
+        libuasset.core.parse_limits.ParseLimits.new())?
+    .Ok(DataTableRowsPayload { bytes, rows })
+}
+
+struct DataTableRowsPayload {
+    pub bytes: Vec<u8> = []
+    pub rows: libuasset.assets.data_table.DataTableRows =
+        libuasset.assets.data_table.DataTableRows {}
+}
+
+/// Builds a standalone row table whose single range covers the raw bytes.
+priv fn single_row(bytes: [u8], names: libuasset.package.tables.NameTable)
+    -> libuasset.assets.data_table.DataTableRows {
+    let ranges: Vec<libuasset.assets.data_table.DataTableRowRange> = []
+    ranges.push(libuasset.assets.data_table.DataTableRowRange {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_ROW_ONE, number: 0 },
+        stream_offset: 0,
+        stream_length: bytes.len(),
+    })
+    libuasset.assets.data_table.DataTableRows { rows: ranges }
+}
+
+priv fn default_options() -> libuasset.schema.match.MatchOptions {
+    libuasset.schema.match.MatchOptions {
+        ue4_version: UE4_CURRENT,
+        ue5_version: UE5_CURRENT,
+        limits: libuasset.core.parse_limits.ParseLimits.new(),
+    }
+}
+
+priv fn decode_default(rows: libuasset.assets.data_table.DataTableRows, payload_bytes: [u8],
+    names: libuasset.package.tables.NameTable, schema: libuasset.schema.schema_list.SchemaList)
+    -> Result<DataTableRowValues, libuasset.core.error.Error> {
+    decode_data_table_row_values(rows, payload_bytes, 0, schema, names, default_options(),
+        libuasset.property.values.ValueDecodeLimits.new(), false)
+}
+
+priv fn error_code(result: Result<DataTableRowValues, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+test "decodes fields in stored tag order with schema indices and values" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let stream = make_row_stream(names)
+    let payload = make_payload(stream, names)?
+    let values = decode_default(payload.rows, payload.bytes.view_of(), names, schema)?
+
+    assert values.counts.field_count == 3
+    assert values.counts.matched_count == 3
+    assert values.counts.omitted_count == 1
+    assert values.counts.duplicate_count == 0
+    assert values.fields.len() == 3
+
+    let int_field = values.fields[0]
+    assert int_field.schema_node_index == .Some(SCHEMA_NODE_INT)
+    assert int_field.tag_ordinal == 0
+    assert int_field.tag_name == "FieldInt"
+    assert int_field.tag_type_name == "IntProperty"
+    assert int_field.value.nodes[0].category == .Integer
+    assert int_field.value.nodes[0].signed_value == ROW_INT_VALUE.to_i64()
+    assert int_field.raw_value_bytes is .Some(raw_int)
+        && raw_int.len() == INT32_SIZE
+
+    let str_field = values.fields[1]
+    assert str_field.schema_node_index == .Some(SCHEMA_NODE_STR)
+    assert str_field.tag_ordinal == 1
+    assert str_field.tag_name == "FieldStr"
+    assert str_field.value.nodes[0].category == .String
+    assert str_field.value.nodes[0].text == HELLO_TEXT
+
+    let array_field = values.fields[2]
+    assert array_field.schema_node_index == .Some(SCHEMA_NODE_ARRAY)
+    assert array_field.tag_ordinal == 2
+    assert array_field.tag_name == "FieldArray"
+    assert array_field.value.nodes[0].category == .Array
+    assert array_field.value.nodes[0].child_count == 2
+}
+
+test "absent schema field is omitted and not fabricated" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let stream = make_row_stream(names)
+    let payload = make_payload(stream, names)?
+    let values = decode_default(payload.rows, payload.bytes.view_of(), names, schema)?
+    for field in values.fields.view_of() {
+        assert field.schema_node_index != .Some(SCHEMA_NODE_ARRAY_INNER)
+    }
+    assert values.counts.omitted_count == 1
+    assert values.fields.len() == 3
+}
+
+test "unmatched field name is schema unresolved" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let writer = libuasset.format.binary.Writer.new()
+    wire_int_tag(mut writer, NAME_INDEX_FIELD_UNKNOWN, ROW_INT_VALUE)
+    wire_terminator(mut writer)
+    let stream = writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    let result = decode_default(rows, stream.view_of(), names, schema)
+    match result {
+        .Ok(_) => assert false
+        .Err(error_value) => {
+            let code_text = if error_value.code == .SchemaUnresolved {
+                "schema-unresolved"
+            } else {
+                "other"
+            }
+            assert code_text == "schema-unresolved"
+        }
+    }
+}
+
+test "mismatched type resolves to no field as unresolved" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let writer = libuasset.format.binary.Writer.new()
+    wire_tag_header(mut writer, NAME_INDEX_FIELD_INT, NAME_INDEX_STR_PROPERTY,
+        INT32_SIZE.to_u32())
+    writer.write_i32(ROW_INT_VALUE)
+    wire_terminator(mut writer)
+    let stream = writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
+        .SchemaUnresolved
+}
+
+test "mismatched array inner type tree is unresolved" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let writer = libuasset.format.binary.Writer.new()
+    let value_size = (ARRAY_ELEMENT_COUNT.to_u64() + 1) * INT32_SIZE
+    wire_name(mut writer, NAME_INDEX_FIELD_ARRAY, 0)
+    wire_name(mut writer, NAME_INDEX_ARRAY_PROPERTY, 0)
+    writer.write_i32(1)
+    wire_name(mut writer, NAME_INDEX_UINT16_PROPERTY, 0)
+    writer.write_i32(TAG_MODERN_INNER_NONE)
+    writer.write_i32(value_size.to_u32().to_i32())
+    writer.write_u8(TAG_FLAGS_NONE)
+    writer.write_i32(ARRAY_ELEMENT_COUNT)
+    writer.write_i32(ARRAY_FIRST_VALUE)
+    writer.write_i32(ARRAY_SECOND_VALUE)
+    wire_terminator(mut writer)
+    let stream = writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
+        .SchemaUnresolved
+}
+
+test "array index out of range and duplicate static array identity are rejected" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let out_of_range_writer = libuasset.format.binary.Writer.new()
+    wire_int_tag_with_index(mut out_of_range_writer, NAME_INDEX_FIELD_INT,
+        ARRAY_INDEX_OUT_OF_RANGE, ROW_INT_VALUE)
+    wire_terminator(mut out_of_range_writer)
+    let out_stream = out_of_range_writer.take_bytes().into_vec()
+    let out_rows = single_row(out_stream.view_of(), names)
+    assert error_code(decode_default(out_rows, out_stream.view_of(), names, schema)) ==
+        .MalformedProperty
+
+    let duplicate_writer = libuasset.format.binary.Writer.new()
+    wire_int_tag(mut duplicate_writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
+    wire_int_tag(mut duplicate_writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
+    wire_terminator(mut duplicate_writer)
+    let dup_stream = duplicate_writer.take_bytes().into_vec()
+    let dup_rows = single_row(dup_stream.view_of(), names)
+    assert error_code(decode_default(dup_rows, dup_stream.view_of(), names, schema)) ==
+        .SchemaUnresolved
+}
+
+test "static array dimension accepts distinct array indices" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(SCHEMA_FIELD_COUNT_TWO.to_i32())
+    wire_scalar_field(mut writer, NAME_INDEX_INT_PROPERTY, NAME_INDEX_FIELD_INT,
+        SCHEMA_ARRAY_DIM_TWO)
+    wire_scalar_field(mut writer, NAME_INDEX_INT_PROPERTY, NAME_INDEX_FIELD_MISSING,
+        SCHEMA_ARRAY_DIM_ONE)
+    let schema = parse_schema(writer, names)?
+
+    let stream_writer = libuasset.format.binary.Writer.new()
+    wire_int_tag_with_index(mut stream_writer, NAME_INDEX_FIELD_INT, 0, ROW_INT_VALUE)
+    wire_int_tag_with_index(mut stream_writer, NAME_INDEX_FIELD_INT, ARRAY_INDEX_SECOND,
+        ROW_INT_VALUE)
+    wire_terminator(mut stream_writer)
+    let stream = stream_writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    let values = decode_default(rows, stream.view_of(), names, schema)
+    match values {
+        .Ok(decoded_values) => {
+            assert decoded_values.fields.len() == 2
+        }
+        .Err(_) => assert false
+    }
+}
+
+test "out-of-range row index is invalid argument" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let stream = make_row_stream(names)
+    let payload = make_payload(stream, names)?
+    let result = decode_data_table_row_values(payload.rows, payload.bytes.view_of(), U64_ONE,
+        schema, names, default_options(), libuasset.property.values.ValueDecodeLimits.new(),
+        false)
+    assert error_code(result) == .InvalidArgument
+}
+
+test "malformed row stream missing terminator fails as malformed property" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let writer = libuasset.format.binary.Writer.new()
+    wire_int_tag(mut writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
+    let stream = writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
+        .MalformedProperty
+}
+
+test "row stream with trailing bytes after terminator fails as malformed property" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let writer = libuasset.format.binary.Writer.new()
+    wire_int_tag(mut writer, NAME_INDEX_FIELD_INT, ROW_INT_VALUE)
+    wire_terminator(mut writer)
+    writer.write_u8(TRAILING_BYTE)
+    let stream = writer.take_bytes().into_vec()
+    let rows = single_row(stream.view_of(), names)
+    assert error_code(decode_default(rows, stream.view_of(), names, schema)) ==
+        .MalformedProperty
+}
+
+test "row stream exceeding payload is malformed structure" {
+    let names = sample_names()?
+    let schema = default_schema(names)?
+    let stream = make_row_stream(names)
+    let ranges: Vec<libuasset.assets.data_table.DataTableRowRange> = []
+    ranges.push(libuasset.assets.data_table.DataTableRowRange {
+        name: libuasset.format.binary.NameRef { index: NAME_INDEX_ROW_ONE, number: 0 },
+        stream_offset: 4,
+        stream_length: stream.len() + 16,
+    })
+    let rows = libuasset.assets.data_table.DataTableRows { rows: ranges }
+    let result = decode_default(rows, stream.view_of(), names, schema)
+    assert error_code(result) == .MalformedStructure
+}

@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for table-backed class ancestry resolution using minimal
+// synthetic packages.
+
+namespace libuasset.package.class_ancestry
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Local"
+const EXTERNAL_PACKAGE_NAME: str = "/Game/External"
+const GENERATED_PACKAGE_NAME: str = "/Script/Engine"
+
+const NAME_NONE: u32 = 0
+const NAME_CORE_PACKAGE: u32 = 1
+const NAME_PACKAGE_CLASS: u32 = 2
+const NAME_CLASS_CLASS: u32 = 3
+const NAME_ENGINE_PACKAGE: u32 = 4
+const NAME_ACTOR: u32 = 5
+const NAME_MID_CLASS: u32 = 6
+const NAME_DERIVED_CLASS: u32 = 7
+const NAME_ROOT_CLASS: u32 = 8
+const NAME_INSTANCE: u32 = 9
+const NAME_SCRIPT_STRUCT: u32 = 10
+const NAME_BP_CLASS: u32 = 11
+const NAME_CYCLE_A: u32 = 12
+const NAME_CYCLE_B: u32 = 13
+const NAME_ZERO_CLASS: u32 = 14
+const NAME_DUP_CLASS: u32 = 15
+const NAME_EXTERNAL_BASE: u32 = 16
+const NAME_EXTERNAL_DERIVED: u32 = 17
+const NAME_EXTERNAL_PACKAGE: u32 = 18
+const NAME_BP_METACLASS: u32 = 19
+
+const ACTOR_PATH: str = "/Script/Engine.Actor"
+const MID_PATH: str = "/Game/Local.MidClass"
+const DERIVED_PATH: str = "/Game/Local.DerivedClass"
+const ROOT_PATH: str = "/Game/Local.RootClass"
+const UCLASS_PATH_TEXT: str = "/Script/CoreUObject.Class"
+const SCRIPT_STRUCT_PATH: str = "/Script/CoreUObject.ScriptStruct"
+const BP_CLASS_PATH: str = "/Game/Local.BP_Class"
+const EXTERNAL_BASE_PATH: str = "/Game/External.ExtBase"
+const NULL_CLASS_INDEX: i32 = 0
+const NO_MATCH_PATH: str = "/No.Match"
+const BAD_BASE_PATH: str = "not-canonical"
+
+const IMPORT_CORE_PACKAGE_REF: i32 = -1
+const IMPORT_CLASS_REF: i32 = -2
+const IMPORT_SCRIPT_STRUCT_REF: i32 = -3
+const IMPORT_ENGINE_PACKAGE_REF: i32 = -4
+const IMPORT_ACTOR_REF: i32 = -5
+const IMPORT_EXTERNAL_PACKAGE_REF: i32 = -6
+const IMPORT_EXTERNAL_DERIVED_REF: i32 = -7
+const IMPORT_BP_METACLASS_REF: i32 = -8
+
+const EXPORT_MID: u64 = 0
+const EXPORT_DERIVED: u64 = 1
+const EXPORT_ROOT: u64 = 2
+const EXPORT_INSTANCE: u64 = 3
+const EXPORT_CYCLE_A: u64 = 4
+const EXPORT_CYCLE_B: u64 = 5
+const EXPORT_ZERO_CLASS: u64 = 6
+const EXPORT_BP_CLASS: u64 = 7
+const EXPORT_NON_CLASS_ZERO: u64 = 8
+const EXPORT_OUT_OF_RANGE: u64 = 99
+
+const TEST_MAX_DEPTH_ONE: u64 = 1
+const TEST_MAX_DEPTH_TWO: u64 = 2
+const TEST_MAX_DEPTH_ZERO: u64 = 0
+const ZERO_INDEX: u64 = 0
+const NEGATIVE_CLASS_REF: i32 = -99
+const OUT_OF_RANGE_CLASS_REF: i32 = 999
+
+@derive(Copy, Eq)
+pub struct ExportSpec {
+    pub class_index: i32 = 0
+    pub super_index: i32 = 0
+    pub object_name: u32 = 0
+    pub outer_index: i32 = 0
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Actor"))
+    entries.push(name_entry("MidClass"))
+    entries.push(name_entry("DerivedClass"))
+    entries.push(name_entry("RootClass"))
+    entries.push(name_entry("Instance"))
+    entries.push(name_entry("ScriptStruct"))
+    entries.push(name_entry("BP_Class"))
+    entries.push(name_entry("CycleA"))
+    entries.push(name_entry("CycleB"))
+    entries.push(name_entry("ZeroClass"))
+    entries.push(name_entry("DupClass"))
+    entries.push(name_entry("ExtBase"))
+    entries.push(name_entry("ExtDerived"))
+    entries.push(name_entry("/Game/External"))
+    entries.push(name_entry("BlueprintGeneratedClass"))
+    entries
+}
+
+priv fn push_import(mut entries: Vec<libuasset.package.tables.ImportEntry>, class_package: u32,
+    class_name: u32, outer_index: i32, object_name: u32) {
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(class_package), class_name: name_ref(class_name),
+        outer_index, object_name: name_ref(object_name),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    // 0: core package root /Script/CoreUObject
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_PACKAGE_CLASS, 0, NAME_CORE_PACKAGE)
+    // 1: UClass /Script/CoreUObject.Class
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_CLASS_CLASS, IMPORT_CORE_PACKAGE_REF,
+        NAME_CLASS_CLASS)
+    // 2: UScriptStruct /Script/CoreUObject.ScriptStruct
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_CLASS_CLASS, IMPORT_CORE_PACKAGE_REF,
+        NAME_SCRIPT_STRUCT)
+    // 3: Engine package root /Script/Engine
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_PACKAGE_CLASS, 0, NAME_ENGINE_PACKAGE)
+    // 4: Actor /Script/Engine.Actor
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_CLASS_CLASS, IMPORT_ENGINE_PACKAGE_REF,
+        NAME_ACTOR)
+    // 5: external package root /Game/External
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_PACKAGE_CLASS, 0, NAME_EXTERNAL_PACKAGE)
+    // 6: ExtDerived /Game/External.ExtDerived
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_CLASS_CLASS, IMPORT_EXTERNAL_PACKAGE_REF,
+        NAME_EXTERNAL_DERIVED)
+    // 7: BlueprintGeneratedClass /Script/Engine.BlueprintGeneratedClass
+    push_import(mut entries, NAME_CORE_PACKAGE, NAME_CLASS_CLASS, IMPORT_ENGINE_PACKAGE_REF,
+        NAME_BP_METACLASS)
+    entries
+}
+
+priv fn default_exports() -> Vec<ExportSpec> {
+    let exports: Vec<ExportSpec> = []
+    // 0: MidClass -> Actor
+    exports.push(ExportSpec { class_index: IMPORT_CLASS_REF, super_index: IMPORT_ACTOR_REF,
+        object_name: NAME_MID_CLASS, outer_index: 0 })
+    // 1: DerivedClass -> MidClass
+    exports.push(ExportSpec { class_index: IMPORT_CLASS_REF,
+        super_index: EXPORT_MID.to_i32() + 1, object_name: NAME_DERIVED_CLASS, outer_index: 0 })
+    // 2: RootClass -> chain root
+    exports.push(ExportSpec { class_index: IMPORT_CLASS_REF, super_index: 0,
+        object_name: NAME_ROOT_CLASS, outer_index: 0 })
+    // 3: Instance of Actor
+    exports.push(ExportSpec { class_index: IMPORT_ACTOR_REF, super_index: 0,
+        object_name: NAME_INSTANCE, outer_index: 0 })
+    // 4: CycleA -> CycleB
+    exports.push(ExportSpec { class_index: IMPORT_CLASS_REF,
+        super_index: EXPORT_CYCLE_B.to_i32() + 1, object_name: NAME_CYCLE_A, outer_index: 0 })
+    // 5: CycleB -> CycleA
+    exports.push(ExportSpec { class_index: IMPORT_CLASS_REF,
+        super_index: EXPORT_CYCLE_A.to_i32() + 1, object_name: NAME_CYCLE_B, outer_index: 0 })
+    // 6: ZeroClass with class_index 0 and Actor super
+    exports.push(ExportSpec { class_index: NULL_CLASS_INDEX, super_index: IMPORT_ACTOR_REF,
+        object_name: NAME_ZERO_CLASS, outer_index: 0 })
+    // 7: BlueprintGeneratedClass export
+    exports.push(ExportSpec { class_index: IMPORT_BP_METACLASS_REF, super_index: IMPORT_ACTOR_REF,
+        object_name: NAME_BP_CLASS, outer_index: 0 })
+    // 8: Non-class export with null class index
+    exports.push(ExportSpec { class_index: NULL_CLASS_INDEX, super_index: 0,
+        object_name: NAME_DUP_CLASS, outer_index: 0 })
+    exports
+}
+
+priv fn build_package(move exports: Vec<ExportSpec>, package_name: str)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names()
+        let import_entries = fixture_imports()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_writer.len()
+
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer,
+            libuasset.package.summary.PackageSummary { package_name: package_name.clone() })?
+        let summary_size = summary_writer.len()
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for import_entry in import_entries {
+            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+                UE4_CURRENT, UE5_CURRENT)
+        }
+        let import_size = import_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_entry_size * exports.len()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: package_name.clone(),
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: exports.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        out.write_bytes(import_writer.view())
+        for index in 0..exports.len() {
+            let export = exports[index]
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: export.class_index,
+                super_index: export.super_index,
+                object_name: name_ref(export.object_name),
+                outer_index: export.outer_index,
+                serial_offset: header_limit.to_i64(),
+                serial_size: 0,
+                script_serialization_start_offset: 0,
+                script_serialization_end_offset: 0,
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn local_package() -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    build_package(default_exports(), PACKAGE_NAME)
+}
+
+priv fn expect_invalid_argument(result: Result<ClassAncestryResult,
+    libuasset.core.error.Error>) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == .InvalidArgument && error.section == ERROR_SECTION
+    }
+}
+
+priv fn expect_malformed(result: Result<ClassAncestryResult,
+    libuasset.core.error.Error>) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == .MalformedStructure && error.section == ERROR_SECTION
+    }
+}
+
+test "local super chain reaches base class and records depth" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_DERIVED, ACTOR_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.reason == .BaseMatch
+    assert resolved.depth == TEST_MAX_DEPTH_TWO
+    assert resolved.matched_via_import_path
+    assert resolved.terminal_export_index is .None
+}
+
+test "export subject matches its own path at depth zero case-insensitively" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_DERIVED, DERIVED_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.depth == ZERO_INDEX
+    assert resolved.terminal_export_index is .Some(EXPORT_DERIVED)
+    assert !resolved.matched_via_import_path
+}
+
+test "chain root is confirmed incompatible" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_ROOT, ACTOR_PATH, .None)?
+    assert resolved.state == .ConfirmedIncompatible
+    assert resolved.reason == .ChainRoot
+    assert resolved.depth == ZERO_INDEX
+    assert resolved.terminal_export_index is .Some(EXPORT_ROOT)
+}
+
+test "raw class reference to a chain root still matches its own path" {
+    let package = local_package()?
+    let root_ref = EXPORT_ROOT.to_i32() + 1
+    let resolved = resolve_class_ancestry(package, root_ref, ROOT_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.depth == ZERO_INDEX
+}
+
+test "cycle resolves to unresolved with cycle reason" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_CYCLE_A, NO_MATCH_PATH, .None)?
+    assert resolved.state == .Unresolved
+    assert resolved.reason == .Cycle
+    assert resolved.depth == TEST_MAX_DEPTH_TWO
+    assert resolved.terminal_export_index is .Some(EXPORT_CYCLE_A)
+}
+
+test "depth limit stops traversal with unresolved depth limit" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_DERIVED, NO_MATCH_PATH,
+        .Some(TEST_MAX_DEPTH_TWO))?
+    assert resolved.state == .Unresolved
+    assert resolved.reason == .DepthLimit
+    assert resolved.depth == TEST_MAX_DEPTH_ONE
+    assert resolved.terminal_export_index is .Some(EXPORT_MID)
+}
+
+test "zero max depth selects the default budget" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_DERIVED, ACTOR_PATH,
+        .Some(TEST_MAX_DEPTH_ZERO))?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.depth == TEST_MAX_DEPTH_TWO
+}
+
+test "instance export resolves through its class ancestry" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_INSTANCE, ACTOR_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.depth == ZERO_INDEX
+    assert resolved.matched_via_import_path
+}
+
+test "direct import reference matches base path without context" {
+    let package = local_package()?
+    let resolved = resolve_class_ancestry(package, IMPORT_ACTOR_REF, ACTOR_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.reason == .BaseMatch
+    assert resolved.matched_via_import_path
+    assert resolved.terminal_export_index is .None
+}
+
+test "nonmatching import reference reports unregistered package" {
+    let package = local_package()?
+    let resolved = resolve_class_ancestry(package, IMPORT_EXTERNAL_DERIVED_REF,
+        EXTERNAL_BASE_PATH, .None)?
+    assert resolved.state == .Unresolved
+    assert resolved.reason == .ImportPackageUnregistered
+}
+
+test "zero class export is exact UClass identity" {
+    let package = local_package()?
+    let own = resolve_export_class_ancestry(package, EXPORT_ZERO_CLASS,
+        "/Game/Local.ZeroClass", .None)?
+    assert own.state == .ConfirmedCompatible
+    assert own.depth == ZERO_INDEX
+    let as_actor = resolve_export_class_ancestry(package, EXPORT_ZERO_CLASS, ACTOR_PATH,
+        .None)?
+    assert as_actor.state == .ConfirmedCompatible
+    assert as_actor.depth == TEST_MAX_DEPTH_ONE
+}
+
+test "instance ancestry of zero class compares only UClass identity" {
+    let package = local_package()?
+    let as_class = resolve_export_instance_class_ancestry(package, EXPORT_ZERO_CLASS,
+        UCLASS_PATH_TEXT, .None)?
+    assert as_class.state == .ConfirmedCompatible
+    assert as_class.reason == .BaseMatch
+    let as_actor = resolve_export_instance_class_ancestry(package, EXPORT_ZERO_CLASS,
+        ACTOR_PATH, .None)?
+    assert as_actor.state == .ConfirmedIncompatible
+    assert as_actor.reason == .ChainRoot
+}
+
+test "blueprint generated class resolves through its super chain" {
+    let package = local_package()?
+    let resolved = resolve_export_class_ancestry(package, EXPORT_BP_CLASS, ACTOR_PATH,
+        .None)?
+    assert resolved.state == .ConfirmedCompatible
+    assert resolved.depth == TEST_MAX_DEPTH_ONE
+    let own = resolve_export_class_ancestry(package, EXPORT_BP_CLASS, BP_CLASS_PATH, .None)?
+    assert own.state == .ConfirmedCompatible
+    assert own.depth == ZERO_INDEX
+}
+
+test "script struct import is a class node" {
+    let package = local_package()?
+    let resolved = resolve_class_ancestry(package, IMPORT_SCRIPT_STRUCT_REF,
+        SCRIPT_STRUCT_PATH, .None)?
+    assert resolved.state == .ConfirmedCompatible
+}
+
+test "non-class raw reference resolves to unresolved not a class" {
+    let package = local_package()?
+    let instance_ref = EXPORT_INSTANCE.to_i32() + 1
+    let resolved = resolve_class_ancestry(package, instance_ref, ACTOR_PATH, .None)?
+    assert resolved.state == .Unresolved
+    assert resolved.reason == .NotAClass
+    assert resolved.terminal_export_index is .Some(EXPORT_INSTANCE)
+}
+
+test "class index zero export is classified as a class node" {
+    let package = local_package()?
+    let entry = package.exports.entries()[EXPORT_NON_CLASS_ZERO]
+    assert classify_class_node(package, entry)?
+}
+
+test "invalid arguments and out of range indexes fail with invalid argument" {
+    let package = local_package()?
+    assert expect_invalid_argument(resolve_export_class_ancestry(package, EXPORT_OUT_OF_RANGE,
+        ACTOR_PATH, .None))
+    assert expect_invalid_argument(resolve_export_instance_class_ancestry(package,
+        EXPORT_OUT_OF_RANGE, ACTOR_PATH, .None))
+    assert expect_invalid_argument(resolve_class_ancestry(package, 0, ACTOR_PATH, .None))
+    assert expect_invalid_argument(resolve_class_ancestry(package, OUT_OF_RANGE_CLASS_REF,
+        ACTOR_PATH, .None))
+    assert expect_invalid_argument(resolve_class_ancestry(package, NEGATIVE_CLASS_REF,
+        ACTOR_PATH, .None))
+    assert expect_invalid_argument(resolve_class_ancestry(package, IMPORT_ACTOR_REF,
+        BAD_BASE_PATH, .None))
+    assert expect_invalid_argument(resolve_export_class_ancestry(package, EXPORT_DERIVED,
+        BAD_BASE_PATH, .None))
+    assert expect_invalid_argument(resolve_export_instance_class_ancestry(package,
+        EXPORT_DERIVED, BAD_BASE_PATH, .None))
+}
+
+test "state reason names and class proof mapping" {
+    assert state_name(.ConfirmedCompatible) == "confirmed-compatible"
+    assert reason_name(.BaseMatch) == "base-match"
+    assert class_proof(ClassAncestryResult { state: .ConfirmedCompatible }) == .Proved
+    assert class_proof(ClassAncestryResult { state: .ConfirmedIncompatible }) == .Mismatch
+    assert class_proof(ClassAncestryResult { state: .Unresolved }) == .Unproved
+    assert class_proof(ClassAncestryResult { state: .Unsupported }) == .Unproved
+}
+
+test "valid base class path shape" {
+    assert valid_base_class_path(ACTOR_PATH)
+    assert !valid_base_class_path("")
+    assert !valid_base_class_path(".Actor")
+    assert !valid_base_class_path("/Script/Engine.")
+    assert !valid_base_class_path("/Script/Engine.Actor:Inner")
+    assert valid_base_class_path(MID_PATH)
+}

@@ -1,0 +1,670 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.assets.texture_conformance
+
+// Memory-only handcrafted vectors mirroring
+// tests/unit/assets/texture_native_conformance_tests.cpp plus coercion,
+// inline-payload, opaque-tail and rejection cases derived from the C++ source.
+
+const SAMPLE_SIZE_X: i32 = 64
+const SAMPLE_SIZE_Y: i32 = 32
+const SAMPLE_PACKED: u32 = 0x00000005
+const SAMPLE_OPT_EXT: u32 = 0x12345678
+const SAMPLE_OPT_MIPS: u32 = 3
+const SAMPLE_CPU_X: i32 = 2
+const SAMPLE_CPU_Y: i32 = 2
+const SAMPLE_CPU_SLICES: i32 = 1
+const SAMPLE_CPU_FORMAT: u8 = 7
+const SAMPLE_CPU_BYTE_A: u8 = 1
+const SAMPLE_CPU_BYTE_B: u8 = 2
+const SAMPLE_CPU_BYTE_C: u8 = 3
+const SAMPLE_CPU_BYTE_D: u8 = 4
+const SAMPLE_MIP_X: i32 = 32
+const SAMPLE_MIP_Y: i32 = 16
+const SAMPLE_MIP_Z: i32 = 1
+const SAMPLE_REGION: u8 = 2
+const SAMPLE_DERIVED_PACKED: u32 = 0x11223344
+const SAMPLE_DERIVED_OPT_EXT: u32 = 0xA1B2C3D4
+const SAMPLE_DERIVED_OPT_MIPS: u32 = 5
+const SAMPLE_DERIVED_NUM_MIPS: i32 = 3
+const SAMPLE_DERIVED_FIRST_MIP: i32 = 1
+const SAMPLE_DERIVED_MIP_X: i32 = 16
+const SAMPLE_DERIVED_MIP_Y: i32 = 32
+const SAMPLE_DERIVED_MIP_Z: i32 = 2
+const SAMPLE_DERIVED_SECOND_X: i32 = 8
+const SAMPLE_DERIVED_SECOND_Y: i32 = 4
+const SAMPLE_DERIVED_SECOND_Z: i32 = 1
+const SAMPLE_COOKED_SIZE: i32 = 8
+const SAMPLE_FLAT_SIZE: i32 = 4
+const SAMPLE_BRANCH_MIP_X: i32 = 16
+const SAMPLE_BRANCH_MIP_Y: i32 = 16
+const SAMPLE_BRANCH_MIP_Z: i32 = 1
+const SAMPLE_PADDING_INDEX: u64 = 5
+const SAMPLE_NONZERO_BYTE: u8 = 1
+const SAMPLE_INLINE_BYTE_A: u8 = 9
+const SAMPLE_INLINE_BYTE_B: u8 = 8
+const SAMPLE_INLINE_BYTE_C: u8 = 7
+const SAMPLE_MIP_INLINE_A: u8 = 7
+const SAMPLE_MIP_INLINE_B: u8 = 6
+const SAMPLE_TAIL_A: u8 = 0xAB
+const SAMPLE_TAIL_B: u8 = 0xCD
+const SAMPLE_VT_SIZE_BASE: u32 = 100
+const SAMPLE_VT_CODEC_BASE: u32 = 50
+const SAMPLE_VT_OFFSET: u32 = 24
+const SAMPLE_VT_CHUNK_COUNT: i32 = 2
+const SAMPLE_VT_LAYER_COUNT: u32 = 2
+const SAMPLE_VT_LAYER_ONE: u8 = 1
+const SAMPLE_VT_INLINE_SIZE: i64 = 3
+const SAMPLE_VT_HASH_STEP: u8 = 1
+const SAMPLE_DERIVED_BYTES: u64 = 17
+const SAMPLE_COOKED_PREFIX: u64 = 16
+const SAMPLE_BAD_BOOL8: u8 = 2
+const SAMPLE_BAD_BOOL32: u32 = 2
+const NEGATIVE_ONE_WORD: u32 = 0xffffffff
+const LIMIT_ONE_ENTRY: u64 = 1
+const LIMIT_TWO_ENTRIES: u64 = 2
+const ZERO_U64: u64 = 0
+const ONE_U64: u64 = 1
+const TWO_U64: u64 = 2
+const THREE_U64: u64 = 3
+const FOUR_U64: u64 = 4
+const NEGATIVE_ONE_I32: i32 = -1
+
+priv fn default_limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+priv fn zero_at_end_bulk() -> BulkRecordInfo {
+    BulkRecordInfo { flags: BULK_FLAG_PAYLOAD_AT_END_OF_FILE }
+}
+
+priv fn platform_error_code(result: Result<TexturePlatformData, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn prefix_error_code(
+    result: Result<Texture2DPlatformPrefix, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn vt_error_code(
+    result: Result<VirtualTextureChunkMetadataList, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn bytes_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn try_decode_platform(swapped: bool, bytes: [u8], options: TexturePlatformDecodeOptions)
+    -> Result<TexturePlatformData, libuasset.core.error.Error> {
+    try {
+        Result.Ok(decode_texture_platform_data(swapped, bytes, options)?)
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+priv fn try_encode_platform(swapped: bool, data: TexturePlatformDataWrite,
+    options: TexturePlatformDecodeOptions) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        Result.Ok(encode_texture_platform_data(swapped, data, options)?)
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+priv fn try_decode_vt(swapped: bool, bytes: [u8], cooked: bool, layer_count: u32,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<VirtualTextureChunkMetadataList, libuasset.core.error.Error> {
+    try {
+        Result.Ok(decode_virtual_texture_chunk_metadata(swapped, bytes, cooked,
+            layer_count, limits)?)
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+priv fn try_encode_vt(swapped: bool, list: VirtualTextureChunkMetadataWriteList,
+    cooked: bool, limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        Result.Ok(encode_virtual_texture_chunk_metadata(swapped, list, cooked, limits)?)
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+priv fn sample_write() -> TexturePlatformDataWrite {
+    let mip = Texture2DMipMapWrite {
+        bulk: zero_at_end_bulk(),
+        inline_payload: [],
+        size_x: SAMPLE_MIP_X,
+        size_y: SAMPLE_MIP_Y,
+        size_z: SAMPLE_MIP_Z,
+        file_region_type: SAMPLE_REGION,
+        paged_to_derived_data: true,
+    }
+    TexturePlatformDataWrite {
+        size_x: SAMPLE_SIZE_X,
+        size_y: SAMPLE_SIZE_Y,
+        packed_data: SAMPLE_PACKED,
+        has_opt_data: true,
+        opt_data: TextureOptData {
+            ext_data: SAMPLE_OPT_EXT, num_mips_in_tail: SAMPLE_OPT_MIPS
+        },
+        pixel_format: "PF_BC7",
+        has_cpu_copy: true,
+        cpu_copy: TextureCpuCopy {
+            size_x: SAMPLE_CPU_X,
+            size_y: SAMPLE_CPU_Y,
+            num_slices: SAMPLE_CPU_SLICES,
+            format: SAMPLE_CPU_FORMAT,
+            gamma_space: true,
+            raw_data: [SAMPLE_CPU_BYTE_A, SAMPLE_CPU_BYTE_B,
+                SAMPLE_CPU_BYTE_C, SAMPLE_CPU_BYTE_D],
+        },
+        mips: [mip],
+    }
+}
+
+priv fn sample_options() -> TexturePlatformDecodeOptions {
+    TexturePlatformDecodeOptions {
+        serialize_mip_data: true,
+        editor_non_filtered: true,
+        has_opt_data: true,
+        has_cpu_copy: true,
+    }
+}
+
+priv fn derived_non_virtual_write() -> TexturePlatformDataWrite {
+    TexturePlatformDataWrite {
+        using_derived_data: true,
+        is_virtual_derived: false,
+        mip_size_x: SAMPLE_BRANCH_MIP_X,
+        mip_size_y: SAMPLE_DERIVED_MIP_Y,
+        mip_size_z: SAMPLE_DERIVED_MIP_Z,
+        derived_mip_size_x: SAMPLE_DERIVED_SECOND_X,
+        derived_mip_size_y: SAMPLE_DERIVED_SECOND_Y,
+        derived_mip_size_z: SAMPLE_DERIVED_SECOND_Z,
+        packed_data: SAMPLE_DERIVED_PACKED,
+        has_opt_data: true,
+        opt_data: TextureOptData {
+            ext_data: SAMPLE_DERIVED_OPT_EXT, num_mips_in_tail: SAMPLE_DERIVED_OPT_MIPS
+        },
+        pixel_format: "PF_BC7",
+        first_mip_to_serialize: SAMPLE_DERIVED_FIRST_MIP,
+        num_mips: SAMPLE_DERIVED_NUM_MIPS,
+    }
+}
+
+priv fn sample_vt_chunk(ordinal: u32) -> VirtualTextureChunkWrite {
+    let chunk = VirtualTextureChunkWrite {
+        size_in_bytes: SAMPLE_VT_SIZE_BASE + ordinal,
+        codec_payload_size: SAMPLE_VT_CODEC_BASE + ordinal,
+        bulk: zero_at_end_bulk(),
+        derived_data_key: "VTKey",
+    }
+    for byte_index in 0..BULK_DATA_HASH_BYTES {
+        chunk.bulk_data_hash[byte_index] = (ordinal + byte_index.to_u32()).to_u8()
+    }
+    chunk.layer_codecs = [0, SAMPLE_VT_LAYER_ONE]
+    chunk.layer_codec_payload_offsets = [0, SAMPLE_VT_OFFSET]
+    chunk
+}
+
+test "uncooked platform data round trips in both byte orders" {
+    for swapped in [false, true] {
+        let bytes = encode_texture_platform_data(swapped, sample_write(), sample_options())?
+        let decoded = decode_texture_platform_data(swapped, bytes.view_of(),
+            sample_options())?
+        assert decoded.size_x == SAMPLE_SIZE_X && decoded.size_y == SAMPLE_SIZE_Y
+        assert decoded.packed_data == SAMPLE_PACKED
+        assert decoded.has_opt_data && decoded.opt_data.ext_data == SAMPLE_OPT_EXT
+        assert decoded.opt_data.num_mips_in_tail == SAMPLE_OPT_MIPS
+        assert decoded.pixel_format == "PF_BC7"
+        assert decoded.has_cpu_copy
+        assert decoded.cpu_copy.raw_data.len() == FOUR_U64
+        assert decoded.cpu_copy.gamma_space && decoded.cpu_copy.format == SAMPLE_CPU_FORMAT
+        assert decoded.mips.len() == ONE_U64
+        assert decoded.mips[0].size_x == SAMPLE_MIP_X
+        assert decoded.mips[0].has_bulk
+        assert decoded.mips[0].bulk.flags == BULK_FLAG_PAYLOAD_AT_END_OF_FILE
+        assert decoded.mips[0].has_editor_region
+        assert decoded.mips[0].file_region_type == SAMPLE_REGION
+        assert decoded.mips[0].paged_to_derived_data
+        assert !decoded.is_virtual
+        assert decoded.opaque_tail_offset == bytes.len()
+        assert decoded.opaque_tail_size == ZERO_U64
+        assert decoded.consumed == bytes.len()
+
+        let reencoded = TexturePlatformDataWrite {
+            size_x: decoded.size_x,
+            size_y: decoded.size_y,
+            packed_data: decoded.packed_data,
+            has_opt_data: decoded.has_opt_data,
+            opt_data: decoded.opt_data,
+            pixel_format: decoded.pixel_format,
+            has_cpu_copy: decoded.has_cpu_copy,
+            cpu_copy: TextureCpuCopy {
+                size_x: decoded.cpu_copy.size_x,
+                size_y: decoded.cpu_copy.size_y,
+                num_slices: decoded.cpu_copy.num_slices,
+                format: decoded.cpu_copy.format,
+                gamma_space: decoded.cpu_copy.gamma_space,
+                raw_data: decoded.cpu_copy.raw_data.clone(),
+            },
+            mips: [Texture2DMipMapWrite {
+                bulk: decoded.mips[0].bulk,
+                inline_payload: [],
+                size_x: decoded.mips[0].size_x,
+                size_y: decoded.mips[0].size_y,
+                size_z: decoded.mips[0].size_z,
+                file_region_type: decoded.mips[0].file_region_type,
+                paged_to_derived_data: decoded.mips[0].paged_to_derived_data,
+            }],
+            is_virtual: decoded.is_virtual,
+        }
+        let again = encode_texture_platform_data(swapped, reencoded, sample_options())?
+        assert again.view_of() == bytes.view_of()
+    }
+}
+
+test "cooked placeholder is fifteen zero bytes and rejects nonzero or short input" {
+    let options = TexturePlatformDecodeOptions { cooked: true }
+    let write = TexturePlatformDataWrite {
+        size_x: SAMPLE_COOKED_SIZE,
+        size_y: SAMPLE_COOKED_SIZE,
+        pixel_format: "PF_B8G8R8A8",
+        first_mip_to_serialize: 0,
+    }
+    let bytes = encode_texture_platform_data(false, write, options)?
+    assert bytes.len() > SAMPLE_COOKED_PREFIX
+    assert bytes[0] == 0
+    for byte_index in 1..SAMPLE_COOKED_PREFIX {
+        assert bytes[byte_index] == 0
+    }
+    let decoded = decode_texture_platform_data(false, bytes.view_of(), options)?
+    assert decoded.cooked
+    assert decoded.first_mip_to_serialize == 0
+    assert decoded.pixel_format == "PF_B8G8R8A8"
+
+    let bad = bytes.clone()
+    bad[SAMPLE_PADDING_INDEX] = SAMPLE_NONZERO_BYTE
+    let bad_result = try_decode_platform(false, bad.view_of(), options)
+    assert platform_error_code(bad_result) == .MalformedStructure
+
+    let short_result = try_decode_platform(false, [0, 1, 2, 3], options)
+    assert platform_error_code(short_result) == .MalformedStructure
+}
+
+test "derived-data virtual prefix decodes in both byte orders" {
+    let options = TexturePlatformDecodeOptions { cooked: true }
+    let write = TexturePlatformDataWrite {
+        using_derived_data: true,
+        is_virtual_derived: true,
+        mip_size_x: SAMPLE_BRANCH_MIP_X,
+        mip_size_y: SAMPLE_BRANCH_MIP_Y,
+        mip_size_z: SAMPLE_BRANCH_MIP_Z,
+    }
+    for swapped in [false, true] {
+        let bytes = encode_texture_platform_data(swapped, write, options)?
+        assert bytes.len() == SAMPLE_DERIVED_BYTES
+        let decoded = decode_texture_platform_data(swapped, bytes.view_of(), options)?
+        assert decoded.using_derived_data && decoded.derived_branch
+        assert decoded.is_virtual_derived
+        assert decoded.mip_size_x == SAMPLE_BRANCH_MIP_X
+        assert decoded.mip_size_y == SAMPLE_BRANCH_MIP_Y
+        assert decoded.mip_size_z == SAMPLE_BRANCH_MIP_Z
+        assert decoded.has_derived_tail
+        assert decoded.opaque_tail_size == ZERO_U64
+        assert decoded.consumed == SAMPLE_DERIVED_BYTES
+    }
+}
+
+test "derived-data non-virtual round trips and rejects every truncation" {
+    let options = TexturePlatformDecodeOptions {
+        cooked: true, serialize_mip_data: true, has_opt_data: true
+    }
+    for swapped in [false, true] {
+        let bytes = encode_texture_platform_data(swapped, derived_non_virtual_write(),
+            options)?
+        let decoded = decode_texture_platform_data(swapped, bytes.view_of(), options)?
+        assert decoded.using_derived_data && decoded.derived_branch
+        assert !decoded.is_virtual_derived
+        assert decoded.mip_size_x == SAMPLE_BRANCH_MIP_X
+        assert decoded.mip_size_y == SAMPLE_DERIVED_MIP_Y
+        assert decoded.mip_size_z == SAMPLE_DERIVED_MIP_Z
+        assert decoded.derived_mip_size_x == SAMPLE_DERIVED_SECOND_X
+        assert decoded.derived_mip_size_y == SAMPLE_DERIVED_SECOND_Y
+        assert decoded.derived_mip_size_z == SAMPLE_DERIVED_SECOND_Z
+        assert decoded.packed_data == SAMPLE_DERIVED_PACKED
+        assert decoded.has_opt_data
+        assert decoded.opt_data.ext_data == SAMPLE_DERIVED_OPT_EXT
+        assert decoded.opt_data.num_mips_in_tail == SAMPLE_DERIVED_OPT_MIPS
+        assert decoded.pixel_format == "PF_BC7"
+        assert decoded.num_mips == SAMPLE_DERIVED_NUM_MIPS
+        assert decoded.has_first_mip_to_serialize
+        assert decoded.first_mip_to_serialize == SAMPLE_DERIVED_FIRST_MIP
+        assert decoded.has_derived_tail
+        assert decoded.opaque_tail_size == ZERO_U64
+        assert decoded.consumed == bytes.len()
+        for length in 0..bytes.len() {
+            let truncated = try_decode_platform(swapped, bytes.view_of()[0..length], options)
+            assert platform_error_code(truncated) == .MalformedStructure
+        }
+        let opaque_tail_write = derived_non_virtual_write()
+        opaque_tail_write.has_derived_tail = true
+        let refused = try_encode_platform(swapped, opaque_tail_write, options)
+        assert bytes_error_code(refused) == .InvalidArgument
+    }
+}
+
+test "virtual texture chunk metadata round trips and rejects malformed input" {
+    let chunks: Vec<VirtualTextureChunkWrite> = []
+    for ordinal in 0..SAMPLE_VT_CHUNK_COUNT.to_u32() {
+        chunks.push(sample_vt_chunk(ordinal))
+    }
+    let list = VirtualTextureChunkMetadataWriteList {
+        num_chunks: SAMPLE_VT_CHUNK_COUNT, chunks
+    }
+    for cooked in [false, true] {
+        let bytes = encode_virtual_texture_chunk_metadata(false, list, cooked, default_limits())?
+        let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), cooked,
+            SAMPLE_VT_LAYER_COUNT, default_limits())?
+        assert decoded.num_chunks == SAMPLE_VT_CHUNK_COUNT
+        assert decoded.chunks.len() == SAMPLE_VT_CHUNK_COUNT.to_u64()
+        assert decoded.chunks[0].size_in_bytes == SAMPLE_VT_SIZE_BASE
+        assert decoded.chunks[1].codec_payload_size == SAMPLE_VT_CODEC_BASE + ONE_U64.to_u32()
+        assert decoded.chunks[0].layer_codecs.len() == TWO_U64
+        assert decoded.chunks[0].layer_codec_payload_offsets[1] == SAMPLE_VT_OFFSET
+        assert decoded.chunks[0].bulk.flags == BULK_FLAG_PAYLOAD_AT_END_OF_FILE
+        assert decoded.consumed == bytes.len()
+        if !cooked {
+            assert decoded.chunks[0].has_derived_data_key
+            assert decoded.chunks[0].derived_data_key == "VTKey"
+        } else {
+            assert !decoded.chunks[0].has_derived_data_key
+        }
+    }
+    let truncated = try_decode_vt(false, [1, 0, 0, 0, 1], false, ONE_U64.to_u32(),
+        default_limits())
+    assert vt_error_code(truncated) == .MalformedStructure
+
+    let mismatched = VirtualTextureChunkMetadataWriteList {
+        num_chunks: 1,
+        chunks: [VirtualTextureChunkWrite {
+            size_in_bytes: SAMPLE_VT_SIZE_BASE,
+            codec_payload_size: SAMPLE_VT_CODEC_BASE,
+            layer_codecs: [0, SAMPLE_VT_LAYER_ONE],
+            layer_codec_payload_offsets: [0],
+            bulk: zero_at_end_bulk(),
+            derived_data_key: "VTKey",
+        }],
+    }
+    let mismatch_result = try_encode_vt(false, mismatched, true, default_limits())
+    assert bytes_error_code(mismatch_result) == .InvalidArgument
+
+    let encoded_cooked = encode_virtual_texture_chunk_metadata(false, list, true,
+        default_limits())?
+    let truncated_payload = encoded_cooked.clone()
+    let kept = truncated_payload.len() - ONE_U64
+    let trimmed: Vec<u8> = []
+    for byte_index in 0..kept {
+        trimmed.push(truncated_payload[byte_index])
+    }
+    let payload_result = try_decode_vt(false, trimmed.view_of(), true,
+        SAMPLE_VT_LAYER_COUNT, default_limits())
+    assert vt_error_code(payload_result) == .MalformedStructure
+}
+
+test "virtual texture chunk inline payload boundary is validated" {
+    let chunk = VirtualTextureChunkWrite {
+        size_in_bytes: SAMPLE_VT_SIZE_BASE,
+        codec_payload_size: SAMPLE_VT_CODEC_BASE,
+        layer_codecs: [0],
+        layer_codec_payload_offsets: [0],
+        bulk: BulkRecordInfo {
+            flags: BULK_FLAG_FORCE_INLINE_PAYLOAD | BULK_FLAG_SINGLE_USE,
+            size_on_disk: SAMPLE_VT_INLINE_SIZE,
+        },
+        inline_payload: [SAMPLE_INLINE_BYTE_A, SAMPLE_INLINE_BYTE_B, SAMPLE_INLINE_BYTE_C],
+        derived_data_key: "",
+    }
+    let list = VirtualTextureChunkMetadataWriteList { num_chunks: 1, chunks: [chunk] }
+    let bytes = encode_virtual_texture_chunk_metadata(false, list, true, default_limits())?
+    let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), true,
+        ONE_U64.to_u32(), default_limits())?
+    assert decoded.chunks[0].has_inline_payload
+    assert decoded.chunks[0].inline_payload_size == SAMPLE_VT_INLINE_SIZE.to_u64()
+    assert decoded.consumed == bytes.len()
+
+    let truncated = try_decode_vt(false, bytes.view_of()[0..bytes.len() - ONE_U64], true,
+        ONE_U64.to_u32(), default_limits())
+    assert vt_error_code(truncated) == .MalformedStructure
+
+    let wrong_size = VirtualTextureChunkMetadataWriteList {
+        num_chunks: 1,
+        chunks: [VirtualTextureChunkWrite {
+            size_in_bytes: SAMPLE_VT_SIZE_BASE,
+            codec_payload_size: SAMPLE_VT_CODEC_BASE,
+            layer_codecs: [0],
+            layer_codec_payload_offsets: [0],
+            bulk: BulkRecordInfo {
+                flags: BULK_FLAG_FORCE_INLINE_PAYLOAD | BULK_FLAG_SINGLE_USE,
+                size_on_disk: SAMPLE_VT_INLINE_SIZE,
+            },
+            inline_payload: [SAMPLE_INLINE_BYTE_A],
+            derived_data_key: "",
+        }],
+    }
+    let wrong_result = try_encode_vt(false, wrong_size, true, default_limits())
+    assert bytes_error_code(wrong_result) == .InvalidArgument
+}
+
+test "platform branch wrapper mirrors decode without placeholder flag" {
+    let options = TexturePlatformDecodeOptions {}
+    let write = TexturePlatformDataWrite {
+        size_x: SAMPLE_FLAT_SIZE,
+        size_y: SAMPLE_FLAT_SIZE,
+        pixel_format: "PF_R8G8B8A8",
+    }
+    let bytes = encode_texture_platform_data(false, write, options)?
+    let branch = decode_texture2d_platform_branch(false, bytes.view_of(), false, false,
+        options)?
+    assert !branch.cooked && !branch.serialize_mip_data
+    assert !branch.has_cooked_placeholder
+    assert branch.platform.size_x == SAMPLE_FLAT_SIZE
+    assert branch.consumed == bytes.len()
+
+    let cooked_options = TexturePlatformDecodeOptions { cooked: true }
+    let cooked_write = TexturePlatformDataWrite {
+        size_x: SAMPLE_COOKED_SIZE,
+        size_y: SAMPLE_COOKED_SIZE,
+        pixel_format: "PF_B8G8R8A8",
+    }
+    let cooked_bytes = encode_texture_platform_data(false, cooked_write, cooked_options)?
+    let cooked_branch = decode_texture2d_platform_branch(false, cooked_bytes.view_of(),
+        true, false, options)?
+    assert cooked_branch.has_cooked_placeholder
+    assert cooked_branch.platform.cooked
+}
+
+test "invalid bools, negative counts and malformed fields are rejected" {
+    let base_options = TexturePlatformDecodeOptions {
+        cooked: true, has_cpu_copy: true, editor_non_filtered: true
+    }
+    let derived_swapped = TexturePlatformDecodeOptions { cooked: true }
+    let wrong_bool8 = try_decode_platform(false, [SAMPLE_BAD_BOOL8], derived_swapped)
+    assert platform_error_code(wrong_bool8) == .MalformedStructure
+
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    writer.write_u8(0)
+    for padding_index in 0..COOKED_PLACEHOLDER_BYTES {
+        writer.write_u8(0)
+    }
+    writer.write_i32(SAMPLE_SIZE_X)
+    writer.write_i32(SAMPLE_SIZE_Y)
+    writer.write_u32(SAMPLE_PACKED)
+    libuasset.format.binary.Writer.write_fstring(mut writer, "PF_B8G8R8A8")?
+    writer.write_i32(SAMPLE_CPU_X)
+    writer.write_i32(SAMPLE_CPU_Y)
+    writer.write_i32(SAMPLE_CPU_SLICES)
+    writer.write_u8(SAMPLE_CPU_FORMAT)
+    writer.write_u32(SAMPLE_BAD_BOOL32)
+    writer.write_i32(0)
+    writer.write_i32(SAMPLE_COOKED_SIZE)
+    writer.write_i32(0)
+    writer.write_u32(0)
+    let bad_gamma = writer.take_bytes().into_vec()
+    let gamma_result = try_decode_platform(false, bad_gamma.view_of(), base_options)
+    assert platform_error_code(gamma_result) == .MalformedStructure
+
+    let negative_writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    negative_writer.write_i32(SAMPLE_FLAT_SIZE)
+    negative_writer.write_i32(SAMPLE_FLAT_SIZE)
+    negative_writer.write_u32(0)
+    libuasset.format.binary.Writer.write_fstring(mut negative_writer, "PF_R8G8B8A8")?
+    negative_writer.write_u32(NEGATIVE_ONE_WORD)
+    let negative_bytes = negative_writer.take_bytes().into_vec()
+    let negative_result = try_decode_platform(false, negative_bytes.view_of(),
+        TexturePlatformDecodeOptions {})
+    assert platform_error_code(negative_result) == .MalformedStructure
+
+    let too_many_writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    too_many_writer.write_i32(SAMPLE_FLAT_SIZE)
+    too_many_writer.write_i32(SAMPLE_FLAT_SIZE)
+    too_many_writer.write_u32(0)
+    libuasset.format.binary.Writer.write_fstring(mut too_many_writer, "PF_R8G8B8A8")?
+    too_many_writer.write_i32(LIMIT_TWO_ENTRIES.to_i32())
+    too_many_writer.write_u32(0)
+    let too_many_bytes = too_many_writer.take_bytes().into_vec()
+    let limited_limits = libuasset.core.parse_limits.ParseLimits {
+        max_container_elements: LIMIT_ONE_ENTRY
+    }
+    let limited_options = TexturePlatformDecodeOptions { limits: limited_limits }
+    let too_many_result = try_decode_platform(false, too_many_bytes.view_of(), limited_options)
+    assert platform_error_code(too_many_result) == .MalformedStructure
+
+    let truncated_fstring = try_decode_platform(false,
+        [4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0],
+        TexturePlatformDecodeOptions {})
+    assert platform_error_code(truncated_fstring) == .MalformedStructure
+
+    let bad_virtual_writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    bad_virtual_writer.write_i32(SAMPLE_FLAT_SIZE)
+    bad_virtual_writer.write_i32(SAMPLE_FLAT_SIZE)
+    bad_virtual_writer.write_u32(0)
+    libuasset.format.binary.Writer.write_fstring(mut bad_virtual_writer, "PF_R8G8B8A8")?
+    bad_virtual_writer.write_i32(0)
+    bad_virtual_writer.write_u32(SAMPLE_BAD_BOOL32)
+    let bad_virtual_bytes = bad_virtual_writer.take_bytes().into_vec()
+    let virtual_result = try_decode_platform(false, bad_virtual_bytes.view_of(),
+        TexturePlatformDecodeOptions {})
+    assert platform_error_code(virtual_result) == .MalformedStructure
+}
+
+test "mip inline payload boundaries and opaque tail round trip" {
+    let options = TexturePlatformDecodeOptions { serialize_mip_data: true }
+    let mip = Texture2DMipMapWrite {
+        bulk: BulkRecordInfo {
+            flags: BULK_FLAG_FORCE_INLINE_PAYLOAD | BULK_FLAG_SINGLE_USE,
+            size_on_disk: TWO_U64.to_i64(),
+        },
+        inline_payload: [SAMPLE_MIP_INLINE_A, SAMPLE_MIP_INLINE_B],
+        size_x: SAMPLE_MIP_X,
+        size_y: SAMPLE_MIP_Y,
+        size_z: SAMPLE_MIP_Z,
+    }
+    let write = TexturePlatformDataWrite {
+        size_x: SAMPLE_SIZE_X,
+        size_y: SAMPLE_SIZE_Y,
+        pixel_format: "PF_BC7",
+        mips: [mip],
+        opaque_tail: [SAMPLE_TAIL_A, SAMPLE_TAIL_B],
+    }
+    let bytes = encode_texture_platform_data(false, write, options)?
+    let decoded = decode_texture_platform_data(false, bytes.view_of(), options)?
+    assert decoded.mips[0].has_inline_payload
+    assert decoded.mips[0].inline_payload_size == TWO_U64
+    assert decoded.opaque_tail_size == TWO_U64
+    assert decoded.opaque_tail_offset == decoded.consumed
+    assert decoded.consumed + decoded.opaque_tail_size == bytes.len()
+    let reencoded = encode_texture_platform_data(false, TexturePlatformDataWrite {
+        size_x: decoded.size_x,
+        size_y: decoded.size_y,
+        pixel_format: decoded.pixel_format,
+        mips: [Texture2DMipMapWrite {
+            bulk: decoded.mips[0].bulk,
+            inline_payload: [SAMPLE_MIP_INLINE_A, SAMPLE_MIP_INLINE_B],
+            size_x: decoded.mips[0].size_x,
+            size_y: decoded.mips[0].size_y,
+            size_z: decoded.mips[0].size_z,
+        }],
+        opaque_tail: [SAMPLE_TAIL_A, SAMPLE_TAIL_B],
+    }, options)?
+    assert reencoded.view_of() == bytes.view_of()
+
+    let truncated_writer = libuasset.format.binary.Writer.with_byte_swapped(false)
+    truncated_writer.write_i32(SAMPLE_SIZE_X)
+    truncated_writer.write_i32(SAMPLE_SIZE_Y)
+    truncated_writer.write_u32(0)
+    libuasset.format.binary.Writer.write_fstring(mut truncated_writer, "PF_BC7")?
+    truncated_writer.write_i32(1)
+    truncated_writer.write_u32(BULK_FLAG_FORCE_INLINE_PAYLOAD | BULK_FLAG_SINGLE_USE)
+    truncated_writer.write_i32(0)
+    truncated_writer.write_i32(TWO_U64.to_i32())
+    truncated_writer.write_i64(0)
+    truncated_writer.write_u8(SAMPLE_MIP_INLINE_A)
+    let truncated_bytes = truncated_writer.take_bytes().into_vec()
+    let truncated = try_decode_platform(false, truncated_bytes.view_of(), options)
+    assert platform_error_code(truncated) == .MalformedStructure
+
+    let wrong_inline = TexturePlatformDataWrite {
+        size_x: SAMPLE_SIZE_X,
+        size_y: SAMPLE_SIZE_Y,
+        pixel_format: "PF_BC7",
+        mips: [Texture2DMipMapWrite {
+            bulk: BulkRecordInfo {
+                flags: BULK_FLAG_FORCE_INLINE_PAYLOAD | BULK_FLAG_SINGLE_USE,
+                size_on_disk: TWO_U64.to_i64(),
+            },
+            inline_payload: [SAMPLE_MIP_INLINE_A],
+            size_x: SAMPLE_MIP_X,
+            size_y: SAMPLE_MIP_Y,
+            size_z: SAMPLE_MIP_Z,
+        }],
+    }
+    let wrong_result = try_encode_platform(false, wrong_inline, options)
+    assert bytes_error_code(wrong_result) == .InvalidArgument
+
+    let unexpected_inline = TexturePlatformDataWrite {
+        size_x: SAMPLE_SIZE_X,
+        size_y: SAMPLE_SIZE_Y,
+        pixel_format: "PF_BC7",
+        mips: [Texture2DMipMapWrite {
+            bulk: zero_at_end_bulk(),
+            inline_payload: [SAMPLE_MIP_INLINE_A],
+            size_x: SAMPLE_MIP_X,
+            size_y: SAMPLE_MIP_Y,
+            size_z: SAMPLE_MIP_Z,
+        }],
+    }
+    let unexpected_result = try_encode_platform(false, unexpected_inline, options)
+    assert bytes_error_code(unexpected_result) == .InvalidArgument
+}

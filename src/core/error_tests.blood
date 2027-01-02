@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.core.error
+
+const SAMPLE_ERROR_OFFSET: u64 = 42
+
+test "status names map to the stable kebab-case strings" {
+    assert status_name(.InvalidArgument) == "invalid-argument"
+    assert status_name(.Io) == "io-error"
+    assert status_name(.UnsupportedVersion) == "unsupported-version"
+    assert status_name(.MalformedStructure) == "malformed-structure"
+    assert status_name(.UnsupportedOperation) == "unsupported-operation"
+    assert status_name(.Internal) == "internal-error"
+}
+
+test "new error defaults have no section or offset and guarantee no output" {
+    let error = Error.new(.MalformedStructure, "bad byte")
+    assert error.code == .MalformedStructure
+    assert error.message == "bad byte"
+    assert error.section.len() == 0
+    assert !error.has_offset
+    assert error.no_output
+}
+
+test "with_section and with_offset mutate and return the error" {
+    let error = Error.new(.SchemaUnresolved, "missing schema")
+        .with_section("property")
+        .with_offset(SAMPLE_ERROR_OFFSET)
+    assert error.section == "property"
+    assert error.has_offset
+    assert error.offset == SAMPLE_ERROR_OFFSET
+}

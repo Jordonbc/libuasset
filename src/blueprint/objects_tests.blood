@@ -1,0 +1,938 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.objects
+
+const TEST_UE4: i32 = 522
+const TEST_UE5: i32 = 1018
+const TEST_FRAMEWORK_VERSION: i32 = 40
+const TEST_BLUEPRINTS_VERSION: i32 = 10
+const TEST_RELEASE_VERSION: i32 = 32
+const TEST_UE5_MAIN_VERSION: i32 = 50
+const TEST_UE5_RELEASE_VERSION: i32 = 36
+const TABLE_PREFIX_BYTES: u64 = 16
+const ROOT_CONTROL_EMPTY: u8 = 0
+const NO_FLAGS: u8 = 0
+const IMPORT_INDEX_BIAS: i64 = 1
+const CDO_OBJECT_FLAG: u32 = 0x00000010
+const FIRST_EXPORT_DEPENDENCY_NONE: i32 = -1
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_BYTES: u64 = 4
+const ZERO_I32: i32 = 0
+const ZERO_U8: u8 = 0
+const ONE_U8: u8 = 1
+const TWO_U8: u8 = 2
+const THREE_U8: u8 = 3
+const SYSTEM_VERSION_VALUE: i32 = 9
+const UNKNOWN_INT_VALUE: i32 = 123
+const BLUEPRINT_TYPE_VALUE: u8 = 2
+const COMPILE_MODE_VALUE: u8 = 1
+const INVALID_PACKAGE_INDEX: i32 = 999
+const LEGACY_FRAMEWORK_BELOW_AUTHORITATIVE: i32 = 34
+const LEGACY_UE4_BELOW_SKELETON_LIMIT: i32 = 239
+const INT32_WIRE_BYTES: u64 = 4
+const LEGACY_TAIL_BYTES: u64 = 12
+const SPARSE_TAIL_BYTES: u64 = 8
+const FRAMEWORK_ABOVE_PIN_TYPE_GATE: i32 =
+    libuasset.blueprint.format.PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG + 1
+
+const SAMPLE_GUID_BYTES: [u8; 16] =
+    b"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F\x10"
+const CUSTOM_UNKNOWN_VALUE: [u8; 2] = b"\xAA\xBB"
+const TRUNCATED_INT_VALUE: [u8; 2] = b"\x09\x00"
+
+const ONE_COUNT: i32 = 1
+const ZERO_COUNT: i32 = 0
+const NEGATIVE_COUNT: i32 = -1
+const SAMPLE_VARIABLE_FLAGS: u64 = 0x1122334455667788
+const SAMPLE_VARIABLE_GUID_A: u32 = 0xA1A2A3A4
+const SAMPLE_VARIABLE_GUID_B: u32 = 0xB1B2B3B4
+const SAMPLE_VARIABLE_GUID_C: u32 = 0xC1C2C3C4
+const SAMPLE_VARIABLE_GUID_D: u32 = 0xD1D2D3D4
+const SAMPLE_PIN_GUID_A: u32 = 0x11111111
+const SAMPLE_PIN_GUID_B: u32 = 0x22222222
+const SAMPLE_PIN_GUID_C: u32 = 0x33333333
+const SAMPLE_PIN_GUID_D: u32 = 0x44444444
+const SAMPLE_REPLICATION_CONDITION: u8 = 1
+const SAMPLE_EXTRA_FIELD_VALUE: i32 = 7
+const VARIABLE_METADATA_COUNT: i32 = 1
+
+priv struct TestBuilder {
+    pub name_entries: Vec<libuasset.package.tables.NameEntry> = []
+    pub import_entries: Vec<libuasset.package.tables.ImportEntry> = []
+    pub export_entries: Vec<libuasset.package.tables.ExportEntry> = []
+    pub payload: Vec<u8> = []
+    pub schema_ref: i32 = 0
+}
+
+@derive(Copy, Eq)
+priv struct FixtureRefs {
+    pub class_blueprint: i32 = 0
+    pub class_bgc: i32 = 0
+    pub class_user_struct: i32 = 0
+    pub normal_parent: i32 = 0
+    pub interface_parent: i32 = 0
+    pub function_library_parent: i32 = 0
+    pub schema_ref: i32 = 0
+}
+
+priv fn blueprint_format(file_version_ue4: i32, framework_object_version: i32)
+    -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4,
+        blueprints_object_version: TEST_BLUEPRINTS_VERSION,
+        framework_object_version,
+        release_object_version: TEST_RELEASE_VERSION,
+        ue5_main_stream_version: TEST_UE5_MAIN_VERSION,
+        ue5_release_stream_version: TEST_UE5_RELEASE_VERSION,
+        has_editor_only_data: true,
+    }
+}
+
+priv fn sample_format() -> libuasset.blueprint.format.BlueprintFormat {
+    blueprint_format(TEST_UE4, TEST_FRAMEWORK_VERSION)
+}
+
+priv fn name_ref(builder: TestBuilder, index: u64) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index: index.to_u32(), number: 0 }
+}
+
+priv fn add_name(mut builder: TestBuilder, text: str) -> u64 {
+    for position in 0..builder.name_entries.len() {
+        if builder.name_entries[position].name == text { return position }
+    }
+    builder.name_entries.push(libuasset.package.tables.NameEntry {
+        name: text.clone(), non_case_hash: 0, case_hash: 0,
+    })
+    builder.name_entries.len() - 1
+}
+
+priv fn find_name_index(builder: TestBuilder, text: str) -> u64 {
+    for position in 0..builder.name_entries.len() {
+        if builder.name_entries[position].name == text { return position }
+    }
+    0
+}
+
+priv fn add_import(mut builder: TestBuilder, class_package: str, class_name: str,
+    object_name: str, outer_index: i32) -> i32 {
+    let raw = -(builder.import_entries.len().to_i64() + IMPORT_INDEX_BIAS).to_i32()
+    let class_package_index = add_name(mut builder, class_package)
+    let class_name_index = add_name(mut builder, class_name)
+    let object_name_index = add_name(mut builder, object_name)
+    builder.import_entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(builder, class_package_index),
+        class_name: name_ref(builder, class_name_index),
+        outer_index,
+        object_name: name_ref(builder, object_name_index),
+        package_name: name_ref(builder, 0),
+        import_optional: false,
+    })
+    raw
+}
+
+priv fn setup_fixture(mut builder: TestBuilder) -> FixtureRefs {
+    let _none = add_name(mut builder, "None")
+    let core_top = add_import(mut builder, "/Script/CoreUObject", "Package",
+        "/Script/CoreUObject", 0)
+    let engine_top = add_import(mut builder, "/Script/CoreUObject", "Package",
+        "/Script/Engine", 0)
+    let class_blueprint = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "Blueprint", engine_top)
+    let class_bgc = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "BlueprintGeneratedClass", engine_top)
+    let class_user_struct = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "UserDefinedStruct", engine_top)
+    let normal_parent = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "Actor", engine_top)
+    let interface_parent = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "Interface", core_top)
+    let function_library_parent = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "BlueprintFunctionLibrary", engine_top)
+    let schema_ref = add_import(mut builder, "/Script/CoreUObject", "Class",
+        "EdGraphSchema", engine_top)
+    let refs = FixtureRefs {
+        class_blueprint: class_blueprint,
+        class_bgc: class_bgc,
+        class_user_struct: class_user_struct,
+        normal_parent: normal_parent,
+        interface_parent: interface_parent,
+        function_library_parent: function_library_parent,
+        schema_ref: schema_ref,
+    }
+    builder.schema_ref = schema_ref
+    let _struct_property = add_name(mut builder, "StructProperty")
+    let _guid = add_name(mut builder, "Guid")
+    let _object_property = add_name(mut builder, "ObjectProperty")
+    let _byte_property = add_name(mut builder, "ByteProperty")
+    let _bool_property = add_name(mut builder, "BoolProperty")
+    let _int_property = add_name(mut builder, "IntProperty")
+    let _str_property = add_name(mut builder, "StrProperty")
+    let _array_property = add_name(mut builder, "ArrayProperty")
+    let _blueprint_guid = add_name(mut builder, "BlueprintGuid")
+    let _parent_class = add_name(mut builder, "ParentClass")
+    let _recompile = add_name(mut builder, "bRecompileOnLoad")
+    let _blueprint_type = add_name(mut builder, "BlueprintType")
+    let _system_version = add_name(mut builder, "BlueprintSystemVersion")
+    let _status = add_name(mut builder, "Status")
+    let _ubergraph_pages = add_name(mut builder, "UbergraphPages")
+    let _some_other_int = add_name(mut builder, "SomeOtherInt")
+    let _custom_unknown = add_name(mut builder, "CustomUnknownProperty")
+    let _user_struct_default = add_name(mut builder, "UserStructDefault")
+    let _data = add_name(mut builder, "Data")
+    let _compile_mode = add_name(mut builder, "CompileMode")
+    add_variable_names(mut builder)
+    refs
+}
+
+priv fn add_variable_names(mut builder: TestBuilder) {
+    let variable_names: Vec<str> = [
+        "NewVariables", "GeneratedVariables", "VarName", "VarGuid", "VarType", "FriendlyName",
+        "Category", "PropertyFlags", "RepNotifyFunc", "ReplicationCondition", "MetaDataArray",
+        "DefaultValue", "NameProperty", "TextProperty", "UInt64Property", "BPVariableMetaDataEntry",
+        "BPVariableDescription", "EdGraphPinType", "ExtraField", "Key", "Value", "MyVar", "MetaKey",
+        "OnRepMyVar", "PinCategory", "PinSubCategory", "MemberName",
+    ]
+    for variable_name in variable_names.view_of() {
+        let _index = add_name(mut builder, variable_name.clone())
+    }
+}
+
+priv fn add_export(mut builder: TestBuilder, class_ref: i32, object_name: str,
+    payload: [u8], script_end: u64, object_flags: u32) -> u64 {
+    let serial_offset = builder.payload.len()
+    for byte_value in payload { builder.payload.push(byte_value) }
+    let object_name_index = add_name(mut builder, object_name)
+    let entry = libuasset.package.tables.ExportEntry {
+        class_index: class_ref,
+        object_name: name_ref(builder, object_name_index),
+        object_flags,
+        serial_size: payload.len().to_i64(),
+        serial_offset: serial_offset.to_i64(),
+        first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+        script_serialization_start_offset: 0,
+        script_serialization_end_offset: script_end.to_i64(),
+    }
+    builder.export_entries.push(entry)
+    builder.export_entries.len() - 1
+}
+
+priv fn build_package(move builder: TestBuilder)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..TABLE_PREFIX_BYTES { name_writer.write_u8(ZERO_U8) }
+        libuasset.package.tables.write_name_table(mut name_writer, builder.name_entries.view_of(),
+            TEST_UE4)?
+        let names_blob = name_writer.take_bytes().into_vec()
+        let name_reader = libuasset.format.binary.Reader.from_vec(names_blob.clone())
+        let names = libuasset.package.tables.read_name_table(mut name_reader,
+            builder.name_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4,
+            names_blob.len())?
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..TABLE_PREFIX_BYTES { import_writer.write_u8(ZERO_U8) }
+        libuasset.package.tables.write_import_table(mut import_writer,
+            builder.import_entries.view_of(), TEST_UE4, TEST_UE5)
+        let imports_blob = import_writer.take_bytes().into_vec()
+        let import_reader = libuasset.format.binary.Reader.from_vec(imports_blob.clone())
+        let imports = libuasset.package.tables.read_import_table(mut import_reader,
+            builder.import_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4, TEST_UE5,
+            imports_blob.len(), names, builder.export_entries.len().to_i64())?
+
+        let export_writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..TABLE_PREFIX_BYTES { export_writer.write_u8(ZERO_U8) }
+        libuasset.package.tables.write_export_table(mut export_writer,
+            builder.export_entries.view_of(), TEST_UE4, TEST_UE5)?
+        let exports_blob = export_writer.take_bytes().into_vec()
+        let export_reader = libuasset.format.binary.Reader.from_vec(exports_blob.clone())
+        let exports = libuasset.package.tables.read_export_table(mut export_reader,
+            builder.export_entries.len().to_i64(), TABLE_PREFIX_BYTES, TEST_UE4, TEST_UE5,
+            exports_blob.len(), names, builder.import_entries.len().to_i64(),
+            builder.payload.len())?
+
+        let package = libuasset.package.Package {
+            original_bytes: builder.payload,
+            summary: libuasset.package.summary.PackageSummary {
+                package_name: "/Game/Tests/BlueprintObject",
+            },
+            names,
+            imports,
+            exports,
+            loaded_from_source: true,
+        }
+        .Ok(package)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn i32_bytes(value: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn fstring_bytes(text: str) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fstring(text)?
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_typed_tag(mut writer: libuasset.format.binary.Writer, builder: TestBuilder,
+    property_name: str, type_names: [str], type_counts: [i32], flags: u8, array_index: i32,
+    value: [u8]) {
+    writer.write_fname(name_ref(builder, find_name_index(builder, property_name)))
+    for position in 0..type_names.len() {
+        writer.write_fname(name_ref(builder, find_name_index(builder, type_names[position])))
+        writer.write_i32(type_counts[position])
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    if (flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0 {
+        writer.write_i32(array_index)
+    }
+    writer.write_bytes(value)
+}
+
+priv fn write_simple_tag(mut writer: libuasset.format.binary.Writer, builder: TestBuilder,
+    property_name: str, type_name: str, flags: u8, value: [u8]) {
+    let type_names: Vec<str> = [type_name.clone()]
+    let type_counts: Vec<i32> = [0]
+    write_typed_tag(mut writer, builder, property_name, type_names.view_of(),
+        type_counts.view_of(), flags, 0, value)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer, builder: TestBuilder) {
+    writer.write_fname(name_ref(builder, 0))
+}
+
+priv fn write_name_bytes(builder: TestBuilder, text: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(builder, find_name_index(builder, text)))
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_guid_bytes(guid: libuasset.format.binary.Guid) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_guid(guid)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_u64_bytes(value: u64) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u64(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_base_ftext_bytes(namespace_text: str, key_text: str, source_text: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(ZERO_U8.to_u32())
+    writer.write_i8(libuasset.property.ftext.HISTORY_BASE)
+    writer.write_fstring(namespace_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_fstring(key_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_fstring(source_text) catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn pin_type_format() -> libuasset.blueprint.format.BlueprintFormat {
+    blueprint_format(TEST_UE4, FRAMEWORK_ABOVE_PIN_TYPE_GATE)
+}
+
+priv fn sample_pin_type(builder: TestBuilder) -> libuasset.blueprint.pins.PinType {
+    libuasset.blueprint.pins.PinType {
+        category: libuasset.blueprint.pins.PinNameField {
+            ref: name_ref(builder, find_name_index(builder, "MyVar")),
+            text: "",
+            is_fname: true,
+        },
+        sub_category: libuasset.blueprint.pins.PinNameField {
+            ref: name_ref(builder, find_name_index(builder, "MetaKey")),
+            text: "",
+            is_fname: true,
+        },
+        sub_category_object: 0,
+        container_type: .None,
+        terminal: .None,
+        is_reference: false,
+        is_weak_pointer: false,
+        member_parent: 0,
+        member_name: name_ref(builder, find_name_index(builder, "MemberName")),
+        member_guid: libuasset.format.binary.Guid {
+            a: SAMPLE_PIN_GUID_A,
+            b: SAMPLE_PIN_GUID_B,
+            c: SAMPLE_PIN_GUID_C,
+            d: SAMPLE_PIN_GUID_D,
+        },
+        has_member_reference: true,
+        is_const: true,
+        is_uobject_wrapper: true,
+        is_single_precision: false,
+    }
+}
+
+priv fn write_pin_type_bytes(builder: TestBuilder) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    try {
+        libuasset.blueprint.pins.write_pin_type(mut writer, pin_type_format(),
+            sample_pin_type(builder))?
+    } catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_metadata_array_value(builder: TestBuilder) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(VARIABLE_METADATA_COUNT)
+    let key_bytes = write_name_bytes(builder, "MetaKey")
+    write_simple_tag(mut writer, builder, "Key", "NameProperty", NO_FLAGS, key_bytes.view_of())
+    let value_bytes = fstring_bytes("ValueA") catch {
+        _error => { assert false; return [] }
+    }
+    write_simple_tag(mut writer, builder, "Value", "StrProperty", NO_FLAGS,
+        value_bytes.view_of())
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_variable_stream(builder: TestBuilder) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    let var_name = write_name_bytes(builder, "MyVar")
+    write_simple_tag(mut writer, builder, "VarName", "NameProperty", NO_FLAGS, var_name.view_of())
+
+    let guid_bytes = write_guid_bytes(libuasset.format.binary.Guid {
+        a: SAMPLE_VARIABLE_GUID_A,
+        b: SAMPLE_VARIABLE_GUID_B,
+        c: SAMPLE_VARIABLE_GUID_C,
+        d: SAMPLE_VARIABLE_GUID_D,
+    })
+    let guid_names: Vec<str> = ["StructProperty", "Guid"]
+    let guid_counts: Vec<i32> = [ONE_COUNT, ZERO_COUNT]
+    write_typed_tag(mut writer, builder, "VarGuid", guid_names.view_of(), guid_counts.view_of(),
+        libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE, 0, guid_bytes.view_of())
+
+    let pin_type = write_pin_type_bytes(builder)
+    let pin_names: Vec<str> = ["StructProperty", "EdGraphPinType"]
+    let pin_counts: Vec<i32> = [ONE_COUNT, ZERO_COUNT]
+    write_typed_tag(mut writer, builder, "VarType", pin_names.view_of(), pin_counts.view_of(),
+        NO_FLAGS, 0, pin_type.view_of())
+
+    let friendly = fstring_bytes("Friendly") catch {
+        _error => { assert false; return [] }
+    }
+    write_simple_tag(mut writer, builder, "FriendlyName", "StrProperty", NO_FLAGS,
+        friendly.view_of())
+
+    let category = write_base_ftext_bytes("NS", "Key", "CategoryText")
+    write_simple_tag(mut writer, builder, "Category", "TextProperty", NO_FLAGS, category.view_of())
+
+    let flags = write_u64_bytes(SAMPLE_VARIABLE_FLAGS)
+    write_simple_tag(mut writer, builder, "PropertyFlags", "UInt64Property", NO_FLAGS,
+        flags.view_of())
+
+    let rep_notify = write_name_bytes(builder, "OnRepMyVar")
+    write_simple_tag(mut writer, builder, "RepNotifyFunc", "NameProperty", NO_FLAGS,
+        rep_notify.view_of())
+
+    let replication: Vec<u8> = [SAMPLE_REPLICATION_CONDITION]
+    write_simple_tag(mut writer, builder, "ReplicationCondition", "ByteProperty", NO_FLAGS,
+        replication.view_of())
+
+    let metadata_value = build_metadata_array_value(builder)
+    let metadata_names: Vec<str> = [
+        "ArrayProperty", "StructProperty", "BPVariableMetaDataEntry"]
+    let metadata_counts: Vec<i32> = [ONE_COUNT, ONE_COUNT, ZERO_COUNT]
+    write_typed_tag(mut writer, builder, "MetaDataArray", metadata_names.view_of(),
+        metadata_counts.view_of(), NO_FLAGS, 0, metadata_value.view_of())
+
+    let default_text = fstring_bytes("42") catch {
+        _error => { assert false; return [] }
+    }
+    write_simple_tag(mut writer, builder, "DefaultValue", "StrProperty", NO_FLAGS,
+        default_text.view_of())
+
+    let extra_field = i32_bytes(SAMPLE_EXTRA_FIELD_VALUE)
+    write_simple_tag(mut writer, builder, "ExtraField", "IntProperty", NO_FLAGS,
+        extra_field.view_of())
+
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_variable_collection_tag(mut writer: libuasset.format.binary.Writer,
+    builder: TestBuilder, property_name: str, value: [u8]) {
+    let type_names: Vec<str> = [
+        "ArrayProperty", "StructProperty", "BPVariableDescription"]
+    let type_counts: Vec<i32> = [ONE_COUNT, ONE_COUNT, ZERO_COUNT]
+    write_typed_tag(mut writer, builder, property_name, type_names.view_of(),
+        type_counts.view_of(), NO_FLAGS, 0, value)
+}
+
+priv fn build_variables_stream(builder: TestBuilder, value: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    build_variable_collection_tag(mut writer, builder, "NewVariables", value)
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+priv fn with_lazy_marker(stream_bytes: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_bytes(stream_bytes)
+    writer.write_u32(LAZY_MARKER_FALSE)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_sample_stream(builder: TestBuilder, parent_ref: i32)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.new()
+        writer.write_u8(ROOT_CONTROL_EMPTY)
+        let guid_names: Vec<str> = ["StructProperty", "Guid", "/Script/CoreUObject"]
+        let guid_counts: Vec<i32> = [1, 1, 0]
+        write_typed_tag(mut writer, builder, "BlueprintGuid", guid_names.view_of(),
+            guid_counts.view_of(), libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE,
+            0, SAMPLE_GUID_BYTES)
+        write_simple_tag(mut writer, builder, "ParentClass", "ObjectProperty", NO_FLAGS,
+            i32_bytes(parent_ref).view_of())
+        write_simple_tag(mut writer, builder, "BlueprintType", "ByteProperty", NO_FLAGS,
+            b"\x02")
+        write_simple_tag(mut writer, builder, "bRecompileOnLoad", "BoolProperty",
+            libuasset.property.tags.TAG_FLAG_BOOL_TRUE, b"")
+        write_simple_tag(mut writer, builder, "BlueprintSystemVersion", "IntProperty",
+            NO_FLAGS, i32_bytes(SYSTEM_VERSION_VALUE).view_of())
+        let status = fstring_bytes("OK")?
+        write_simple_tag(mut writer, builder, "Status", "StrProperty", NO_FLAGS, status.view_of())
+        let pages = libuasset.format.binary.Writer.new()
+        pages.write_i32(2)
+        pages.write_i32(builder.schema_ref)
+        pages.write_i32(0)
+        let pages_bytes = pages.take_bytes().into_vec()
+        let array_names: Vec<str> = ["ArrayProperty", "ObjectProperty"]
+        let array_counts: Vec<i32> = [1, 0]
+        write_typed_tag(mut writer, builder, "UbergraphPages", array_names.view_of(),
+            array_counts.view_of(), NO_FLAGS, 0, pages_bytes.view_of())
+        write_simple_tag(mut writer, builder, "SomeOtherInt", "IntProperty", NO_FLAGS,
+            i32_bytes(UNKNOWN_INT_VALUE).view_of())
+        write_simple_tag(mut writer, builder, "CustomUnknownProperty", "CustomUnknownProperty",
+            NO_FLAGS, CUSTOM_UNKNOWN_VALUE)
+        write_terminator(mut writer, builder)
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn build_parent_stream(builder: TestBuilder, parent_ref: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_simple_tag(mut writer, builder, "ParentClass", "ObjectProperty", NO_FLAGS,
+        i32_bytes(parent_ref).view_of())
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_empty_stream(builder: TestBuilder) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_user_struct_stream(builder: TestBuilder) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_simple_tag(mut writer, builder, "Status", "ByteProperty", NO_FLAGS, b"\x03")
+    let nested = libuasset.format.binary.Writer.new()
+    write_terminator(mut nested, builder)
+    let nested_bytes = nested.take_bytes().into_vec()
+    let data_names: Vec<str> = ["StructProperty", "UserStructDefault"]
+    let data_counts: Vec<i32> = [1, 0]
+    write_typed_tag(mut writer, builder, "Data", data_names.view_of(),
+        data_counts.view_of(), NO_FLAGS, 0, nested_bytes.view_of())
+    write_terminator(mut writer, builder)
+    writer.take_bytes().into_vec()
+}
+
+test "decodes Blueprint metadata and preserves reflected entries" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let stream = build_sample_stream(builder, refs.normal_parent)?
+    let payload = with_lazy_marker(stream.view_of())
+    let _index = add_export(mut builder, refs.class_blueprint, "BP_Test", payload.view_of(),
+        stream.len(), 0)
+    let package = build_package(builder)?
+    let decoded = decode_blueprint_object(package, 0, sample_format(), ObjectDecodeContext {})?
+
+    assert decoded.kind == .Blueprint
+    assert decoded.class_path == "/Script/Engine.Blueprint"
+    assert decoded.export_index == 0
+    assert decoded.stream_offset == 0
+    assert decoded.stream_length == stream.len()
+    assert decoded.native_tail_offset == stream.len() + LAZY_MARKER_BYTES
+    assert decoded.has_lazy_guid_marker
+    assert !decoded.has_lazy_guid
+    assert decoded.trailing_bytes.len() == 0
+
+    assert decoded.has_blueprint_guid
+    assert decoded.blueprint_guid == libuasset.format.binary.Guid {
+        a: 0x04030201, b: 0x08070605, c: 0x0C0B0A09, d: 0x100F0E0D,
+    }
+    assert !decoded.blueprint_guid_is_zero
+    assert decoded.has_parent_class && decoded.parent_class_ref == refs.normal_parent
+    assert decoded.has_blueprint_type && decoded.blueprint_type == BLUEPRINT_TYPE_VALUE
+    assert decoded.has_b_recompile_on_load && decoded.b_recompile_on_load
+    assert decoded.has_blueprint_system_version &&
+        decoded.blueprint_system_version == SYSTEM_VERSION_VALUE
+    assert decoded.has_status && decoded.status == "OK"
+
+    assert decoded.tag_count == 9
+    assert decoded.unknown_field_count == 2
+    assert decoded.opaque_value_count == 2
+    assert decoded.entries.len() == 9
+    assert decoded.entries[0].field == .BlueprintGuid
+    assert decoded.entries[0].state == .OpaqueUnsupported
+    assert decoded.entries[0].tag.value == SAMPLE_GUID_BYTES
+    assert decoded.entries[8].field == .Unknown
+    assert decoded.entries[8].state == .OpaqueUnsupported
+    assert decoded.entries[8].tag.value == CUSTOM_UNKNOWN_VALUE
+    assert decoded.bool_fields.len() == 1
+    assert decoded.bool_fields[0].field == .BRecompileOnLoad
+    assert decoded.bool_fields[0].present && decoded.bool_fields[0].value
+}
+
+test "infers interface and function-library variants and rejects unsupported classes" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let interface_stream = build_parent_stream(builder, refs.interface_parent)
+    let interface_payload = with_lazy_marker(interface_stream.view_of())
+    let _zero = add_export(mut builder, refs.class_blueprint, "IntfBP",
+        interface_payload.view_of(), interface_stream.len(), 0)
+    let library_stream = build_parent_stream(builder, refs.function_library_parent)
+    let library_payload = with_lazy_marker(library_stream.view_of())
+    let _one = add_export(mut builder, refs.class_blueprint, "FuncLibBP",
+        library_payload.view_of(), library_stream.len(), 0)
+    let _two = add_export(mut builder, 0, "NotABlueprint", b"", 0, 0)
+    let package = build_package(builder)?
+    let format = sample_format()
+
+    let interface_object = decode_blueprint_object(package, 0, format,
+        ObjectDecodeContext {})?
+    assert interface_object.kind == .InterfaceBlueprint
+    assert interface_object.has_parent_class &&
+        interface_object.parent_class_ref == refs.interface_parent
+
+    let library_object = decode_blueprint_object(package, 1, format,
+        ObjectDecodeContext {})?
+    assert library_object.kind == .FunctionLibrary
+    assert library_object.has_parent_class &&
+        library_object.parent_class_ref == refs.function_library_parent
+
+    let unsupported = decode_blueprint_object(package, 2, format, ObjectDecodeContext {})
+    assert unsupported.is_err()
+    match unsupported {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .UnsupportedOperation
+    }
+
+    let bad_index = decode_blueprint_object(package, 3, format, ObjectDecodeContext {})
+    assert bad_index.is_err()
+    match bad_index {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+}
+
+test "UserDefinedStruct Data gate skips unless status and duplicate gates allow it" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let stream = build_user_struct_stream(builder)
+    let payload = with_lazy_marker(stream.view_of())
+    let _index = add_export(mut builder, refs.class_user_struct, "StructAsset",
+        payload.view_of(), stream.len(), 0)
+    let package = build_package(builder)?
+    let format = sample_format()
+
+    let skipped = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})?
+    assert skipped.kind == .UserDefinedStruct
+    assert skipped.has_user_struct_data
+    assert !skipped.user_struct_data_gate_satisfied
+    assert skipped.user_struct_data_skipped
+    assert !skipped.user_struct_data_decoded
+    assert skipped.user_struct_data_size > 0
+    let skipped_index = entry_index(skipped.entries.view_of(), .UserStructData)
+    assert skipped_index is .Some(found) &&
+        skipped.entries[found].state == .Skipped
+
+    let active_context = ObjectDecodeContext { user_defined_struct_status_up_to_date: true }
+    let active = decode_blueprint_object(package, 0, format, active_context)?
+    assert active.user_struct_data_gate_satisfied
+    assert !active.user_struct_data_skipped
+    assert active.user_struct_data_decoded
+    let active_index = entry_index(active.entries.view_of(), .UserStructData)
+    assert active_index is .Some(found) &&
+        active.entries[found].state == .Decoded
+
+    let cdo_context = ObjectDecodeContext {
+        user_defined_struct_status_up_to_date: true,
+        user_defined_struct_cdo_or_duplicate: true,
+    }
+    let cdo = decode_blueprint_object(package, 0, format, cdo_context)?
+    assert !cdo.user_struct_data_gate_satisfied
+    assert cdo.user_struct_data_skipped
+}
+
+test "malformed trailing bytes, malformed values and invalid tail refs are rejected" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let stream = build_sample_stream(builder, refs.normal_parent)?
+
+    let trailing_stream_builder = libuasset.format.binary.Writer.new()
+    trailing_stream_builder.write_bytes(stream.view_of())
+    trailing_stream_builder.write_u8(TWO_U8)
+    let trailing_stream = trailing_stream_builder.take_bytes().into_vec()
+    let trailing_payload = with_lazy_marker(trailing_stream.view_of())
+    let _zero = add_export(mut builder, refs.class_blueprint, "TrailingBP",
+        trailing_payload.view_of(), trailing_stream.len(), 0)
+
+    let bad_value = libuasset.format.binary.Writer.new()
+    bad_value.write_u8(ROOT_CONTROL_EMPTY)
+    write_simple_tag(mut bad_value, builder, "BlueprintSystemVersion", "IntProperty",
+        NO_FLAGS, TRUNCATED_INT_VALUE)
+    write_terminator(mut bad_value, builder)
+    let bad_value_stream = bad_value.take_bytes().into_vec()
+    let bad_value_payload = with_lazy_marker(bad_value_stream.view_of())
+    let _one = add_export(mut builder, refs.class_blueprint, "BadValueBP",
+        bad_value_payload.view_of(), bad_value_stream.len(), 0)
+
+    let unresolved_stream = build_parent_stream(builder, INVALID_PACKAGE_INDEX)
+    let unresolved_payload = with_lazy_marker(unresolved_stream.view_of())
+    let _two = add_export(mut builder, refs.class_blueprint, "UnresolvedParentBP",
+        unresolved_payload.view_of(), unresolved_stream.len(), 0)
+
+    let bad_tail = libuasset.format.binary.Writer.new()
+    bad_tail.write_bytes(stream.view_of())
+    bad_tail.write_u32(LAZY_MARKER_FALSE)
+    bad_tail.write_u32(ZERO_I32.to_u32())
+    bad_tail.write_i32(INVALID_PACKAGE_INDEX)
+    let bad_tail_payload = bad_tail.take_bytes().into_vec()
+    let _three = add_export(mut builder, refs.class_blueprint, "BadTailBP",
+        bad_tail_payload.view_of(), stream.len(), 0)
+
+    let package = build_package(builder)?
+    let format = sample_format()
+    let trailing_result = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})
+    assert trailing_result.is_err()
+    match trailing_result {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+
+    let bad_value_result = decode_blueprint_object(package, 1, format, ObjectDecodeContext {})
+    assert bad_value_result.is_err()
+    match bad_value_result {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty ||
+            error.code == .MalformedStructure
+    }
+
+    let unresolved = decode_blueprint_object(package, 2, format, ObjectDecodeContext {})?
+    assert unresolved.kind == .Blueprint
+    assert unresolved.has_parent_class &&
+        unresolved.parent_class_ref == INVALID_PACKAGE_INDEX
+
+    let legacy_format = blueprint_format(LEGACY_UE4_BELOW_SKELETON_LIMIT,
+        LEGACY_FRAMEWORK_BELOW_AUTHORITATIVE)
+    let bad_tail_result = decode_blueprint_object(package, 3, legacy_format,
+        ObjectDecodeContext {})
+    assert bad_tail_result.is_err()
+    match bad_tail_result {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "decodes NewVariables and GeneratedVariables collections" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let variable = build_variable_stream(builder)
+
+    let variables_writer = libuasset.format.binary.Writer.new()
+    variables_writer.write_i32(ONE_COUNT)
+    variables_writer.write_bytes(variable.view_of())
+    let new_variables_value = variables_writer.take_bytes().into_vec()
+    let stream = build_variables_stream(builder, new_variables_value.view_of())
+    let payload = with_lazy_marker(stream.view_of())
+    let _zero = add_export(mut builder, refs.class_blueprint, "VariablesBP",
+        payload.view_of(), stream.len(), 0)
+
+    let empty_writer = libuasset.format.binary.Writer.new()
+    empty_writer.write_i32(ZERO_COUNT)
+    let empty_value = empty_writer.take_bytes().into_vec()
+    let empty_stream_writer = libuasset.format.binary.Writer.new()
+    empty_stream_writer.write_u8(ROOT_CONTROL_EMPTY)
+    build_variable_collection_tag(mut empty_stream_writer, builder, "GeneratedVariables",
+        empty_value.view_of())
+    write_terminator(mut empty_stream_writer, builder)
+    let empty_stream = empty_stream_writer.take_bytes().into_vec()
+    let empty_payload = with_lazy_marker(empty_stream.view_of())
+    let _one = add_export(mut builder, refs.class_blueprint, "EmptyGeneratedBP",
+        empty_payload.view_of(), empty_stream.len(), 0)
+
+    let package = build_package(builder)?
+    let format = sample_format()
+
+    let decoded = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})?
+    assert decoded.has_new_variables
+    assert decoded.new_variables_bytes.view_of() == new_variables_value.view_of()
+    assert decoded.new_variable_entries.len() == 1
+    assert !decoded.has_generated_variables
+    assert decoded.generated_variable_entries.len() == 0
+    let parsed = decoded.new_variable_entries[0]
+    assert parsed.raw.view_of() == variable.view_of()
+    assert parsed.has_var_name && parsed.var_name_text == "MyVar"
+    assert parsed.has_var_guid
+    assert parsed.var_guid == libuasset.format.binary.Guid {
+        a: SAMPLE_VARIABLE_GUID_A,
+        b: SAMPLE_VARIABLE_GUID_B,
+        c: SAMPLE_VARIABLE_GUID_C,
+        d: SAMPLE_VARIABLE_GUID_D,
+    }
+    assert parsed.has_var_type
+    assert parsed.has_friendly_name && parsed.friendly_name == "Friendly"
+    assert parsed.has_category && parsed.has_category_text &&
+        parsed.category_text == "CategoryText"
+    assert parsed.has_property_flags && parsed.property_flags == SAMPLE_VARIABLE_FLAGS
+    assert parsed.has_rep_notify && parsed.rep_notify_text == "OnRepMyVar"
+    assert parsed.has_replication_condition &&
+        parsed.replication_condition == SAMPLE_REPLICATION_CONDITION
+    assert parsed.has_default_value && parsed.default_value == "42"
+    assert parsed.metadata.len() == 1
+    assert parsed.metadata[0].key_text == "MetaKey" && parsed.metadata[0].value == "ValueA"
+    assert parsed.unknown_property_count == 1
+
+    let empty_decoded = decode_blueprint_object(package, 1, format, ObjectDecodeContext {})?
+    assert !empty_decoded.has_new_variables
+    assert empty_decoded.new_variable_entries.len() == 0
+    assert empty_decoded.has_generated_variables
+    assert empty_decoded.generated_variables_bytes.view_of() == empty_value.view_of()
+    assert empty_decoded.generated_variable_entries.len() == 0
+}
+
+test "malformed variable collections propagate errors" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+
+    let negative_writer = libuasset.format.binary.Writer.new()
+    negative_writer.write_i32(NEGATIVE_COUNT)
+    let negative_value = negative_writer.take_bytes().into_vec()
+    let negative_stream = build_variables_stream(builder, negative_value.view_of())
+    let negative_payload = with_lazy_marker(negative_stream.view_of())
+    let _zero = add_export(mut builder, refs.class_blueprint, "NegativeCountBP",
+        negative_payload.view_of(), negative_stream.len(), 0)
+
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    truncated_writer.write_i32(ONE_COUNT)
+    truncated_writer.write_bytes(TRUNCATED_INT_VALUE)
+    let truncated_value = truncated_writer.take_bytes().into_vec()
+    let truncated_stream = build_variables_stream(builder, truncated_value.view_of())
+    let truncated_payload = with_lazy_marker(truncated_stream.view_of())
+    let _one = add_export(mut builder, refs.class_blueprint, "TruncatedVariableBP",
+        truncated_payload.view_of(), truncated_stream.len(), 0)
+
+    let short_count_writer = libuasset.format.binary.Writer.new()
+    short_count_writer.write_bytes(TRUNCATED_INT_VALUE)
+    let short_count_value = short_count_writer.take_bytes().into_vec()
+    let short_count_stream = build_variables_stream(builder, short_count_value.view_of())
+    let short_count_payload = with_lazy_marker(short_count_stream.view_of())
+    let _two = add_export(mut builder, refs.class_blueprint, "ShortCountBP",
+        short_count_payload.view_of(), short_count_stream.len(), 0)
+
+    let package = build_package(builder)?
+    let format = sample_format()
+
+    let negative = decode_blueprint_object(package, 0, format, ObjectDecodeContext {})
+    assert negative.is_err()
+    match negative {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+
+    let truncated = decode_blueprint_object(package, 1, format, ObjectDecodeContext {})
+    assert truncated.is_err()
+    match truncated {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+
+    let short_count = decode_blueprint_object(package, 2, format, ObjectDecodeContext {})
+    assert short_count.is_err()
+    match short_count {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "decodes legacy core tail and BGC CDO sparse tail under gates" {
+    let builder = TestBuilder {}
+    let refs = setup_fixture(mut builder)
+    let stream = build_empty_stream(builder)
+
+    let legacy_payload = libuasset.format.binary.Writer.new()
+    legacy_payload.write_bytes(stream.view_of())
+    legacy_payload.write_u32(LAZY_MARKER_FALSE)
+    legacy_payload.write_u32(ZERO_U8.to_u32())
+    legacy_payload.write_i32(refs.normal_parent)
+    legacy_payload.write_i32(refs.schema_ref)
+    let legacy_bytes = legacy_payload.take_bytes().into_vec()
+    let _zero = add_export(mut builder, refs.class_blueprint, "LegacyBP",
+        legacy_bytes.view_of(), stream.len(), 0)
+
+    let sparse_payload = libuasset.format.binary.Writer.new()
+    sparse_payload.write_bytes(stream.view_of())
+    sparse_payload.write_i32(refs.normal_parent)
+    sparse_payload.write_i32(UNKNOWN_INT_VALUE)
+    let sparse_bytes = sparse_payload.take_bytes().into_vec()
+    let _one = add_export(mut builder, refs.class_bgc, "BP_CDO",
+        sparse_bytes.view_of(), stream.len(), CDO_OBJECT_FLAG)
+
+    let package = build_package(builder)?
+    let legacy_format = blueprint_format(LEGACY_UE4_BELOW_SKELETON_LIMIT,
+        LEGACY_FRAMEWORK_BELOW_AUTHORITATIVE)
+    let legacy = decode_blueprint_object(package, 0, legacy_format, ObjectDecodeContext {})?
+    assert legacy.has_legacy_discarded_bool
+    assert !legacy.legacy_discarded_bool
+    assert legacy.has_legacy_skeleton_generated_class &&
+        legacy.legacy_skeleton_generated_class_ref == refs.normal_parent
+    assert legacy.has_legacy_generated_class &&
+        legacy.legacy_generated_class_ref == refs.schema_ref
+    assert legacy.native_tail_consumed == LEGACY_TAIL_BYTES
+
+    let sparse_context = ObjectDecodeContext { sparse_class_data_serializable: true }
+    let sparse = decode_blueprint_object(package, 1, sample_format(), sparse_context)?
+    assert sparse.kind == .BlueprintGeneratedClass
+    assert sparse.is_class_default_object
+    assert !sparse.has_lazy_guid_marker
+    assert sparse.has_sparse_class_struct_ref &&
+        sparse.sparse_class_struct_ref == refs.normal_parent
+    assert sparse.has_sparse_class_data
+    assert sparse.sparse_class_data_offset == stream.len() + INT32_WIRE_BYTES
+    assert sparse.sparse_class_data_size == INT32_WIRE_BYTES
+    assert sparse.native_tail_consumed == SPARSE_TAIL_BYTES
+
+    let unavailable_context = ObjectDecodeContext {
+        sparse_class_data_serializable: true,
+        sparse_class_data_struct_unavailable: true,
+    }
+    let unavailable = decode_blueprint_object(package, 1, sample_format(), unavailable_context)?
+    assert !unavailable.has_sparse_class_data
+    assert unavailable.sparse_class_data_struct_unavailable
+    assert unavailable.sparse_class_data_skipped
+}

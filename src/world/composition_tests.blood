@@ -1,0 +1,514 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only handcrafted LE/BE vectors for the World Composition tile codec,
+// mirroring tests/unit/world/serialization_archive_world_tests.cpp.
+
+namespace libuasset.world.composition
+
+const TILE_PACKAGE_INDEX: u32 = 1
+const POSITION_X: i32 = 12
+const POSITION_Y: i32 = -5
+const POSITION_Z: i32 = 3
+const RESERVED0: i32 = 7
+const RESERVED1_X: i32 = 8
+const RESERVED1_Y: i32 = 9
+const STREAMING_DISTANCE: i32 = 10
+const Z_ORDER: i32 = 11
+const LOD_WORD_ONE: u32 = 21
+const LOD_WORD_TWO: u32 = 22
+const LOD_WORD_THREE: u32 = 23
+const LOD_WORD_FOUR: u32 = 24
+const LOD_WORD_FIVE: u32 = 25
+const LOD_NAME_A_INDEX: u32 = 4
+const LOD_NAME_B_INDEX: u32 = 5
+const LOD_NAME_B_NUMBER: u32 = 1
+const LOD_NAME_COUNT: i32 = 2
+const LOD_ENTRY_COUNT: i32 = 1
+const BOUND_ONE: f32 = 1.0
+const BOUND_TWO: f32 = 2.0
+const BOUND_THREE: f32 = 3.0
+const BOUND_FOUR: f32 = 4.0
+const BOUND_FIVE: f32 = 5.0
+const BOUND_SIX: f32 = 6.0
+const FLAT_X: i32 = 1
+const FLAT_Y: i32 = 2
+const FULL_TILE_BYTES: u64 = 137
+const FLAT_TILE_BYTES: u64 = 81
+const TAIL_BYTE_A: u8 = 0xAA
+const TAIL_BYTE_B: u8 = 0xBB
+const BAD_FLAG_BIT: u32 = 0x4
+const NEGATIVE_NAME_INDEX: u32 = 0x8000_0000
+const TIGHT_STRING_LIMIT: u64 = 2
+const TIGHT_ENTRY_LIMIT: u64 = 0
+const OVER_TILE_COUNT: i32 = 1_048_577
+const INVALID_BOOL_VALUE: u32 = 2
+const TRUNCATED_LOD_LIST_COUNT: i32 = -1
+const ZERO_BYTE: u8 = 0
+const NO_FLAGS: u32 = 0
+const LAYER_RESERVED_FIELD_COUNT: u64 = 4
+const NO_WORDS: i32 = 0
+
+priv fn full_sample_tile() -> WorldCompositionTile {
+    let tile = WorldCompositionTile {}
+    tile.package_name = libuasset.format.binary.NameRef {
+        index: TILE_PACKAGE_INDEX, number: 0,
+    }
+    let information = WorldTileInfo {}
+    information.position_x = POSITION_X
+    information.position_y = POSITION_Y
+    information.position_z = POSITION_Z
+    information.bounds = [BOUND_ONE, BOUND_TWO, BOUND_THREE,
+        BOUND_FOUR, BOUND_FIVE, BOUND_SIX]
+    information.layer_name = "Layer"
+    information.layer_reserved0 = RESERVED0
+    information.layer_reserved1_x = RESERVED1_X
+    information.layer_reserved1_y = RESERVED1_Y
+    information.layer_streaming_distance = STREAMING_DISTANCE
+    information.layer_distance_streaming_enabled = true
+    information.hide_in_tile_view = true
+    information.parent_name = "Parent"
+    information.lod_count = LOD_ENTRY_COUNT
+    information.lod_words.push(LOD_WORD_ONE)
+    information.lod_words.push(LOD_WORD_TWO)
+    information.lod_words.push(LOD_WORD_THREE)
+    information.lod_words.push(LOD_WORD_FOUR)
+    information.lod_words.push(LOD_WORD_FIVE)
+    information.z_order = Z_ORDER
+    information.lod_names.push(libuasset.format.binary.NameRef {
+        index: LOD_NAME_A_INDEX, number: 0,
+    })
+    information.lod_names.push(libuasset.format.binary.NameRef {
+        index: LOD_NAME_B_INDEX, number: LOD_NAME_B_NUMBER,
+    })
+    tile.tile_info = information
+    tile
+}
+
+priv fn flat_sample_tile() -> WorldCompositionTile {
+    let tile = WorldCompositionTile {}
+    tile.package_name = libuasset.format.binary.NameRef {
+        index: TILE_PACKAGE_INDEX, number: 0,
+    }
+    let information = WorldTileInfo {}
+    information.position_x = FLAT_X
+    information.position_y = FLAT_Y
+    information.layer_name = "Flat"
+    tile.tile_info = information
+    tile
+}
+
+priv fn new_writer(swapped: bool) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(swapped)
+}
+
+priv fn write_zero_bounds(mut writer: libuasset.format.binary.Writer) {
+    for _bound_index in 0..BOUNDS_COUNT {
+        writer.write_u32(0)
+    }
+}
+
+priv fn write_zero_layer_fields(mut writer: libuasset.format.binary.Writer) {
+    for _field_index in 0..LAYER_RESERVED_FIELD_COUNT {
+        writer.write_i32(0)
+    }
+    writer.write_u32(BOOL32_FALSE)
+}
+
+/// Handcrafted full 3D hide/parent tile bytes for the current flags=3 layout.
+priv fn build_full_tile_bytes(swapped: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = new_writer(swapped)
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: TILE_PACKAGE_INDEX, number: 0,
+    })
+    writer.write_i32(POSITION_X)
+    writer.write_i32(POSITION_Y)
+    writer.write_i32(POSITION_Z)
+    writer.write_u32(std.f32.to_bits(BOUND_ONE))
+    writer.write_u32(std.f32.to_bits(BOUND_TWO))
+    writer.write_u32(std.f32.to_bits(BOUND_THREE))
+    writer.write_u32(std.f32.to_bits(BOUND_FOUR))
+    writer.write_u32(std.f32.to_bits(BOUND_FIVE))
+    writer.write_u32(std.f32.to_bits(BOUND_SIX))
+    writer.write_fstring("Layer")?
+    writer.write_i32(RESERVED0)
+    writer.write_i32(RESERVED1_X)
+    writer.write_i32(RESERVED1_Y)
+    writer.write_i32(STREAMING_DISTANCE)
+    writer.write_u32(BOOL32_TRUE)
+    writer.write_u32(BOOL32_TRUE)
+    writer.write_fstring("Parent")?
+    writer.write_i32(LOD_ENTRY_COUNT)
+    writer.write_u32(LOD_WORD_ONE)
+    writer.write_u32(LOD_WORD_TWO)
+    writer.write_u32(LOD_WORD_THREE)
+    writer.write_u32(LOD_WORD_FOUR)
+    writer.write_u32(LOD_WORD_FIVE)
+    writer.write_i32(Z_ORDER)
+    writer.write_i32(LOD_NAME_COUNT)
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: LOD_NAME_A_INDEX, number: 0,
+    })
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: LOD_NAME_B_INDEX, number: LOD_NAME_B_NUMBER,
+    })
+    writer.take_bytes().into_vec()
+}
+
+/// Handcrafted flat tile bytes under explicit flags.
+priv fn build_flat_tile_bytes(swapped: bool, flags: u32) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = new_writer(swapped)
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: TILE_PACKAGE_INDEX, number: 0,
+    })
+    writer.write_i32(FLAT_X)
+    writer.write_i32(FLAT_Y)
+    if has_3d_position(flags) {
+        writer.write_i32(0)
+    }
+    write_zero_bounds(mut writer)
+    writer.write_fstring("Flat")?
+    write_zero_layer_fields(mut writer)
+    if has_hide_and_parent(flags) {
+        writer.write_u32(BOOL32_FALSE)
+        writer.write_fstring("")?
+    }
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.take_bytes().into_vec()
+}
+
+priv fn expect_tile_error(result: Result<TileDecodeResult, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_tiles_error(result: Result<TilesDecodeResult, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn expect_encode_error(result: Result<Vec<u8>, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+priv fn tile_error_message(result: Result<TileDecodeResult, libuasset.core.error.Error>) -> str {
+    match result {
+        .Ok(_) => ""
+        .Err(error) => error.message.clone()
+    }
+}
+
+priv fn tiles_error_message(result: Result<TilesDecodeResult, libuasset.core.error.Error>) -> str {
+    match result {
+        .Ok(_) => ""
+        .Err(error) => error.message.clone()
+    }
+}
+
+priv fn encode_error_message(result: Result<Vec<u8>, libuasset.core.error.Error>) -> str {
+    match result {
+        .Ok(_) => ""
+        .Err(error) => error.message.clone()
+    }
+}
+
+test "world composition tile 3D hide/parent roundtrips LE and BE" {
+    for swapped in [false, true] {
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let input = full_sample_tile()
+        let encoded = encode_tile(input, swapped, TILE_FLAG_KNOWN, limits)?
+        assert encoded.len() == FULL_TILE_BYTES
+        let expected = build_full_tile_bytes(swapped)?
+        assert encoded == expected
+
+        let decoded = decode_tile(swapped, encoded.view_of(), TILE_FLAG_KNOWN, limits)?
+        assert decoded.consumed == encoded.len()
+        assert decoded.tile.package_name.index == TILE_PACKAGE_INDEX
+        assert decoded.tile.package_name.number == 0
+        let information = decoded.tile.tile_info
+        assert information.position_x == POSITION_X
+        assert information.position_y == POSITION_Y
+        assert information.position_z == POSITION_Z
+        assert information.has_3d_position
+        assert information.bounds[0] == BOUND_ONE
+        assert information.bounds[5] == BOUND_SIX
+        assert information.layer_name == "Layer"
+        assert information.parent_name == "Parent"
+        assert information.layer_reserved0 == RESERVED0
+        assert information.layer_reserved1_x == RESERVED1_X
+        assert information.layer_reserved1_y == RESERVED1_Y
+        assert information.layer_streaming_distance == STREAMING_DISTANCE
+        assert information.layer_distance_streaming_enabled
+        assert information.hide_in_tile_view
+        assert information.lod_count == LOD_ENTRY_COUNT
+        assert information.lod_words.len() == LOD_FIELDS_PER_ENTRY
+        assert information.lod_words[4] == LOD_WORD_FIVE
+        assert information.lod_names.len() == 2
+        assert information.lod_names[1].index == LOD_NAME_B_INDEX
+        assert information.lod_names[1].number == LOD_NAME_B_NUMBER
+        assert information.z_order == Z_ORDER
+
+        let reencoded = encode_tile(decoded.tile, swapped, TILE_FLAG_KNOWN, limits)?
+        assert reencoded == encoded
+
+        let with_tail = encoded.clone()
+        with_tail.push(TAIL_BYTE_A)
+        with_tail.push(TAIL_BYTE_B)
+        let tailed = decode_tile(swapped, with_tail.view_of(), TILE_FLAG_KNOWN, limits)?
+        assert tailed.consumed + 2 == with_tail.len()
+    }
+}
+
+test "world composition flat 2D tile without hide/parent roundtrips LE and BE" {
+    for swapped in [false, true] {
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let input = flat_sample_tile()
+        let encoded = encode_tile(input, swapped, 0, limits)?
+        assert encoded.len() == FLAT_TILE_BYTES
+        let expected = build_flat_tile_bytes(swapped, NO_FLAGS)?
+        assert encoded == expected
+
+        let decoded = decode_tile(swapped, encoded.view_of(), 0, limits)?
+        assert decoded.consumed == encoded.len()
+        let information = decoded.tile.tile_info
+        assert information.position_x == FLAT_X
+        assert information.position_y == FLAT_Y
+        assert information.position_z == 0
+        assert !information.has_3d_position
+        assert !information.hide_in_tile_view
+        assert information.parent_name.is_empty()
+        assert information.layer_name == "Flat"
+        assert information.lod_count == 0
+        assert information.lod_words.len() == 0
+        assert information.lod_names.len() == 0
+
+        let reencoded = encode_tile(decoded.tile, swapped, 0, limits)?
+        assert reencoded == encoded
+    }
+}
+
+test "world composition tiles array encodes and decodes multiple records" {
+    for swapped in [false, true] {
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let full_expected = build_full_tile_bytes(swapped)?
+        let flat_expected = build_flat_tile_bytes(swapped, TILE_FLAG_KNOWN)?
+        let expected_writer = new_writer(swapped)
+        expected_writer.write_i32(2)
+        expected_writer.write_bytes(full_expected.view_of())
+        expected_writer.write_bytes(flat_expected.view_of())
+        let expected = expected_writer.take_bytes().into_vec()
+
+        let tiles: Vec<WorldCompositionTile> = []
+        tiles.push(full_sample_tile())
+        tiles.push(flat_sample_tile())
+        let encoded = encode_tiles(tiles.view_of(), swapped, TILE_FLAG_KNOWN, limits)?
+        assert encoded == expected
+
+        let decoded = decode_tiles(swapped, encoded.view_of(), TILE_FLAG_KNOWN, limits)?
+        assert decoded.consumed == encoded.len()
+        assert decoded.tiles.len() == 2
+        assert decoded.tiles[0].tile_info.layer_name == "Layer"
+        assert decoded.tiles[0].tile_info.has_3d_position
+        assert decoded.tiles[1].tile_info.layer_name == "Flat"
+        assert decoded.tiles[1].tile_info.position_z == 0
+
+        let empty_tiles: Vec<WorldCompositionTile> = []
+        let empty_encoded = encode_tiles(empty_tiles.view_of(), swapped, 0, limits)?
+        assert empty_encoded.len() == INT32_BYTES
+        let empty_decoded = decode_tiles(swapped, empty_encoded.view_of(), 0, limits)?
+        assert empty_decoded.consumed == INT32_BYTES
+        assert empty_decoded.tiles.len() == 0
+    }
+}
+
+test "world composition decode rejects every truncation and malformed count" {
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    let full_bytes = build_full_tile_bytes(false)?
+    for trim in 0..full_bytes.len() {
+        let sliced = full_bytes.view_of()[0..trim]
+        assert expect_tile_error(decode_tile(false, sliced, TILE_FLAG_KNOWN, limits),
+            .MalformedStructure)
+    }
+
+    for swapped in [false, true] {
+        let position_writer = new_writer(swapped)
+        position_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        let position_bytes = position_writer.take_bytes().into_vec()
+        assert tile_error_message(decode_tile(swapped, position_bytes.view_of(), 0, limits)) ==
+            "World tile position is truncated"
+
+        let bounds_writer = new_writer(swapped)
+        bounds_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        bounds_writer.write_i32(FLAT_X)
+        bounds_writer.write_i32(FLAT_Y)
+        let bounds_bytes = bounds_writer.take_bytes().into_vec()
+        assert tile_error_message(decode_tile(swapped, bounds_bytes.view_of(), 0, limits)) ==
+            "World tile bounds are truncated"
+
+        let lod_count_writer = new_writer(swapped)
+        lod_count_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        lod_count_writer.write_i32(FLAT_X)
+        lod_count_writer.write_i32(FLAT_Y)
+        write_zero_bounds(mut lod_count_writer)
+        lod_count_writer.write_fstring("Flat")?
+        write_zero_layer_fields(mut lod_count_writer)
+        lod_count_writer.write_i32(TRUNCATED_LOD_LIST_COUNT)
+        let lod_count_bytes = lod_count_writer.take_bytes().into_vec()
+        assert tile_error_message(decode_tile(swapped, lod_count_bytes.view_of(), 0, limits)) ==
+            "World tile LOD count is invalid"
+
+        let lod_name_writer = new_writer(swapped)
+        lod_name_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        lod_name_writer.write_i32(FLAT_X)
+        lod_name_writer.write_i32(FLAT_Y)
+        write_zero_bounds(mut lod_name_writer)
+        lod_name_writer.write_fstring("Flat")?
+        write_zero_layer_fields(mut lod_name_writer)
+        lod_name_writer.write_i32(0)
+        lod_name_writer.write_i32(0)
+        lod_name_writer.write_i32(TRUNCATED_LOD_LIST_COUNT)
+        let lod_name_bytes = lod_name_writer.take_bytes().into_vec()
+        assert tile_error_message(decode_tile(swapped, lod_name_bytes.view_of(), 0, limits)) ==
+            "World composition LOD package count is invalid"
+
+        let bad_layer_bool_writer = new_writer(swapped)
+        bad_layer_bool_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        bad_layer_bool_writer.write_i32(FLAT_X)
+        bad_layer_bool_writer.write_i32(FLAT_Y)
+        write_zero_bounds(mut bad_layer_bool_writer)
+        bad_layer_bool_writer.write_fstring("Flat")?
+        for _field_index in 0..LAYER_RESERVED_FIELD_COUNT {
+            bad_layer_bool_writer.write_i32(0)
+        }
+        bad_layer_bool_writer.write_u32(INVALID_BOOL_VALUE)
+        let bad_layer_bool_bytes = bad_layer_bool_writer.take_bytes().into_vec()
+        assert expect_tile_error(decode_tile(swapped, bad_layer_bool_bytes.view_of(),
+            NO_FLAGS, limits), .MalformedStructure)
+        assert tile_error_message(decode_tile(swapped, bad_layer_bool_bytes.view_of(),
+            NO_FLAGS, limits)) == "World tile layer fields are truncated"
+
+        let bad_hide_bool_writer = new_writer(swapped)
+        bad_hide_bool_writer.write_fname(libuasset.format.binary.NameRef {
+            index: TILE_PACKAGE_INDEX, number: 0,
+        })
+        bad_hide_bool_writer.write_i32(FLAT_X)
+        bad_hide_bool_writer.write_i32(FLAT_Y)
+        bad_hide_bool_writer.write_i32(0)
+        write_zero_bounds(mut bad_hide_bool_writer)
+        bad_hide_bool_writer.write_fstring("Flat")?
+        write_zero_layer_fields(mut bad_hide_bool_writer)
+        bad_hide_bool_writer.write_u32(INVALID_BOOL_VALUE)
+        let bad_hide_bool_bytes = bad_hide_bool_writer.take_bytes().into_vec()
+        let hide_result = decode_tile(swapped, bad_hide_bool_bytes.view_of(), TILE_FLAG_KNOWN,
+            limits)
+        assert expect_tile_error(hide_result, .MalformedStructure)
+        assert tile_error_message(decode_tile(swapped, bad_hide_bool_bytes.view_of(),
+            TILE_FLAG_KNOWN, limits)) == "World tile hide flag is truncated"
+
+        let unknown_flags = decode_tile(swapped, full_bytes.view_of(), BAD_FLAG_BIT, limits)
+        assert expect_tile_error(unknown_flags, .InvalidArgument)
+
+        let unknown_tiles_flags = decode_tiles(swapped, full_bytes.view_of(), BAD_FLAG_BIT,
+            limits)
+        assert expect_tiles_error(unknown_tiles_flags, .InvalidArgument)
+
+        let over_count_writer = new_writer(swapped)
+        over_count_writer.write_i32(OVER_TILE_COUNT)
+        let over_count_bytes = over_count_writer.take_bytes().into_vec()
+        let over_count_result = decode_tiles(swapped, over_count_bytes.view_of(), 0, limits)
+        assert expect_tiles_error(over_count_result, .MalformedStructure)
+        assert tiles_error_message(decode_tiles(swapped, over_count_bytes.view_of(), 0,
+            limits)) == "World composition tile count is invalid"
+
+        let short_array_writer = new_writer(swapped)
+        short_array_writer.write_i32(1)
+        short_array_writer.write_u8(0)
+        let short_array_bytes = short_array_writer.take_bytes().into_vec()
+        let short_array_result = decode_tiles(swapped, short_array_bytes.view_of(), 0, limits)
+        assert expect_tiles_error(short_array_result, .MalformedStructure)
+        assert tiles_error_message(decode_tiles(swapped, short_array_bytes.view_of(), 0,
+            limits)) == "World composition tile array is truncated"
+    }
+
+    assert expect_tile_error(decode_tile(false, [], NO_FLAGS, limits),
+        .MalformedStructure)
+}
+
+test "world composition encode validates gates limits and fields" {
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    let full = full_sample_tile()
+
+    let unknown_flags = encode_tile(full, false, BAD_FLAG_BIT, limits)
+    assert expect_encode_error(unknown_flags, .UnsupportedOperation)
+    let one_tile: Vec<WorldCompositionTile> = []
+    one_tile.push(full_sample_tile())
+    assert expect_encode_error(encode_tiles(one_tile.view_of(), false, BAD_FLAG_BIT, limits),
+        .UnsupportedOperation)
+
+    let mismatch = full_sample_tile()
+    mismatch.tile_info.lod_count = 2
+    assert expect_encode_error(encode_tile(mismatch, false, TILE_FLAG_KNOWN, limits),
+        .InvalidArgument)
+
+    let empty_words = full_sample_tile()
+    empty_words.tile_info.lod_count = NO_WORDS
+    assert expect_encode_error(encode_tile(empty_words, false, TILE_FLAG_KNOWN, limits),
+        .InvalidArgument)
+
+    let negative_name = flat_sample_tile()
+    negative_name.tile_info.lod_names.push(libuasset.format.binary.NameRef {
+        index: NEGATIVE_NAME_INDEX, number: 0,
+    })
+    assert expect_encode_error(encode_tile(negative_name, false, 0, limits),
+        .InvalidArgument)
+
+    let nonzero_z = flat_sample_tile()
+    nonzero_z.tile_info.position_z = 1
+    assert expect_encode_error(encode_tile(nonzero_z, false, 0, limits), .InvalidArgument)
+
+    let hidden_2d = flat_sample_tile()
+    hidden_2d.tile_info.hide_in_tile_view = true
+    assert expect_encode_error(encode_tile(hidden_2d, false, 0, limits), .InvalidArgument)
+
+    let parent_2d = flat_sample_tile()
+    parent_2d.tile_info.parent_name = "Parent"
+    assert expect_encode_error(encode_tile(parent_2d, false, 0, limits), .InvalidArgument)
+
+    let tight_strings = libuasset.core.parse_limits.ParseLimits.new()
+    tight_strings.max_string_characters = TIGHT_STRING_LIMIT
+    let string_result = encode_tile(flat_sample_tile(), false, 0, tight_strings)
+    assert expect_encode_error(string_result, .MalformedProperty)
+    assert encode_error_message(encode_tile(flat_sample_tile(), false, 0, tight_strings)) ==
+        "Layer.Name exceeds string limits"
+
+    let tight_entries = libuasset.core.parse_limits.ParseLimits.new()
+    tight_entries.max_container_elements = TIGHT_ENTRY_LIMIT
+    tight_entries.max_section_entries = TIGHT_ENTRY_LIMIT
+    assert expect_encode_error(encode_tile(full_sample_tile(), false, TILE_FLAG_KNOWN,
+        tight_entries), .InvalidArgument)
+    let tight_tiles: Vec<WorldCompositionTile> = []
+    tight_tiles.push(flat_sample_tile())
+    assert expect_encode_error(encode_tiles(tight_tiles.view_of(), false, NO_FLAGS,
+        tight_entries), .InvalidArgument)
+}

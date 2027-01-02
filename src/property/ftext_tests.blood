@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.ftext
+
+const ZERO_FSTRING: [u8; 4] = b"\x00\x00\x00\x00"
+const TEXT_A_FSTRING: [u8; 6] = b"\x02\x00\x00\x00A\x00"
+const BASE_PREFIX: [u8; 5] = b"\x00\x00\x00\x00\x00"
+const NONE_PREFIX: [u8; 5] = b"\x00\x00\x00\x00\xFF"
+const BASE_NO_NOTES_BYTES: [u8; 19] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00"
+const BASE_NOTES_BYTES: [u8; 25] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00\x02\x00\x00\x00D\x00"
+const BASE_NOTES_EMPTY_BYTES: [u8; 23] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const NONE_MARKER_0_BYTES: [u8; 9] = b"\x00\x00\x00\x00\xFF\x00\x00\x00\x00"
+const NONE_MARKER_1_BYTES: [u8; 15] =
+    b"\x00\x00\x00\x00\xFF\x01\x00\x00\x00\x02\x00\x00\x00A\x00"
+const NONE_NO_MARKER_BYTES: [u8; 5] = b"\x00\x00\x00\x00\xFF"
+const NONE_MARKER_2_BYTES: [u8; 9] = b"\x00\x00\x00\x00\xFF\x02\x00\x00\x00"
+const UNKNOWN_FLAG_BYTES: [u8; 9] = b"\x20\x00\x00\x00\xFF\x00\x00\x00\x00"
+const INVARIANT_FLAG_BYTES: [u8; 9] = b"\x02\x00\x00\x00\xFF\x00\x00\x00\x00"
+const INVARIANT_BASE_BYTES: [u8; 17] =
+    b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+const BAD_HISTORY_BYTES: [u8; 5] = b"\x00\x00\x00\x00\x0D"
+const TRAILING_BASE_BYTES: [u8; 23] =
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00A\x00\x00\x00\x00\x00\x01\x02\x03\x04"
+const OPAQUE_HISTORY_BYTES: [u8; 7] = b"\x00\x00\x00\x00\x0B\xAA\xBB"
+const TRUNCATED_PREFIX_BYTES: [u8; 3] = b"\x00\x00\x00"
+const STRING_TABLE_HISTORY: i8 = 11
+const OPAQUE_PAYLOAD_LENGTH: u64 = 2
+
+priv fn encoded_matches(value: FTextWire, gates: FTextGates, expected: [u8]) -> bool {
+    let outcome: Result<Vec<u8>, libuasset.core.error.Error> = try {
+        Result.Ok(encode_text_wire(value, gates)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    match outcome {
+        .Ok(bytes) => bytes.view_of() == expected
+        .Err(error) => false
+    }
+}
+
+priv fn code_of(bytes: [u8], gates: FTextGates) -> libuasset.core.error.ErrorCode {
+    let outcome: Result<FTextWire, libuasset.core.error.Error> = try {
+        Result.Ok(decode_text_wire(bytes, gates)?)
+    } catch {
+        error => Result.Err(error)
+    }
+    match outcome {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "Base history round trips with and without dev notes" {
+    let plain = decode_text_wire(BASE_NO_NOTES_BYTES, FTextGates {})?
+    assert plain.history == HISTORY_BASE
+    assert plain.base.key.text == "A"
+    assert !plain.base.has_dev_notes
+    assert encoded_matches(plain, FTextGates {}, BASE_NO_NOTES_BYTES)
+
+    let notes_gate = FTextGates { serialize_dev_notes: true }
+    let noted = decode_text_wire(BASE_NOTES_BYTES, notes_gate)?
+    assert noted.base.has_dev_notes
+    assert noted.base.dev_notes.text == "D"
+    assert encoded_matches(noted, notes_gate, BASE_NOTES_BYTES)
+    assert encoded_matches(plain, notes_gate, BASE_NOTES_EMPTY_BYTES)
+    let with_notes = decode_text_wire(BASE_NOTES_EMPTY_BYTES, notes_gate)?
+    assert with_notes.base.dev_notes.encoding == .Zero
+    assert encoded_matches(with_notes, notes_gate, BASE_NOTES_EMPTY_BYTES)
+}
+
+test "None history respects the invariant marker gate" {
+    let marker_gate = FTextGates { culture_invariant_marker_serialized: true }
+    let absent = decode_text_wire(NONE_MARKER_0_BYTES, marker_gate)?
+    assert !absent.none.has_invariant_marker
+    assert encoded_matches(absent, marker_gate, NONE_MARKER_0_BYTES)
+
+    let present = decode_text_wire(NONE_MARKER_1_BYTES, marker_gate)?
+    assert present.none.has_invariant_marker
+    assert present.none.invariant_string.text == "A"
+    assert encoded_matches(present, marker_gate, NONE_MARKER_1_BYTES)
+
+    let legacy = decode_text_wire(NONE_NO_MARKER_BYTES, FTextGates {})?
+    assert !legacy.none.has_invariant_marker
+    assert encoded_matches(legacy, FTextGates {}, NONE_NO_MARKER_BYTES)
+}
+
+test "FText rejects unknown flags, histories, markers and trailing bytes" {
+    let marker_gate = FTextGates { culture_invariant_marker_serialized: true }
+    assert code_of(UNKNOWN_FLAG_BYTES, marker_gate) == .UnsupportedOperation
+    assert code_of(INVARIANT_FLAG_BYTES, marker_gate) == .UnsupportedOperation
+    assert code_of(INVARIANT_BASE_BYTES, marker_gate) == .UnsupportedOperation
+    assert code_of(INVARIANT_BASE_BYTES,
+        FTextGates { allow_invariant: true, culture_invariant_marker_serialized: true })
+        == .MalformedProperty
+    assert code_of(BAD_HISTORY_BYTES, marker_gate) == .MalformedProperty
+    assert code_of(NONE_MARKER_2_BYTES, marker_gate) == .MalformedProperty
+    assert code_of(TRAILING_BASE_BYTES, FTextGates {}) == .MalformedProperty
+    assert code_of(TRUNCATED_PREFIX_BYTES, FTextGates {}) == .MalformedStructure
+    assert code_of(BASE_NO_NOTES_BYTES,
+        FTextGates { has_text_history: false }) == .UnsupportedOperation
+
+    let allowed = decode_text_wire(INVARIANT_FLAG_BYTES,
+        FTextGates { allow_invariant: true, culture_invariant_marker_serialized: true })?
+    assert allowed.flags == TEXT_FLAG_CULTURE_INVARIANT
+}
+
+test "other histories stay opaque and round trip" {
+    let opaque = decode_text_wire(OPAQUE_HISTORY_BYTES, FTextGates {})?
+    assert opaque.history == STRING_TABLE_HISTORY
+    assert opaque.opaque_bytes.len() == OPAQUE_PAYLOAD_LENGTH
+    assert encoded_matches(opaque, FTextGates {}, OPAQUE_HISTORY_BYTES)
+}

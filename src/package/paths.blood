@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package object reference classification and canonical object path derivation,
+// mirroring src/package/package_paths.cpp, src/package/package_tables.cpp and
+// src/core/ascii_case.h.
+
+namespace libuasset.package.paths
+
+const ASCII_CASE_OFFSET: u8 = 32
+const PACKAGE_INDEX_BIAS: i64 = 1
+const MAX_PACKAGE_INDEX: i64 = 2_147_483_647
+const PACKAGE_OBJECT_PATH_MAX_DEPTH: u64 = 1024
+const PATH_PACKAGE_SEPARATOR: str = "."
+const PATH_COMPONENT_SEPARATOR: str = ":"
+const OBJECT_REFERENCE_SECTION: str = "object-reference"
+
+/// Raw package-index classification matching C++ PackageIndexKind.
+@derive(Copy, Eq, Show)
+pub enum ReferenceKind {
+    Null
+    Export
+    Import
+    Invalid
+}
+
+/// Result of classifying one raw package index against table counts.
+@derive(Copy, Eq, Show)
+pub struct ReferenceClassification {
+    pub raw: i32 = 0
+    pub kind: ReferenceKind = .Null
+    pub resolved_index: i32 = -1
+    pub valid: bool = true
+    pub unresolved_external: bool = false
+}
+
+/// Structured decomposition of one package-index object path.
+pub struct ObjectPathDerivation {
+    pub package_segment: str = ""
+    pub components: Vec<str> = []
+    pub object_path: str = ""
+    pub available: bool = true
+}
+
+/// Folds one ASCII byte to lowercase without consulting any locale.
+pub fn ascii_lower_byte(value: u8) -> u8 {
+    if value >= 'A' && value <= 'Z' {
+        value + ASCII_CASE_OFFSET
+    } else {
+        value
+    }
+}
+
+/// Compares two strings using ASCII case-insensitive byte folding.
+pub fn ascii_equals_fold(left: str, right: str) -> bool {
+    if left.len() != right.len() { return false }
+    let left_bytes = std.bytes.of_str(left)
+    let right_bytes = std.bytes.of_str(right)
+    for position in 0..left.len() {
+        if ascii_lower_byte(left_bytes[position]) != ascii_lower_byte(right_bytes[position]) {
+            return false
+        }
+    }
+    true
+}
+
+/// Returns a copy with ASCII letters folded to lowercase, other bytes unchanged.
+pub fn ascii_lower_copy(text: str) -> str {
+    let bytes = std.bytes.of_str(text)
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    for position in 0..bytes.len() {
+        out.push_byte(ascii_lower_byte(bytes[position]))
+    }
+    out.to_str() ?? text.clone()
+}
+
+/// Canonical object path equality (ASCII case-insensitive, matching object_paths_equal).
+pub fn object_paths_equal(left: str, right: str) -> bool {
+    ascii_equals_fold(left, right)
+}
+
+/// Classifies a raw package index: 0 null, >0 export raw-1, <0 import -raw-1.
+pub fn classify_reference(raw_index: i32, export_count: i64, import_count: i64)
+    -> ReferenceClassification {
+    if raw_index == 0 {
+        return ReferenceClassification { raw: raw_index, kind: .Null, resolved_index: -1,
+            valid: true, unresolved_external: false }
+    }
+    if raw_index > 0 {
+        let export_index = raw_index.to_i64() - PACKAGE_INDEX_BIAS
+        if export_index >= 0 && export_index < export_count {
+            return ReferenceClassification { raw: raw_index, kind: .Export,
+                resolved_index: export_index.to_i32(), valid: true, unresolved_external: false }
+        }
+        return ReferenceClassification { raw: raw_index, kind: .Invalid, resolved_index: -1,
+            valid: false, unresolved_external: false }
+    }
+    let import_index = -(raw_index.to_i64()) - PACKAGE_INDEX_BIAS
+    if import_index >= 0 && import_index < import_count {
+        return ReferenceClassification { raw: raw_index, kind: .Import,
+            resolved_index: import_index.to_i32(), valid: true, unresolved_external: true }
+    }
+    ReferenceClassification { raw: raw_index, kind: .Invalid, resolved_index: -1,
+        valid: false, unresolved_external: false }
+}
+
+/// Builds a malformed object-reference error.
+priv fn path_error(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.MalformedStructure, message), OBJECT_REFERENCE_SECTION)
+}
+
+/// Validates one raw package index, returning a classification or malformed error.
+pub fn validate_reference(raw_index: i32, export_count: i64, import_count: i64, field: str)
+    -> Result<ReferenceClassification, libuasset.core.error.Error> {
+    let classification = classify_reference(raw_index, export_count, import_count)
+    if !classification.valid {
+        return .Err(path_error("$field package index $raw_index is out of range for $export_count exports and $import_count imports"))
+    }
+    .Ok(classification)
+}
+
+/// Clamps a table length to the signed package-index count range.
+priv fn bounded_index_count(count: u64) -> i64 {
+    if count > MAX_PACKAGE_INDEX.to_u64() { MAX_PACKAGE_INDEX } else { count.to_i64() }
+}
+
+/// Derives package segment, root-to-leaf components and canonical object path.
+/// Null returns an empty derivation; malformed, cyclic or too-deep chains error.
+pub fn derive_object_path(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    package_segment: str,
+    package_index: i32
+) -> Result<ObjectPathDerivation, libuasset.core.error.Error> {
+    try {
+        let export_count = bounded_index_count(exports.len())
+        let import_count = bounded_index_count(imports.len())
+        let classification = classify_reference(package_index, export_count, import_count)
+        if !classification.valid {
+            fail path_error("Package index $package_index is out of range")
+        }
+        if classification.kind == .Null {
+            return .Ok(ObjectPathDerivation {})
+        }
+
+        let derived_names: Vec<str> = [] // leaf to root
+        let derived_package_segment = ""
+        let package_segment_from_import = false
+        let placeholder_root_import = false
+        let visited: Vec<str> = []
+        let current = package_index
+        while current != 0 {
+            if visited.len() >= PACKAGE_OBJECT_PATH_MAX_DEPTH {
+                fail path_error("Outer chain exceeds supported depth")
+            }
+            let node = if current > 0 {
+                "e:${(current - 1).to_u64()}"
+            } else {
+                "i:${(-(current.to_i64()) - PACKAGE_INDEX_BIAS).to_u64()}"
+            }
+            if visited.contains(node) {
+                fail path_error("Invalid or cyclic outer chain")
+            }
+            visited.push(node.clone())
+
+            if current > 0 {
+                let export_idx = (current - 1).to_u64()
+                if export_idx >= exports.len() {
+                    fail path_error("Invalid or cyclic export outer chain")
+                }
+                let entry = exports.entries()[export_idx]
+                derived_names.push(names.resolve_name(entry.object_name)?)
+                current = entry.outer_index
+            } else {
+                let import_idx = (-(current.to_i64()) - PACKAGE_INDEX_BIAS).to_u64()
+                if import_idx >= imports.len() {
+                    fail path_error("Invalid or cyclic import outer chain")
+                }
+                let entry = imports.entries()[import_idx]
+                let name = names.resolve_name(entry.object_name)?
+                let has_package_field = !names.is_none(entry.package_name)
+                let package_text = ""
+                if has_package_field {
+                    package_text = names.resolve_name(entry.package_name)?
+                }
+                let root_package_import = entry.outer_index == 0
+                let placeholder_none =
+                    names.is_none(entry.object_name) && entry.object_name.number == 0
+                if root_package_import && placeholder_none {
+                    placeholder_root_import = true
+                    current = 0
+                } else if has_package_field {
+                    if !package_segment_from_import && !package_text.is_empty() {
+                        derived_package_segment = package_text.clone()
+                        package_segment_from_import = true
+                    }
+                    // PackageName supplies the package segment; ObjectName remains
+                    // an object-path component while the outer chain continues.
+                    derived_names.push(name)
+                    current = entry.outer_index
+                } else if root_package_import {
+                    if !package_segment_from_import && !name.is_empty() {
+                        derived_package_segment = name.clone()
+                        package_segment_from_import = true
+                    }
+                    current = 0
+                } else {
+                    derived_names.push(name)
+                    current = entry.outer_index
+                }
+            }
+        }
+
+        if !package_segment_from_import && !placeholder_root_import {
+            derived_package_segment = package_segment.clone()
+        }
+
+        let components: Vec<str> = []
+        if !derived_names.is_empty() {
+            let last = derived_names.len() - 1
+            for offset in 0..derived_names.len() {
+                components.push(derived_names[last - offset].clone())
+            }
+        }
+
+        let result = ""
+        if !derived_package_segment.is_empty() {
+            result.push(derived_package_segment)
+            if !components.is_empty() { result.push(PATH_PACKAGE_SEPARATOR) }
+        }
+        for position in 0..components.len() {
+            if position > 0 { result.push(PATH_COMPONENT_SEPARATOR) }
+            result.push(components[position])
+        }
+        .Ok(ObjectPathDerivation {
+            package_segment: derived_package_segment,
+            components,
+            object_path: result,
+            available: true,
+        })
+    } catch {
+        e => .Err(e)
+    }
+}
+
+/// Resolves a package index directly to its canonical object path.
+pub fn resolve_object_path(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    package_segment: str,
+    package_index: i32
+) -> Result<str, libuasset.core.error.Error> {
+    let derivation = derive_object_path(names, imports, exports, package_segment, package_index)?
+    if !derivation.available {
+        return .Err(libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Object path requires an unloaded package table"))
+    }
+    .Ok(derivation.object_path)
+}
+
+/// Resolves one zero-based local export index to its canonical object path.
+pub fn resolve_export_object_path(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    package_segment: str,
+    export_index: u64
+) -> Result<str, libuasset.core.error.Error> {
+    if export_index >= exports.len() || export_index.to_i64() >= MAX_PACKAGE_INDEX {
+        return .Err(libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.InvalidArgument, "Export index is out of range"),
+            OBJECT_REFERENCE_SECTION))
+    }
+    let package_index = (export_index + PACKAGE_INDEX_BIAS.to_u64()).to_i32()
+    resolve_object_path(names, imports, exports, package_segment, package_index)
+}
+
+/// Resolves one zero-based local export to its canonical object path.
+pub fn resolve_export_path(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    package_segment: str,
+    export_index: u64
+) -> Result<str, libuasset.core.error.Error> {
+    resolve_export_object_path(names, imports, exports, package_segment, export_index)
+}
+
+/// Finds the first local export whose canonical path equals the query under ASCII folding.
+/// Returns the zero-based export index when found.
+pub fn find_export_by_path(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    package_segment: str,
+    path: str
+) -> Result<Option<u64>, libuasset.core.error.Error> {
+    for export_index in 0..exports.len() {
+        let candidate = resolve_export_object_path(
+            names, imports, exports, package_segment, export_index)?
+        if object_paths_equal(candidate, path) {
+            return .Ok(.Some(export_index))
+        }
+    }
+    .Ok(.None)
+}
+
+/// Lookup result preserving the first match and total match count.
+@derive(Copy, Eq, Show)
+pub struct NameMatch {
+    pub is_export: bool = false
+    pub index: u64 = 0
+    pub match_count: u64 = 0
+}
+
+/// Finds the first import or export whose resolved object name equals name exactly.
+/// Imports are searched first, then exports; result preserves the first match and total count.
+pub fn find_object_name_matches(
+    names: libuasset.package.tables.NameTable,
+    imports: libuasset.package.tables.ImportTable,
+    exports: libuasset.package.tables.ExportTable,
+    name: str
+) -> Result<NameMatch, libuasset.core.error.Error> {
+    let match_result = NameMatch {}
+    for import_index in 0..imports.len() {
+        let candidate = names.resolve_name(imports.entries()[import_index].object_name)?
+        if candidate == name {
+            if match_result.match_count == 0 {
+                match_result.is_export = false
+                match_result.index = import_index
+            }
+            match_result.match_count += 1
+        }
+    }
+    for export_index in 0..exports.len() {
+        let candidate = names.resolve_name(exports.entries()[export_index].object_name)?
+        if candidate == name {
+            if match_result.match_count == 0 {
+                match_result.is_export = true
+                match_result.index = export_index
+            }
+            match_result.match_count += 1
+        }
+    }
+    .Ok(match_result)
+}

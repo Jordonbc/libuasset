@@ -1,0 +1,1011 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent audio conformance codecs mirroring
+// src/assets/audio_umg_input_conformance.{h,audio.cpp,engine.cpp,sound_wave.cpp},
+// src/assets/asset_wire_codecs.cpp, src/package/bulk_data.cpp and the C API in
+// src/api/advanced/assets/c_api_audio_umg_conformance.cpp /
+// src/api/advanced/assets/c_api_audio_assets.cpp
+// (Specifications/21-Asset-Types/Media-Meshes-Audio-And-Interaction.md §4 and
+// §6.3, and 15-Bulk-Data-And-Payloads.md).
+
+namespace libuasset.assets.audio_conformance
+
+const SECTION: str = "audio-umg-conformance"
+const AUDIO_SECTION: str = "audio-assets"
+
+const AUDIO_FLAG_COOKED: u32 = 0x01
+const AUDIO_FLAG_OWNER_LOADING: u32 = 0x02
+const AUDIO_FLAG_LOADING_SHIFT: u32 = 2
+const AUDIO_FLAG_LOADING_MASK: u32 = 0x07
+const AUDIO_FLAG_KNOWN_MASK: u32 = AUDIO_FLAG_COOKED | AUDIO_FLAG_OWNER_LOADING |
+    (AUDIO_FLAG_LOADING_MASK << AUDIO_FLAG_LOADING_SHIFT)
+
+const CHUNK_FLAG_COOKED: u32 = 0x01
+const CHUNK_FLAG_HAS_SEEK_OFFSET: u32 = 0x02
+const CHUNK_FLAG_INLINED: u32 = 0x04
+const CHUNK_FLAG_KNOWN_MASK: u32 = CHUNK_FLAG_COOKED | CHUNK_FLAG_HAS_SEEK_OFFSET | CHUNK_FLAG_INLINED
+
+const BULK_FLAG_PAYLOAD_AT_END_OF_FILE: u32 = 0x00000001
+const BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB: u32 = 0x00000002
+const BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION: u32 = 0x00000004
+const BULK_FLAG_SINGLE_USE: u32 = 0x00000008
+const BULK_FLAG_UNUSED: u32 = 0x00000020
+const BULK_FLAG_FORCE_INLINE_PAYLOAD: u32 = 0x00000040
+const BULK_FLAG_FORCE_STREAM_PAYLOAD: u32 = 0x00000080
+const BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE: u32 = 0x00000100
+const BULK_FLAG_SERIALIZE_COMPRESSED_BIT_WINDOW: u32 = 0x00000200
+const BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD: u32 = 0x00000400
+const BULK_FLAG_OPTIONAL_PAYLOAD: u32 = 0x00000800
+const BULK_FLAG_MEMORY_MAPPED_PAYLOAD: u32 = 0x00001000
+const BULK_FLAG_SIZE64_BIT: u32 = 0x00002000
+const BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD: u32 = 0x00004000
+const BULK_FLAG_BAD_DATA_VERSION: u32 = 0x00008000
+const BULK_FLAG_NO_OFFSET_FIX_UP: u32 = 0x00010000
+const BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD: u32 = 0x00020000
+const BULK_FLAG_LAZY_LOADABLE: u32 = 0x00040000
+const BULK_FLAG_KNOWN_MASK: u32 = BULK_FLAG_PAYLOAD_AT_END_OF_FILE |
+    BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB | BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION |
+    BULK_FLAG_SINGLE_USE | BULK_FLAG_UNUSED | BULK_FLAG_FORCE_INLINE_PAYLOAD |
+    BULK_FLAG_FORCE_STREAM_PAYLOAD | BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE |
+    BULK_FLAG_SERIALIZE_COMPRESSED_BIT_WINDOW | BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD |
+    BULK_FLAG_OPTIONAL_PAYLOAD | BULK_FLAG_MEMORY_MAPPED_PAYLOAD | BULK_FLAG_SIZE64_BIT |
+    BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD | BULK_FLAG_BAD_DATA_VERSION |
+    BULK_FLAG_NO_OFFSET_FIX_UP | BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD | BULK_FLAG_LAZY_LOADABLE
+const BULK_FLAG_USES_IO_DISPATCHER: u32 = 0x80000000
+const BULK_FLAG_DATA_IS_MEMORY_MAPPED: u32 = 0x40000000
+const BULK_FLAG_HAS_ASYNC_READ_PENDING: u32 = 0x20000000
+const BULK_FLAG_ALWAYS_ALLOW_DISCARD: u32 = 0x10000000
+const BULK_FLAG_RUNTIME_ONLY_MASK: u32 = BULK_FLAG_USES_IO_DISPATCHER |
+    BULK_FLAG_DATA_IS_MEMORY_MAPPED | BULK_FLAG_HAS_ASYNC_READ_PENDING |
+    BULK_FLAG_ALWAYS_ALLOW_DISCARD
+
+const SEEK_TABLE_MAGIC: u32 = 0x4B454553
+const SEEK_MODE_CONSTANT: u8 = 0
+const SEEK_MODE_VARIABLE: u8 = 1
+const MAX_AUDIO_ENTRIES: u64 = 1 << 20
+const MAX_FORMAT_CONTAINER_ENTRIES: u64 = 1 << 20
+const U16_MAX_VALUE: u32 = 0xFFFF
+const I32_MAX_VALUE: i64 = 2147483647
+const BOOL32_TRUE: u32 = 1
+const NUL_TERMINATOR: u8 = 0
+const CUE_POINT_MIN_ELEMENT_BYTES: u64 = 4 + 4 + 8 + 8 + 4
+const U8_BYTES: u64 = 1
+const I32_BYTES: u64 = 4
+const RESERVED_BYTE_COUNT: u64 = 3
+const GUID_BYTES: u64 = 16
+const BULK_BASE_BYTES: u64 = 4 + 4 + 4 + 8
+const BULK_SIZE64_EXTRA_BYTES: u64 = 8
+const BULK_BAD_VERSION_BYTES: u64 = 2
+const BULK_DUPLICATE_BASE_BYTES: u64 = 4 + 4 + 8
+const SEEK_HEADER_BYTES: u64 = 4 + 1
+const SEEK_CONSTANT_HEADER_BYTES: u64 = 2 + 4
+const SEEK_DELTA_COUNT_BYTES: u64 = 4
+const SEEK_DELTA_ENTRY_BYTES: u64 = 2
+const SEEK_VARIABLE_FIRST_TIME_BYTES: u64 = 4
+const DELTA_ARRAY_MIN_BYTES: u64 = SEEK_DELTA_COUNT_BYTES + SEEK_DELTA_ENTRY_BYTES
+const CURVE_TABLE_PREFIX_MIN_BYTES: u64 = 4
+const CURVE_MODE_EMPTY: u8 = 0
+const CURVE_MODE_SIMPLE: u8 = 1
+const CURVE_MODE_RICH: u8 = 2
+
+const NNE_LATEST_VERSION: i32 = 5
+
+const GATE_FRAMEWORK_REMOVE_COMPRESSION_NAME: i32 = 12
+const GATE_UE5_MAIN_VIRTUALIZATION: i32 = 66
+const GATE_FORTNITE_MAIN_WIDGET_NAMED_SLOTS: i32 = 70
+const GATE_FORTNITE_MAIN_ADD_DEV_NOTES: i32 = 260
+const GATE_FORTNITE_SEASON_MAPPING_PROFILES: i32 = 14
+const GATE_UE4_COOKED_ASSETS_IN_EDITOR: i32 = 485
+const GATE_UE5_SPECIAL_PROJECT_COOKED_LABEL: i32 = 4
+const GATE_UE5_RELEASE_GRID_PLACEMENT: i32 = 19
+const GATE_FORTNITE_RELEASE_UCS_SPARSE: i32 = 4
+const GATE_EDITOR_STATIC_MESH_SECTION_INFO: i32 = 15
+const GATE_RENDERING_VOLUMETRIC_LIGHTMAPS: i32 = 48
+const GATE_RENDERING_SKY_ATMOSPHERE: i32 = 77
+
+const FORTNITE_SEASON_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0x5B4C06B7, b: 0x24634AF8, c: 0x805BBF70, d: 0xCDF5D0DD
+}
+const FORTNITE_RELEASE_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0xE7086368, b: 0x6B234C58, c: 0x84391B70, d: 0x16265E91
+}
+const UE5_SPECIAL_PROJECT_KEY: libuasset.core.versioning.Guid = libuasset.core.versioning.Guid {
+    a: 0x59DA5D52, b: 0x12324948, c: 0xB8785978, d: 0x70B8E98B
+}
+
+/// Classified USoundWave Flags word; high bits are preserved verbatim.
+@derive(Copy, Eq, Show)
+pub struct AudioFlagsInfo {
+    pub flags: u32 = 0
+    pub unknown_flags: u32 = 0
+    pub has_unknown_flags: bool = false
+    pub is_cooked: bool = false
+    pub has_owner_loading_behavior: bool = false
+    pub loading_behavior: u8 = 0
+}
+
+/// One FSoundWaveCuePoint record.
+@derive(Eq, Show)
+pub struct CuePoint {
+    pub cue_point_id: i32 = 0
+    pub label: str = ""
+    pub frame_position: i64 = 0
+    pub frame_length: i64 = 0
+    pub is_loop_region: bool = false
+}
+
+/// Count-framed FSoundWaveCuePoint array with its consumed byte length.
+pub struct CuePointsInfo {
+    pub points: Vec<CuePoint> = []
+    pub consumed: u64 = 0
+}
+
+/// Generic FBulkData/FBulkMetaResource metadata record.
+@derive(Copy, Eq, Show)
+pub struct BulkRecord {
+    pub flags: u32 = 0
+    pub element_count: i64 = 0
+    pub size_on_disk: i64 = 0
+    pub offset: i64 = 0
+    pub has_bad_data_version: bool = false
+    pub bad_data_version: u16 = 0
+    pub has_duplicate: bool = false
+    pub duplicate_flags: u32 = 0
+    pub duplicate_size_on_disk: i64 = 0
+    pub duplicate_offset: i64 = 0
+    pub has_unknown_flags: bool = false
+}
+
+/// Decoded FStreamedAudioChunk record.
+pub struct StreamedChunk {
+    pub packed_flags: u32 = 0
+    pub unknown_flags: u32 = 0
+    pub bulk: BulkRecord = BulkRecord {}
+    pub has_inline_payload: bool = false
+    pub inline_payload_offset: u64 = 0
+    pub inline_payload_size: u64 = 0
+    pub data_size: i32 = 0
+    pub audio_data_size: i32 = 0
+    pub has_seek_offset: bool = false
+    pub seek_offset_in_audio_frames: i32 = 0
+    pub has_derived_data_key: bool = false
+    pub derived_data_key: str = ""
+    pub cooked: bool = false
+    pub consumed: u64 = 0
+}
+
+/// Description of one FStreamedAudioChunk to encode.
+pub struct StreamedChunkWrite {
+    pub packed_flags: u32 = 0
+    pub bulk: BulkRecord = BulkRecord {}
+    pub inline_payload: Vec<u8> = []
+    pub data_size: i32 = 0
+    pub audio_data_size: i32 = 0
+    pub has_seek_offset: bool = false
+    pub seek_offset_in_audio_frames: i32 = 0
+    pub has_derived_data_key: bool = false
+    pub derived_data_key: str = ""
+}
+
+/// Decoded FStreamedAudioChunkSeekTable (empty table consumes zero bytes).
+pub struct SeekTable {
+    pub empty: bool = true
+    pub mode: u8 = SEEK_MODE_CONSTANT
+    pub audio_frames_per_entry: u16 = 0
+    pub start_time_offset: u32 = 0
+    pub values: Vec<u16> = []
+    pub offset_values: Vec<u16> = []
+    pub first_time_item: u32 = 0
+    pub time_values: Vec<u16> = []
+    pub consumed: u64 = 0
+}
+
+/// Decoded UCurveTable prefix; row bytes stay opaque.
+@derive(Copy, Eq, Show)
+pub struct CurveTablePrefix {
+    pub num_rows: i32 = 0
+    pub mode: u8 = CURVE_MODE_EMPTY
+    pub mode_byte_present: bool = false
+    pub legacy_mode_inferred: bool = false
+    pub rows_offset: u64 = 0
+    pub rows_size: u64 = 0
+    pub consumed: u64 = 0
+}
+
+/// Version-derived audio/UMG/input native gates.
+@derive(Copy, Eq, Show)
+pub struct ConformanceGates {
+    pub sound_wave_legacy_compression_name: bool = false
+    pub sound_wave_editor_bulk_data: bool = false
+    pub widget_bgc_legacy_named_slots: bool = false
+    pub input_mapping_context_legacy_mappings: bool = false
+    pub string_table_read_dev_notes: bool = false
+    pub sound_node_cooked_assets_in_editor: bool = false
+    pub actor_serialize_label_in_cooked_builds: bool = false
+    pub actor_grid_placement_fixup: bool = false
+    pub actor_component_ucs_sparse_storage: bool = false
+    pub editor_static_mesh_section_info_modern: bool = false
+    pub rendering_volumetric_lightmaps: bool = false
+    pub rendering_sky_atmosphere_static_lighting_versioning: bool = false
+}
+
+/// Native version inputs driving ConformanceGates (negative entries are absent).
+@derive(Copy, Eq, Show)
+pub struct VersionInputs {
+    pub ue4_version: i32 = 0
+    pub ue5_version: i32 = 0
+    pub framework_version: i32 = -1
+    pub fortnite_main_version: i32 = -1
+    pub fortnite_season_version: i32 = -1
+    pub fortnite_release_version: i32 = -1
+    pub ue5_main_stream_version: i32 = -1
+    pub ue5_special_project_version: i32 = -1
+    pub ue5_release_version: i32 = -1
+    pub editor_version: i32 = -1
+    pub rendering_version: i32 = -1
+}
+
+/// Options for decoding one USoundWave native sequence.
+@derive(Copy, Eq, Show)
+pub struct SoundWaveSequenceOptions {
+    pub has_legacy_compression_name: bool = false
+    pub serialize_cue_points: bool = false
+    pub use_editor_bulk_data: bool = false
+    pub streaming_disabled: bool = false
+    pub supports_streaming: bool = true
+    pub object_reference_collector: bool = false
+    pub is_streaming_sound: bool = false
+    pub should_stream_sound: bool = false
+    pub cooking_save: bool = false
+    pub reserved: [u8; 3] = [0, 0, 0]
+}
+
+/// Decoded USoundWave native sequence and its field boundaries.
+pub struct SoundWaveSequence {
+    pub flags: AudioFlagsInfo = AudioFlagsInfo {}
+    pub has_legacy_compression_name: bool = false
+    pub legacy_compression_name: libuasset.format.binary.NameRef =
+        libuasset.format.binary.NameRef {}
+    pub cue_points_offset: u64 = 0
+    pub has_cue_points: bool = false
+    pub cue_point_count: u64 = 0
+    pub cue_points_size: u64 = 0
+    pub cue_points: Vec<CuePoint> = []
+    pub has_cooked_format_container: bool = false
+    pub cooked_format_container_offset: u64 = 0
+    pub format_count: u64 = 0
+    pub cooked_format_container_size: u64 = 0
+    pub has_raw_payload: bool = false
+    pub raw_payload_offset: u64 = 0
+    pub raw_payload_size: u64 = 0
+    pub compressed_data_guid_offset: u64 = 0
+    pub compressed_data_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub has_streamed_platform_data: bool = false
+    pub streamed_platform_data_offset: u64 = 0
+    pub streamed_chunk_count: u64 = 0
+    pub streamed_platform_data_size: u64 = 0
+    pub consumed: u64 = 0
+}
+
+priv fn audio_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, message: str)
+    -> () fails { libuasset.core.error.Error } {
+    if count > reader.remaining() {
+        fail audio_error(.MalformedStructure, message, reader.position())
+    }
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader, message: str)
+    -> bool fails { libuasset.core.error.Error } {
+    let offset = reader.position()
+    require_remaining(reader, I32_BYTES, message)?
+    let raw_value = reader.read_u32()?
+    if raw_value > BOOL32_TRUE {
+        fail audio_error(.MalformedStructure, message, offset)
+    }
+    raw_value == BOOL32_TRUE
+}
+
+priv fn read_bounded_count(mut reader: libuasset.format.binary.Reader, min_element_bytes: u64,
+    message: str) -> u64 fails { libuasset.core.error.Error } {
+    let offset = reader.position()
+    require_remaining(reader, I32_BYTES, message)?
+    let count = reader.read_i32()?
+    if count < 0 {
+        fail audio_error(.MalformedStructure, message, offset)
+    }
+    let unsigned_count = count.to_u64()
+    if unsigned_count > MAX_AUDIO_ENTRIES {
+        fail audio_error(.MalformedStructure, message, offset)
+    }
+    if min_element_bytes != 0 && unsigned_count > reader.remaining() / min_element_bytes {
+        fail audio_error(.MalformedStructure, message, reader.position())
+    }
+    unsigned_count
+}
+
+priv fn read_fstring(mut reader: libuasset.format.binary.Reader)
+    -> str fails { libuasset.core.error.Error } {
+    libuasset.property.fstring.read_fstring(mut reader, 0)?.text
+}
+
+priv fn validate_fstring_utf8(value: str)
+    -> () fails { libuasset.core.error.Error } {
+    if value.len() > libuasset.property.fstring.INT32_MAX_VALUE - 1 {
+        fail audio_error(.InvalidArgument, "Audio FString is too long for int32 length", 0)
+    }
+    std.bytes.validate_utf8(std.bytes.of_str(value)) catch {
+        std.Malformed { .. } => fail audio_error(.InvalidArgument,
+            "Audio FString is not valid UTF-8", 0)
+    }
+}
+
+/// Classifies a USoundWave Flags word without allocation.
+pub fn classify_audio_flags(flags: u32) -> AudioFlagsInfo {
+    let unknown_flags = flags & ~AUDIO_FLAG_KNOWN_MASK
+    AudioFlagsInfo {
+        flags,
+        unknown_flags,
+        has_unknown_flags: unknown_flags != 0,
+        is_cooked: (flags & AUDIO_FLAG_COOKED) != 0,
+        has_owner_loading_behavior: (flags & AUDIO_FLAG_OWNER_LOADING) != 0,
+        loading_behavior: ((flags >> AUDIO_FLAG_LOADING_SHIFT) &
+            AUDIO_FLAG_LOADING_MASK).to_u8(),
+    }
+}
+
+/// Decodes a count-framed FSoundWaveCuePoint array.
+pub fn decode_cue_points(swapped: bool, data: [u8])
+    -> CuePointsInfo fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let count = read_bounded_count(mut reader, CUE_POINT_MIN_ELEMENT_BYTES,
+        "Cue point count is invalid")?
+    let points: Vec<CuePoint> = []
+    for index in 0..count {
+        let cue_point_id = reader.read_i32()?
+        let label = read_fstring(mut reader)?
+        let frame_position = reader.read_i64()?
+        let frame_length = reader.read_i64()?
+        let is_loop_region = read_bool32(mut reader, "Cue point loop flag is invalid")?
+        points.push(CuePoint {
+            cue_point_id, label, frame_position, frame_length, is_loop_region
+        })
+    }
+    CuePointsInfo { points, consumed: reader.position() }
+}
+
+/// Encodes a count-framed FSoundWaveCuePoint array.
+pub fn encode_cue_points(swapped: bool, points: [CuePoint])
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if points.len() > MAX_AUDIO_ENTRIES {
+        fail audio_error(.InvalidArgument, "Cue point count exceeds limit", 0)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(points.len().to_i32())
+    for point in points {
+        validate_fstring_utf8(point.label)?
+        writer.write_i32(point.cue_point_id)
+        libuasset.format.binary.Writer.write_fstring(mut writer, point.label)?
+        writer.write_i64(point.frame_position)
+        writer.write_i64(point.frame_length)
+        libuasset.format.binary.Writer.write_u32(mut writer,
+            if point.is_loop_region { BOOL32_TRUE } else { 0 })
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes one embedded FBulkData/FBulkMetaResource metadata record.
+pub fn decode_bulk_record(swapped: bool, data: [u8])
+    -> (BulkRecord, u64) fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let flags = reader.read_u32()?
+    let size64 = (flags & BULK_FLAG_SIZE64_BIT) != 0
+    let element_count = if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
+    let size_on_disk = if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
+    let offset = reader.read_i64()?
+    let has_bad_data_version = (flags & BULK_FLAG_BAD_DATA_VERSION) != 0
+    let bad_data_version = if has_bad_data_version { reader.read_u16()? } else { 0 }
+    let has_duplicate = (flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
+    let duplicate_flags = if has_duplicate { reader.read_u32()? } else { 0 }
+    let duplicate_size_on_disk = if has_duplicate {
+        if size64 { reader.read_i64()? } else { reader.read_i32()?.to_i64() }
+    } else {
+        0
+    }
+    let duplicate_offset = if has_duplicate { reader.read_i64()? } else { 0 }
+    if element_count < 0 || size_on_disk < 0 ||
+        (has_duplicate && (duplicate_size_on_disk < 0 || duplicate_offset < 0)) {
+        fail audio_error(.MalformedStructure, "Bulk record has negative sizes or offsets",
+            reader.position())
+    }
+    (BulkRecord {
+        flags, element_count, size_on_disk, offset,
+        has_bad_data_version, bad_data_version,
+        has_duplicate, duplicate_flags, duplicate_size_on_disk, duplicate_offset,
+        has_unknown_flags: (flags & ~BULK_FLAG_KNOWN_MASK) != 0,
+    }, reader.position())
+}
+
+/// Encodes one embedded FBulkData/FBulkMetaResource metadata record.
+pub fn encode_bulk_record(swapped: bool, record: BulkRecord)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if (record.flags & BULK_FLAG_RUNTIME_ONLY_MASK) != 0 {
+        fail audio_error(.MalformedStructure,
+            "Bulk record flags contain runtime-only bits", 0)
+    }
+    if record.element_count < 0 || record.size_on_disk < 0 || record.offset < 0 {
+        fail audio_error(.InvalidArgument,
+            "Bulk record count, size and offset must be nonnegative", 0)
+    }
+    let has_bad_version = (record.flags & BULK_FLAG_BAD_DATA_VERSION) != 0
+    let has_duplicate = (record.flags & BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD) != 0
+    if has_bad_version != record.has_bad_data_version {
+        fail audio_error(.InvalidArgument, "BadDataVersion flag and field disagree", 0)
+    }
+    if has_duplicate != record.has_duplicate {
+        fail audio_error(.InvalidArgument, "Duplicate flag and extension disagree", 0)
+    }
+    if has_duplicate && (record.duplicate_size_on_disk < 0 || record.duplicate_offset < 0) {
+        fail audio_error(.InvalidArgument, "Duplicate size or offset is negative", 0)
+    }
+    if !has_bad_version && record.bad_data_version != 0 {
+        fail audio_error(.InvalidArgument, "BadDataVersion dummy is nonzero without its flag", 0)
+    }
+    let flags = record.flags
+    if record.element_count > I32_MAX_VALUE || record.size_on_disk > I32_MAX_VALUE ||
+        (has_duplicate && record.duplicate_size_on_disk > I32_MAX_VALUE) {
+        flags |= BULK_FLAG_SIZE64_BIT
+    }
+    let size64 = (flags & BULK_FLAG_SIZE64_BIT) != 0
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(flags)
+    if size64 {
+        writer.write_i64(record.element_count)
+        writer.write_i64(record.size_on_disk)
+    } else {
+        writer.write_i32(record.element_count.to_i32())
+        writer.write_i32(record.size_on_disk.to_i32())
+    }
+    writer.write_i64(record.offset)
+    if has_bad_version {
+        writer.write_u16(record.bad_data_version)
+    }
+    if has_duplicate {
+        writer.write_u32(record.duplicate_flags)
+        if size64 {
+            writer.write_i64(record.duplicate_size_on_disk)
+        } else {
+            writer.write_i32(record.duplicate_size_on_disk.to_i32())
+        }
+        writer.write_i64(record.duplicate_offset)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes one FStreamedAudioChunk record; inline payload bytes stay opaque.
+pub fn decode_streamed_chunk(swapped: bool, data: [u8])
+    -> StreamedChunk fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let packed_flags = reader.read_u32()?
+    let (bulk, bulk_consumed) = decode_bulk_record(swapped,
+        data[reader.position()..data.len()])?
+    reader.skip(bulk_consumed)?
+    let inline_payload = (bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+        bulk.size_on_disk > 0
+    let has_inline_payload = false
+    let inline_payload_offset = 0
+    let inline_payload_size = 0
+    if inline_payload {
+        if bulk.size_on_disk.to_u64() > reader.remaining() {
+            fail audio_error(.MalformedStructure,
+                "Streamed audio chunk inline payload is truncated", reader.position())
+        }
+        has_inline_payload = true
+        inline_payload_offset = reader.position()
+        inline_payload_size = bulk.size_on_disk.to_u64()
+        reader.skip(inline_payload_size)?
+    }
+    let data_size = reader.read_i32()?
+    let audio_data_size = reader.read_i32()?
+    if data_size <= 0 || audio_data_size <= 0 || audio_data_size > data_size {
+        fail audio_error(.MalformedStructure,
+            "Streamed audio chunk sizes fail load sanity checks", reader.position())
+    }
+    let has_seek_offset = (packed_flags & CHUNK_FLAG_HAS_SEEK_OFFSET) != 0
+    let seek_offset_in_audio_frames = if has_seek_offset { reader.read_i32()? } else { 0 }
+    let cooked = (packed_flags & CHUNK_FLAG_COOKED) != 0
+    let has_derived_data_key = !cooked
+    let derived_data_key = if has_derived_data_key { read_fstring(mut reader)? } else { "" }
+    StreamedChunk {
+        packed_flags,
+        unknown_flags: packed_flags & ~CHUNK_FLAG_KNOWN_MASK,
+        bulk, has_inline_payload, inline_payload_offset, inline_payload_size,
+        data_size, audio_data_size, has_seek_offset, seek_offset_in_audio_frames,
+        has_derived_data_key, derived_data_key, cooked,
+        consumed: reader.position(),
+    }
+}
+
+/// Encodes one FStreamedAudioChunk record.
+pub fn encode_streamed_chunk(swapped: bool, chunk: StreamedChunkWrite)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let cooked = (chunk.packed_flags & CHUNK_FLAG_COOKED) != 0
+    let seek_flag = (chunk.packed_flags & CHUNK_FLAG_HAS_SEEK_OFFSET) != 0
+    if seek_flag != chunk.has_seek_offset {
+        fail audio_error(.InvalidArgument,
+            "Streamed audio chunk seek flag disagrees with seek offset", 0)
+    }
+    if cooked && chunk.has_derived_data_key {
+        fail audio_error(.InvalidArgument,
+            "Cooked streamed audio chunk forbids DerivedDataKey", 0)
+    }
+    if !cooked && !chunk.has_derived_data_key {
+        fail audio_error(.InvalidArgument,
+            "Uncooked streamed audio chunk requires DerivedDataKey", 0)
+    }
+    if chunk.data_size <= 0 || chunk.audio_data_size <= 0 ||
+        chunk.audio_data_size > chunk.data_size {
+        fail audio_error(.InvalidArgument, "Streamed audio chunk sizes are invalid", 0)
+    }
+    let inline_payload = (chunk.bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+        chunk.bulk.size_on_disk > 0
+    if inline_payload {
+        if chunk.inline_payload.len() != chunk.bulk.size_on_disk.to_u64() {
+            fail audio_error(.InvalidArgument,
+                "Streamed audio chunk inline payload size disagrees with bulk record", 0)
+        }
+    } else if !chunk.inline_payload.is_empty() {
+        fail audio_error(.InvalidArgument,
+            "Non-inline streamed audio chunk forbids inline payload", 0)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(chunk.packed_flags)
+    writer.write_bytes(encode_bulk_record(swapped, chunk.bulk)?.view_of())
+    if inline_payload {
+        writer.write_bytes(chunk.inline_payload.view_of())
+    }
+    writer.write_i32(chunk.data_size)
+    writer.write_i32(chunk.audio_data_size)
+    if chunk.has_seek_offset {
+        writer.write_i32(chunk.seek_offset_in_audio_frames)
+    }
+    if !cooked {
+        validate_fstring_utf8(chunk.derived_data_key)?
+        libuasset.format.binary.Writer.write_fstring(mut writer, chunk.derived_data_key)?
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn read_deltas(mut reader: libuasset.format.binary.Reader, initial: u16)
+    -> Vec<u16> fails { libuasset.core.error.Error } {
+    let count = read_bounded_count(mut reader, SEEK_DELTA_ENTRY_BYTES,
+        "Chunk seek table entry count is invalid")?
+    let values: Vec<u16> = []
+    let previous = initial.to_u32()
+    for index in 0..count {
+        let delta = reader.read_u16()?
+        if index == 0 && delta != 0 {
+            fail audio_error(.MalformedStructure, "Chunk seek table first delta is nonzero",
+                reader.position() - SEEK_DELTA_ENTRY_BYTES)
+        }
+        let value = previous + delta.to_u32()
+        if value > U16_MAX_VALUE {
+            fail audio_error(.MalformedStructure,
+                "Chunk seek table cumulative value exceeds uint16", reader.position())
+        }
+        values.push(value.to_u16())
+        previous = value
+    }
+    values
+}
+
+priv fn encode_deltas(mut writer: libuasset.format.binary.Writer, values: [u16], initial: u16)
+    -> () fails { libuasset.core.error.Error } {
+    if values.len() > MAX_AUDIO_ENTRIES {
+        fail audio_error(.InvalidArgument, "Chunk seek table entry count is out of bounds", 0)
+    }
+    let previous = initial.to_u32()
+    let deltas: Vec<u16> = []
+    for value in values {
+        let numeric = value.to_u32()
+        if numeric < previous {
+            fail audio_error(.InvalidArgument, "Chunk seek table values are not monotonic", 0)
+        }
+        let delta = numeric - previous
+        if delta > U16_MAX_VALUE {
+            fail audio_error(.InvalidArgument, "Chunk seek table delta exceeds uint16", 0)
+        }
+        deltas.push(delta.to_u16())
+        previous = numeric
+    }
+    writer.write_i32(deltas.len().to_i32())
+    for delta in deltas {
+        writer.write_u16(delta)
+    }
+}
+
+/// Decodes one FStreamedAudioChunkSeekTable; zero bytes means an empty table.
+pub fn decode_seek_table(swapped: bool, data: [u8])
+    -> SeekTable fails { libuasset.core.error.Error } {
+    if data.is_empty() {
+        return SeekTable {}
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let magic = reader.read_u32()?
+    let mode = reader.read_u8()?
+    if magic != SEEK_TABLE_MAGIC || (mode != SEEK_MODE_CONSTANT && mode != SEEK_MODE_VARIABLE) {
+        fail audio_error(.MalformedStructure, "Chunk seek table magic or mode is invalid", 0)
+    }
+    if mode == SEEK_MODE_CONSTANT {
+        require_remaining(reader, SEEK_CONSTANT_HEADER_BYTES,
+            "Constant chunk seek table header is truncated")?
+        let audio_frames_per_entry = reader.read_u16()?
+        let start_time_offset = reader.read_u32()?
+        let values = read_deltas(mut reader, 0)?
+        if values.is_empty() {
+            fail audio_error(.MalformedStructure,
+                "Nonempty chunk seek table has zero entries", reader.position())
+        }
+        SeekTable {
+            empty: false, mode, audio_frames_per_entry, start_time_offset,
+            values, consumed: reader.position(),
+        }
+    } else {
+        require_remaining(reader, DELTA_ARRAY_MIN_BYTES,
+            "Variable chunk seek offsets are truncated")?
+        let offset_values = read_deltas(mut reader, 0)?
+        if offset_values.is_empty() {
+            fail audio_error(.MalformedStructure, "Variable chunk seek offsets are empty",
+                reader.position())
+        }
+        require_remaining(reader, SEEK_VARIABLE_FIRST_TIME_BYTES,
+            "Variable chunk seek FirstTimeItem is truncated")?
+        let first_time_item = reader.read_u32()?
+        if first_time_item > U16_MAX_VALUE {
+            fail audio_error(.MalformedStructure,
+                "Variable chunk seek FirstTimeItem exceeds uint16", reader.position())
+        }
+        let time_values = read_deltas(mut reader, first_time_item.to_u16())?
+        if time_values.is_empty() {
+            fail audio_error(.MalformedStructure, "Variable chunk seek times are empty",
+                reader.position())
+        }
+        SeekTable {
+            empty: false, mode, offset_values, first_time_item, time_values,
+            consumed: reader.position(),
+        }
+    }
+}
+
+/// Encodes one FStreamedAudioChunkSeekTable; an empty table emits zero bytes.
+pub fn encode_seek_table(swapped: bool, table: SeekTable)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if table.empty {
+        if !table.values.is_empty() || !table.offset_values.is_empty() ||
+            !table.time_values.is_empty() {
+            fail audio_error(.InvalidArgument,
+                "Empty chunk seek table must have no entries", 0)
+        }
+        return []
+    }
+    if table.mode != SEEK_MODE_CONSTANT && table.mode != SEEK_MODE_VARIABLE {
+        fail audio_error(.InvalidArgument, "Chunk seek table mode is invalid", 0)
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(SEEK_TABLE_MAGIC)
+    writer.write_u8(table.mode)
+    if table.mode == SEEK_MODE_CONSTANT {
+        if table.values.is_empty() || table.values[0] != 0 {
+            fail audio_error(.InvalidArgument,
+                "Constant seek table values must start at zero", 0)
+        }
+        writer.write_u16(table.audio_frames_per_entry)
+        writer.write_u32(table.start_time_offset)
+        encode_deltas(mut writer, table.values.view_of(), 0)?
+    } else {
+        if table.offset_values.is_empty() || table.offset_values[0] != 0 {
+            fail audio_error(.InvalidArgument, "Variable seek offsets must start at zero", 0)
+        }
+        if table.first_time_item > U16_MAX_VALUE {
+            fail audio_error(.InvalidArgument,
+                "Variable seek FirstTimeItem exceeds uint16", 0)
+        }
+        if table.time_values.is_empty() ||
+            table.time_values[0] != table.first_time_item.to_u16() {
+            fail audio_error(.InvalidArgument,
+                "Variable seek times must start at FirstTimeItem", 0)
+        }
+        encode_deltas(mut writer, table.offset_values.view_of(), 0)?
+        writer.write_u32(table.first_time_item)
+        encode_deltas(mut writer, table.time_values.view_of(),
+            table.first_time_item.to_u16())?
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Constant-mode FindOffset index (integer division, zero when out of range).
+pub fn seek_table_constant_find_offset(table: SeekTable, time: u32) -> u64 {
+    if table.mode != SEEK_MODE_CONSTANT || table.audio_frames_per_entry == 0 ||
+        time < table.start_time_offset {
+        return 0
+    }
+    (time - table.start_time_offset).to_u64() / table.audio_frames_per_entry.to_u64()
+}
+
+/// Constant-mode GetAt value (omits StartTimeOffset as observed).
+pub fn seek_table_constant_get_at(table: SeekTable, index: u64) -> u32 {
+    if table.mode != SEEK_MODE_CONSTANT {
+        return 0
+    }
+    table.audio_frames_per_entry.to_u32() * index.to_u32()
+}
+
+/// Decodes the UCurveTable NumRows prefix and optional mode byte.
+pub fn decode_curve_table_prefix(swapped: bool, data: [u8], shrink_curve_table_size_gate: bool)
+    -> CurveTablePrefix fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let offset = reader.position()
+    let count = read_bounded_count(mut reader, 0, "UCurveTable NumRows is invalid")?
+    let num_rows = count.to_i32()
+    let mode = CURVE_MODE_EMPTY
+    let mode_byte_present = false
+    let legacy_mode_inferred = false
+    if shrink_curve_table_size_gate {
+        require_remaining(reader, U8_BYTES,
+            "UCurveTable CurveTableMode byte is truncated")?
+        mode = reader.read_u8()?
+        if mode > CURVE_MODE_RICH {
+            fail audio_error(.MalformedStructure, "UCurveTable CurveTableMode value is invalid",
+                offset)
+        }
+        mode_byte_present = true
+    } else {
+        legacy_mode_inferred = true
+        mode = if num_rows > 0 { CURVE_MODE_RICH } else { CURVE_MODE_EMPTY }
+    }
+    let consumed = reader.position()
+    CurveTablePrefix {
+        num_rows, mode, mode_byte_present, legacy_mode_inferred,
+        rows_offset: consumed, rows_size: data.len() - consumed, consumed,
+    }
+}
+
+/// Encodes the UCurveTable NumRows prefix and optional mode byte.
+pub fn encode_curve_table_prefix(swapped: bool, prefix: CurveTablePrefix,
+    shrink_curve_table_size_gate: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+    if prefix.num_rows < 0 {
+        fail audio_error(.InvalidArgument, "UCurveTable NumRows is negative", 0)
+    }
+    if prefix.mode > CURVE_MODE_RICH {
+        fail audio_error(.InvalidArgument, "UCurveTable CurveTableMode is invalid", 0)
+    }
+    if !shrink_curve_table_size_gate {
+        let inferred = if prefix.num_rows > 0 { CURVE_MODE_RICH } else { CURVE_MODE_EMPTY }
+        if prefix.mode != inferred {
+            fail audio_error(.InvalidArgument,
+                "Pre-ShrinkCurveTableSize mode requires inferred rich/empty value", 0)
+        }
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(prefix.num_rows)
+    if shrink_curve_table_size_gate {
+        writer.write_u8(prefix.mode)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Derives audio/UMG/input native gates from package-wide version inputs.
+pub fn derive_gates(inputs: VersionInputs) -> ConformanceGates {
+    let framework = libuasset.core.versioning.custom_version_gate_present(
+        if inputs.framework_version >= 0 { .Some(inputs.framework_version) } else { .None },
+        GATE_FRAMEWORK_REMOVE_COMPRESSION_NAME)
+    let sound_wave_legacy_compression_name = !framework
+    ConformanceGates {
+        sound_wave_legacy_compression_name,
+        sound_wave_editor_bulk_data: libuasset.core.versioning.custom_version_gate_present(
+            if inputs.ue5_main_stream_version >= 0 {
+                .Some(inputs.ue5_main_stream_version)
+            } else { .None },
+            GATE_UE5_MAIN_VIRTUALIZATION),
+        widget_bgc_legacy_named_slots: !libuasset.core.versioning.custom_version_gate_present(
+            if inputs.fortnite_main_version >= 0 {
+                .Some(inputs.fortnite_main_version)
+            } else { .None },
+            GATE_FORTNITE_MAIN_WIDGET_NAMED_SLOTS),
+        input_mapping_context_legacy_mappings: !libuasset.core.versioning.custom_version_gate_present(
+            if inputs.fortnite_season_version >= 0 {
+                .Some(inputs.fortnite_season_version)
+            } else { .None },
+            GATE_FORTNITE_SEASON_MAPPING_PROFILES),
+        string_table_read_dev_notes: libuasset.core.versioning.custom_version_gate_present(
+            if inputs.fortnite_main_version >= 0 {
+                .Some(inputs.fortnite_main_version)
+            } else { .None },
+            GATE_FORTNITE_MAIN_ADD_DEV_NOTES),
+        sound_node_cooked_assets_in_editor:
+            inputs.ue4_version >= GATE_UE4_COOKED_ASSETS_IN_EDITOR,
+        actor_serialize_label_in_cooked_builds:
+            inputs.ue5_special_project_version >= GATE_UE5_SPECIAL_PROJECT_COOKED_LABEL,
+        actor_grid_placement_fixup:
+            inputs.ue5_release_version >= GATE_UE5_RELEASE_GRID_PLACEMENT,
+        actor_component_ucs_sparse_storage:
+            inputs.fortnite_release_version >= GATE_FORTNITE_RELEASE_UCS_SPARSE,
+        editor_static_mesh_section_info_modern:
+            inputs.editor_version >= GATE_EDITOR_STATIC_MESH_SECTION_INFO,
+        rendering_volumetric_lightmaps:
+            inputs.rendering_version >= GATE_RENDERING_VOLUMETRIC_LIGHTMAPS,
+        rendering_sky_atmosphere_static_lighting_versioning:
+            inputs.rendering_version >= GATE_RENDERING_SKY_ATMOSPHERE,
+    }
+}
+
+/// Validates Enhanced Input SaveVersion against the current SaveVersion.
+pub fn validate_enhanced_input_save_version(save_version: i32, current_save_version: i32)
+    -> () fails { libuasset.core.error.Error } {
+    if save_version < 0 || current_save_version < 0 {
+        fail audio_error(.InvalidArgument,
+            "Enhanced Input save versions must be nonnegative", 0)
+    }
+    if save_version > current_save_version {
+        fail audio_error(.UnsupportedVersion,
+            "Enhanced Input SaveVersion exceeds current", 0)
+    }
+}
+
+/// Validates an NNE model-data custom version (0..5).
+pub fn validate_nne_version(version: i32)
+    -> () fails { libuasset.core.error.Error } {
+    if version < 0 || version > NNE_LATEST_VERSION {
+        fail audio_error(.UnsupportedVersion,
+            "UNNEModelData custom version is unknown", 0)
+    }
+}
+
+/// Validates SoundWave sequence options before decoding.
+pub fn validate_sequence_options(options: SoundWaveSequenceOptions)
+    -> () fails { libuasset.core.error.Error } {
+    for index in 0..RESERVED_BYTE_COUNT {
+        if options.reserved[index] != 0 {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Invalid SoundWave sequence options").with_section(AUDIO_SECTION)
+        }
+    }
+}
+
+priv fn read_format_container(mut reader: libuasset.format.binary.Reader, data: [u8])
+    -> u64 fails { libuasset.core.error.Error } {
+    let count = read_bounded_count(mut reader, 0, "FFormatContainer NumFormats is invalid")?
+    if count > MAX_FORMAT_CONTAINER_ENTRIES {
+        fail audio_error(.MalformedStructure, "FFormatContainer NumFormats is invalid",
+            reader.position())
+    }
+    for ordinal in 0..count {
+        reader.read_fname()?
+        let (bulk, bulk_consumed) = decode_bulk_record(reader.byte_swapped(),
+            data[reader.position()..data.len()])?
+        reader.skip(bulk_consumed)?
+        let inline_payload = (bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
+            bulk.size_on_disk > 0
+        if inline_payload {
+            if bulk.size_on_disk.to_u64() > reader.remaining() {
+                fail audio_error(.MalformedStructure,
+                    "FFormatContainer inline bulk payload is truncated", reader.position())
+            }
+            reader.skip(bulk.size_on_disk.to_u64())?
+        }
+    }
+    count
+}
+
+priv fn read_platform_data(mut reader: libuasset.format.binary.Reader, data: [u8])
+    -> u64 fails { libuasset.core.error.Error } {
+    let count = read_bounded_count(mut reader, 0,
+        "FStreamedAudioPlatformData header is invalid")?
+    reader.read_fname()?
+    for ordinal in 0..count {
+        let chunk = decode_streamed_chunk(reader.byte_swapped(),
+            data[reader.position()..data.len()])?
+        reader.skip(chunk.consumed)?
+    }
+    count
+}
+
+/// Decodes one USoundWave native sequence with explicit version/streaming gates.
+pub fn decode_sound_wave_sequence(swapped: bool, data: [u8], options: SoundWaveSequenceOptions)
+    -> SoundWaveSequence fails { libuasset.core.error.Error } {
+    validate_sequence_options(options)?
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    let flags_raw = reader.read_u32()?
+    let flags = classify_audio_flags(flags_raw)
+    let cooked = flags.is_cooked
+    let legacy_compression_name = if options.has_legacy_compression_name {
+        reader.read_fname()?
+    } else {
+        libuasset.format.binary.NameRef {}
+    }
+    let cue_points_offset = reader.position()
+    let has_cue_points = false
+    let cue_point_count = 0
+    let cue_points_size = 0
+    let cue_points: Vec<CuePoint> = []
+    if options.serialize_cue_points {
+        has_cue_points = true
+        let cues = decode_cue_points(swapped, data[reader.position()..data.len()])?
+        cue_point_count = cues.points.len()
+        cue_points_size = cues.consumed
+        cue_points = cues.points
+        reader.skip(cues.consumed)?
+    }
+    let streaming = cooked && options.is_streaming_sound && options.should_stream_sound &&
+        options.supports_streaming
+    let has_cooked_format_container = false
+    let cooked_format_container_offset = 0
+    let format_count = 0
+    let cooked_format_container_size = 0
+    let has_raw_payload = false
+    let raw_payload_offset = 0
+    let raw_payload_size = 0
+    if cooked && (options.streaming_disabled || !options.supports_streaming) {
+        has_cooked_format_container = true
+        cooked_format_container_offset = reader.position()
+        format_count = read_format_container(mut reader, data)?
+        cooked_format_container_size = reader.position() - cooked_format_container_offset
+    } else if !cooked && !options.object_reference_collector {
+        // shortcut: uncooked editor raw payload is opaque; add FEditorBulkData
+        // and legacy FByteBulkData decoding when uncooked-scope codecs are needed.
+        has_raw_payload = true
+        raw_payload_offset = reader.position()
+        raw_payload_size = reader.remaining()
+        reader.skip(raw_payload_size)?
+    }
+    let compressed_data_guid_offset = reader.position()
+    let compressed_data_guid = reader.read_guid()?
+    let has_streamed_platform_data = false
+    let streamed_platform_data_offset = 0
+    let streamed_chunk_count = 0
+    let streamed_platform_data_size = 0
+    if streaming {
+        has_streamed_platform_data = true
+        streamed_platform_data_offset = reader.position()
+        streamed_chunk_count = read_platform_data(mut reader, data)?
+        streamed_platform_data_size = reader.position() - streamed_platform_data_offset
+    }
+    if !reader.at_end() {
+        fail audio_error(.MalformedStructure, "USoundWave sequence has trailing bytes",
+            reader.position())
+    }
+    SoundWaveSequence {
+        flags, has_legacy_compression_name: options.has_legacy_compression_name,
+        legacy_compression_name,
+        cue_points_offset, has_cue_points, cue_point_count, cue_points_size, cue_points,
+        has_cooked_format_container, cooked_format_container_offset,
+        format_count, cooked_format_container_size,
+        has_raw_payload, raw_payload_offset, raw_payload_size,
+        compressed_data_guid_offset, compressed_data_guid,
+        has_streamed_platform_data, streamed_platform_data_offset,
+        streamed_chunk_count, streamed_platform_data_size,
+        consumed: reader.position(),
+    }
+}
+
+/// Rejects cooked USoundWave native sequence metadata for uncooked-scope processing.
+pub fn validate_sound_wave_uncooked(sequence: SoundWaveSequence)
+    -> () fails { libuasset.core.error.Error } {
+    if sequence.flags.is_cooked {
+        fail libuasset.core.error.Error.new(.UnsupportedCooked,
+            "Cooked USoundWave native data is outside uncooked scope")
+            .with_section(AUDIO_SECTION)
+    }
+}

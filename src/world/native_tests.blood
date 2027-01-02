@@ -1,0 +1,1251 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only handcrafted vectors for the package-independent native world
+// codecs, mirroring the LE/BE vectors in tests/c/world/world_serialization_tests.c
+// and tests/unit/world/world_actor_component_native_tests.cpp.
+
+namespace libuasset.world.native
+
+const EXPORT_COUNT: i64 = 1
+const IMPORT_COUNT: i64 = 4
+const NAME_COUNT: i64 = 10
+const SAMPLE_SUPER_LENGTH: u64 = 8
+const SAMPLE_PRE_SUPER_COMPONENT_COUNT: u64 = 2
+const SAMPLE_TAIL_LENGTH: u64 = 2
+const SAMPLE_ACTOR_PRE_SUPER_BYTES: u64 = 12
+const SAMPLE_ACTOR_ENCODED_LENGTH: u64 = 70
+const SAMPLE_ACTOR_UNCOOKED_TAIL_LENGTH: u64 = 50
+const SAMPLE_WORLD_NON_LOADING_PREFIX: u64 = 20
+const SAMPLE_LEVEL_TAIL_LENGTH: u64 = 8
+const SAMPLE_LEVEL_ACTOR_COUNT: u64 = 2
+const SAMPLE_LEVEL_ACTORS_BYTES: u64 = 12
+const SAMPLE_COMPONENT_NATIVE_TAIL_LENGTH: u64 = 33
+const SAMPLE_COMPONENT_PRE_SUPER_BYTES: u64 = 8
+const SAMPLE_COMPONENT_ENCODED_LENGTH: u64 = 41
+const SAMPLE_COMPONENT_TAIL_LENGTH: u64 = 1
+const LAZY_GUID_MARKER_OFFSET: u64 = 4
+const LAZY_GUID_ANNOTATION_END: u64 = 24
+const LAZY_GUID_TAIL_LENGTH: u64 = 2
+const LEVEL_TAIL_BYTE_11: u8 = 0x11
+const LEVEL_TAIL_BYTE_55: u8 = 0x55
+const LEVEL_TAIL_BYTE_66: u8 = 0x66
+const LEVEL_TAIL_BYTE_77: u8 = 0x77
+const URL_BYTE_0A: u8 = 0x0A
+const URL_BYTE_4D: u8 = 0x4D
+const URL_BYTE_61: u8 = 0x61
+const URL_BYTE_70: u8 = 0x70
+const URL_BYTE_91: u8 = 0x91
+const URL_BYTE_92: u8 = 0x92
+const URL_BYTE_93: u8 = 0x93
+const URL_BYTE_94: u8 = 0x94
+const UE5_TEST_VERSION: i32 = 1018
+const BELOW_UE5_SCRIPT_OFFSET: i32 = 1009
+const INVALID_ARCHIVE_MODE: u32 = 3
+const U32_LAST_BYTE_OFFSET: u64 = 3
+const SAMPLE_COUNT_FIRST_BYTE: u8 = 2
+const UNSUPPORTED_FLAG_BIT: u32 = 0x100
+const ACTOR_GUID_DELTA_FOUR: u32 = 4
+const ACTOR_GUID_DELTA_FIVE: u32 = 5
+const ACTOR_GUID_DELTA_SIX: u32 = 6
+const ACTOR_GUID_DELTA_SEVEN: u32 = 7
+const ACTOR_GUID_LAST_INDEX: u64 = 7
+const PRE_COMPONENT_REF: i32 = -2
+const SUPER_BYTE_ONE: u8 = 1
+const RELEASE_VERSION_SIX: i32 = 6
+const ENTERPRISE_VERSION_ONE: i32 = 1
+const WORLD_SETTING_VERSION_ONE: i32 = 1
+const FORTNITE_RELEASE_BELOW_GATE: i32 = 3
+const NAME_INDEX_OUT_OF_RANGE: u32 = 99
+const REF_OUT_OF_RANGE: i32 = 99
+const MAX_ENTRIES_COUNT: i32 = 1 << 21
+const NEGATIVE_COUNT: i32 = -1
+const LABEL_MAX_CHARACTERS: u64 = 4
+const ZERO_BYTE: u8 = 0
+const TINY_MAX_STRING: u64 = 64
+const SCRIPT_START: i64 = 12
+const SCRIPT_END: i64 = 16
+const ACTOR_SUPER_END: i64 = 4
+const REF_MINUS_ONE: i32 = -1
+const REF_ONE: i32 = 1
+const REF_TWO: i32 = 2
+const REF_MINUS_FOUR: i32 = -4
+const NAME_INDEX_ZERO: u32 = 0
+const NAME_INDEX_THREE: u32 = 3
+const NAME_NUMBER_ZERO: u32 = 0
+const NAME_NUMBER_ONE: u32 = 1
+const BOOL32_INVALID: u32 = 2
+const OPAQUE_BYTE_A: u8 = 0xAB
+const OPAQUE_BYTE_B: u8 = 0xCD
+const OPAQUE_BYTE_99: u8 = 0x99
+const GUID_FIRST_WORD: u32 = 0xA1
+const GUID_SECOND_WORD: u32 = 0xB2
+const GUID_THIRD_WORD: u32 = 0xC3
+const GUID_FOURTH_WORD: u32 = 0xD4
+const GUID_BASE_WORD: u32 = 0x10
+const GUID_LAST_WORD: u32 = 0x17
+const PIE_ORIGIN_X: i32 = 3
+const PIE_REQUESTED_Z: i32 = -4
+const RELEASE_VERSION_FIVE: i32 = 5
+const ENTERPRISE_VERSION_TWO: i32 = 2
+const WORLD_SETTING_VERSION_ZERO: i32 = 0
+const ACTORS_SAMPLE_COUNT: u64 = 3
+const INDEX_FIRST: u64 = 0
+const INDEX_SECOND: u64 = 1
+const INDEX_LAST_GUID_WORD: u64 = 3
+const GUID_DELTA_B: u32 = 1
+const GUID_DELTA_C: u32 = 2
+const GUID_DELTA_D: u32 = 3
+const TIGHT_MAX_ENTRIES: u64 = 1
+const ONE_BYTE: u64 = 1
+const TWO_BYTES: u64 = 2
+const TRUNCATION_TRIM: u64 = 18
+const EMPTY_COUNT: u64 = 0
+const MAX_PACKAGE_INDEX: i64 = 2_147_483_647
+const OVER_MAX_ENTRIES: u64 = 1 << 21
+
+priv fn test_context(swapped: bool) -> NativeContext {
+    NativeContext {
+        byte_swapped: swapped, export_count: EXPORT_COUNT, import_count: IMPORT_COUNT,
+        name_count: NAME_COUNT, max_entries: DEFAULT_MAX_ENTRIES,
+        max_string_characters: DEFAULT_MAX_STRING_CHARACTERS,
+    }
+}
+
+priv fn empty_versions() -> libuasset.core.versioning.VersionView {
+    libuasset.core.versioning.VersionView.new(
+        libuasset.core.versioning.PackageFileVersion {},
+        libuasset.core.versioning.CustomVersionContainer.new())
+}
+
+priv fn custom_versions(entries: [libuasset.core.versioning.CustomVersionEntry])
+    -> libuasset.core.versioning.VersionView {
+    let container = libuasset.core.versioning.CustomVersionContainer.new()
+    for entry_index in 0..entries.len() {
+        container.add(entries[entry_index].clone())
+    }
+    libuasset.core.versioning.VersionView.new(
+        libuasset.core.versioning.PackageFileVersion {}, container)
+}
+
+priv fn actor_versions() -> libuasset.core.versioning.VersionView {
+    custom_versions([
+        libuasset.core.versioning.CustomVersionEntry.new(
+            UE5_SPECIAL_PROJECT_STREAM_KEY, UE5_SPECIAL_PROJECT_ACTOR_LABEL_COOKED),
+        libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+            FORTNITE_MAIN_LEVEL_INSTANCE_STATIC_LIGHTING),
+    ])
+}
+
+priv fn component_versions() -> libuasset.core.versioning.VersionView {
+    custom_versions([libuasset.core.versioning.CustomVersionEntry.new(
+        FORTNITE_RELEASE_BRANCH_KEY, FORTNITE_RELEASE_UCS_SPARSE_STORAGE)])
+}
+
+priv fn settings_versions() -> libuasset.core.versioning.VersionView {
+    custom_versions([
+        libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY, RELEASE_VERSION_FIVE),
+        libuasset.core.versioning.CustomVersionEntry.new(
+            ENTERPRISE_OBJECT_VERSION_KEY, ENTERPRISE_VERSION_TWO),
+        libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.WORLD_SETTING_VERSION_KEY, WORLD_SETTING_VERSION_ZERO),
+    ])
+}
+
+priv fn new_writer(swapped: bool) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(swapped)
+}
+
+priv fn write_refs(mut writer: libuasset.format.binary.Writer, references: [i32]) {
+    writer.write_i32(references.len().to_i32())
+    for reference_index in 0..references.len() {
+        writer.write_i32(references[reference_index])
+    }
+}
+
+priv fn test_vec_i32(values: [i32]) -> Vec<i32> {
+    let result: Vec<i32> = []
+    for value_index in 0..values.len() {
+        result.push(values[value_index])
+    }
+    result
+}
+
+priv fn test_vec_u8(values: [u8]) -> Vec<u8> {
+    let result: Vec<u8> = []
+    for value_index in 0..values.len() {
+        result.push(values[value_index])
+    }
+    result
+}
+
+priv fn test_vec_simple_member(values: [SimpleMemberReference])
+    -> Vec<SimpleMemberReference> {
+    let result: Vec<SimpleMemberReference> = []
+    for value_index in 0..values.len() {
+        result.push(values[value_index])
+    }
+    result
+}
+
+priv fn error_code_of_bool(result: Result<bool, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn error_code_of_i32_vec(result: Result<Vec<i32>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn expect_level_error(result: Result<LevelNativeDecoded, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    level_error_code(result) == expected
+}
+
+priv fn expect_world_error(result: Result<WorldNativePrefixDecoded, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    world_error_code(result) == expected
+}
+
+priv fn expect_actor_error(result: Result<ActorNativeDecoded, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    actor_error_code(result) == expected
+}
+
+priv fn expect_component_error(
+    result: Result<ComponentNativeDecoded, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    component_error_code(result) == expected
+}
+
+priv fn expect_settings_error(
+    result: Result<WorldSettingsNativeDecoded, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    settings_error_code(result) == expected
+}
+
+priv fn test_write_int_vector(mut writer: libuasset.format.binary.Writer, values: [i32; 3]) {
+    for axis_index in 0..INT_VECTOR_COMPONENTS {
+        writer.write_i32(values[axis_index])
+    }
+}
+
+priv fn write_fstring(mut writer: libuasset.format.binary.Writer, text: str)
+    -> () fails { libuasset.core.error.Error } {
+    libuasset.format.binary.Writer.write_fstring(mut writer, text)?
+}
+
+priv fn error_code_of(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn actor_error_code(result: Result<ActorNativeDecoded, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn world_error_code(result: Result<WorldNativePrefixDecoded, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn level_error_code(result: Result<LevelNativeDecoded, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn component_error_code(result: Result<ComponentNativeDecoded, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn settings_error_code(result: Result<WorldSettingsNativeDecoded, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn expect_failure(result_code: libuasset.core.error.ErrorCode,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    result_code == expected
+}
+
+test "level actors reference vector and actor guid vectors decode LE and BE" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let writer = new_writer(swapped)
+        write_refs(mut writer, [REF_MINUS_ONE, REF_TWO])
+        let actors_bytes = writer.take_bytes().into_vec()
+        assert actors_bytes.len() == ACTORS_SAMPLE_COUNT * PACKAGE_INDEX_BYTES
+        if swapped {
+            assert actors_bytes[U32_LAST_BYTE_OFFSET] == SAMPLE_COUNT_FIRST_BYTE
+        } else {
+            assert actors_bytes[INDEX_FIRST] == SAMPLE_COUNT_FIRST_BYTE
+        }
+        let header = decode_level_actors(actors_bytes.view_of(), context)?
+        assert header.actor_count == 2
+        assert header.actors_offset == PACKAGE_INDEX_BYTES
+        assert header.consumed == actors_bytes.len()
+        assert read_level_actor_ref(actors_bytes.view_of(), context,
+            INDEX_FIRST.to_u32())? == REF_MINUS_ONE
+        assert read_level_actor_ref(actors_bytes.view_of(), context,
+            INDEX_SECOND.to_u32())? == REF_TWO
+
+        let guid_writer = new_writer(swapped)
+        for word_index in 0..ACTOR_INSTANCE_GUID_WORDS {
+            guid_writer.write_u32(GUID_BASE_WORD + word_index.to_u32())
+        }
+        let guid_bytes = guid_writer.take_bytes().into_vec()
+        assert guid_bytes.len() == GUID_PAIR_COUNT * GUID_BYTES
+        let actor_guid_reader = libuasset.format.binary.Reader.from_bytes(guid_bytes.view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut actor_guid_reader, swapped)
+        let first_guid = read_guid_words(mut actor_guid_reader)?
+        let second_guid = read_guid_words(mut actor_guid_reader)?
+        assert first_guid == [GUID_BASE_WORD, GUID_BASE_WORD + GUID_DELTA_B,
+            GUID_BASE_WORD + GUID_DELTA_C, GUID_BASE_WORD + GUID_DELTA_D]
+        assert second_guid[INDEX_LAST_GUID_WORD] == GUID_LAST_WORD
+
+        let level_guid_result: Result<libuasset.format.binary.Guid,
+            libuasset.core.error.Error> = try {
+            let short_reader = libuasset.format.binary.Reader.from_bytes(
+                guid_bytes.view_of()[INDEX_FIRST..GUID_BYTES])
+            libuasset.format.binary.Reader.set_byte_swapped(mut short_reader, swapped)
+            Result.Ok(short_reader.read_guid()?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert level_guid_result? == libuasset.format.binary.Guid {
+            a: GUID_BASE_WORD, b: GUID_BASE_WORD + GUID_DELTA_B,
+            c: GUID_BASE_WORD + GUID_DELTA_C, d: GUID_BASE_WORD + GUID_DELTA_D,
+        }
+    }
+}
+
+test "level native actors prefix stops before opaque URL tail and encodes back" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let writer = new_writer(swapped)
+        write_refs(mut writer, [REF_MINUS_ONE, REF_ONE])
+        let tail = [LEVEL_TAIL_BYTE_11, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+            LEVEL_TAIL_BYTE_55, ZERO_BYTE, LEVEL_TAIL_BYTE_66, LEVEL_TAIL_BYTE_77]
+        writer.write_bytes(tail)
+        let bytes = writer.take_bytes().into_vec()
+        let decoded = decode_level_native(bytes.view_of(), context, 0)?
+        assert decoded.actors.len() == SAMPLE_LEVEL_ACTOR_COUNT
+        assert decoded.actors[0] == REF_MINUS_ONE
+        assert decoded.actors[1] == REF_ONE
+        assert decoded.url.is_empty()
+        assert decoded.model == 0
+        assert decoded.opaque_tail_offset == SAMPLE_LEVEL_ACTORS_BYTES
+        assert decoded.opaque_tail_size == SAMPLE_LEVEL_TAIL_LENGTH
+        assert decoded.native_end_offset == bytes.len()
+
+        let input = LevelNativeEncodeInput {
+            actors: test_vec_i32([REF_MINUS_ONE, REF_ONE]),
+            opaque_tail: test_vec_u8(tail),
+        }
+        let encoded = encode_level_native(context, input)?
+        assert encoded == bytes
+
+        let bad_url = LevelNativeEncodeInput {
+            actors: test_vec_i32([REF_MINUS_ONE, REF_ONE]),
+            url: "LevelUrl",
+        }
+        let bad_url_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_level_native(context, bad_url)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(bad_url_result), .UnsupportedOperation)
+
+        let legacy_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(bytes.view_of(), context,
+                LEVEL_NATIVE_FLAG_LEGACY_TRANS_ARRAY)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(legacy_result, .UnsupportedOperation)
+
+        let load_blocks_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(bytes.view_of(), context,
+                LEVEL_NATIVE_FLAG_LEGACY_LOAD_BLOCKS)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(load_blocks_result, .UnsupportedOperation)
+
+        let unknown_flag_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(bytes.view_of(), context, UNSUPPORTED_FLAG_BIT)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(unknown_flag_result, .InvalidArgument)
+
+        let bad_ref_bytes_writer = new_writer(swapped)
+        write_refs(mut bad_ref_bytes_writer, [TIGHT_MAX_ENTRIES.to_i32() + REF_ONE])
+        let bad_ref_bytes = bad_ref_bytes_writer.take_bytes().into_vec()
+        let bad_ref_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(bad_ref_bytes.view_of(), context, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(bad_ref_result, .MalformedStructure)
+
+        let truncated_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(bytes.view_of()[0..3], context, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(truncated_result, .MalformedStructure)
+
+        let huge_count_writer = new_writer(swapped)
+        huge_count_writer.write_i32(MAX_ENTRIES_COUNT)
+        let huge_count_bytes = huge_count_writer.take_bytes().into_vec()
+        let huge_count_result: Result<LevelNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_level_native(huge_count_bytes.view_of(), context, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_level_error(huge_count_result, .MalformedStructure)
+
+        let index_result: Result<i32, libuasset.core.error.Error> = try {
+            Result.Ok(read_level_actor_ref(bytes.view_of(), context, SAMPLE_LEVEL_ACTOR_COUNT.to_u32())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        let index_code: libuasset.core.error.ErrorCode = match index_result {
+            .Ok(_) => .Internal
+            .Err(error) => error.code
+        }
+        assert expect_failure(index_code, .InvalidArgument)
+    }
+}
+
+test "world prefix loading/saving and non-loading codecs match handcrafted vectors" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let pie_flags = WORLD_NATIVE_FLAG_LEGACY_SAVEGAME_SUMMARY |
+            WORLD_NATIVE_FLAG_PIE_DUPLICATE
+        let loading_writer = new_writer(swapped)
+        loading_writer.write_i32(REF_MINUS_ONE)
+        loading_writer.write_i32(0)
+        write_refs(mut loading_writer, [REF_ONE])
+        write_refs(mut loading_writer, [REF_MINUS_ONE])
+        test_write_int_vector(mut loading_writer, [PIE_ORIGIN_X, 0, 0])
+        test_write_int_vector(mut loading_writer, [0, 0, PIE_REQUESTED_Z])
+        write_fstring(mut loading_writer, "PieWorld")?
+        let loading_bytes = loading_writer.take_bytes().into_vec()
+        let loading = decode_world_prefix(loading_bytes.view_of(), context,
+            WORLD_ARCHIVE_MODE_LOADING_SAVING, pie_flags)?
+        assert loading.persistent_level == REF_MINUS_ONE
+        assert loading.legacy_savegame_summary_ref == 0
+        assert loading.extra_referenced_objects.len() == 1
+        assert loading.extra_referenced_objects[0] == REF_ONE
+        assert loading.streaming_levels.len() == 1
+        assert loading.streaming_levels[0] == REF_MINUS_ONE
+        assert loading.pie_origin_location[0] == PIE_ORIGIN_X
+        assert loading.pie_requested_origin_location[2] == PIE_REQUESTED_Z
+        assert loading.pie_original_world_name == "PieWorld"
+        assert loading.native_end_offset == loading_bytes.len()
+
+        let loading_input = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LOADING_SAVING,
+            flags: pie_flags,
+            persistent_level: REF_MINUS_ONE,
+            extra_referenced_objects: test_vec_i32([REF_ONE]),
+            streaming_levels: test_vec_i32([REF_MINUS_ONE]),
+            pie_origin_location: [PIE_ORIGIN_X, 0, 0],
+            pie_requested_origin_location: [0, 0, PIE_REQUESTED_Z],
+            pie_original_world_name: .Some("PieWorld"),
+        }
+        let encoded_loading = encode_world_prefix(context, loading_input, UE5_TEST_VERSION)?
+        assert encoded_loading == loading_bytes
+
+        let empty_loading_writer = new_writer(swapped)
+        empty_loading_writer.write_i32(REF_MINUS_ONE)
+        write_refs(mut empty_loading_writer, [])
+        write_refs(mut empty_loading_writer, [])
+        let empty_loading_bytes = empty_loading_writer.take_bytes().into_vec()
+        let empty_decoded = decode_world_prefix(empty_loading_bytes.view_of(), context,
+            WORLD_ARCHIVE_MODE_LOADING_SAVING, 0)?
+        assert empty_decoded.levels.len() == 0
+        assert empty_decoded.current_level == 0
+        assert empty_decoded.url.is_empty()
+
+        let trailing_writer = new_writer(swapped)
+        trailing_writer.write_i32(0)
+        write_refs(mut trailing_writer, [])
+        write_refs(mut trailing_writer, [])
+        trailing_writer.write_u8(OPAQUE_BYTE_A)
+        let trailing_bytes = trailing_writer.take_bytes().into_vec()
+        let trailing_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(trailing_bytes.view_of(), context,
+                WORLD_ARCHIVE_MODE_LOADING_SAVING, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(trailing_result, .MalformedStructure)
+
+        let non_loading_writer = new_writer(swapped)
+        non_loading_writer.write_i32(REF_MINUS_ONE)
+        write_refs(mut non_loading_writer, [REF_MINUS_ONE, REF_ONE])
+        non_loading_writer.write_i32(REF_ONE)
+        let url_tail = [URL_BYTE_0A, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+            URL_BYTE_4D, URL_BYTE_61, URL_BYTE_70, ZERO_BYTE,
+            URL_BYTE_91, URL_BYTE_92, URL_BYTE_93, URL_BYTE_94]
+        non_loading_writer.write_bytes(url_tail)
+        let non_loading_bytes = non_loading_writer.take_bytes().into_vec()
+        let non_loading = decode_world_prefix(non_loading_bytes.view_of(), context,
+            WORLD_ARCHIVE_MODE_NON_LOADING, 0)?
+        assert non_loading.persistent_level == REF_MINUS_ONE
+        assert non_loading.levels.len() == 2
+        assert non_loading.levels[0] == REF_MINUS_ONE
+        assert non_loading.levels[1] == REF_ONE
+        assert non_loading.current_level == REF_ONE
+        assert non_loading.url.is_empty()
+        assert non_loading.native_end_offset == SAMPLE_WORLD_NON_LOADING_PREFIX
+        assert non_loading.opaque_tail_offset == SAMPLE_WORLD_NON_LOADING_PREFIX
+        assert non_loading.opaque_tail_size == url_tail.len()
+
+        let non_loading_input = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_NON_LOADING,
+            persistent_level: REF_MINUS_ONE,
+            levels: test_vec_i32([REF_MINUS_ONE, REF_ONE]),
+            current_level: REF_ONE,
+            opaque_tail: test_vec_u8(url_tail),
+        }
+        let encoded_non_loading = encode_world_prefix(context, non_loading_input, UE5_TEST_VERSION)?
+        assert encoded_non_loading == non_loading_bytes
+
+        let legacy_mode_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(non_loading_bytes.view_of(), context,
+                WORLD_ARCHIVE_MODE_LEGACY_EDITORS, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(legacy_mode_result, .UnsupportedOperation)
+
+        let bad_mode_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(non_loading_bytes.view_of(), context, INVALID_ARCHIVE_MODE, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(bad_mode_result, .InvalidArgument)
+
+        let editor_views_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(non_loading_bytes.view_of(), context,
+                WORLD_ARCHIVE_MODE_NON_LOADING, WORLD_NATIVE_FLAG_LEGACY_EDITOR_VIEWS)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(editor_views_result, .UnsupportedOperation)
+
+        let bad_flag_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(non_loading_bytes.view_of(), context,
+                WORLD_ARCHIVE_MODE_NON_LOADING, UNSUPPORTED_FLAG_BIT)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(bad_flag_result, .InvalidArgument)
+
+        let truncated_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(non_loading_bytes.view_of()[0..3], context,
+                WORLD_ARCHIVE_MODE_NON_LOADING, 0)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(truncated_result, .MalformedStructure)
+
+        let old_loading_input = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LOADING_SAVING,
+            persistent_level: REF_MINUS_ONE,
+        }
+        let old_loading_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, old_loading_input, BELOW_UE5_SCRIPT_OFFSET)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(old_loading_result), .UnsupportedOperation)
+
+        let loading_with_levels = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LOADING_SAVING,
+            persistent_level: REF_MINUS_ONE,
+            levels: test_vec_i32([REF_MINUS_ONE]),
+        }
+        let loading_levels_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, loading_with_levels, UE5_TEST_VERSION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(loading_levels_result), .InvalidArgument)
+
+        let non_loading_with_url = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_NON_LOADING,
+            persistent_level: REF_MINUS_ONE,
+            url: "Map",
+        }
+        let url_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, non_loading_with_url, UE5_TEST_VERSION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(url_result), .UnsupportedOperation)
+
+        let pie_without_name = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LOADING_SAVING,
+            flags: WORLD_NATIVE_FLAG_PIE_DUPLICATE,
+            persistent_level: REF_MINUS_ONE,
+        }
+        let pie_name_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, pie_without_name, UE5_TEST_VERSION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(pie_name_result), .InvalidArgument)
+
+        let stray_pie = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LOADING_SAVING,
+            persistent_level: REF_MINUS_ONE,
+            pie_origin_location: [PIE_ORIGIN_X, 0, 0],
+        }
+        let stray_pie_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, stray_pie, UE5_TEST_VERSION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(stray_pie_result), .InvalidArgument)
+
+        let legacy_encode = WorldNativeEncodeInput {
+            archive_mode: WORLD_ARCHIVE_MODE_LEGACY_EDITORS,
+        }
+        let legacy_encode_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_world_prefix(context, legacy_encode, UE5_TEST_VERSION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(legacy_encode_result), .UnsupportedOperation)
+
+        let loading_truncated_result: Result<WorldNativePrefixDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_world_prefix(loading_bytes.view_of()[0..3], context,
+                WORLD_ARCHIVE_MODE_LOADING_SAVING, pie_flags)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_world_error(loading_truncated_result, .MalformedStructure)
+    }
+}
+
+test "actor native round trip pre-super cooked label guid pair and gates" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let flags = ACTOR_NATIVE_FLAG_PIE_DUPLICATE |
+            ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE | ACTOR_NATIVE_FLAG_COOKED_SAVE
+        let gates = ActorNativeGates {
+            flags, has_script_offsets: true,
+            script_serialization_start_offset: SCRIPT_START,
+            script_serialization_end_offset: SCRIPT_END,
+        }
+        let super_bytes = test_vec_u8([SUPER_BYTE_ONE, SUPER_BYTE_ONE,
+            SUPER_BYTE_ONE, SUPER_BYTE_ONE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE])
+        let guid_words = [GUID_BASE_WORD, GUID_BASE_WORD + GUID_DELTA_B,
+            GUID_BASE_WORD + GUID_DELTA_C, GUID_BASE_WORD + GUID_DELTA_D,
+            GUID_BASE_WORD + ACTOR_GUID_DELTA_FOUR, GUID_BASE_WORD + ACTOR_GUID_DELTA_FIVE,
+            GUID_BASE_WORD + ACTOR_GUID_DELTA_SIX, GUID_BASE_WORD + ACTOR_GUID_DELTA_SEVEN]
+        let tail_bytes = test_vec_u8([OPAQUE_BYTE_A, OPAQUE_BYTE_B])
+        let input = ActorNativeEncodeInput {
+            flags,
+            super_bytes: super_bytes.clone(),
+            pre_super_owned_components: test_vec_i32([PRE_COMPONENT_REF, 0]),
+            has_cooked_label: true,
+            is_cooked: true,
+            actor_label: .Some("MyActor"),
+            has_actor_instance_guid: true,
+            actor_instance_guid_words: guid_words,
+            opaque_tail: tail_bytes.clone(),
+        }
+        let encoded = encode_actor_native(context, input, actor_versions())?
+        assert encoded.len() == SAMPLE_ACTOR_ENCODED_LENGTH
+
+        let handcrafted = new_writer(swapped)
+        write_refs(mut handcrafted, [PRE_COMPONENT_REF, 0])
+        handcrafted.write_bytes(super_bytes.view_of())
+        handcrafted.write_u32(BOOL32_TRUE)
+        write_fstring(mut handcrafted, "MyActor")?
+        for guid_index in 0..GUID_PAIR_COUNT {
+            let offset = guid_index * GUID_WORD_COUNT
+            handcrafted.write_guid(libuasset.format.binary.Guid {
+                a: guid_words[offset + GUID_WORD_A_OFFSET],
+                b: guid_words[offset + GUID_WORD_B_OFFSET],
+                c: guid_words[offset + GUID_WORD_C_OFFSET],
+                d: guid_words[offset + GUID_WORD_D_OFFSET],
+            })
+        }
+        handcrafted.write_bytes(tail_bytes.view_of())
+        let expected = handcrafted.take_bytes().into_vec()
+        assert encoded == expected
+
+        let decoded = decode_actor_native(expected.view_of(), context, gates, actor_versions())?
+        assert decoded.has_pre_super_owned_components
+        assert decoded.pre_super_owned_components.len() == SAMPLE_PRE_SUPER_COMPONENT_COUNT
+        assert decoded.pre_super_owned_components[0] == PRE_COMPONENT_REF
+        assert decoded.pre_super_owned_components[1] == 0
+        assert decoded.has_cooked_label
+        assert decoded.is_cooked
+        assert decoded.actor_label == "MyActor"
+        assert decoded.has_actor_instance_guid
+        assert decoded.actor_instance_guid_words[0] == GUID_BASE_WORD
+        assert decoded.actor_instance_guid_words[ACTOR_GUID_LAST_INDEX] ==
+            GUID_BASE_WORD + ACTOR_GUID_DELTA_SEVEN
+        assert decoded.opaque_tail.len() == SAMPLE_TAIL_LENGTH
+        assert decoded.opaque_tail[0] == OPAQUE_BYTE_A
+
+        let ungated = decode_actor_native(expected.view_of(), context, gates, empty_versions())?
+        assert !ungated.has_cooked_label && !ungated.is_cooked
+        assert !ungated.has_actor_instance_guid
+        assert ungated.opaque_tail.len() == SAMPLE_ACTOR_UNCOOKED_TAIL_LENGTH
+
+        let truncated_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(
+                expected.view_of()[0..expected.len() - TRUNCATION_TRIM], context,
+                gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(truncated_result, .MalformedStructure)
+
+        let pre_super_without_pie_gates = ActorNativeGates {
+            flags: ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE | ACTOR_NATIVE_FLAG_COOKED_SAVE,
+            has_script_offsets: true,
+            script_serialization_start_offset: SCRIPT_START,
+            script_serialization_end_offset: SCRIPT_END,
+        }
+        let pre_super_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(expected.view_of(), context,
+                pre_super_without_pie_gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(pre_super_result, .MalformedStructure)
+
+        let missing_offsets_gates = ActorNativeGates { flags }
+        let offsets_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(expected.view_of(), context,
+                missing_offsets_gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(offsets_result, .UnsupportedOperation)
+
+        let bad_offsets_gates = ActorNativeGates {
+            flags, has_script_offsets: true,
+            script_serialization_start_offset: SCRIPT_END,
+            script_serialization_end_offset: SCRIPT_START,
+        }
+        let bad_offsets_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(expected.view_of(), context,
+                bad_offsets_gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(bad_offsets_result, .MalformedStructure)
+
+        let remote_gates = ActorNativeGates {
+            flags: flags | ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS,
+            has_script_offsets: true,
+            script_serialization_start_offset: SCRIPT_START,
+            script_serialization_end_offset: SCRIPT_END,
+        }
+        let remote_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(expected.view_of(), context,
+                remote_gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(remote_result, .UnsupportedOperation)
+
+        let invalid_flag_gates = ActorNativeGates {
+            flags: flags | UNSUPPORTED_FLAG_BIT,
+            has_script_offsets: true,
+            script_serialization_start_offset: SCRIPT_START,
+            script_serialization_end_offset: SCRIPT_END,
+        }
+        let invalid_flag_result: Result<ActorNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_native(expected.view_of(), context,
+                invalid_flag_gates, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_actor_error(invalid_flag_result, .InvalidArgument)
+
+        let ungated_encode = ActorNativeEncodeInput {
+            flags,
+            super_bytes: super_bytes.clone(),
+            pre_super_owned_components: test_vec_i32([PRE_COMPONENT_REF, 0]),
+            has_cooked_label: true,
+            is_cooked: true,
+            actor_label: .Some("MyActor"),
+            has_actor_instance_guid: true,
+            actor_instance_guid_words: guid_words,
+            opaque_tail: tail_bytes.clone(),
+        }
+        let bad_gate_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, ungated_encode, empty_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(bad_gate_result), .UnsupportedVersion)
+
+        let missing_label = ActorNativeEncodeInput {
+            flags,
+            super_bytes: super_bytes.clone(),
+            is_cooked: true,
+            has_actor_instance_guid: true,
+            actor_instance_guid_words: guid_words,
+        }
+        let missing_label_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, missing_label, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(missing_label_result), .InvalidArgument)
+
+        let stray_pre_super = ActorNativeEncodeInput {
+            flags: ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE,
+            pre_super_owned_components: test_vec_i32([PRE_COMPONENT_REF]),
+        }
+        let stray_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, stray_pre_super, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(stray_result), .InvalidArgument)
+
+        let guid_without_gate = ActorNativeEncodeInput {
+            flags: ACTOR_NATIVE_FLAG_PERSISTENT_ARCHIVE,
+            has_actor_instance_guid: true,
+            actor_instance_guid_words: guid_words,
+        }
+        let guid_without_gate_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, guid_without_gate, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(guid_without_gate_result), .UnsupportedVersion)
+
+        let guid_required = ActorNativeEncodeInput {
+            flags: ACTOR_NATIVE_FLAG_COOKED_SAVE,
+        }
+        let guid_required_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, guid_required, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(guid_required_result), .InvalidArgument)
+
+        let remote_encode = ActorNativeEncodeInput {
+            flags: flags | ACTOR_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS,
+        }
+        let remote_encode_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_native(context, remote_encode, actor_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(remote_encode_result), .UnsupportedOperation)
+    }
+}
+
+test "actor native lazy GUID marker skips annotation before opaque tail" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let writer = new_writer(swapped)
+        writer.write_bytes([SUPER_BYTE_ONE, SUPER_BYTE_ONE,
+            SUPER_BYTE_ONE, SUPER_BYTE_ONE])
+        writer.write_u32(BOOL32_TRUE)
+        writer.write_guid(libuasset.format.binary.Guid {
+            a: GUID_BASE_WORD, b: GUID_BASE_WORD + GUID_DELTA_B,
+            c: GUID_BASE_WORD + GUID_DELTA_C, d: GUID_BASE_WORD + GUID_DELTA_D,
+        })
+        writer.write_bytes([OPAQUE_BYTE_A, OPAQUE_BYTE_B])
+        let bytes = writer.take_bytes().into_vec()
+        let gates = ActorNativeGates {
+            has_script_offsets: true,
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: LAZY_GUID_MARKER_OFFSET.to_i64(),
+        }
+        let native_start = locate_actor_native_start(bytes.view_of(), context,
+            gates, actor_versions())?
+        assert native_start == LAZY_GUID_ANNOTATION_END
+        let decoded = decode_actor_native(bytes.view_of(), context, gates, actor_versions())?
+        assert decoded.opaque_tail.len() == LAZY_GUID_TAIL_LENGTH
+        assert decoded.opaque_tail[0] == OPAQUE_BYTE_A
+    }
+}
+
+test "actor component UCSModifiedProperties round trip and gate boundaries" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let gates = ComponentNativeGates {}
+        let member = SimpleMemberReference {
+            member_parent: REF_MINUS_FOUR,
+            member_name: libuasset.format.binary.NameRef {
+                index: NAME_INDEX_THREE, number: NAME_NUMBER_ZERO,
+            },
+            member_guid_words: [GUID_FIRST_WORD, GUID_SECOND_WORD,
+                GUID_THIRD_WORD, GUID_FOURTH_WORD],
+        }
+        let super_bytes = test_vec_u8([ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE,
+            ZERO_BYTE, ZERO_BYTE, ZERO_BYTE, ZERO_BYTE])
+        let tail_bytes = test_vec_u8([OPAQUE_BYTE_99])
+        let input = ComponentNativeEncodeInput {
+            super_bytes: super_bytes.clone(),
+            has_ucs_modified_properties: true,
+            ucs_modified_properties: test_vec_simple_member([member]),
+            opaque_tail: tail_bytes.clone(),
+        }
+        let encoded = encode_actor_component_native(context, input, component_versions())?
+        assert encoded.len() == SAMPLE_COMPONENT_ENCODED_LENGTH
+
+        let handcrafted = new_writer(swapped)
+        handcrafted.write_bytes(super_bytes.view_of())
+        handcrafted.write_i32(1)
+        handcrafted.write_i32(REF_MINUS_FOUR)
+        handcrafted.write_fname(libuasset.format.binary.NameRef {
+            index: NAME_INDEX_THREE, number: NAME_NUMBER_ZERO,
+        })
+        handcrafted.write_guid(libuasset.format.binary.Guid {
+            a: GUID_FIRST_WORD, b: GUID_SECOND_WORD,
+            c: GUID_THIRD_WORD, d: GUID_FOURTH_WORD,
+        })
+        handcrafted.write_bytes(tail_bytes.view_of())
+        let expected = handcrafted.take_bytes().into_vec()
+        assert encoded == expected
+
+        let native = encoded.view_of()[SAMPLE_COMPONENT_PRE_SUPER_BYTES..encoded.len()]
+        let decoded = decode_actor_component_native(native, context, gates, component_versions())?
+        assert decoded.has_ucs_modified_properties
+        assert decoded.ucs_modified_properties.len() == 1
+        assert decoded.ucs_modified_properties[0].member_parent == REF_MINUS_FOUR
+        assert decoded.ucs_modified_properties[0].member_name.index == NAME_INDEX_THREE
+        assert decoded.ucs_modified_properties[0].member_guid_words[GUID_WORD_D_OFFSET] ==
+            GUID_FOURTH_WORD
+        assert decoded.opaque_tail.len() == SAMPLE_COMPONENT_TAIL_LENGTH
+        assert decoded.opaque_tail[0] == OPAQUE_BYTE_99
+
+        let ungated = decode_actor_component_native(native, context, gates, empty_versions())?
+        assert !ungated.has_ucs_modified_properties
+        assert ungated.opaque_tail.len() == SAMPLE_COMPONENT_NATIVE_TAIL_LENGTH
+
+        let below_gate_versions = custom_versions([
+            libuasset.core.versioning.CustomVersionEntry.new(
+                FORTNITE_RELEASE_BRANCH_KEY, FORTNITE_RELEASE_BELOW_GATE)])
+        let below_gate = decode_actor_component_native(native, context, gates,
+            below_gate_versions)?
+        assert !below_gate.has_ucs_modified_properties
+
+        let bad_gate_input = ComponentNativeEncodeInput {
+            has_ucs_modified_properties: true,
+            ucs_modified_properties: test_vec_simple_member([member]),
+        }
+        let bad_gate_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_component_native(context, bad_gate_input,
+                empty_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(bad_gate_result), .UnsupportedVersion)
+
+        let stray_entries = ComponentNativeEncodeInput {
+            ucs_modified_properties: test_vec_simple_member([member]),
+        }
+        let stray_entries_result: Result<Vec<u8>, libuasset.core.error.Error> = try {
+            Result.Ok(encode_actor_component_native(context, stray_entries,
+                empty_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of(stray_entries_result), .UnsupportedVersion)
+
+        let pre_super_gates = ComponentNativeGates { has_pre_super_bytes: true }
+        let pre_super_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(native, context, pre_super_gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(pre_super_result, .MalformedStructure)
+
+        let remote_gates = ComponentNativeGates {
+            flags: COMPONENT_NATIVE_FLAG_MIGRATING_REMOTE_OBJECTS,
+        }
+        let remote_result: Result<ComponentNativeDecoded, libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(native, context, remote_gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(remote_result, .UnsupportedOperation)
+
+        let invalid_flag_gates = ComponentNativeGates { flags: UNSUPPORTED_FLAG_BIT }
+        let invalid_flag_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(native, context, invalid_flag_gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(invalid_flag_result, .InvalidArgument)
+
+        let negative_count_writer = new_writer(swapped)
+        negative_count_writer.write_i32(NEGATIVE_COUNT)
+        let negative_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(
+                negative_count_writer.take_bytes().view_of(), context, gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(negative_result, .MalformedStructure)
+
+        let huge_count_writer = new_writer(swapped)
+        huge_count_writer.write_i32(MAX_ENTRIES_COUNT)
+        let huge_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(
+                huge_count_writer.take_bytes().view_of(), context, gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(huge_result, .MalformedStructure)
+
+        let truncated_member_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            let writer = new_writer(swapped)
+            writer.write_i32(1)
+            for _byte_index in 0..SIMPLE_MEMBER_REFERENCE_BYTES - 1 {
+                writer.write_u8(ZERO_BYTE)
+            }
+            Result.Ok(decode_actor_component_native(writer.take_bytes().view_of(), context,
+                gates, component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(truncated_member_result, .MalformedStructure)
+
+        let bad_parent_writer = new_writer(swapped)
+        bad_parent_writer.write_i32(1)
+        bad_parent_writer.write_i32(REF_OUT_OF_RANGE)
+        bad_parent_writer.write_fname(libuasset.format.binary.NameRef {
+            index: NAME_INDEX_ZERO, number: NAME_NUMBER_ZERO,
+        })
+        bad_parent_writer.write_guid(libuasset.format.binary.Guid {})
+        let bad_parent_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(
+                bad_parent_writer.take_bytes().view_of(), context, gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(bad_parent_result, .MalformedStructure)
+
+        let bad_name_writer = new_writer(swapped)
+        bad_name_writer.write_i32(1)
+        bad_name_writer.write_i32(0)
+        bad_name_writer.write_fname(libuasset.format.binary.NameRef {
+            index: NAME_INDEX_OUT_OF_RANGE, number: NAME_NUMBER_ZERO,
+        })
+        bad_name_writer.write_guid(libuasset.format.binary.Guid {})
+        let bad_name_result: Result<ComponentNativeDecoded,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_actor_component_native(
+                bad_name_writer.take_bytes().view_of(), context, gates,
+                component_versions())?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_component_error(bad_name_result, .MalformedStructure)
+    }
+}
+
+test "world settings fixup native requires zero bytes and reports version gates" {
+    let decoded = decode_world_settings_native(false, [], settings_versions())?
+    assert decoded.native_size == 0
+    assert decoded.has_release_version
+    assert decoded.release_version == RELEASE_VERSION_FIVE
+    assert decoded.fixup_convert_hlod_screen_size
+    assert decoded.has_enterprise_version
+    assert decoded.enterprise_version == ENTERPRISE_VERSION_TWO
+    assert !decoded.fixup_bookmark_extensibility
+    assert decoded.has_world_setting_version
+    assert decoded.world_setting_version == WORLD_SETTING_VERSION_ZERO
+    assert decoded.fixup_deprecated_hierarchical_lod
+    assert !decoded.fixup_override_gravity_flag
+    assert encode_world_settings_native().len() == 0
+
+    let no_versions = decode_world_settings_native(false, [], empty_versions())?
+    assert !no_versions.has_release_version
+    assert !no_versions.has_enterprise_version
+    assert !no_versions.has_world_setting_version
+    assert !no_versions.fixup_convert_hlod_screen_size
+
+    let boundary_versions = custom_versions([
+        libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY, RELEASE_VERSION_SIX),
+        libuasset.core.versioning.CustomVersionEntry.new(
+            ENTERPRISE_OBJECT_VERSION_KEY, ENTERPRISE_VERSION_ONE),
+        libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.WORLD_SETTING_VERSION_KEY, WORLD_SETTING_VERSION_ONE),
+    ])
+    let boundary = decode_world_settings_native(false, [], boundary_versions)?
+    assert !boundary.fixup_convert_hlod_screen_size
+    assert boundary.fixup_bookmark_extensibility
+    assert !boundary.fixup_deprecated_hierarchical_lod
+
+    let pre_super_result: Result<WorldSettingsNativeDecoded,
+        libuasset.core.error.Error> = try {
+        Result.Ok(decode_world_settings_native(true, [], settings_versions())?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_settings_error(pre_super_result, .MalformedStructure)
+
+    let native_bytes_result: Result<WorldSettingsNativeDecoded,
+        libuasset.core.error.Error> = try {
+        Result.Ok(decode_world_settings_native(false, [OPAQUE_BYTE_A], settings_versions())?)
+    } catch {
+        error => Result.Err(error)
+    }
+    assert expect_settings_error(native_bytes_result, .MalformedStructure)
+}
+
+test "wire helpers validate bool32 references names and truncation" {
+    for swapped in [false, true] {
+        let context = test_context(swapped)
+        let bad_bool_writer = new_writer(swapped)
+        bad_bool_writer.write_u32(BOOL32_INVALID)
+        let bad_bool_bytes = bad_bool_writer.take_bytes().into_vec()
+        let bad_bool_reader = libuasset.format.binary.Reader.from_bytes(bad_bool_bytes.view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut bad_bool_reader, swapped)
+        let bad_bool_result: Result<bool, libuasset.core.error.Error> = try {
+            Result.Ok(read_bool32(mut bad_bool_reader, WORLD_LEVELS_SECTION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of_bool(bad_bool_result), .MalformedStructure)
+
+        let bool_writer = new_writer(swapped)
+        bool_writer.write_u32(BOOL32_FALSE)
+        let bool_bytes = bool_writer.take_bytes().into_vec()
+        let bool_reader = libuasset.format.binary.Reader.from_bytes(bool_bytes.view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut bool_reader, swapped)
+        assert !read_bool32(mut bool_reader, WORLD_LEVELS_SECTION)?
+
+        validate_reference(0, context, "UWorld PersistentLevel", WORLD_LEVELS_SECTION)?
+        validate_reference(REF_ONE, context, "UWorld PersistentLevel", WORLD_LEVELS_SECTION)?
+        validate_reference(REF_MINUS_FOUR, context, "UWorld CurrentLevel", WORLD_LEVELS_SECTION)?
+        let bad_validation: bool = try {
+            validate_reference(REF_OUT_OF_RANGE, context, "UWorld PersistentLevel",
+                WORLD_LEVELS_SECTION)?
+            false
+        } catch {
+            libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+        }
+        assert bad_validation
+
+        let ref_writer = new_writer(swapped)
+        ref_writer.write_i32(REF_MINUS_FOUR)
+        let ref_bytes = ref_writer.take_bytes().into_vec()
+        let ref_reader = libuasset.format.binary.Reader.from_bytes(ref_bytes.view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut ref_reader, swapped)
+        assert read_validated_reference(mut ref_reader, context, "UWorld PersistentLevel",
+            WORLD_LEVELS_SECTION)? == REF_MINUS_FOUR
+
+        let negative_array_writer = new_writer(swapped)
+        negative_array_writer.write_i32(NEGATIVE_COUNT)
+        let negative_array_reader = libuasset.format.binary.Reader.from_bytes(
+            negative_array_writer.take_bytes().view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut negative_array_reader, swapped)
+        let negative_array_result: Result<Vec<i32>, libuasset.core.error.Error> = try {
+            Result.Ok(read_validated_reference_array(mut negative_array_reader, context,
+                "UWorld Levels", WORLD_LEVELS_SECTION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        assert expect_failure(error_code_of_i32_vec(negative_array_result), .MalformedStructure)
+
+        let name_writer = new_writer(swapped)
+        name_writer.write_fname(libuasset.format.binary.NameRef {
+            index: NAME_INDEX_OUT_OF_RANGE, number: NAME_NUMBER_ZERO,
+        })
+        let name_bytes = name_writer.take_bytes().into_vec()
+        let name_reader = libuasset.format.binary.Reader.from_bytes(name_bytes.view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut name_reader, swapped)
+        let bad_name_result: Result<libuasset.format.binary.NameRef,
+            libuasset.core.error.Error> = try {
+            Result.Ok(read_validated_name_ref(mut name_reader, context, ACTOR_NATIVE_SECTION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        let bad_name_code: libuasset.core.error.ErrorCode = match bad_name_result {
+            .Ok(_) => .Internal
+            .Err(error) => error.code
+        }
+        assert expect_failure(bad_name_code, .MalformedStructure)
+
+        let truncated_member_writer = new_writer(swapped)
+        for _byte_index in 0..SIMPLE_MEMBER_REFERENCE_BYTES - 1 {
+            truncated_member_writer.write_u8(ZERO_BYTE)
+        }
+        let truncated_member_reader = libuasset.format.binary.Reader.from_bytes(
+            truncated_member_writer.take_bytes().view_of())
+        libuasset.format.binary.Reader.set_byte_swapped(mut truncated_member_reader, swapped)
+        let truncated_member_result: Result<SimpleMemberReference,
+            libuasset.core.error.Error> = try {
+            Result.Ok(decode_simple_member_reference(mut truncated_member_reader, context,
+                "FSimpleMemberReference", ACTOR_NATIVE_SECTION)?)
+        } catch {
+            error => Result.Err(error)
+        }
+        let truncated_member_code: libuasset.core.error.ErrorCode = match truncated_member_result {
+            .Ok(_) => .Internal
+            .Err(error) => error.code
+        }
+        assert expect_failure(truncated_member_code, .MalformedStructure)
+    }
+}

@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Faithful CityHash64 v1.1 port of Google CityHash (src/city.cc pinned at
+// f5dc54147fcce12cefd16548c8e760d68ac04226).
+
+namespace cityhash
+
+const PRIME_K0: u64 = 0xc3a5c85c97cb3127
+const PRIME_K1: u64 = 0xb492b66fbe98f273
+const PRIME_K2: u64 = 0x9ae16a3b2f90404f
+const HASH128_MULTIPLIER: u64 = 0x9ddfea08eb382d69
+
+const NINE: u64 = 9
+const EXTRA_ONE: u64 = 1
+const LENGTH_TWICE: u64 = 2
+const WORD_BITS_64: u32 = 64
+const WORD_BITS_32: u32 = 32
+const BYTE_BITS: u32 = 8
+const BYTES_IN_U64: u64 = 8
+const BYTES_IN_U32: u64 = 4
+const SHIFT_MIX_BITS: u64 = 47
+const U32_SHIFT_3: u32 = 3
+
+const ROTATE_18: u32 = 18
+const ROTATE_21: u32 = 21
+const ROTATE_25: u32 = 25
+const ROTATE_30: u32 = 30
+const ROTATE_33: u32 = 33
+const ROTATE_37: u32 = 37
+const ROTATE_42: u32 = 42
+const ROTATE_43: u32 = 43
+const ROTATE_44: u32 = 44
+
+const LEN_4: u64 = 4
+const LEN_8: u64 = 8
+const LEN_16: u64 = 16
+const LEN_32: u64 = 32
+const LEN_64: u64 = 64
+const TAIL_8: u64 = 8
+const TAIL_16: u64 = 16
+const TAIL_24: u64 = 24
+const TAIL_32: u64 = 32
+const TAIL_40: u64 = 40
+const TAIL_48: u64 = 48
+const TAIL_56: u64 = 56
+const TAIL_64: u64 = 64
+const END_4: u64 = 4
+const END_8: u64 = 8
+const CHUNK_BYTES: u64 = 64
+const CHUNK_MASK: u64 = ~(CHUNK_BYTES - EXTRA_ONE)
+
+/// Fetches a little-endian 64-bit word at `offset`.
+@overflow(wrap)
+priv fn fetch64(bytes: [u8], offset: u64) -> u64 {
+    let word: u64 = 0
+    for byte_index in 0..BYTES_IN_U64 {
+        word |= bytes[offset + byte_index].to_u64() << (byte_index.to_u32() * BYTE_BITS)
+    }
+    word
+}
+
+/// Fetches a little-endian 32-bit word at `offset`.
+@overflow(wrap)
+priv fn fetch32(bytes: [u8], offset: u64) -> u32 {
+    let word: u32 = 0
+    for byte_index in 0..BYTES_IN_U32 {
+        word |= bytes[offset + byte_index].to_u32() << (byte_index.to_u32() * BYTE_BITS)
+    }
+    word
+}
+
+/// Rotates a 64-bit value right by `shift` bits.
+priv fn rotate(value: u64, shift: u32) -> u64 {
+    if shift == 0u32 {
+        value
+    } else {
+        (value >> shift) | (value << (WORD_BITS_64 - shift))
+    }
+}
+
+/// Mixes high bits into the value.
+priv fn shift_mix(value: u64) -> u64 {
+    value ^ (value >> SHIFT_MIX_BITS)
+}
+
+/// Hashes a 16-byte pair with an explicit multiplier (Murmur-inspired).
+@overflow(wrap)
+priv fn hash_len_16_mul(first: u64, second: u64, multiplier: u64) -> u64 {
+    let first_mixed = (first ^ second) * multiplier
+    let first_mixed = first_mixed ^ (first_mixed >> SHIFT_MIX_BITS)
+    let second_mixed = (second ^ first_mixed) * multiplier
+    let second_mixed = second_mixed ^ (second_mixed >> SHIFT_MIX_BITS)
+    second_mixed * multiplier
+}
+
+/// Hashes a 16-byte pair (CityHash's Hash128to64).
+@overflow(wrap)
+priv fn hash_len_16(first: u64, second: u64) -> u64 {
+    let first_mixed = (first ^ second) * HASH128_MULTIPLIER
+    let first_mixed = first_mixed ^ (first_mixed >> SHIFT_MIX_BITS)
+    let second_mixed = (second ^ first_mixed) * HASH128_MULTIPLIER
+    let second_mixed = second_mixed ^ (second_mixed >> SHIFT_MIX_BITS)
+    second_mixed * HASH128_MULTIPLIER
+}
+
+/// Hashes inputs of length 0 to 16.
+@overflow(wrap)
+priv fn hash_len_0_to_16(bytes: [u8]) -> u64 {
+    let len = bytes.len()
+    if len >= LEN_8 {
+        let multiplier = PRIME_K2.wrapping_add(len * LENGTH_TWICE)
+        let first_word = fetch64(bytes, 0) + PRIME_K2
+        let last_word = fetch64(bytes, len - END_8)
+        let rotated_last = rotate(last_word, ROTATE_37) * multiplier + first_word
+        let rotated_first = (rotate(first_word, ROTATE_25) + last_word) * multiplier
+        hash_len_16_mul(rotated_last, rotated_first, multiplier)
+    } else if len >= LEN_4 {
+        let multiplier = PRIME_K2.wrapping_add(len * LENGTH_TWICE)
+        let first_word = fetch32(bytes, 0).to_u64()
+        hash_len_16_mul(
+            len + (first_word << U32_SHIFT_3),
+            fetch32(bytes, len - END_4).to_u64(),
+            multiplier,
+        )
+    } else if len > 0u64 {
+        let first_byte = bytes[0].to_u64()
+        let middle_byte = bytes[len >> 1].to_u64()
+        let last_byte = bytes[len - EXTRA_ONE].to_u64()
+        let low_mix = first_byte + (middle_byte << BYTE_BITS)
+        let high_mix = len + (last_byte << LENGTH_TWICE.to_u32())
+        shift_mix((low_mix * PRIME_K2) ^ (high_mix * PRIME_K0)) * PRIME_K2
+    } else {
+        PRIME_K2
+    }
+}
+
+/// Hashes inputs of length 17 to 32.
+@overflow(wrap)
+priv fn hash_len_17_to_32(bytes: [u8]) -> u64 {
+    let len = bytes.len()
+    let multiplier = PRIME_K2.wrapping_add(len * LENGTH_TWICE)
+    let first_word = fetch64(bytes, 0) * PRIME_K1
+    let second_word = fetch64(bytes, TAIL_8)
+    let last_word = fetch64(bytes, len - TAIL_8) * multiplier
+    let penultimate_word = fetch64(bytes, len - TAIL_16) * PRIME_K2
+    hash_len_16_mul(
+        rotate(first_word + second_word, ROTATE_43) + rotate(last_word, ROTATE_30) +
+            penultimate_word,
+        first_word + rotate(second_word + PRIME_K2, ROTATE_18) + last_word,
+        multiplier,
+    )
+}
+
+/// Returns a 16-byte weak hash from four words and two seeds.
+@overflow(wrap)
+priv fn weak_hash_words(
+    word_w: u64, word_x: u64, word_y: u64, word_z: u64, first_seed: u64, second_seed: u64
+) -> (u64, u64) {
+    let first_state = first_seed + word_w
+    let second_state = rotate(second_seed + first_state + word_z, ROTATE_21)
+    let saved_first = first_state
+    let first_state = first_state + word_x
+    let first_state = first_state + word_y
+    let second_state = second_state + rotate(first_state, ROTATE_44)
+    (first_state + word_z, second_state + saved_first)
+}
+
+/// Returns a 16-byte weak hash for a 32-byte span and two seeds.
+priv fn weak_hash(bytes: [u8], offset: u64, first_seed: u64, second_seed: u64) -> (u64, u64) {
+    weak_hash_words(
+        fetch64(bytes, offset),
+        fetch64(bytes, offset + TAIL_8),
+        fetch64(bytes, offset + TAIL_16),
+        fetch64(bytes, offset + TAIL_24),
+        first_seed,
+        second_seed,
+    )
+}
+
+/// Hashes inputs of length 33 to 64.
+@overflow(wrap)
+priv fn hash_len_33_to_64(bytes: [u8]) -> u64 {
+    let len = bytes.len()
+    let multiplier = PRIME_K2.wrapping_add(len * LENGTH_TWICE)
+    let first_term = fetch64(bytes, 0) * PRIME_K2
+    let second_term = fetch64(bytes, TAIL_8)
+    let third_term = fetch64(bytes, len - TAIL_24)
+    let fourth_term = fetch64(bytes, len - TAIL_32)
+    let fifth_term = fetch64(bytes, TAIL_16) * PRIME_K2
+    let sixth_term = fetch64(bytes, TAIL_24) * NINE
+    let seventh_term = fetch64(bytes, len - END_8)
+    let eighth_term = fetch64(bytes, len - TAIL_16) * multiplier
+    let combined_u = rotate(first_term + seventh_term, ROTATE_43) +
+        (rotate(second_term, ROTATE_30) + third_term) * NINE
+    let combined_v = ((first_term + seventh_term) ^ fourth_term) + sixth_term + EXTRA_ONE
+    let combined_w = ((combined_u + combined_v) * multiplier).swap_bytes() + eighth_term
+    let combined_x = rotate(fifth_term + sixth_term, ROTATE_42) + third_term
+    let combined_y = (((combined_v + combined_w) * multiplier).swap_bytes() + seventh_term) *
+        multiplier
+    let combined_z = fifth_term + sixth_term + third_term
+    let tail_a = ((combined_x + combined_z) * multiplier + combined_y).swap_bytes() + second_term
+    let tail_b = shift_mix(
+        (combined_z + tail_a) * multiplier + fourth_term + eighth_term
+    ) * multiplier
+    tail_b + combined_x
+}
+
+/// Hashes inputs longer than 64 bytes.
+@overflow(wrap)
+priv fn cityhash64_long(bytes: [u8]) -> u64 {
+    let len = bytes.len()
+    let initial_x = fetch64(bytes, len - TAIL_40)
+    let initial_y = fetch64(bytes, len - TAIL_16) + fetch64(bytes, len - TAIL_56)
+    let initial_z = hash_len_16(
+        fetch64(bytes, len - TAIL_48) + len,
+        fetch64(bytes, len - TAIL_24),
+    )
+    let (v_first, v_second) = weak_hash(bytes, len - TAIL_64, len, initial_z)
+    let (w_first, w_second) = weak_hash(bytes, len - TAIL_32, initial_y + PRIME_K1, initial_x)
+    let x_state = initial_x * PRIME_K1 + fetch64(bytes, 0)
+    let y_state = initial_y
+    let z_state = initial_z
+    let remaining = (len - EXTRA_ONE) & CHUNK_MASK
+    let offset: u64 = 0
+    while remaining != 0u64 {
+        x_state = rotate(
+            x_state + y_state + v_first + fetch64(bytes, offset + TAIL_8), ROTATE_37
+        ) * PRIME_K1
+        y_state = rotate(
+            y_state + v_second + fetch64(bytes, offset + TAIL_48), ROTATE_42
+        ) * PRIME_K1
+        x_state = x_state ^ w_second
+        y_state = y_state + v_first + fetch64(bytes, offset + TAIL_40)
+        z_state = rotate(z_state + w_first, ROTATE_33) * PRIME_K1
+        let next_v = weak_hash(bytes, offset, v_second * PRIME_K1, x_state + w_first)
+        let next_w = weak_hash(
+            bytes,
+            offset + TAIL_32,
+            z_state + w_second,
+            y_state + fetch64(bytes, offset + TAIL_16),
+        )
+        v_first = next_v.0
+        v_second = next_v.1
+        w_first = next_w.0
+        w_second = next_w.1
+        let swapped = z_state
+        z_state = x_state
+        x_state = swapped
+        offset += CHUNK_BYTES
+        remaining -= CHUNK_BYTES
+    }
+    let first_state = hash_len_16(v_first, w_first) + shift_mix(y_state) * PRIME_K1 + z_state
+    let second_state = hash_len_16(v_second, w_second) + x_state
+    hash_len_16(first_state, second_state)
+}
+
+/// Computes CityHash64 (v1.1) over `bytes`.
+pub fn cityhash64(bytes: [u8]) -> u64 {
+    let len = bytes.len()
+    if len <= LEN_32 {
+        if len <= LEN_16 {
+            hash_len_0_to_16(bytes)
+        } else {
+            hash_len_17_to_32(bytes)
+        }
+    } else if len <= LEN_64 {
+        hash_len_33_to_64(bytes)
+    } else {
+        cityhash64_long(bytes)
+    }
+}
+
+/// Computes CityHash64WithSeeds over `bytes`.
+@overflow(wrap)
+pub fn cityhash64_with_seeds(bytes: [u8], first_seed: u64, second_seed: u64) -> u64 {
+    hash_len_16(cityhash64(bytes) - first_seed, second_seed)
+}
+
+/// Computes CityHash64WithSeed over `bytes`.
+pub fn cityhash64_with_seed(bytes: [u8], seed: u64) -> u64 {
+    cityhash64_with_seeds(bytes, PRIME_K2, seed)
+}

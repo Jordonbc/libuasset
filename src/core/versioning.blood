@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Foundational versioning core for standalone uncooked packages, statically
+// mirrored from src/core/versioning.{h,cpp} and Specifications/04-Versioning.md.
+// Binary container decoding for custom versions lives in the summary parser.
+
+namespace libuasset.core.versioning
+
+pub const FILE_TAG: u32 = 0x9E2A83C1
+pub const FILE_TAG_SWAPPED: u32 = 0xC1832A9E
+pub const OLDEST_SUPPORTED_LEGACY: i32 = -9
+pub const CURRENT_LEGACY: i32 = -9
+pub const LEGACY_UE3_CURRENT: i32 = 864
+pub const OLDEST_LOADABLE_UE4: i32 = 214
+pub const CURRENT_UE4: i32 = 522
+pub const FIRST_UE5: i32 = 1000
+pub const CURRENT_UE5: i32 = 1018
+pub const CURRENT_LICENSEE: i32 = 0
+
+/// UE4 object version gates (04-Versioning section 3.2).
+pub const UE4_WORLD_LEVEL_INFO: i32 = 224
+pub const UE4_ARRAY_PROPERTY_INNER_TAGS: i32 = 282
+pub const UE4_ENGINE_VERSION_OBJECT: i32 = 336
+pub const UE4_TEXT_HISTORY: i32 = 368
+pub const UE4_COMPATIBLE_ENGINE_VERSION: i32 = 444
+pub const UE4_NAME_HASHES_SERIALIZED: i32 = 504
+pub const UE4_SOFT_OBJECT_PATH: i32 = 514
+pub const UE4_ASSET_REGISTRY_DEPENDENCY_FLAGS: i32 = 521
+
+/// UE5 object version gates (04-Versioning section 3.1).
+pub const UE5_INITIAL: i32 = 1000
+pub const UE5_LARGE_WORLD_COORDINATES: i32 = 1004
+pub const UE5_PROPERTY_TAG_COMPLETE_TYPE_NAME: i32 = 1012
+pub const UE5_PACKAGE_SAVED_HASH: i32 = 1016
+pub const UE5_IMPORT_TYPE_HIERARCHIES: i32 = 1018
+
+/// Custom-version GUID key: four little-endian u32 words A, B, C, D.
+/// compare_guid ordering: lexicographic by words A, B, C, D.
+@derive(Copy, Eq, Ord)
+pub struct Guid {
+    pub a: u32
+    pub b: u32
+    pub c: u32
+    pub d: u32
+}
+
+pub fn Guid.zero() -> Guid {
+    Guid { a: 0, b: 0, c: 0, d: 0 }
+}
+
+pub fn Guid.is_zero(guid: Guid) -> bool {
+    guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0
+}
+
+pub const BLUEPRINTS_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0xB0D832E4,
+    b: 0x1F894F0D,
+    c: 0xACCF7EB7,
+    d: 0x36FD4AA2,
+}
+pub const CORE_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0x375EC13C,
+    b: 0x06E448FB,
+    c: 0xB50084F0,
+    d: 0x262A717E,
+}
+pub const EDITOR_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0xE4B068ED,
+    b: 0xF49442E9,
+    c: 0xA231DA0B,
+    d: 0x2E46BB41,
+}
+pub const FRAMEWORK_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0xCFFC743F,
+    b: 0x43B04480,
+    c: 0x939114DF,
+    d: 0x171D2073,
+}
+pub const RELEASE_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0x9C54D522,
+    b: 0xA8264FBE,
+    c: 0x94210746,
+    d: 0x61B482D0,
+}
+pub const FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0x601D1886,
+    b: 0xAC644F84,
+    c: 0xAA16D3DE,
+    d: 0x0DEAC7D6,
+}
+pub const UE5_MAIN_STREAM_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0x697DD581,
+    b: 0xE64F41AB,
+    c: 0xAA4A51EC,
+    d: 0xBEB7B628,
+}
+pub const UE5_RELEASE_STREAM_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0xD89B5E42,
+    b: 0x24BD4D46,
+    c: 0x8412ACA8,
+    d: 0xDF641779,
+}
+pub const ASSET_REGISTRY_VERSION_KEY: Guid = Guid {
+    a: 0x717F9EE7,
+    b: 0xE9B0493A,
+    c: 0x88B39132,
+    d: 0x1B388107,
+}
+pub const RENDERING_OBJECT_VERSION_KEY: Guid = Guid {
+    a: 0x12F88B9F,
+    b: 0x88754AFC,
+    c: 0xA67CD90C,
+    d: 0x383ABD29,
+}
+pub const WORLD_SETTING_VERSION_KEY: Guid = Guid {
+    a: 0x1ED048F4,
+    b: 0x2F2E4C68,
+    c: 0x89D053A4,
+    d: 0xF18F102D,
+}
+
+/// Numeric gate values for documented custom-version streams.
+pub const FORTNITE_MAIN_FIELD_PATH_OWNER_SERIALIZATION: i32 = 33
+pub const FORTNITE_MAIN_SOFT_OBJECT_PATH_UTF8_SUBPATHS: i32 = 192
+pub const FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED: i32 = 193
+pub const FORTNITE_MAIN_ADD_DEV_NOTES_TO_FTEXT: i32 = 260
+pub const RELEASE_FIELD_PATH_OWNER_SERIALIZATION: i32 = 30
+
+/// One custom version entry from the package summary.
+@derive(Eq)
+pub struct CustomVersionEntry {
+    pub key: Guid
+    pub version: i32
+    pub friendly_name: str
+    pub has_friendly_name: bool
+}
+
+pub fn CustomVersionEntry.new(key: Guid, version: i32) -> CustomVersionEntry {
+    CustomVersionEntry { key, version, friendly_name: "", has_friendly_name: false }
+}
+
+/// Ordered custom version collection preserving serialized order.
+pub struct CustomVersionContainer {
+    entries: Vec<CustomVersionEntry>
+}
+
+pub fn CustomVersionContainer.new() -> CustomVersionContainer {
+    CustomVersionContainer { entries: [] }
+}
+
+pub fn CustomVersionContainer.len(container: CustomVersionContainer) -> u64 {
+    container.entries.len()
+}
+
+pub fn CustomVersionContainer.is_empty(container: CustomVersionContainer) -> bool {
+    container.entries.len() == 0
+}
+
+/// Appends without deduplication, mirroring the C++ container add.
+pub fn CustomVersionContainer.add(mut container: CustomVersionContainer,
+    move entry: CustomVersionEntry) {
+    container.entries.push(move entry)
+}
+
+/// Borrowed entries in serialized order.
+pub fn CustomVersionContainer.entries(container: CustomVersionContainer) -> [CustomVersionEntry] {
+    container.entries.view_of()
+}
+
+/// Finds the first entry matching key.
+pub fn CustomVersionContainer.find(container: CustomVersionContainer, key: Guid)
+    -> Option<CustomVersionEntry> {
+    for entry in container.entries {
+        if entry.key == key {
+            return .Some(entry.clone())
+        }
+    }
+    .None
+}
+
+pub fn CustomVersionContainer.version(container: CustomVersionContainer, key: Guid) -> Option<i32> {
+    for entry in container.entries {
+        if entry.key == key {
+            return .Some(entry.version)
+        }
+    }
+    .None
+}
+
+/// Updates the first matching entry or appends a new one.
+pub fn CustomVersionContainer.set(mut container: CustomVersionContainer, key: Guid, version: i32) {
+    for entry in mut container.entries {
+        if entry.key == key {
+            entry.version = version
+            return
+        }
+    }
+    container.entries.push(CustomVersionEntry.new(key, version))
+}
+
+/// Returns a copy of entries stably sorted by GUID (A, B, C, D).
+pub fn CustomVersionContainer.sorted_entries(container: CustomVersionContainer)
+    -> Vec<CustomVersionEntry> {
+    let sorted: Vec<CustomVersionEntry> = []
+    for entry in container.entries {
+        sorted.push(entry.clone())
+    }
+    sorted.sort_by { (left_entry: CustomVersionEntry, right_entry: CustomVersionEntry) -> Ordering =>
+        left_entry.key.cmp(right_entry.key) }
+    sorted
+}
+
+/// Evaluates a read-side custom-version gate from presence and revision.
+/// An absent stream is inactive.
+pub fn custom_version_gate_at_least(has_version: bool, version: i32, threshold: i32) -> bool {
+    has_version && version >= threshold
+}
+
+/// Optional-revision gate; a missing entry is inactive.
+pub fn custom_version_gate_present(stored: Option<i32>, threshold: i32) -> bool {
+    if stored is .Some(stored_version) {
+        custom_version_gate_at_least(true, stored_version, threshold)
+    } else {
+        false
+    }
+}
+
+/// Global package file versions stored in the summary.
+@derive(Copy, Eq)
+pub struct PackageFileVersion {
+    pub legacy_file_version: i32 = CURRENT_LEGACY
+    pub legacy_ue3_version: i32 = LEGACY_UE3_CURRENT
+    pub ue4: i32 = CURRENT_UE4
+    pub ue5: i32 = CURRENT_UE5
+    pub licensee: i32 = CURRENT_LICENSEE
+    pub legacy_ue3_field_present: bool = true
+    pub ue5_field_present: bool = true
+}
+
+pub fn PackageFileVersion.ue4_at_least(file_version: PackageFileVersion, threshold: i32) -> bool {
+    file_version.ue4 >= threshold
+}
+
+pub fn PackageFileVersion.ue5_at_least(file_version: PackageFileVersion, threshold: i32) -> bool {
+    file_version.ue5 >= threshold
+}
+
+pub fn PackageFileVersion.legacy_at_most(file_version: PackageFileVersion, threshold: i32) -> bool {
+    file_version.legacy_file_version <= threshold
+}
+
+pub fn PackageFileVersion.legacy_at_least(file_version: PackageFileVersion, threshold: i32) -> bool {
+    file_version.legacy_file_version >= threshold
+}
+
+pub fn PackageFileVersion.is_unversioned_native(file_version: PackageFileVersion) -> bool {
+    file_version.ue4 == 0 && file_version.ue5 == 0 && file_version.licensee == 0
+}
+
+/// Format generation classification for supported standalone packages.
+@derive(Copy, Eq)
+pub enum PackageGeneration {
+    LegacyUE4
+    UE4
+    UE5
+    Unsupported
+}
+
+/// Classifies the file version word the way the summary parser gates it:
+/// legacy must be in [-9, -1], UE4 in [214, 522], UE5 zero or in
+/// [1000, 1018] when the field is present, licensee <= 0, and the all-zero
+/// native-unversioned combination is rejected.
+pub fn classify_package_version(file_version: PackageFileVersion) -> PackageGeneration {
+    if file_version.legacy_file_version >= 0 ||
+        file_version.legacy_file_version < OLDEST_SUPPORTED_LEGACY {
+        return .Unsupported
+    }
+    if file_version.is_unversioned_native() {
+        return .Unsupported
+    }
+    if file_version.ue4 < OLDEST_LOADABLE_UE4 || file_version.ue4 > CURRENT_UE4 {
+        return .Unsupported
+    }
+    if file_version.ue5_field_present &&
+        ((file_version.ue5 != 0 && file_version.ue5 < FIRST_UE5) ||
+            file_version.ue5 > CURRENT_UE5) {
+        return .Unsupported
+    }
+    if file_version.licensee > CURRENT_LICENSEE {
+        return .Unsupported
+    }
+    if file_version.ue5 >= FIRST_UE5 {
+        return .UE5
+    }
+    .UE4
+}
+
+/// Legacy value packed/unpacked with an optional offset-table location.
+@derive(Copy, Eq)
+pub struct LegacyFileVersionUnpacked {
+    pub legacy_file_version: i32 = CURRENT_LEGACY
+    pub offset_table_offset: i64 = 0
+    pub had_packed_offset: bool = false
+}
+
+const HISTORICAL_ZERO_OFFSET_RAW: u32 = 0x000000F7
+const HISTORICAL_ZERO_OFFSET_REPAIRED: u32 = 0xFFFFFFF7
+const LOW_BYTE_MASK: u32 = 0xFF
+const PACKED_OFFSET_MASK: u32 = 0x7FFFFF
+const PACKED_OFFSET_ALL_ONES_HIGH: u32 = 0xFFFFFF
+const PACKED_MARKER_BIT: u32 = 0x80000000
+const PACKED_OFFSET_SHIFT: u32 = 8
+const MIN_PACKABLE_LEGACY_VERSION: i32 = -256
+const MAX_PACKABLE_LEGACY_VERSION: i32 = -1
+const MAX_PACKED_OFFSET_TABLE_OFFSET: i64 = 0x7FFFFF
+
+/// Unpacks a raw legacy file version word into signed version and offset.
+/// Repairs the historical 0x000000F7 zero-offset value to -9 with no offset.
+pub fn unpack_legacy_file_version(raw_value: i32) -> LegacyFileVersionUnpacked {
+    let raw_word = raw_value.to_u32()
+    if raw_word == HISTORICAL_ZERO_OFFSET_RAW {
+        raw_word = HISTORICAL_ZERO_OFFSET_REPAIRED
+    }
+    let signed_word = raw_word.to_i32()
+    if signed_word >= 0 {
+        return LegacyFileVersionUnpacked {
+            legacy_file_version: signed_word,
+            offset_table_offset: 0,
+            had_packed_offset: false,
+        }
+    }
+    let low_byte = raw_word & LOW_BYTE_MASK
+    let high_word = raw_word >> PACKED_OFFSET_SHIFT
+    let offset_bits = high_word & PACKED_OFFSET_MASK
+    let all_ones = high_word == PACKED_OFFSET_ALL_ONES_HIGH || offset_bits == PACKED_OFFSET_MASK
+    let packed_version = low_byte.to_u8().to_i8().to_i32()
+    if all_ones {
+        return LegacyFileVersionUnpacked {
+            legacy_file_version: packed_version,
+            offset_table_offset: 0,
+            had_packed_offset: false,
+        }
+    }
+    LegacyFileVersionUnpacked {
+        legacy_file_version: packed_version,
+        offset_table_offset: offset_bits.to_i64(),
+        had_packed_offset: offset_bits != 0,
+    }
+}
+
+/// Packs a legacy version and offset-table location into one word.
+/// Zero offset returns the version unchanged; version must be in [-256, -1]
+/// and offset in [0, 0x7FFFFF) otherwise.
+pub fn pack_legacy_file_version(legacy_file_version: i32, offset_table_offset: i64)
+    -> Result<i32, libuasset.core.error.Error> {
+    if offset_table_offset == 0 {
+        return .Ok(legacy_file_version)
+    }
+    if legacy_file_version < MIN_PACKABLE_LEGACY_VERSION ||
+        legacy_file_version > MAX_PACKABLE_LEGACY_VERSION {
+        return .Err(libuasset.core.error.Error {
+            code: .InvalidArgument
+            message: "packed offset-table location requires legacy file version in [-256, -1]"
+        })
+    }
+    if offset_table_offset < 0 || offset_table_offset >= MAX_PACKED_OFFSET_TABLE_OFFSET {
+        return .Err(libuasset.core.error.Error {
+            code: .InvalidArgument
+            message: "offset-table location must be in [0, 0x7FFFFF) to fit packed encoding"
+        })
+    }
+    let packed = PACKED_MARKER_BIT |
+        (offset_table_offset.to_u32() << PACKED_OFFSET_SHIFT) |
+        (legacy_file_version & LOW_BYTE_MASK.to_i32()).to_u32()
+    .Ok(packed.to_i32())
+}
+
+/// FEngineVersion: numeric fields plus a branch string.
+@derive(Eq)
+pub struct EngineVersion {
+    pub major: u16
+    pub minor: u16
+    pub patch: u16
+    pub changelist: u32
+    pub branch: str
+}
+
+pub fn EngineVersion.new(major: u16, minor: u16, patch: u16, changelist: u32,
+    move branch: str) -> EngineVersion {
+    EngineVersion { major, minor, patch, changelist, branch }
+}
+
+const LICENSEE_FLAG_BIT: u32 = 0x80000000
+const CHANGELIST_MASK: u32 = 0x7FFFFFFF
+
+pub fn EngineVersion.is_licensee_build(engine_version: EngineVersion) -> bool {
+    (engine_version.changelist & LICENSEE_FLAG_BIT) != 0
+}
+
+pub fn EngineVersion.changelist_number(engine_version: EngineVersion) -> u32 {
+    engine_version.changelist & CHANGELIST_MASK
+}
+
+pub fn EngineVersion.is_empty(engine_version: EngineVersion) -> bool {
+    engine_version.major == 0 && engine_version.minor == 0 && engine_version.patch == 0 &&
+        engine_version.changelist == 0 && engine_version.branch.is_empty()
+}
+
+/// Numeric ordering (major, minor, patch, then full 32-bit changelist).
+/// Branch strings are informational and never compared.
+pub fn EngineVersion.compare_numeric(engine_version: EngineVersion, other: EngineVersion)
+    -> Ordering {
+    if engine_version.major != other.major {
+        return engine_version.major.cmp(other.major)
+    }
+    if engine_version.minor != other.minor {
+        return engine_version.minor.cmp(other.minor)
+    }
+    if engine_version.patch != other.patch {
+        return engine_version.patch.cmp(other.patch)
+    }
+    engine_version.changelist.cmp(other.changelist)
+}
+
+/// Package engine-version compatibility predicate (04-Versioning section 5):
+/// matching major and minor, matching patch unless the compatible patch is
+/// zero, compatible changelist <= engine changelist on the full 32-bit value.
+/// Empty versions only compare equal to each other.
+pub fn engine_version_is_compatible(compatible: EngineVersion, engine: EngineVersion) -> bool {
+    if compatible.is_empty() || engine.is_empty() {
+        return compatible.is_empty() && engine.is_empty()
+    }
+    if compatible.major != engine.major || compatible.minor != engine.minor {
+        return false
+    }
+    if compatible.patch != 0 && compatible.patch != engine.patch {
+        return false
+    }
+    compatible.changelist <= engine.changelist
+}
+
+/// View over package file and custom versions used by version-gated parsers.
+pub struct VersionView {
+    file: PackageFileVersion
+    custom: CustomVersionContainer
+}
+
+pub fn VersionView.new(file: PackageFileVersion, move custom: CustomVersionContainer)
+    -> VersionView {
+    VersionView { file, custom }
+}
+
+pub fn VersionView.file(version_view: VersionView) -> PackageFileVersion {
+    version_view.file
+}
+
+pub fn VersionView.ue4(version_view: VersionView) -> i32 {
+    version_view.file.ue4
+}
+
+pub fn VersionView.ue5(version_view: VersionView) -> i32 {
+    version_view.file.ue5
+}
+
+pub fn VersionView.ue4_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.file.ue4_at_least(threshold)
+}
+
+pub fn VersionView.ue5_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.file.ue5_at_least(threshold)
+}
+
+pub fn VersionView.custom_version(version_view: VersionView, key: Guid) -> Option<i32> {
+    version_view.custom.version(key)
+}
+
+pub fn VersionView.custom_at_least(version_view: VersionView, key: Guid, threshold: i32) -> bool {
+    custom_version_gate_present(version_view.custom.version(key), threshold)
+}
+
+pub fn VersionView.fortnite_main_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.editor_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(EDITOR_OBJECT_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.core_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(CORE_OBJECT_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.release_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(RELEASE_OBJECT_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.blueprints_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(BLUEPRINTS_OBJECT_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.world_setting_at_least(version_view: VersionView, threshold: i32) -> bool {
+    version_view.custom_at_least(WORLD_SETTING_VERSION_KEY, threshold)
+}
+
+pub fn VersionView.field_path_owner_serialized(version_view: VersionView) -> bool {
+    version_view.fortnite_main_at_least(FORTNITE_MAIN_FIELD_PATH_OWNER_SERIALIZATION) ||
+        version_view.release_at_least(RELEASE_FIELD_PATH_OWNER_SERIALIZATION)
+}
+
+pub fn VersionView.soft_object_path_utf8_subpaths(version_view: VersionView) -> bool {
+    version_view.fortnite_main_at_least(FORTNITE_MAIN_SOFT_OBJECT_PATH_UTF8_SUBPATHS)
+}
+
+pub fn VersionView.soft_object_path_trailing_nuls_maintained(version_view: VersionView) -> bool {
+    version_view.fortnite_main_at_least(FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED)
+}
+
+pub fn VersionView.add_dev_notes_to_ftext(version_view: VersionView) -> bool {
+    version_view.fortnite_main_at_least(FORTNITE_MAIN_ADD_DEV_NOTES_TO_FTEXT)
+}
+
+pub fn VersionView.delegate_payload_version(version_view: VersionView) -> i32 {
+    version_view.custom.version(FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY) ?? 0
+}

@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.reflected
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const NAME_PREFIX_BYTES: u64 = 16
+const NAME_REF_WIRE_BYTES: u64 = 8
+const FIELD_SPEC_COUNT: u64 = 97
+const NO_FLAGS: u8 = 0
+const ROOT_CONTROL_EMPTY: u8 = 0
+
+const NULL_PARENT_REF: i32 = -5
+const UBERGRAPH_REF: i32 = -2
+const SAMPLE_INT_VALUE: i64 = 42
+
+const SAMPLE_GUID_VALUE: [u8; 16] =
+    b"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F\x10"
+const PARENT_REF_VALUE: [u8; 4] = b"\xFB\xFF\xFF\xFF"
+const BLUEPRINT_TYPE_VALUE: [u8; 1] = b"\x01"
+const UBERGRAPH_VALUE: [u8; 8] = b"\x01\x00\x00\x00\xFE\xFF\xFF\xFF"
+const NEW_VARIABLES_VALUE: [u8; 4] = b"\x00\x00\x00\x00"
+const SAMPLE_INT_VALUE_BYTES: [u8; 4] = b"\x2A\x00\x00\x00"
+const CUSTOM_UNKNOWN_VALUE: [u8; 2] = b"\xAA\xBB"
+const SHORT_INT_VALUE: [u8; 2] = b"\x2A\x00"
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+/// Synthetic name table covering every type and property name used by the tests.
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("StructProperty"))
+        entries.push(name_entry("Guid"))
+        entries.push(name_entry("ObjectProperty"))
+        entries.push(name_entry("BoolProperty"))
+        entries.push(name_entry("ByteProperty"))
+        entries.push(name_entry("ArrayProperty"))
+        entries.push(name_entry("BPVariableDescription"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("StrProperty"))
+        entries.push(name_entry("SetProperty"))
+        entries.push(name_entry("MapProperty"))
+        entries.push(name_entry("BlueprintGuid"))
+        entries.push(name_entry("ParentClass"))
+        entries.push(name_entry("bRecompileOnLoad"))
+        entries.push(name_entry("BlueprintType"))
+        entries.push(name_entry("UbergraphPages"))
+        entries.push(name_entry("NewVariables"))
+        entries.push(name_entry("SomeOtherInt"))
+        entries.push(name_entry("CustomUnknownProperty"))
+        let writer = libuasset.format.binary.Writer.new()
+        for _ignored in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn find_name_ref(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn write_typed_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, type_names: [str],
+    type_counts: [i32], flags: u8, array_index: i32, value: [u8]) {
+    writer.write_fname(find_name_ref(names, property_name))
+    for node_index in 0..type_names.len() {
+        writer.write_fname(find_name_ref(names, type_names[node_index]))
+        writer.write_i32(type_counts[node_index])
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    if (flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0 {
+        writer.write_i32(array_index)
+    }
+    writer.write_bytes(value)
+}
+
+priv fn write_single_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, type_name: str,
+    flags: u8, value: [u8]) {
+    let type_names: Vec<str> = [type_name.clone()]
+    let type_counts: Vec<i32> = [0]
+    write_typed_tag(mut writer, names, property_name, type_names.view_of(),
+        type_counts.view_of(), flags, 0, value)
+}
+
+priv fn write_array_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, element_type: str,
+    value: [u8]) {
+    let type_names: Vec<str> = ["ArrayProperty", element_type.clone()]
+    let type_counts: Vec<i32> = [1, 0]
+    write_typed_tag(mut writer, names, property_name, type_names.view_of(),
+        type_counts.view_of(), NO_FLAGS, 0, value)
+}
+
+priv fn write_variable_array_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, value: [u8]) {
+    let type_names: Vec<str> = [
+        "ArrayProperty",
+        "StructProperty",
+        "BPVariableDescription"
+    ]
+    let type_counts: Vec<i32> = [1, 1, 0]
+    write_typed_tag(mut writer, names, property_name, type_names.view_of(),
+        type_counts.view_of(), NO_FLAGS, 0, value)
+}
+
+priv fn write_guid_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, property_name: str, value: [u8]) {
+    let type_names: Vec<str> = ["StructProperty", "Guid"]
+    let type_counts: Vec<i32> = [1, 0]
+    write_typed_tag(mut writer, names, property_name, type_names.view_of(),
+        type_counts.view_of(),
+        libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE, 0, value)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable) {
+    writer.write_fname(find_name_ref(names, "None"))
+}
+
+priv fn build_sample_stream(names: libuasset.package.tables.NameTable) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_guid_tag(mut writer, names, "BlueprintGuid", SAMPLE_GUID_VALUE)
+    write_single_tag(mut writer, names, "ParentClass", "ObjectProperty", NO_FLAGS,
+        PARENT_REF_VALUE)
+    write_single_tag(mut writer, names, "bRecompileOnLoad", "BoolProperty",
+        libuasset.property.tags.TAG_FLAG_BOOL_TRUE, b"")
+    write_single_tag(mut writer, names, "BlueprintType", "ByteProperty", NO_FLAGS,
+        BLUEPRINT_TYPE_VALUE)
+    write_array_tag(mut writer, names, "UbergraphPages", "ObjectProperty", UBERGRAPH_VALUE)
+    write_variable_array_tag(mut writer, names, "NewVariables", NEW_VARIABLES_VALUE)
+    write_single_tag(mut writer, names, "SomeOtherInt", "IntProperty", NO_FLAGS,
+        SAMPLE_INT_VALUE_BYTES)
+    write_single_tag(mut writer, names, "CustomUnknownProperty", "CustomUnknownProperty",
+        NO_FLAGS, CUSTOM_UNKNOWN_VALUE)
+    write_terminator(mut writer, names)
+    writer.take_bytes().into_vec()
+}
+
+test "field specs table covers all reflected fields and duplicate names" {
+    let specs = field_specs()
+    assert specs.len() == FIELD_SPEC_COUNT
+    let status_string_count: u64 = 0
+    let status_byte_count: u64 = 0
+    let should_cook_count: u64 = 0
+    for spec in specs.view_of() {
+        if spec.name == "Status" {
+            if spec.field == .BlueprintStatus {
+                assert spec.kind == .String
+                status_string_count += 1
+            }
+            if spec.field == .UserStructStatus {
+                assert spec.kind == .BytePlain
+                status_byte_count += 1
+            }
+        }
+        if spec.field == .ShouldCookPropertyGuids {
+            assert spec.kind == .Bool
+            should_cook_count += 1
+        }
+    }
+    assert status_string_count == 1
+    assert status_byte_count == 1
+    assert should_cook_count == 2
+}
+
+test "representative Blueprint fields match, decode and count states" {
+    let names = sample_names()?
+    let stream = build_sample_stream(names)
+    let parsed = parse_reflected_object(stream.view_of(), true, names, UE4_CURRENT,
+        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    assert parsed.stream_offset == 0
+    assert parsed.stream_length == stream.len()
+    assert parsed.trailing_bytes.len() == 0
+    assert parsed.terminator_offset == stream.len() - NAME_REF_WIRE_BYTES
+    assert parsed.tag_count == 8
+    assert parsed.opaque_count == 2
+    assert parsed.entries.len() == 8
+
+    let guid_entry = parsed.entries[0]
+    assert guid_entry.stored_name == "BlueprintGuid"
+    assert guid_entry.effective_name == "BlueprintGuid"
+    assert guid_entry.root_type_name == "StructProperty"
+    assert guid_entry.field == .BlueprintGuid
+    assert guid_entry.state == .OpaqueUnsupported
+    assert guid_entry.has_value_bytes
+    assert guid_entry.modern
+    assert guid_entry.tag.value == SAMPLE_GUID_VALUE
+    assert guid_entry.tag.raw_tag.len() > 0
+
+    let parent_entry = parsed.entries[1]
+    assert parent_entry.field == .ParentClass
+    assert parent_entry.state == .Decoded
+    assert parent_entry.value is .Some(parent_tree) &&
+        parent_tree.nodes[0].category == .Reference &&
+        parent_tree.nodes[0].package_index == NULL_PARENT_REF
+
+    let recompile_entry = parsed.entries[2]
+    assert recompile_entry.field == .BRecompileOnLoad
+    assert recompile_entry.state == .Decoded
+    assert recompile_entry.tag.bool_true
+    assert recompile_entry.value is .Some(bool_tree) &&
+        bool_tree.nodes[0].category == .Bool && bool_tree.nodes[0].bool_value
+
+    let type_entry = parsed.entries[3]
+    assert type_entry.field == .BlueprintType
+    assert type_entry.state == .Decoded
+    assert type_entry.value is .Some(byte_tree) &&
+        byte_tree.nodes[0].category == .Unsigned && byte_tree.nodes[0].unsigned_value == 1
+
+    let graphs_entry = parsed.entries[4]
+    assert graphs_entry.field == .UbergraphPages
+    assert graphs_entry.state == .Decoded
+    assert graphs_entry.value is .Some(array_tree) &&
+        array_tree.nodes[0].category == .Array && array_tree.nodes[0].element_count == 1
+
+    let variables_entry = parsed.entries[5]
+    assert variables_entry.field == .NewVariables
+    assert variables_entry.state == .Custom
+    assert variables_entry.value is .None
+    assert variables_entry.tag.value == NEW_VARIABLES_VALUE
+
+    let unknown_property_entry = parsed.entries[6]
+    assert unknown_property_entry.stored_name == "SomeOtherInt"
+    assert unknown_property_entry.field == .Unknown
+    assert unknown_property_entry.state == .Decoded
+    assert unknown_property_entry.value is .Some(int_tree) &&
+        int_tree.nodes[0].category == .Integer &&
+        int_tree.nodes[0].signed_value == SAMPLE_INT_VALUE
+
+    let unknown_type_entry = parsed.entries[7]
+    assert unknown_type_entry.root_type_name == "CustomUnknownProperty"
+    assert unknown_type_entry.field == .Unknown
+    assert unknown_type_entry.state == .OpaqueUnsupported
+    assert unknown_type_entry.tag.value == CUSTOM_UNKNOWN_VALUE
+}
+
+test "field identity rejects a type mismatch" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_single_tag(mut writer, names, "bRecompileOnLoad", "IntProperty", NO_FLAGS,
+        SAMPLE_INT_VALUE_BYTES)
+    write_terminator(mut writer, names)
+    let bytes = writer.take_bytes().into_vec()
+    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
+        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    assert parsed.entries.len() == 1
+    assert parsed.entries[0].field == .Unknown
+    assert parsed.entries[0].state == .Decoded
+}
+
+test "field identity matches only array index zero" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_single_tag(mut writer, names, "ParentClass", "ObjectProperty", NO_FLAGS,
+        PARENT_REF_VALUE)
+    let array_flag = libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX
+    let typed_names: Vec<str> = ["ObjectProperty"]
+    let typed_counts: Vec<i32> = [0]
+    write_typed_tag(mut writer, names, "ParentClass", typed_names.view_of(),
+        typed_counts.view_of(), array_flag, 0, PARENT_REF_VALUE)
+    write_typed_tag(mut writer, names, "ParentClass", typed_names.view_of(),
+        typed_counts.view_of(), array_flag, 1, PARENT_REF_VALUE)
+    write_terminator(mut writer, names)
+    let bytes = writer.take_bytes().into_vec()
+    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
+        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())?
+    assert parsed.entries.len() == 3
+    assert parsed.entries[0].field == .ParentClass
+    assert parsed.entries[1].field == .ParentClass
+    assert parsed.entries[2].field == .Unknown
+    assert parsed.entries[2].tag.array_index == 1
+    assert parsed.tag_count == 3
+}
+
+test "trailing bytes after the None terminator are rejected" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_single_tag(mut writer, names, "bRecompileOnLoad", "BoolProperty",
+        libuasset.property.tags.TAG_FLAG_BOOL_TRUE, b"")
+    write_terminator(mut writer, names)
+    writer.write_u8(0)
+    let bytes = writer.take_bytes().into_vec()
+    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
+        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())
+    assert parsed.is_err()
+    match parsed {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "truncated streams are rejected" {
+    let names = sample_names()?
+    let stream = build_sample_stream(names)
+    let truncated = stream.view_of()[0..stream.len() - 1]
+    let parsed = parse_reflected_object(truncated, true, names, UE4_CURRENT, UE5_CURRENT,
+        false, libuasset.core.parse_limits.ParseLimits.new())
+    assert parsed.is_err()
+
+    let empty = stream.view_of()[0..0]
+    let empty_result = parse_reflected_object(empty, true, names, UE4_CURRENT, UE5_CURRENT,
+        false, libuasset.core.parse_limits.ParseLimits.new())
+    assert empty_result.is_err()
+}
+
+test "malformed known value errors propagate" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_single_tag(mut writer, names, "SomeOtherInt", "IntProperty", NO_FLAGS,
+        SHORT_INT_VALUE)
+    write_terminator(mut writer, names)
+    let bytes = writer.take_bytes().into_vec()
+    let parsed = parse_reflected_object(bytes.view_of(), true, names, UE4_CURRENT,
+        UE5_CURRENT, false, libuasset.core.parse_limits.ParseLimits.new())
+    assert parsed.is_err()
+}

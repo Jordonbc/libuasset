@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.core.versioning
+
+const BELOW_OLDEST_UE4_VERSION: i32 = 213
+const ABOVE_CURRENT_UE4_VERSION: i32 = 523
+const GAP_BEFORE_UE5_VERSION: i32 = 999
+const ABOVE_CURRENT_UE5_VERSION: i32 = 1019
+const BELOW_OLDEST_LEGACY_VERSION: i32 = -10
+const GATE_REVISION: i32 = 5
+const BELOW_GATE_REVISION: i32 = 4
+const UNLIMITED_GATE_REVISION: i32 = 100
+const FIRST_CUSTOM_REVISION: i32 = 1
+const SECOND_CUSTOM_REVISION: i32 = 9
+const UPDATED_CUSTOM_REVISION: i32 = 7
+const ADDED_CUSTOM_REVISION: i32 = 4
+const ABOVE_FORTNITE_MAIN_REVISION: i32 = 194
+const TEST_PACKED_OFFSET: i64 = 0x1234
+const INVALID_PACKED_WORD: i32 = -1
+const TEST_ENGINE_MAJOR: u16 = 5
+const TEST_ENGINE_MINOR: u16 = 3
+const TEST_ENGINE_LOWER_MINOR: u16 = 2
+const TEST_ENGINE_PATCH: u16 = 0
+const TEST_ENGINE_NEXT_PATCH: u16 = 1
+const TEST_ENGINE_PATCH_TWO: u16 = 2
+const TEST_ENGINE_LOWER_PATCH: u16 = 9
+const TEST_ENGINE_CHANGELIST: u32 = 100
+const TEST_ENGINE_LOW_CHANGELIST: u32 = 50
+const TEST_ENGINE_HIGH_CHANGELIST: u32 = 999
+const TEST_COMPAT_CHANGELIST: u32 = 400
+const TEST_ENGINE_COMPAT_CHANGELIST: u32 = 500
+const TEST_ABOVE_COMPAT_CHANGELIST: u32 = 501
+const TEST_LICENSEE_MAJOR: u16 = 4
+const TEST_LICENSEE_MINOR: u16 = 27
+const TEST_LICENSEE_CHANGELIST_SUFFIX: u32 = 5
+
+test "classification accepts boundary UE4 and UE5 versions and rejects gaps" {
+    let base = PackageFileVersion {}
+    assert classify_package_version(base) == .UE5
+    let lowest = PackageFileVersion { ue4: OLDEST_LOADABLE_UE4, ue5: FIRST_UE5 }
+    assert classify_package_version(lowest) == .UE5
+    let ue4_form = PackageFileVersion { ue4: OLDEST_LOADABLE_UE4, ue5: 0 }
+    assert classify_package_version(ue4_form) == .UE4
+    let pre_ue5 = PackageFileVersion { ue4: CURRENT_UE4, ue5: GAP_BEFORE_UE5_VERSION }
+    assert classify_package_version(pre_ue5) == .Unsupported
+    let below = PackageFileVersion { ue4: BELOW_OLDEST_UE4_VERSION }
+    assert classify_package_version(below) == .Unsupported
+    let above = PackageFileVersion { ue4: ABOVE_CURRENT_UE4_VERSION }
+    assert classify_package_version(above) == .Unsupported
+    let too_new = PackageFileVersion { ue5: ABOVE_CURRENT_UE5_VERSION }
+    assert classify_package_version(too_new) == .Unsupported
+    let legacy_zero = PackageFileVersion { legacy_file_version: 0 }
+    assert classify_package_version(legacy_zero) == .Unsupported
+    let legacy_old = PackageFileVersion { legacy_file_version: BELOW_OLDEST_LEGACY_VERSION }
+    assert classify_package_version(legacy_old) == .Unsupported
+    let licensee = PackageFileVersion { licensee: 1 }
+    assert classify_package_version(licensee) == .Unsupported
+    let native = PackageFileVersion { ue4: 0, ue5: 0, licensee: 0 }
+    assert classify_package_version(native) == .Unsupported
+    assert native.is_unversioned_native()
+}
+
+test "custom version gates treat missing entries as inactive" {
+    assert custom_version_gate_at_least(true, GATE_REVISION, GATE_REVISION)
+    assert !custom_version_gate_at_least(true, BELOW_GATE_REVISION, GATE_REVISION)
+    assert !custom_version_gate_at_least(false, UNLIMITED_GATE_REVISION, 0)
+    assert custom_version_gate_present(.Some(GATE_REVISION), GATE_REVISION)
+    assert !custom_version_gate_present(.Some(BELOW_GATE_REVISION), GATE_REVISION)
+    assert !custom_version_gate_present(.None, 0)
+}
+
+test "custom version container looks up first match and updates via set" {
+    let container = CustomVersionContainer.new()
+    assert container.is_empty()
+    assert container.version(EDITOR_OBJECT_VERSION_KEY) is .None
+    container.add(CustomVersionEntry.new(EDITOR_OBJECT_VERSION_KEY, FIRST_CUSTOM_REVISION))
+    container.add(CustomVersionEntry.new(EDITOR_OBJECT_VERSION_KEY, SECOND_CUSTOM_REVISION))
+    assert container.version(EDITOR_OBJECT_VERSION_KEY) == .Some(FIRST_CUSTOM_REVISION)
+    container.set(EDITOR_OBJECT_VERSION_KEY, UPDATED_CUSTOM_REVISION)
+    assert container.len() == 2
+    assert container.version(EDITOR_OBJECT_VERSION_KEY) == .Some(UPDATED_CUSTOM_REVISION)
+    container.set(CORE_OBJECT_VERSION_KEY, ADDED_CUSTOM_REVISION)
+    assert container.version(CORE_OBJECT_VERSION_KEY) == .Some(ADDED_CUSTOM_REVISION)
+}
+
+test "sorted entries order by GUID words A, B, C, D and keep duplicates" {
+    let container = CustomVersionContainer.new()
+    container.add(CustomVersionEntry.new(Guid { a: 2, b: 0, c: 0, d: 0 }, FIRST_CUSTOM_REVISION))
+    container.add(CustomVersionEntry.new(Guid { a: 1, b: 0, c: 0, d: 2 }, 2))
+    container.add(CustomVersionEntry.new(Guid { a: 1, b: 0, c: 0, d: 1 }, 3))
+    container.add(CustomVersionEntry.new(Guid { a: 1, b: 0, c: 0, d: 1 }, ADDED_CUSTOM_REVISION))
+    let sorted = container.sorted_entries()
+    assert sorted.len() == 4
+    assert sorted[0].version == 3
+    assert sorted[1].version == ADDED_CUSTOM_REVISION
+    assert sorted[2].version == 2
+    assert sorted[3].version == FIRST_CUSTOM_REVISION
+    assert Guid.zero().is_zero()
+    assert !EDITOR_OBJECT_VERSION_KEY.is_zero()
+}
+
+test "legacy file version pack and unpack round-trip and repair" {
+    let plain = unpack_legacy_file_version(CURRENT_LEGACY)
+    assert plain.legacy_file_version == CURRENT_LEGACY
+    assert !plain.had_packed_offset
+    let repaired = unpack_legacy_file_version(HISTORICAL_ZERO_OFFSET_RAW.to_i32())
+    assert repaired.legacy_file_version == CURRENT_LEGACY
+    assert !repaired.had_packed_offset
+    let no_offset = unpack_legacy_file_version(MAX_PACKABLE_LEGACY_VERSION)
+    assert no_offset.legacy_file_version == MAX_PACKABLE_LEGACY_VERSION
+    assert !no_offset.had_packed_offset
+    let ue3 = unpack_legacy_file_version(GATE_REVISION)
+    assert ue3.legacy_file_version == GATE_REVISION
+    let packed = match pack_legacy_file_version(CURRENT_LEGACY, TEST_PACKED_OFFSET) {
+        .Ok(packed_word) => packed_word
+        .Err(_) => INVALID_PACKED_WORD
+    }
+    let round = unpack_legacy_file_version(packed)
+    assert round.legacy_file_version == CURRENT_LEGACY
+    assert round.offset_table_offset == TEST_PACKED_OFFSET
+    assert round.had_packed_offset
+    assert pack_legacy_file_version(CURRENT_LEGACY, 0) is .Ok(CURRENT_LEGACY)
+    assert pack_legacy_file_version(0, 16) is .Err(_)
+    assert pack_legacy_file_version(CURRENT_LEGACY, MAX_PACKED_OFFSET_TABLE_OFFSET) is .Err(_)
+}
+
+test "engine version orders numerically and ignores branch" {
+    let first_engine = EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH, TEST_ENGINE_CHANGELIST, "main")
+    let same_engine = EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH, TEST_ENGINE_CHANGELIST, "dev")
+    let newer_patch = EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_NEXT_PATCH, TEST_ENGINE_LOW_CHANGELIST, "main")
+    let older_minor = EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_LOWER_MINOR,
+        TEST_ENGINE_LOWER_PATCH, TEST_ENGINE_HIGH_CHANGELIST, "main")
+    assert first_engine.compare_numeric(same_engine) == .Equal
+    assert first_engine.compare_numeric(newer_patch) == .Less
+    assert newer_patch.compare_numeric(older_minor) == .Greater
+    assert EngineVersion.new(0, 0, 0, 0, "").is_empty()
+    assert !first_engine.is_empty()
+    let licensee = EngineVersion.new(TEST_LICENSEE_MAJOR, TEST_LICENSEE_MINOR,
+        TEST_ENGINE_PATCH, LICENSEE_FLAG_BIT | TEST_LICENSEE_CHANGELIST_SUFFIX, "main")
+    assert licensee.is_licensee_build()
+    assert licensee.changelist_number() == TEST_LICENSEE_CHANGELIST_SUFFIX
+}
+
+test "engine version compatibility applies patch and changelist rules" {
+    let engine = EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH_TWO, TEST_ENGINE_COMPAT_CHANGELIST, "main")
+    assert engine_version_is_compatible(EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH, TEST_COMPAT_CHANGELIST, ""), engine)
+    assert engine_version_is_compatible(EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH_TWO, TEST_ENGINE_COMPAT_CHANGELIST, ""), engine)
+    assert !engine_version_is_compatible(EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_PATCH_TWO, TEST_ABOVE_COMPAT_CHANGELIST, ""), engine)
+    assert !engine_version_is_compatible(EngineVersion.new(TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR,
+        TEST_ENGINE_NEXT_PATCH, TEST_COMPAT_CHANGELIST, ""), engine)
+    assert !engine_version_is_compatible(EngineVersion.new(TEST_ENGINE_MAJOR,
+        TEST_ENGINE_LOWER_MINOR, TEST_ENGINE_PATCH, TEST_COMPAT_CHANGELIST, ""), engine)
+    let empty = EngineVersion.new(0, 0, 0, 0, "")
+    assert engine_version_is_compatible(empty, empty)
+    assert !engine_version_is_compatible(empty, engine)
+    assert !engine_version_is_compatible(engine, empty)
+}
+
+test "version view exposes file and custom gates" {
+    let custom = CustomVersionContainer.new()
+    custom.add(CustomVersionEntry.new(FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+        FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED))
+    let view = VersionView.new(PackageFileVersion { ue4: CURRENT_UE4, ue5: CURRENT_UE5 }, custom)
+    assert view.ue4() == CURRENT_UE4
+    assert view.ue5_at_least(UE5_INITIAL)
+    assert view.fortnite_main_at_least(FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED)
+    assert !view.fortnite_main_at_least(ABOVE_FORTNITE_MAIN_REVISION)
+    assert view.field_path_owner_serialized()
+    assert view.soft_object_path_utf8_subpaths()
+    assert view.soft_object_path_trailing_nuls_maintained()
+    assert !view.add_dev_notes_to_ftext()
+    assert view.delegate_payload_version() ==
+        FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED
+    assert view.editor_at_least(0) == false
+    let bare = VersionView.new(PackageFileVersion {}, CustomVersionContainer.new())
+    assert bare.delegate_payload_version() == 0
+    assert !bare.field_path_owner_serialized()
+}

@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.assets.animation_header
+
+// Memory-only handcrafted vectors mirroring tests/c/assets/asset_types_tests.c
+// (test_anim_header and test_anim_semantic_decode).
+
+const SAMPLE_RAW_SIZE_DDC: i32 = 100
+const SAMPLE_RAW_SIZE_INDEXED: i32 = 50
+const SAMPLE_TRACK_COUNT: i32 = 1
+const SAMPLE_TRACK_INDEX: i32 = 2
+const SAMPLE_BONE_TREE_INDEX: i32 = 3
+const SAMPLE_CURVE_COUNT: i32 = 2
+const SAMPLE_CURVE_REF_INDEX_A: u32 = 4
+const SAMPLE_CURVE_REF_NUMBER_A: u32 = 0
+const SAMPLE_CURVE_REF_INDEX_B: u32 = 5
+const SAMPLE_CURVE_REF_NUMBER_B: u32 = 6
+const SAMPLE_DDC_NUM_BYTES: i32 = 8
+const SAMPLE_INDEXED_NUM_BYTES: i32 = 4
+const SAMPLE_CURVE_NAME_A: str = "curve1"
+const SAMPLE_CURVE_NAME_B: str = "c2"
+const SAMPLE_CURVE_NAME_A_LENGTH: i32 = 7
+const SAMPLE_CURVE_NAME_B_LENGTH: i32 = 3
+const NUL_BYTE: u8 = 0
+const SAMPLE_STREAM_A: str = "12345678"
+const SAMPLE_STREAM_B: str = "abcd"
+const SAMPLE_TAIL_BYTE: u8 = 0x7F
+const SAMPLE_INVALID_BOOL: u32 = 2
+const SAMPLE_NEGATIVE_FIELD: i32 = -1
+const SAMPLE_RAW_SIZE_DDC_BYTE: u8 = 100
+const SAMPLE_BOOL_FALSE: u32 = 0
+const SAMPLE_BOOL_TRUE: u32 = 1
+
+const DDC_TRACK_MAP_OFFSET: u64 = 8
+const DDC_TRACK_MAP_SIZE: u64 = 8
+const DDC_CURVE_NAMES_OFFSET: u64 = 16
+const DDC_CURVE_NAMES_SIZE: u64 = 22
+const DDC_HEADER_END: u64 = 42
+const INDEXED_CURVE_NAMES_OFFSET: u64 = 16
+const INDEXED_CURVE_NAMES_SIZE: u64 = 20
+const INDEXED_HEADER_END: u64 = 40
+
+priv fn unwrap<T>(move result: Result<T, libuasset.core.error.Error>) -> T
+    fails { libuasset.core.error.Error } {
+    match result {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+}
+
+priv fn error_code<T>(move result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+/// Builds the DDC FString header vector; when gate is present, writes the
+/// bUseBulkDataForLoad uint32 before the inline stream.
+priv fn build_ddc(swapped: bool, has_gate: bool, bulk_flag: u32, raw_size: i32,
+    num_bytes: i32, stream: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(raw_size)
+    writer.write_i32(SAMPLE_TRACK_COUNT)
+    writer.write_i32(SAMPLE_TRACK_INDEX)
+    writer.write_i32(SAMPLE_BONE_TREE_INDEX)
+    writer.write_i32(SAMPLE_CURVE_COUNT)
+    writer.write_i32(SAMPLE_CURVE_NAME_A_LENGTH)
+    writer.write_bytes(std.bytes.of_str(SAMPLE_CURVE_NAME_A).view_of())
+    writer.write_u8(NUL_BYTE)
+    writer.write_i32(SAMPLE_CURVE_NAME_B_LENGTH)
+    writer.write_bytes(std.bytes.of_str(SAMPLE_CURVE_NAME_B).view_of())
+    writer.write_u8(NUL_BYTE)
+    writer.write_i32(num_bytes)
+    if has_gate {
+        writer.write_u32(bulk_flag)
+    }
+    writer.write_bytes(std.bytes.of_str(stream).view_of())
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_indexed(swapped: bool, raw_size: i32, num_bytes: i32, stream: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(raw_size)
+    writer.write_i32(SAMPLE_TRACK_COUNT)
+    writer.write_i32(SAMPLE_TRACK_INDEX)
+    writer.write_i32(SAMPLE_BONE_TREE_INDEX)
+    writer.write_i32(SAMPLE_CURVE_COUNT)
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: SAMPLE_CURVE_REF_INDEX_A, number: SAMPLE_CURVE_REF_NUMBER_A })
+    writer.write_fname(libuasset.format.binary.NameRef {
+        index: SAMPLE_CURVE_REF_INDEX_B, number: SAMPLE_CURVE_REF_NUMBER_B })
+    writer.write_i32(num_bytes)
+    writer.write_bytes(std.bytes.of_str(stream).view_of())
+    writer.take_bytes().into_vec()
+}
+
+test "little-endian DDC header vector matches C++ wire layout" {
+    let fixture = build_ddc(false, false, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    assert fixture.len() == DDC_HEADER_END + SAMPLE_DDC_NUM_BYTES.to_u64()
+    let result = unwrap(decode_animation_compressed_header(false, fixture.view_of(), true, false))?
+    let info = result.info
+    assert result.consumed == DDC_HEADER_END
+    assert info.compressed_raw_data_size == SAMPLE_RAW_SIZE_DDC
+    assert info.track_map_count == SAMPLE_TRACK_COUNT.to_u32()
+    assert info.curve_count == SAMPLE_CURVE_COUNT.to_u32()
+    assert info.curve_name_storage == .DdcFstring
+    assert curve_name_storage_ordinal(info.curve_name_storage) ==
+        CURVE_NAME_STORAGE_DDC_FSTRING
+    assert info.num_bytes == SAMPLE_DDC_NUM_BYTES
+    assert info.track_map_offset == DDC_TRACK_MAP_OFFSET
+    assert info.track_map_size == DDC_TRACK_MAP_SIZE
+    assert info.curve_names_offset == DDC_CURVE_NAMES_OFFSET
+    assert info.curve_names_size == DDC_CURVE_NAMES_SIZE
+    assert info.header_end_offset == DDC_HEADER_END
+    assert info.byte_stream_offset == DDC_HEADER_END
+    assert !info.has_bulk_data_flag
+    assert !info.uses_bulk_data_for_load
+    assert result.has_opaque_stream
+    assert result.opaque_stream_offset == DDC_HEADER_END
+    assert result.opaque_stream_size == SAMPLE_DDC_NUM_BYTES.to_u64()
+    assert fixture[DDC_HEADER_END] == '1'
+}
+
+test "little-endian indexed FName header vector matches C++ layout" {
+    let fixture = build_indexed(false, SAMPLE_RAW_SIZE_INDEXED, SAMPLE_INDEXED_NUM_BYTES,
+        SAMPLE_STREAM_B)
+    assert fixture.len() == INDEXED_HEADER_END + SAMPLE_INDEXED_NUM_BYTES.to_u64()
+    let result = unwrap(decode_animation_compressed_header(false, fixture.view_of(), false,
+        false))?
+    let info = result.info
+    assert result.consumed == INDEXED_HEADER_END
+    assert info.compressed_raw_data_size == SAMPLE_RAW_SIZE_INDEXED
+    assert info.track_map_count == SAMPLE_TRACK_COUNT.to_u32()
+    assert info.curve_count == SAMPLE_CURVE_COUNT.to_u32()
+    assert info.curve_name_storage == .IndexedFname
+    assert curve_name_storage_ordinal(info.curve_name_storage) ==
+        CURVE_NAME_STORAGE_INDEXED_FNAME
+    assert info.num_bytes == SAMPLE_INDEXED_NUM_BYTES
+    assert info.track_map_offset == DDC_TRACK_MAP_OFFSET
+    assert info.track_map_size == DDC_TRACK_MAP_SIZE
+    assert info.curve_names_offset == INDEXED_CURVE_NAMES_OFFSET
+    assert info.curve_names_size == INDEXED_CURVE_NAMES_SIZE
+    assert info.header_end_offset == INDEXED_HEADER_END
+    assert info.byte_stream_offset == INDEXED_HEADER_END
+    assert result.opaque_stream_size == SAMPLE_INDEXED_NUM_BYTES.to_u64()
+}
+
+test "big-endian vectors decode and round trip byte layout" {
+    for swapped in [false, true] {
+        let ddc = build_ddc(swapped, false, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+            SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+        let ddc_result = unwrap(decode_animation_compressed_header(swapped, ddc.view_of(),
+            true, false))?
+        assert ddc_result.consumed == DDC_HEADER_END
+        assert ddc_result.info.compressed_raw_data_size == SAMPLE_RAW_SIZE_DDC
+        assert ddc_result.info.curve_names_size == DDC_CURVE_NAMES_SIZE
+        // First field encodes 100 in the selected byte order.
+        if swapped {
+            assert ddc[3] == SAMPLE_RAW_SIZE_DDC_BYTE
+        } else {
+            assert ddc[0] == SAMPLE_RAW_SIZE_DDC_BYTE
+        }
+
+        let indexed = build_indexed(swapped, SAMPLE_RAW_SIZE_INDEXED,
+            SAMPLE_INDEXED_NUM_BYTES, SAMPLE_STREAM_B)
+        let indexed_result = unwrap(decode_animation_compressed_header(swapped,
+            indexed.view_of(), false, false))?
+        assert indexed_result.consumed == INDEXED_HEADER_END
+        assert indexed_result.info.compressed_raw_data_size == SAMPLE_RAW_SIZE_INDEXED
+        assert indexed_result.info.curve_names_size == INDEXED_CURVE_NAMES_SIZE
+    }
+}
+
+test "bulk flag gate off and on-false preserve inline stream" {
+    let ungated = build_ddc(false, false, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    let ungated_result = unwrap(decode_animation_compressed_header(false,
+        ungated.view_of(), true, false))?
+    assert !ungated_result.info.has_bulk_data_flag
+    assert ungated_result.info.header_end_offset == DDC_HEADER_END
+
+    let gated_false = build_ddc(false, true, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    let gated_result = unwrap(decode_animation_compressed_header(false,
+        gated_false.view_of(), true, true))?
+    assert gated_result.info.has_bulk_data_flag
+    assert !gated_result.info.uses_bulk_data_for_load
+    assert gated_result.info.header_end_offset == DDC_HEADER_END + BOOL32_WIRE_BYTES
+    assert gated_result.info.byte_stream_offset == DDC_HEADER_END + BOOL32_WIRE_BYTES
+    assert gated_result.info.bulk_record_offset == 0
+    assert gated_result.info.bulk_record_size == 0
+    assert !gated_result.info.has_bulk_record
+}
+
+test "bulk flag true is unsupported and invalid bool is malformed" {
+    let gated_true = build_ddc(false, true, SAMPLE_BOOL_TRUE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    let true_result = decode_animation_compressed_header(false, gated_true.view_of(), true, true)
+    assert error_code(true_result) == .UnsupportedOperation
+
+    let gated_invalid = build_ddc(false, true, SAMPLE_INVALID_BOOL, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    let invalid_result = decode_animation_compressed_header(false, gated_invalid.view_of(),
+        true, true)
+    assert error_code(invalid_result) == .MalformedStructure
+}
+
+test "malformed negative counts and sizes are rejected" {
+    let negative_raw = build_ddc(false, false, SAMPLE_BOOL_FALSE, SAMPLE_NEGATIVE_FIELD,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    assert error_code(decode_animation_compressed_header(false, negative_raw.view_of(),
+        true, false)) == .MalformedStructure
+
+    let negative_num = build_ddc(false, false, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_NEGATIVE_FIELD, SAMPLE_STREAM_A)
+    assert error_code(decode_animation_compressed_header(false, negative_num.view_of(),
+        true, false)) == .MalformedStructure
+
+    let negative_indexed = build_indexed(false, SAMPLE_NEGATIVE_FIELD,
+        SAMPLE_INDEXED_NUM_BYTES, SAMPLE_STREAM_B)
+    assert error_code(decode_animation_compressed_header(false,
+        negative_indexed.view_of(), false, false)) == .MalformedStructure
+
+    assert error_code(decode_animation_compressed_header(false, [], true, false)) ==
+        .MalformedStructure
+
+    // Negative curve count.
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(SAMPLE_RAW_SIZE_DDC)
+    writer.write_i32(0)
+    writer.write_i32(SAMPLE_NEGATIVE_FIELD)
+    let negative_curve = writer.take_bytes().into_vec()
+    assert error_code(decode_animation_compressed_header(false, negative_curve.view_of(),
+        true, false)) == .MalformedStructure
+}
+
+test "truncation at every byte fails and trailing bytes stay opaque" {
+    let fixture = build_ddc(false, false, SAMPLE_BOOL_FALSE, SAMPLE_RAW_SIZE_DDC,
+        SAMPLE_DDC_NUM_BYTES, SAMPLE_STREAM_A)
+    for cut in 0..fixture.len() {
+        let slice = fixture.view_of()[0..cut]
+        assert error_code(decode_animation_compressed_header(false, slice, true, false)) ==
+            .MalformedStructure
+    }
+
+    // Trailing bytes after the inline stream are accepted as an opaque tail.
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_bytes(fixture.view_of())
+    writer.write_u8(SAMPLE_TAIL_BYTE)
+    let with_tail = writer.take_bytes()
+    let result = unwrap(decode_animation_compressed_header(false, with_tail.view_of(),
+        true, false))?
+    assert result.consumed == DDC_HEADER_END
+    assert result.opaque_stream_size == SAMPLE_DDC_NUM_BYTES.to_u64()
+    assert with_tail.view_of()[result.opaque_stream_offset + result.opaque_stream_size] ==
+        SAMPLE_TAIL_BYTE
+
+    // Indexed truncation matches C++ behavior at header_end - 5.
+    let indexed = build_indexed(false, SAMPLE_RAW_SIZE_INDEXED, SAMPLE_INDEXED_NUM_BYTES,
+        SAMPLE_STREAM_B)
+    let truncated = indexed.view_of()[0..INDEXED_HEADER_END - 5]
+    assert error_code(decode_animation_compressed_header(false, truncated, false, false)) ==
+        .MalformedStructure
+}

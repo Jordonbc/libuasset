@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.package.tables
+
+const TABLE_OFFSET: u64 = 16
+const FILL_BYTE: u8 = 0xAA
+const NAME_NONE_LENGTH_BYTE: u8 = 5
+const FSTRING_LENGTH_SIZE: u64 = 4
+const NAME_HASH_OFFSET: u64 = 8
+const NAME_NONE_FIRST_HASH_BYTE_OFFSET: u64 = 9
+const NAME_HASH_WORD_SIZE: u64 = 2
+const NAME_NONE_ENTRY_SIZE: u64 = 9
+const NAME_ALPHA_ENTRY_SIZE: u64 = 10
+const TRUNCATION_BYTES: u64 = 3
+const VALID_NAME_HASHES_UE4: i32 = libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED
+const CURRENT_UE4_VERSION: i32 = libuasset.core.versioning.CURRENT_UE4
+const PRE_NAME_HASHES_UE4: i32 = 503
+const PRE_IMPORT_PACKAGE_NAME_UE4: i32 = 519
+const LEGACY_EXPORT_UE4: i32 = 364
+const SAMPLE_HASH_NONE_NON_CASE: u16 = 0x1111
+const SAMPLE_HASH_NONE_CASE: u16 = 0x2222
+const SAMPLE_HASH_ALPHA_A_NON_CASE: u16 = 0x3333
+const SAMPLE_HASH_ALPHA_A_CASE: u16 = 0x4444
+const SAMPLE_HASH_ALPHA_B_NON_CASE: u16 = 0x5555
+const SAMPLE_HASH_ALPHA_B_CASE: u16 = 0x6666
+const SAMPLE_OBJECT_FLAGS: u32 = 0x00040000
+const SAMPLE_PACKAGE_FLAGS: u32 = 0x00000100
+const SAMPLE_SERIAL_SIZE: i64 = 64
+const SAMPLE_SERIAL_OFFSET: i64 = 256
+const SAMPLE_SCRIPT_START: i64 = 8
+const SAMPLE_SCRIPT_END: i64 = 24
+const IMPORT_LEGACY_SIZE: u64 = 28
+const IMPORT_UE4_SIZE: u64 = 36
+const IMPORT_UE5_SIZE: u64 = 40
+const EXPORT_SIZE_364_0: u64 = 64
+const EXPORT_SIZE_507_0: u64 = 92
+const EXPORT_SIZE_508_0: u64 = 96
+const EXPORT_SIZE_511_0: u64 = 104
+const EXPORT_SIZE_WIDE_UE5: u64 = 112
+const LAYOUT_STRIDE: u64 = 3
+const LAYOUT_UE4_INDEX: u64 = 0
+const LAYOUT_UE5_INDEX: u64 = 1
+const LAYOUT_SIZE_INDEX: u64 = 2
+const INVALID_BOOL32_VALUE: u32 = 2
+const BOOL32_OFFSET_IN_EXPORT: u64 = 32
+const TEST_FILE_SIZE: u64 = 4096
+const INVALID_CLASS_INDEX: i32 = 2
+const INVALID_IMPORT_OUTER_INDEX: i32 = -3
+const INVALID_EXPORT_OUTER_INDEX: i32 = -2
+const INVALID_NAME_INDEX: u32 = 3
+const INVALID_EXPORT_NAME_INDEX: u32 = 7
+const PAST_END_SERIAL_OFFSET: i64 = 4100
+const INVALID_SCRIPT_END_OFFSET: i64 = 65
+
+/// Builds a header prefix plus three name entries (including a duplicate).
+priv fn sample_name_bytes(ue4_version: i32) -> std.bytes.Bytes fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..TABLE_OFFSET { writer.write_u8(FILL_BYTE) }
+    let entries: Vec<NameEntry> = []
+    entries.push(NameEntry { name: "None", non_case_hash: SAMPLE_HASH_NONE_NON_CASE, case_hash: SAMPLE_HASH_NONE_CASE })
+    entries.push(NameEntry { name: "Alpha", non_case_hash: SAMPLE_HASH_ALPHA_A_NON_CASE, case_hash: SAMPLE_HASH_ALPHA_A_CASE })
+    entries.push(NameEntry { name: "Alpha", non_case_hash: SAMPLE_HASH_ALPHA_B_NON_CASE, case_hash: SAMPLE_HASH_ALPHA_B_CASE })
+    write_name_table(mut writer, entries.view_of(), ue4_version)?
+    writer.take_bytes()
+}
+
+priv fn sample_import() -> ImportEntry {
+    ImportEntry {
+        class_package: libuasset.format.binary.NameRef { index: 1, number: 0 },
+        class_name: libuasset.format.binary.NameRef { index: 2, number: 0 },
+        outer_index: NO_REFERENCE_INDEX,
+        object_name: libuasset.format.binary.NameRef { index: 2, number: 3 },
+        package_name: libuasset.format.binary.NameRef { index: 0, number: 0 },
+        import_optional: true,
+    }
+}
+
+priv fn sample_export() -> ExportEntry {
+    ExportEntry {
+        class_index: NO_REFERENCE_INDEX,
+        super_index: 0,
+        template_index: 0,
+        outer_index: 1,
+        object_name: libuasset.format.binary.NameRef { index: 1, number: 0 },
+        object_flags: SAMPLE_OBJECT_FLAGS,
+        serial_size: SAMPLE_SERIAL_SIZE,
+        serial_offset: SAMPLE_SERIAL_OFFSET,
+        forced_export: true,
+        not_for_client: false,
+        not_for_server: true,
+        package_guid: libuasset.format.binary.Guid { a: 1, b: 2, c: 3, d: 4 },
+        is_inherited_instance: true,
+        package_flags: SAMPLE_PACKAGE_FLAGS,
+        not_always_loaded_for_editor_game: true,
+        is_asset: false,
+        generate_public_hash: true,
+        first_export_dependency: NO_REFERENCE_INDEX,
+        serialization_before_serialization_dependencies: 2,
+        create_before_serialization_dependencies: 3,
+        serialization_before_create_dependencies: 4,
+        create_before_create_dependencies: 5,
+        script_serialization_start_offset: SAMPLE_SCRIPT_START,
+        script_serialization_end_offset: SAMPLE_SCRIPT_END,
+    }
+}
+
+priv fn write_import_bytes(ue4_version: i32, ue5_version: i32, move entry: ImportEntry)
+    -> std.bytes.Bytes {
+    let writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..TABLE_OFFSET { writer.write_u8(FILL_BYTE) }
+    write_import_entry(mut writer, entry, ue4_version, ue5_version)
+    writer.take_bytes()
+}
+
+priv fn write_export_bytes(ue4_version: i32, ue5_version: i32, move entry: ExportEntry)
+    -> std.bytes.Bytes fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..TABLE_OFFSET { writer.write_u8(FILL_BYTE) }
+    write_export_entry(mut writer, entry, ue4_version, ue5_version)?
+    writer.take_bytes()
+}
+
+/// Converts a Result-valued result into the success value or a propagatable failure.
+priv fn unwrap<T>(move result: Result<T, libuasset.core.error.Error>) -> T
+    fails { libuasset.core.error.Error } {
+    match result {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+}
+
+test "name table round trip and hash gate at ue4 504" {
+    let bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let table = unwrap(read_name_table(mut reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, bytes.len()))?
+    assert table.len() == 3
+    assert table.end_offset == bytes.len()
+    let entries = table.entries()
+    assert entries[0] == NameEntry { name: "None", non_case_hash: SAMPLE_HASH_NONE_NON_CASE, case_hash: SAMPLE_HASH_NONE_CASE }
+    assert entries[1] == NameEntry { name: "Alpha", non_case_hash: SAMPLE_HASH_ALPHA_A_NON_CASE, case_hash: SAMPLE_HASH_ALPHA_A_CASE }
+    assert entries[2] == NameEntry { name: "Alpha", non_case_hash: SAMPLE_HASH_ALPHA_B_NON_CASE, case_hash: SAMPLE_HASH_ALPHA_B_CASE }
+    assert reader.position() == bytes.len()
+    // exact layout: int32 length 5 + "None\0" + two u16 hashes
+    assert bytes.view_of()[TABLE_OFFSET] == NAME_NONE_LENGTH_BYTE
+    assert bytes.view_of()[TABLE_OFFSET + FSTRING_LENGTH_SIZE] == 'N'
+    assert bytes.view_of()[TABLE_OFFSET + NAME_HASH_OFFSET] == 0
+    assert bytes.view_of()[TABLE_OFFSET + NAME_NONE_FIRST_HASH_BYTE_OFFSET] == 0x11
+    assert bytes.view_of()[TABLE_OFFSET + NAME_NONE_FIRST_HASH_BYTE_OFFSET + 1] == 0x11
+    assert bytes.view_of()[TABLE_OFFSET + NAME_NONE_FIRST_HASH_BYTE_OFFSET + NAME_HASH_WORD_SIZE] == 0x22
+    assert bytes.view_of()[TABLE_OFFSET + NAME_NONE_FIRST_HASH_BYTE_OFFSET + NAME_HASH_WORD_SIZE + 1] == 0x22
+}
+
+test "name table pre-504 layout omits hashes" {
+    let bytes = sample_name_bytes(PRE_NAME_HASHES_UE4)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let table = unwrap(read_name_table(mut reader, 3, TABLE_OFFSET, PRE_NAME_HASHES_UE4,
+        bytes.len()))?
+    assert table.len() == 3
+    assert table.end_offset == bytes.len()
+    let entries = table.entries()
+    assert entries[0] == NameEntry { name: "None", non_case_hash: 0, case_hash: 0 }
+    assert entries[1] == NameEntry { name: "Alpha", non_case_hash: 0, case_hash: 0 }
+    assert reader.position() == bytes.len()
+    assert bytes.len() == TABLE_OFFSET + NAME_NONE_ENTRY_SIZE + 2 * NAME_ALPHA_ENTRY_SIZE
+    // 504 reader on a 503 layout must reject the gate mismatch
+    let invalid_reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_name_table(mut invalid_reader, 3, TABLE_OFFSET,
+            VALID_NAME_HASHES_UE4, bytes.len()))?
+        false
+    } catch {
+        libuasset.core.error.Error { .. } => true
+    })
+}
+
+test "name lookup, suffix resolution, is_none and duplicate preservation" {
+    let bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let table = unwrap(read_name_table(mut reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, bytes.len()))?
+    assert table.is_valid_index(0)
+    assert table.is_valid_index(2)
+    assert !table.is_valid_index(NO_REFERENCE_INDEX)
+    assert !table.is_valid_index(INVALID_NAME_INDEX.to_i32())
+    let first = libuasset.format.binary.NameRef { index: 1, number: 0 }
+    let numbered = libuasset.format.binary.NameRef { index: 2, number: 17 }
+    assert (unwrap(table.resolve_name(first))? == "Alpha")
+    assert (unwrap(table.resolve_name(numbered))? == "Alpha_17")
+    assert !table.is_none(first)
+    assert table.is_none(libuasset.format.binary.NameRef { index: 0, number: 0 })
+    assert !table.is_none(libuasset.format.binary.NameRef { index: 0, number: 1 })
+    assert !table.is_none(libuasset.format.binary.NameRef { index: 9, number: 0 })
+    assert (try {
+        let _name = unwrap(table.resolve_name(libuasset.format.binary.NameRef {
+            index: INVALID_NAME_INDEX, number: 0 }))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+}
+
+test "name table rejects negative, excessive, zero-offset and truncated inputs" {
+    let bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let cases: Vec<i64> = [NO_REFERENCE_INDEX.to_i64(), MAX_SECTION_ENTRIES + 1]
+    for count in cases {
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+        assert (try {
+            let _table = unwrap(read_name_table(mut reader, count, TABLE_OFFSET,
+                VALID_NAME_HASHES_UE4, bytes.len()))?
+            false
+        } catch {
+            libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+        })
+    }
+    let zero = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_name_table(mut zero, 1, 0,
+            VALID_NAME_HASHES_UE4, bytes.len()))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let past = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_name_table(mut past, 1, bytes.len() + 1,
+            VALID_NAME_HASHES_UE4, bytes.len()))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let truncated = libuasset.format.binary.Reader.from_bytes(
+        bytes.view_of()[0..bytes.len() - TRUNCATION_BYTES])
+    assert (try {
+        let _table = unwrap(read_name_table(mut truncated, 3, TABLE_OFFSET,
+            VALID_NAME_HASHES_UE4, bytes.len()))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let empty = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let none = unwrap(read_name_table(mut empty, 0, 0, VALID_NAME_HASHES_UE4, 0))?
+    assert none.len() == 0
+}
+
+test "import layouts at ue4 below 520, ue4 520 and ue5 1003" {
+    assert import_entry_minimum_size(PRE_IMPORT_PACKAGE_NAME_UE4, 0) == IMPORT_LEGACY_SIZE
+    assert import_entry_minimum_size(IMPORT_PACKAGE_NAME_GATE, 0) == IMPORT_UE4_SIZE
+    assert import_entry_minimum_size(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE) == IMPORT_UE5_SIZE
+    let entry = sample_import()
+    let names_bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let names_reader = libuasset.format.binary.Reader.from_bytes(names_bytes.view_of())
+    let names = unwrap(read_name_table(mut names_reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, names_bytes.len()))?
+
+    let legacy = write_import_bytes(PRE_IMPORT_PACKAGE_NAME_UE4, 0, entry)
+    let legacy_reader = libuasset.format.binary.Reader.from_bytes(legacy.view_of())
+    let legacy_table = unwrap(read_import_table(mut legacy_reader, 1, TABLE_OFFSET,
+        PRE_IMPORT_PACKAGE_NAME_UE4, 0, legacy.len(), names, 1))?
+    assert legacy_table.len() == 1
+    assert legacy_table.entries()[0] == ImportEntry {
+        class_package: entry.class_package, class_name: entry.class_name,
+        outer_index: entry.outer_index, object_name: entry.object_name,
+        package_name: libuasset.format.binary.NameRef {}, import_optional: false,
+    }
+    assert legacy.len() == TABLE_OFFSET + IMPORT_LEGACY_SIZE
+
+    let ue4_bytes = write_import_bytes(IMPORT_PACKAGE_NAME_GATE, 0, entry)
+    let ue4_reader = libuasset.format.binary.Reader.from_bytes(ue4_bytes.view_of())
+    let ue4_table = unwrap(read_import_table(mut ue4_reader, 1, TABLE_OFFSET,
+        IMPORT_PACKAGE_NAME_GATE, 0, ue4_bytes.len(), names, 1))?
+    assert ue4_table.entries()[0].package_name == entry.package_name
+    assert !ue4_table.entries()[0].import_optional
+    assert ue4_bytes.len() == TABLE_OFFSET + IMPORT_UE4_SIZE
+
+    let ue5_bytes = write_import_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, entry)
+    assert ue5_bytes.view_of()[TABLE_OFFSET + IMPORT_UE4_SIZE] == BOOL32_TRUE
+    let ue5_reader = libuasset.format.binary.Reader.from_bytes(ue5_bytes.view_of())
+    let ue5_table = unwrap(read_import_table(mut ue5_reader, 1, TABLE_OFFSET,
+        CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, ue5_bytes.len(), names, 1))?
+    assert ue5_table.entries()[0] == entry
+    assert ue5_table.end_offset == ue5_bytes.len()
+    assert ue5_bytes.len() == TABLE_OFFSET + IMPORT_UE5_SIZE
+}
+
+test "import rejects out-of-range refs, outer index and zero offset" {
+    let names_bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let names_reader = libuasset.format.binary.Reader.from_bytes(names_bytes.view_of())
+    let names = unwrap(read_name_table(mut names_reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, names_bytes.len()))?
+    let bad_name = sample_import()
+    bad_name.object_name = libuasset.format.binary.NameRef { index: INVALID_NAME_INDEX, number: 0 }
+    let bytes = write_import_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bad_name)
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_import_table(mut reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bytes.len(), names, 1))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let bad_outer = sample_import()
+    bad_outer.outer_index = INVALID_IMPORT_OUTER_INDEX
+    let outer_bytes = write_import_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bad_outer)
+    let outer_reader = libuasset.format.binary.Reader.from_bytes(outer_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_import_table(mut outer_reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, outer_bytes.len(), names, 1))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let zero = libuasset.format.binary.Reader.from_bytes(outer_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_import_table(mut zero, 1, 0,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, outer_bytes.len(), names, 1))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    // bool32 must be 0 or 1
+    let invalid_writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..IMPORT_UE4_SIZE { invalid_writer.write_u8(0) }
+    invalid_writer.write_u32(INVALID_BOOL32_VALUE)
+    let invalid_bool = libuasset.format.binary.Reader.from_bytes(invalid_writer.view())
+    assert (try {
+        let _entry = unwrap(read_import_entry(mut invalid_bool,
+            IMPORT_PACKAGE_NAME_GATE, IMPORT_OPTIONAL_GATE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+}
+
+test "export layouts across version gates and bool32 encoding" {
+    let sample_entry = sample_export()
+    let names_bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let names_reader = libuasset.format.binary.Reader.from_bytes(names_bytes.view_of())
+    let names = unwrap(read_name_table(mut names_reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, names_bytes.len()))?
+    let layouts: Vec<u64> = [
+        LEGACY_EXPORT_UE4.to_u64(), 0, EXPORT_SIZE_364_0,
+        EXPORT_PRELOAD_GATE.to_u64(), 0, EXPORT_SIZE_507_0,
+        EXPORT_TEMPLATE_INDEX_GATE.to_u64(), 0, EXPORT_SIZE_508_0,
+        EXPORT_WIDE_MAP_SIZES_GATE.to_u64(), 0, EXPORT_SIZE_511_0,
+        EXPORT_WIDE_MAP_SIZES_GATE.to_u64(), EXPORT_SCRIPT_OFFSETS_GATE.to_u64(), EXPORT_SIZE_WIDE_UE5,
+        CURRENT_UE4_VERSION.to_u64(), EXPORT_SCRIPT_OFFSETS_GATE.to_u64(), EXPORT_SIZE_WIDE_UE5,
+    ]
+    for layout_index in 0..(layouts.len() / LAYOUT_STRIDE) {
+        let ue4_version = layouts[layout_index * LAYOUT_STRIDE + LAYOUT_UE4_INDEX].to_i32()
+        let ue5_version = layouts[layout_index * LAYOUT_STRIDE + LAYOUT_UE5_INDEX].to_i32()
+        let expected_size = layouts[layout_index * LAYOUT_STRIDE + LAYOUT_SIZE_INDEX]
+        assert export_entry_minimum_size(ue4_version, ue5_version) == expected_size
+        let bytes = write_export_bytes(ue4_version, ue5_version, sample_entry.clone())?
+        assert bytes.len() == TABLE_OFFSET + expected_size
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+        let table = unwrap(read_export_table(mut reader, 1, TABLE_OFFSET, ue4_version,
+            ue5_version, bytes.len(), names, 1, TEST_FILE_SIZE))?
+        assert table.len() == 1
+        let parsed_entry = table.entries()[0]
+        assert parsed_entry.class_index == sample_entry.class_index
+        assert parsed_entry.super_index == sample_entry.super_index
+        assert parsed_entry.object_name == sample_entry.object_name
+        assert parsed_entry.object_flags == sample_entry.object_flags
+        assert parsed_entry.forced_export == sample_entry.forced_export
+        assert parsed_entry.not_for_client == sample_entry.not_for_client
+        assert parsed_entry.not_for_server == sample_entry.not_for_server
+        assert parsed_entry.package_flags == sample_entry.package_flags
+        if ue4_version >= EXPORT_TEMPLATE_INDEX_GATE {
+            assert parsed_entry.template_index == sample_entry.template_index
+        } else {
+            assert parsed_entry.template_index == 0
+        }
+        if ue4_version >= EXPORT_WIDE_MAP_SIZES_GATE {
+            assert parsed_entry.serial_size == sample_entry.serial_size
+            assert parsed_entry.serial_offset == sample_entry.serial_offset
+        } else {
+            assert parsed_entry.serial_size == sample_entry.serial_size
+            assert parsed_entry.serial_offset == sample_entry.serial_offset
+        }
+        if ue5_version < EXPORT_REMOVE_PACKAGE_GUID_GATE {
+            assert parsed_entry.package_guid == sample_entry.package_guid
+        }
+        if ue5_version >= EXPORT_INHERITED_GATE {
+            assert parsed_entry.is_inherited_instance == sample_entry.is_inherited_instance
+        }
+        if ue4_version >= EXPORT_LOAD_FOR_EDITOR_GAME_GATE {
+            assert parsed_entry.not_always_loaded_for_editor_game ==
+                sample_entry.not_always_loaded_for_editor_game
+        }
+        if ue4_version >= EXPORT_COOKED_ASSETS_IN_EDITOR_GATE {
+            assert parsed_entry.is_asset == sample_entry.is_asset
+        }
+        if ue5_version >= EXPORT_PUBLIC_HASH_GATE {
+            assert parsed_entry.generate_public_hash == sample_entry.generate_public_hash
+        }
+        if ue4_version >= EXPORT_PRELOAD_GATE {
+            assert parsed_entry.first_export_dependency == sample_entry.first_export_dependency
+            assert parsed_entry.serialization_before_serialization_dependencies ==
+                sample_entry.serialization_before_serialization_dependencies
+            assert parsed_entry.create_before_create_dependencies ==
+                sample_entry.create_before_create_dependencies
+        }
+        if ue5_version >= EXPORT_SCRIPT_OFFSETS_GATE {
+            assert parsed_entry.script_serialization_start_offset ==
+                sample_entry.script_serialization_start_offset
+            assert parsed_entry.script_serialization_end_offset ==
+                sample_entry.script_serialization_end_offset
+        }
+        assert reader.position() == bytes.len()
+        assert table.end_offset == bytes.len()
+    }
+    // bool32 is 4 bytes with 1 = true; 2 is rejected
+    let bool_bytes = write_export_bytes(LEGACY_EXPORT_UE4, 0, sample_entry.clone())?
+    assert bool_bytes.view_of()[TABLE_OFFSET + BOOL32_OFFSET_IN_EXPORT] == BOOL32_TRUE
+    let invalid_writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..TABLE_OFFSET { invalid_writer.write_u8(0) }
+    write_export_entry(mut invalid_writer, sample_entry.clone(), LEGACY_EXPORT_UE4, 0)?
+    invalid_writer.patch_u32(TABLE_OFFSET + BOOL32_OFFSET_IN_EXPORT, INVALID_BOOL32_VALUE)?
+    let invalid_reader = libuasset.format.binary.Reader.from_bytes(invalid_writer.view())
+    assert (try {
+        let _entry = unwrap(read_export_entry(mut invalid_reader, LEGACY_EXPORT_UE4, 0))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+}
+
+test "export validates package indices, payload ranges and script offsets" {
+    let sample_entry = sample_export()
+    let names_bytes = sample_name_bytes(VALID_NAME_HASHES_UE4)?
+    let names_reader = libuasset.format.binary.Reader.from_bytes(names_bytes.view_of())
+    let names = unwrap(read_name_table(mut names_reader, 3, TABLE_OFFSET,
+        VALID_NAME_HASHES_UE4, names_bytes.len()))?
+    let good = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, sample_entry.clone())?
+    let good_reader = libuasset.format.binary.Reader.from_bytes(good.view_of())
+    let valid_table = unwrap(read_export_table(mut good_reader, 1, TABLE_OFFSET,
+        CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, good.len(), names, 1, TEST_FILE_SIZE))?
+    assert valid_table.len() == 1
+
+    let bad_class = sample_entry.clone()
+    bad_class.class_index = INVALID_CLASS_INDEX
+    let bytes = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bad_class)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bytes.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+
+    let bad_outer = sample_entry.clone()
+    bad_outer.outer_index = INVALID_EXPORT_OUTER_INDEX
+    let outer_bytes = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bad_outer)?
+    let outer_reader = libuasset.format.binary.Reader.from_bytes(outer_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut outer_reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, outer_bytes.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+
+    let bad_name = sample_entry.clone()
+    bad_name.object_name = libuasset.format.binary.NameRef {
+        index: INVALID_EXPORT_NAME_INDEX, number: 0 }
+    let name_bytes = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, bad_name)?
+    let name_reader = libuasset.format.binary.Reader.from_bytes(name_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut name_reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, name_bytes.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+
+    let past_file = sample_entry.clone()
+    past_file.serial_offset = PAST_END_SERIAL_OFFSET
+    let file_bytes = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, past_file)?
+    let file_reader = libuasset.format.binary.Reader.from_bytes(file_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut file_reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, file_bytes.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+
+    let bad_script = sample_entry
+    bad_script.script_serialization_end_offset = INVALID_SCRIPT_END_OFFSET
+    let script_bytes = write_export_bytes(CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE,
+        bad_script.clone())?
+    let script_reader = libuasset.format.binary.Reader.from_bytes(script_bytes.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut script_reader, 1, TABLE_OFFSET,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, script_bytes.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+
+    let zero = libuasset.format.binary.Reader.from_bytes(good.view_of())
+    assert (try {
+        let _table = unwrap(read_export_table(mut zero, 1, 0,
+            CURRENT_UE4_VERSION, EXPORT_SCRIPT_OFFSETS_GATE, good.len(), names, 1, TEST_FILE_SIZE))?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    assert (try {
+        validate_export_ranges(bad_script, EXPORT_SCRIPT_OFFSETS_GATE, TEST_FILE_SIZE)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+}
+
+test "None name match is ASCII case-insensitive like the C++ loader" {
+    let writer = libuasset.format.binary.Writer.new()
+    for _offset_index in 0..TABLE_OFFSET { writer.write_u8(0) }
+    let entries: Vec<NameEntry> = []
+    entries.push(NameEntry { name: "nOnE", non_case_hash: 0, case_hash: 0 })
+    write_name_table(mut writer, entries.view_of(), PRE_NAME_HASHES_UE4)?
+    let bytes = writer.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let table = unwrap(read_name_table(mut reader, 1, TABLE_OFFSET, PRE_NAME_HASHES_UE4,
+        bytes.len()))?
+    assert table.is_none(libuasset.format.binary.NameRef { index: 0, number: 0 })
+    assert !table.is_none(libuasset.format.binary.NameRef { index: 0, number: 1 })
+    assert table.end_offset == bytes.len()
+}

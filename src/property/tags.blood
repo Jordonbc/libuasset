@@ -1,0 +1,579 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.tags
+
+/// Tag flag bits (Specifications/10-Tagged-Properties.md section 4.1,
+/// mirrored from src/property/tagged_stream_constants.h).
+pub const TAG_FLAG_HAS_ARRAY_INDEX: u8 = 0x01
+pub const TAG_FLAG_HAS_PROPERTY_GUID: u8 = 0x02
+pub const TAG_FLAG_HAS_EXTENSIONS: u8 = 0x04
+pub const TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE: u8 = 0x08
+pub const TAG_FLAG_BOOL_TRUE: u8 = 0x10
+pub const TAG_FLAG_SKIPPED_SERIALIZE: u8 = 0x20
+pub const TAG_FLAG_UNKNOWN_MASK: u8 = 0xC0
+
+/// Tag extension mask bits (section 4.2).
+pub const EXTENSION_MASK_RESERVED: u8 = 0x01
+pub const EXTENSION_MASK_OVERRIDABLE: u8 = 0x02
+pub const EXTENSION_MASK_EXTERNAL_OBJECTS: u8 = 0x04
+pub const EXTENSION_MASK_KNOWN: u8 = EXTENSION_MASK_OVERRIDABLE | EXTENSION_MASK_EXTERNAL_OBJECTS
+
+/// Root class-control mask bits (section 4.3).
+pub const ROOT_CONTROL_MASK_OVERRIDDEN: u8 = 0x02
+pub const MAX_OVERRIDDEN_PROPERTY_OPERATION: u8 = 6
+
+/// Version gates (10-Tagged-Properties sections 3, 6, 6.2).
+pub const UE5_PROPERTY_TAG_EXTENSION: i32 = 1011
+pub const UE5_PROPERTY_TAG_COMPLETE_TYPE_NAME: i32 = 1012
+pub const UE4_STRUCT_GUID_IN_PROPERTY_TAG: i32 = 441
+pub const UE4_ARRAY_PROPERTY_INNER_TAGS: i32 = 282
+pub const UE4_PROPERTY_GUID_IN_TAG: i32 = 503
+pub const UE4_SET_MAP_TAG_SUPPORT: i32 = 509
+
+/// Wire sizes (src/property/property_tag_wire.h).
+pub const NAME_REF_WIRE_BYTES: u64 = 8
+pub const INT32_WIRE_BYTES: u64 = 4
+pub const GUID_WIRE_BYTES: u64 = 16
+pub const BYTE_WIRE_BYTES: u64 = 1
+pub const TYPE_NODE_WIRE_BYTES: u64 = NAME_REF_WIRE_BYTES + INT32_WIRE_BYTES
+pub const BOOL32_TRUE: u32 = 1
+pub const LEGACY_BOOL_TRUE_BYTE: u8 = 1
+
+/// Safety limits matching src/core/parse_limits.h defaults.
+pub const MAX_PROPERTY_TAGS: u64 = 1 << 16
+pub const MAX_TYPE_TREE_NODES: u64 = 4096
+
+/// Root type names selecting legacy type-specific extras.
+pub const STRUCT_PROPERTY: str = "StructProperty"
+pub const BOOL_PROPERTY: str = "BoolProperty"
+pub const BYTE_PROPERTY: str = "ByteProperty"
+pub const ENUM_PROPERTY: str = "EnumProperty"
+pub const ARRAY_PROPERTY: str = "ArrayProperty"
+pub const OPTIONAL_PROPERTY: str = "OptionalProperty"
+pub const SET_PROPERTY: str = "SetProperty"
+pub const MAP_PROPERTY: str = "MapProperty"
+pub const NONE_NAME: str = "None"
+
+/// One node of the flattened preorder modern complete type-name tree.
+@derive(Copy, Eq, Show)
+pub struct TypeNode {
+    pub name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub inner_count: i32 = 0
+}
+
+/// Decoded tag extension block; raw bytes are retained for byte-preserving writes.
+pub struct PropertyExtensions {
+    pub mask: u8 = 0
+    pub overridden_property_operation: u8 = 0
+    pub experimental_overridable_logic: bool = false
+    pub experimental_external_objects: bool = false
+    pub raw_bytes: Vec<u8> = []
+}
+
+/// One parsed tagged property entry, including its None terminator.
+pub struct PropertyTag {
+    pub name_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub name_text: str = ""
+    pub type_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub root_type_name: str = ""
+    pub modern: bool = false
+    pub type_tree: Vec<TypeNode> = []
+    pub size: i32 = 0
+    pub array_index: i32 = 0
+    pub flags: u8 = 0
+    pub unknown_flags: u8 = 0
+    pub bool_true: bool = false
+    pub skipped_serialize: bool = false
+    pub has_binary_or_native_serialize: bool = false
+    pub has_property_guid: bool = false
+    pub property_guid: Option<libuasset.format.binary.Guid> = .None
+    pub extensions: Option<PropertyExtensions> = .None
+
+    /// Legacy type-specific extras, in the order they appear on the wire.
+    pub legacy_struct_name: Option<libuasset.format.binary.NameRef> = .None
+    pub legacy_struct_guid: Option<libuasset.format.binary.Guid> = .None
+    pub legacy_bool_value: Option<bool> = .None
+    pub legacy_enum_name: Option<libuasset.format.binary.NameRef> = .None
+    pub legacy_inner_type: Option<libuasset.format.binary.NameRef> = .None
+    pub legacy_value_type: Option<libuasset.format.binary.NameRef> = .None
+
+    pub terminator: bool = false
+    pub tag_offset: u64 = 0
+    pub tag_size: u64 = 0
+    pub value_offset: u64 = 0
+    pub value_size: u64 = 0
+    pub has_value_bytes: bool = false
+    pub raw_tag: Vec<u8> = []
+    pub value: Vec<u8> = []
+}
+
+/// A complete parsed tagged property stream up to and including its terminator.
+pub struct TaggedPropertyStream {
+    pub properties: Vec<PropertyTag> = []
+    pub terminator_offset: u64 = 0
+    pub consumed_size: u64 = 0
+    pub has_root_class_control: bool = false
+    pub root_control_mask: u8 = 0
+    pub root_overridden_operation: Option<u8> = .None
+    pub byte_swapped: bool = false
+    pub raw: Vec<u8> = []
+}
+
+priv fn property_error(message: str, section: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedProperty, message), section), offset)
+}
+
+priv fn with_context(e: libuasset.core.error.Error, section: str, offset: u64)
+    -> libuasset.core.error.Error {
+    if e.section.is_empty() {
+        libuasset.core.error.Error.with_offset(
+            libuasset.core.error.Error.with_section(e, section), offset)
+    } else {
+        e
+    }
+}
+
+priv fn validate_name_ref(table: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if !table.is_valid_index(reference.index.to_i32()) {
+        fail property_error("FName index is outside name table", "property-tag", offset)
+    }
+}
+
+priv fn resolve_name(table: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef, offset: u64)
+    -> str fails { libuasset.core.error.Error } {
+    validate_name_ref(table, reference, offset)?
+    match table.resolve_name(reference) {
+        .Ok(value) => value
+        .Err(e) => fail with_context(e, "property-tag", offset)
+    }
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader, offset: u64)
+    -> bool fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail property_error("generic 4-byte boolean is not 0/1", "property-extensions", offset)
+    }
+    raw == BOOL32_TRUE
+}
+
+/// Reads a flattened preorder complete type-name node stream (section 5).
+/// shortcut: iterative loop bounds total nodes, not nesting depth; upgrade with a depth stack if needed.
+pub fn read_type_name_tree(mut reader: libuasset.format.binary.Reader,
+    table: libuasset.package.tables.NameTable) -> Result<Vec<TypeNode>, libuasset.core.error.Error> {
+    let start = reader.position()
+    try {
+        let nodes: Vec<TypeNode> = []
+        let remaining: i64 = 1
+        while remaining > 0 {
+            let node_start = reader.position()
+            if nodes.len() >= MAX_TYPE_TREE_NODES {
+                fail property_error("property type-name tree exceeds node limit",
+                    "property-type-tree", node_start)
+            }
+            if reader.remaining() < TYPE_NODE_WIRE_BYTES {
+                fail with_context(libuasset.core.error.Error.new(.MalformedStructure,
+                    "read past end of input"), "property-type-tree", node_start)
+            }
+            let name = reader.read_fname()?
+            validate_name_ref(table, name, node_start)?
+            let inner_count = reader.read_i32()?
+            if inner_count < 0 {
+                fail property_error("property type-name node has negative InnerCount",
+                    "property-type-tree", reader.position() - INT32_WIRE_BYTES)
+            }
+            let inner = inner_count.to_i64()
+            if inner + 1 > MAX_TYPE_TREE_NODES.to_i64() - nodes.len().to_i64() {
+                fail property_error("property type-name node has excessive InnerCount",
+                    "property-type-tree", reader.position() - INT32_WIRE_BYTES)
+            }
+            remaining = remaining + inner - 1
+            if remaining > (reader.remaining() / TYPE_NODE_WIRE_BYTES).to_i64() {
+                fail property_error("property type-name node InnerCount exceeds remaining input",
+                    "property-type-tree", reader.position() - INT32_WIRE_BYTES)
+            }
+            nodes.push(TypeNode { name, inner_count })
+        }
+        .Ok(nodes)
+    } catch {
+        e => .Err(with_context(e, "property-type-tree", start))
+    }
+}
+
+/// Writes a complete type-name node stream in preorder (section 5).
+pub fn write_type_name_tree(mut writer: libuasset.format.binary.Writer, nodes: [TypeNode]) {
+    for node in nodes {
+        writer.write_fname(node.name)
+        writer.write_i32(node.inner_count)
+    }
+}
+
+/// Reads the tag extension block: mask byte followed by known-bits payloads.
+pub fn read_extension_block(mut reader: libuasset.format.binary.Reader)
+    -> Result<PropertyExtensions, libuasset.core.error.Error> {
+    try {
+        let start = reader.position()
+        let mask = reader.read_u8()?
+        if (mask & EXTENSION_MASK_KNOWN) != mask {
+            fail property_error("property extension mask has reserved or unknown bits",
+                "property-extensions", start)
+        }
+        let out = PropertyExtensions { mask }
+        if (mask & EXTENSION_MASK_OVERRIDABLE) != 0 {
+            let operation = reader.read_u8()?
+            if operation > MAX_OVERRIDDEN_PROPERTY_OPERATION {
+                fail property_error("OverriddenPropertyOperation is outside 0..6",
+                    "property-extensions", reader.position() - BYTE_WIRE_BYTES)
+            }
+            out.overridden_property_operation = operation
+            out.experimental_overridable_logic =
+                read_bool32(mut reader, reader.position())?
+        }
+        if (mask & EXTENSION_MASK_EXTERNAL_OBJECTS) != 0 {
+            out.experimental_external_objects =
+                read_bool32(mut reader, reader.position())?
+        }
+        out.raw_bytes = reader.copy_at(start, reader.position() - start)?
+        .Ok(out)
+    } catch {
+        e => .Err(with_context(e, "property-extensions", reader.position()))
+    }
+}
+
+/// Writes a previously parsed or constructed extension block.
+pub fn write_extension_block(mut writer: libuasset.format.binary.Writer, ext: PropertyExtensions) {
+    writer.write_bytes(ext.raw_bytes.view_of())
+}
+
+/// Root class-control prefix metadata.
+@derive(Copy, Eq)
+pub struct PropertyRootControl {
+    pub mask: u8 = 0
+    pub overridden_operation: Option<u8> = .None
+}
+
+/// Reads the optional root class-control prefix of a UClass tagged stream.
+pub fn read_root_control(mut reader: libuasset.format.binary.Reader)
+    -> Result<PropertyRootControl, libuasset.core.error.Error> {
+    try {
+        let start = reader.position()
+        let mask = reader.read_u8()?
+        if (mask & ROOT_CONTROL_MASK_OVERRIDDEN) != mask {
+            fail property_error("root class-control mask has unknown extension bits",
+                "property-stream", start)
+        }
+        let out = PropertyRootControl { mask }
+        if mask != 0 {
+            let operation = reader.read_u8()?
+            if operation > MAX_OVERRIDDEN_PROPERTY_OPERATION {
+                fail property_error("root OverriddenPropertyOperation is outside 0..6",
+                    "property-stream", reader.position() - BYTE_WIRE_BYTES)
+            }
+            out.overridden_operation = .Some(operation)
+        }
+        .Ok(out)
+    } catch {
+        e => .Err(with_context(e, "property-stream", reader.position()))
+    }
+}
+
+/// Writes a root class-control prefix.
+pub fn write_root_control(mut writer: libuasset.format.binary.Writer, control: PropertyRootControl) {
+    writer.write_u8(control.mask)
+    if control.overridden_operation is .Some(operation) {
+        writer.write_u8(operation)
+    }
+}
+
+/// Legacy type-specific extras presence, selected by root type and UE4 gate.
+@derive(Copy, Eq)
+pub struct LegacyTagExtras {
+    pub struct_name: bool = false
+    pub struct_guid: bool = false
+    pub bool_value: bool = false
+    pub enum_name: bool = false
+    pub inner_type: bool = false
+    pub value_type: bool = false
+}
+
+pub fn legacy_tag_extras_for(root_type: str, ue4: i32) -> LegacyTagExtras {
+    if root_type == STRUCT_PROPERTY {
+        return LegacyTagExtras {
+            struct_name: true,
+            struct_guid: ue4 >= UE4_STRUCT_GUID_IN_PROPERTY_TAG,
+        }
+    }
+    if root_type == BOOL_PROPERTY { return LegacyTagExtras { bool_value: true } }
+    if root_type == BYTE_PROPERTY || root_type == ENUM_PROPERTY {
+        return LegacyTagExtras { enum_name: true }
+    }
+    if root_type == ARRAY_PROPERTY && ue4 >= UE4_ARRAY_PROPERTY_INNER_TAGS {
+        return LegacyTagExtras { inner_type: true }
+    }
+    if root_type == OPTIONAL_PROPERTY { return LegacyTagExtras { inner_type: true } }
+    if (root_type == SET_PROPERTY || root_type == MAP_PROPERTY) &&
+        ue4 >= UE4_SET_MAP_TAG_SUPPORT {
+        return LegacyTagExtras {
+            inner_type: true,
+            value_type: root_type == MAP_PROPERTY,
+        }
+    }
+    LegacyTagExtras {}
+}
+
+priv fn finalize_value_region(mut reader: libuasset.format.binary.Reader,
+    move tag: PropertyTag, tag_start: u64)
+    -> Result<PropertyTag, libuasset.core.error.Error> {
+    try {
+        if !tag.has_value_bytes && tag.size != 0 {
+            fail property_error("tagged BoolProperty or skipped tag has nonzero Size",
+                "property-tag", tag_start + NAME_REF_WIRE_BYTES)
+        }
+        tag.value_offset = reader.position()
+        tag.tag_size = tag.value_offset - tag_start
+        tag.raw_tag = reader.copy_at(tag_start, tag.tag_size)?
+        if tag.has_value_bytes {
+            let needed = tag.size.to_u64()
+            if needed > reader.remaining() {
+                fail with_context(libuasset.core.error.Error.new(.MalformedStructure,
+                    "property value is truncated"), "property-tag", reader.position())
+            }
+            tag.value_size = needed
+            tag.value = reader.read_bytes(needed)?
+        }
+        .Ok(tag)
+    } catch {
+        e => .Err(with_context(e, "property-tag", tag_start))
+    }
+}
+
+priv fn parse_modern_tag(mut reader: libuasset.format.binary.Reader,
+    table: libuasset.package.tables.NameTable, tag_start: u64, move tag: PropertyTag)
+    -> Result<PropertyTag, libuasset.core.error.Error> {
+    try {
+        let out = tag
+        let tree = match read_type_name_tree(mut reader, table) {
+            .Ok(nodes) => nodes
+            .Err(e) => fail e
+        }
+        if tree.len() == 0 {
+            fail property_error("property type-name tree is empty", "property-type-tree", tag_start)
+        }
+        out.root_type_name = resolve_name(table, tree[0].name, tag_start)?
+        out.type_ref = tree[0].name
+        out.type_tree = tree
+        let size_offset = reader.position()
+        out.size = reader.read_i32()?
+        if out.size < 0 {
+            fail property_error("property tag Size is negative", "property-tag", size_offset)
+        }
+        out.flags = reader.read_u8()?
+        out.unknown_flags = out.flags & TAG_FLAG_UNKNOWN_MASK
+        out.bool_true = (out.flags & TAG_FLAG_BOOL_TRUE) != 0
+        out.skipped_serialize = (out.flags & TAG_FLAG_SKIPPED_SERIALIZE) != 0
+        out.has_binary_or_native_serialize =
+            (out.flags & TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE) != 0
+        if (out.flags & TAG_FLAG_HAS_ARRAY_INDEX) != 0 {
+            out.array_index = reader.read_i32()?
+        }
+        if (out.flags & TAG_FLAG_HAS_PROPERTY_GUID) != 0 {
+            out.has_property_guid = true
+            out.property_guid = .Some(reader.read_guid()?)
+        }
+        if (out.flags & TAG_FLAG_HAS_EXTENSIONS) != 0 {
+            out.extensions = .Some(match read_extension_block(mut reader) {
+                .Ok(ext) => ext
+                .Err(e) => fail e
+            })
+        }
+        out.has_value_bytes = out.root_type_name != BOOL_PROPERTY && !out.skipped_serialize
+        .Ok(finalize_value_region(mut reader, move out, tag_start)?)
+    } catch {
+        e => .Err(with_context(e, "property-tag", tag_start))
+    }
+}
+
+priv fn parse_legacy_tag(mut reader: libuasset.format.binary.Reader,
+    table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, tag_start: u64,
+    move tag: PropertyTag)
+    -> Result<PropertyTag, libuasset.core.error.Error> {
+    try {
+        let out = tag
+        let type_offset = reader.position()
+        out.type_ref = reader.read_fname()?
+        validate_name_ref(table, out.type_ref, type_offset)?
+        out.root_type_name = resolve_name(table, out.type_ref, type_offset)?
+        let size_offset = reader.position()
+        out.size = reader.read_i32()?
+        if out.size < 0 {
+            fail property_error("property tag Size is negative", "property-tag", size_offset)
+        }
+        out.array_index = reader.read_i32()?
+
+        let extras = legacy_tag_extras_for(out.root_type_name, ue4)
+        if extras.struct_name {
+            let offset = reader.position()
+            let reference = reader.read_fname()?
+            validate_name_ref(table, reference, offset)?
+            out.legacy_struct_name = .Some(reference)
+        }
+        if extras.struct_guid {
+            out.legacy_struct_guid = .Some(reader.read_guid()?)
+        }
+        if extras.bool_value {
+            let offset = reader.position()
+            let byte = reader.read_u8()?
+            if byte > LEGACY_BOOL_TRUE_BYTE {
+                fail property_error("legacy BoolProperty BoolVal is not 0/1", "property-tag", offset)
+            }
+            out.bool_true = byte == LEGACY_BOOL_TRUE_BYTE
+            out.legacy_bool_value = .Some(out.bool_true)
+        }
+        if extras.enum_name {
+            let offset = reader.position()
+            let reference = reader.read_fname()?
+            validate_name_ref(table, reference, offset)?
+            out.legacy_enum_name = .Some(reference)
+        }
+        if extras.inner_type {
+            let offset = reader.position()
+            let reference = reader.read_fname()?
+            validate_name_ref(table, reference, offset)?
+            out.legacy_inner_type = .Some(reference)
+        }
+        if extras.value_type {
+            let offset = reader.position()
+            let reference = reader.read_fname()?
+            validate_name_ref(table, reference, offset)?
+            out.legacy_value_type = .Some(reference)
+        }
+        if ue4 >= UE4_PROPERTY_GUID_IN_TAG {
+            let offset = reader.position()
+            let flag = reader.read_u8()?
+            if flag > LEGACY_BOOL_TRUE_BYTE {
+                fail property_error("legacy HasPropertyGuid is not 0/1", "property-tag", offset)
+            }
+            if flag == LEGACY_BOOL_TRUE_BYTE {
+                out.has_property_guid = true
+                out.property_guid = .Some(reader.read_guid()?)
+            }
+        }
+        if ue5 >= UE5_PROPERTY_TAG_EXTENSION {
+            out.extensions = .Some(match read_extension_block(mut reader) {
+                .Ok(ext) => ext
+                .Err(e) => fail e
+            })
+        }
+        out.has_value_bytes = out.root_type_name != BOOL_PROPERTY
+        .Ok(finalize_value_region(mut reader, move out, tag_start)?)
+    } catch {
+        e => .Err(with_context(e, "property-tag", tag_start))
+    }
+}
+
+/// Parses one tag and its value region; None resolves to a terminator with no tail.
+pub fn parse_property_tag(mut reader: libuasset.format.binary.Reader,
+    table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32)
+    -> Result<PropertyTag, libuasset.core.error.Error> {
+    try {
+        let start = reader.position()
+        let tag = PropertyTag { tag_offset: start, modern: ue5 >= UE5_PROPERTY_TAG_COMPLETE_TYPE_NAME }
+        let name_offset = start
+        tag.name_ref = reader.read_fname()?
+        validate_name_ref(table, tag.name_ref, name_offset)?
+        tag.name_text = resolve_name(table, tag.name_ref, name_offset)?
+        if table.is_none(tag.name_ref) || tag.name_text == NONE_NAME {
+            tag.terminator = true
+            tag.tag_size = reader.position() - start
+            tag.raw_tag = reader.copy_at(start, tag.tag_size)?
+            return .Ok(tag)
+        }
+        if tag.modern {
+            .Ok(parse_modern_tag(mut reader, table, start, move tag)?)
+        } else {
+            .Ok(parse_legacy_tag(mut reader, table, ue4, ue5, start, move tag)?)
+        }
+    } catch {
+        e => .Err(with_context(e, "property-tag", reader.position()))
+    }
+}
+
+/// Re-emits a parsed tag's exact raw header bytes followed by its value region.
+/// shortcut: preserves stored tag bytes verbatim; a field-based encoder is needed for semantic edits.
+pub fn write_property_tag(mut writer: libuasset.format.binary.Writer, tag: PropertyTag) {
+    writer.write_bytes(tag.raw_tag.view_of())
+    if tag.has_value_bytes {
+        writer.write_bytes(tag.value.view_of())
+    }
+}
+
+/// Parses a complete tagged property stream up to and including the None terminator.
+pub fn parse_tagged_property_stream(mut reader: libuasset.format.binary.Reader,
+    table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, class_stream: bool,
+    max_property_tags: u64) -> Result<TaggedPropertyStream, libuasset.core.error.Error> {
+    try {
+        if max_property_tags == 0 || max_property_tags > MAX_PROPERTY_TAGS {
+            fail libuasset.core.error.Error.new(.InvalidArgument,
+                "max_property_tags must be in [1, MAX_PROPERTY_TAGS]")
+        }
+        let stream = TaggedPropertyStream { byte_swapped: reader.byte_swapped() }
+        if class_stream && ue5 >= UE5_PROPERTY_TAG_EXTENSION {
+            let control = match read_root_control(mut reader) {
+                .Ok(control) => control
+                .Err(e) => fail e
+            }
+            stream.has_root_class_control = true
+            stream.root_control_mask = control.mask
+            stream.root_overridden_operation = control.overridden_operation
+        }
+        loop {
+            let tag_start = reader.position()
+            let tag = match parse_property_tag(mut reader, table, ue4, ue5) {
+                .Ok(tag) => tag
+                .Err(e) => fail e
+            }
+            stream.properties.push(tag)
+            let is_terminator = stream.properties[stream.properties.len() - 1].terminator
+            if is_terminator {
+                stream.terminator_offset = tag_start
+                break
+            }
+            if stream.properties.len() - 1 >= max_property_tags {
+                fail property_error("tagged stream exceeds property count limit",
+                    "property-stream", tag_start)
+            }
+        }
+        stream.consumed_size = reader.position()
+        stream.raw = reader.copy_at(0, stream.consumed_size)?
+        .Ok(stream)
+    } catch {
+        e => .Err(e)
+    }
+}
+
+/// Convenience wrapper over an owned byte slice.
+pub fn parse_tagged_property_bytes(bytes: [u8], table: libuasset.package.tables.NameTable,
+    ue4: i32, ue5: i32, class_stream: bool, max_property_tags: u64)
+    -> Result<TaggedPropertyStream, libuasset.core.error.Error> {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    parse_tagged_property_stream(mut reader, table, ue4, ue5, class_stream, max_property_tags)
+}
+
+/// Byte-preserving writer for a complete parsed stream.
+pub fn write_tagged_property_stream(mut writer: libuasset.format.binary.Writer,
+    stream: TaggedPropertyStream) {
+    if stream.has_root_class_control {
+        write_root_control(mut writer, PropertyRootControl {
+            mask: stream.root_control_mask,
+            overridden_operation: stream.root_overridden_operation,
+        })
+    }
+    for tag in stream.properties {
+        write_property_tag(mut writer, tag)
+    }
+}

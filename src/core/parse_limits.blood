@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Bounded parsing limits for untrusted input, mirrored from src/core/parse_limits.h
+// (Specifications/27-Validation.md section 3). Pure data and clamping helpers.
+
+namespace libuasset.core.parse_limits
+
+/// Default maximum nodes materialized for one decoded property value tree.
+pub const G_DEFAULT_MAX_VALUE_NODES: u64 = 65536
+/// Default maximum recursion depth for decoded property values.
+pub const G_DEFAULT_MAX_VALUE_DEPTH: u64 = 64
+/// Default maximum recursive nesting depth for type trees/metadata.
+pub const G_DEFAULT_MAX_NESTING_DEPTH: u64 = 64
+/// Default maximum nodes allowed in a property type-name tree.
+pub const G_DEFAULT_MAX_TYPE_TREE_NODES: u64 = 4096
+/// Non-overridable safety ceilings preserving prior bounded recursion behavior.
+pub const G_ABSOLUTE_MAX_VALUE_NODES: u64 = G_DEFAULT_MAX_VALUE_NODES
+pub const G_ABSOLUTE_MAX_VALUE_DEPTH: u64 = G_DEFAULT_MAX_VALUE_DEPTH
+pub const G_ABSOLUTE_MAX_NESTING_DEPTH: u64 = G_DEFAULT_MAX_NESTING_DEPTH
+pub const G_ABSOLUTE_MAX_TYPE_TREE_NODES: u64 = G_DEFAULT_MAX_TYPE_TREE_NODES
+
+const DEFAULT_MAX_STRING_CHARACTERS: u64 = 1 << 20
+const DEFAULT_MAX_NAME_CHARACTERS: u64 = 1024
+const DEFAULT_MAX_CONTAINER_ELEMENTS: u64 = 1 << 24
+const DEFAULT_MAX_PROPERTY_TAGS: u64 = 1 << 16
+const DEFAULT_MAX_SECTION_ENTRIES: u64 = 1 << 24
+const DEFAULT_MAX_METADATA_ENTRIES: u64 = 1 << 20
+
+/// Bounded parsing limits for untrusted input.
+@derive(Eq)
+pub struct ParseLimits {
+    /// Maximum characters allowed in a general FString.
+    pub max_string_characters: u64 = DEFAULT_MAX_STRING_CHARACTERS
+    /// Maximum characters allowed in a name table FString.
+    pub max_name_characters: u64 = DEFAULT_MAX_NAME_CHARACTERS
+    /// Maximum nodes allowed in a property tag type-name tree.
+    pub max_type_tree_nodes: u64 = G_DEFAULT_MAX_TYPE_TREE_NODES
+    /// Maximum recursive nesting depth for type trees/metadata.
+    pub max_nesting_depth: u64 = G_DEFAULT_MAX_NESTING_DEPTH
+    /// Maximum elements allowed in a container/array.
+    pub max_container_elements: u64 = DEFAULT_MAX_CONTAINER_ELEMENTS
+    /// Maximum non-terminating tags materialized for a single tagged stream.
+    pub max_property_tags: u64 = DEFAULT_MAX_PROPERTY_TAGS
+    /// Maximum entries allowed in a package section/table.
+    pub max_section_entries: u64 = DEFAULT_MAX_SECTION_ENTRIES
+    /// Maximum entries allowed in a metadata section.
+    pub max_metadata_entries: u64 = DEFAULT_MAX_METADATA_ENTRIES
+    /// Maximum nodes materialized for one decoded property value tree.
+    pub max_value_nodes: u64 = G_DEFAULT_MAX_VALUE_NODES
+    /// Maximum recursion depth for decoded property values.
+    pub max_value_depth: u64 = G_DEFAULT_MAX_VALUE_DEPTH
+}
+
+pub fn ParseLimits.new() -> ParseLimits {
+    ParseLimits {}
+}
+
+/// Returns the smaller of a configured budget and an absolute safety cap.
+pub fn bounded_limit(configured: u64, absolute: u64) -> u64 {
+    if configured < absolute { configured } else { absolute }
+}
+
+/// Clamps configured value-node budget to the absolute safety ceiling.
+pub fn effective_max_value_nodes(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_value_nodes, G_ABSOLUTE_MAX_VALUE_NODES)
+}
+
+/// Clamps configured value-depth budget to the absolute safety ceiling.
+pub fn effective_max_value_depth(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_value_depth, G_ABSOLUTE_MAX_VALUE_DEPTH)
+}
+
+/// Clamps configured type/metadata nesting depth to the absolute safety ceiling.
+pub fn effective_max_nesting_depth(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_nesting_depth, G_ABSOLUTE_MAX_NESTING_DEPTH)
+}
+
+/// Clamps configured type-tree node budget to the absolute safety ceiling.
+pub fn effective_max_type_tree_nodes(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_type_tree_nodes, G_ABSOLUTE_MAX_TYPE_TREE_NODES)
+}
+
+/// Clamps configured array/table entry budget to the container and section limits.
+pub fn effective_max_entries(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_container_elements, limits.max_section_entries)
+}
+
+/// Clamps configured array/table entry budget to a reader's safety cap.
+pub fn effective_max_entries_with_cap(limits: ParseLimits, absolute: u64) -> u64 {
+    bounded_limit(effective_max_entries(limits), absolute)
+}
+
+/// Clamps configured metadata entry budget to the container and section limits.
+pub fn effective_max_metadata_entries(limits: ParseLimits) -> u64 {
+    bounded_limit(limits.max_metadata_entries, effective_max_entries(limits))
+}
+
+/// Clamps configured metadata entry budget to a reader's safety cap.
+pub fn effective_max_metadata_entries_with_cap(limits: ParseLimits, absolute: u64) -> u64 {
+    bounded_limit(effective_max_metadata_entries(limits), absolute)
+}

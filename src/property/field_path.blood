@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// FieldPathProperty value codec mirroring src/property/field_path_codec.cpp.
+// Wire: int32 segment count, count FName references, then an optional int32
+// owner package index when field_path_owner_serialized(versions) holds.
+
+namespace libuasset.property.field_path
+
+pub const FIELD_PATH_PROPERTY: str = "FieldPathProperty"
+
+/// Maximum segment count representable as a non-negative int32.
+pub const MAX_SEGMENT_COUNT: u64 = 0x7fff_ffff
+
+const SECTION: str = "field-path-property"
+const NAME_REF_BYTES: u64 = 8
+const INT32_BYTES: u64 = 4
+const SEGMENT_SEPARATOR: str = "."
+const NULL_OWNER_PACKAGE_INDEX: i32 = 0
+const NO_SEGMENT_COUNT: u64 = 0
+
+/// Decoded FieldPath value metadata.
+pub struct DecodedFieldPath {
+    pub owner_serialized: bool = false
+    pub normalized_empty: bool = false
+    pub owner_package_index: i32 = NULL_OWNER_PACKAGE_INDEX
+    pub owner_classification: libuasset.package.paths.ReferenceClassification =
+        libuasset.package.paths.ReferenceClassification {}
+    pub segments: Vec<libuasset.format.binary.NameRef> = []
+    pub path: str = ""
+}
+
+/// Caller-supplied FieldPath description for encoding.
+pub struct FieldPathSpec {
+    pub owner_package_index: i32 = NULL_OWNER_PACKAGE_INDEX
+    pub segments: Vec<libuasset.format.binary.NameRef> = []
+}
+
+priv fn path_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn validate_name_ref(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> () fails { libuasset.core.error.Error } {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        fail path_error(.MalformedProperty, "FieldPath name is outside the name table")
+    }
+}
+
+/// Validates that a PropertyTag describes a plain FieldPathProperty value:
+/// exact root type, optional single modern type node with no children, and a
+/// usable value region.
+pub fn validate_field_path_tag(tag: libuasset.property.tags.PropertyTag)
+    -> () fails { libuasset.core.error.Error } {
+    if tag.root_type_name != FIELD_PATH_PROPERTY {
+        fail path_error(.UnsupportedOperation, "Tag is not a FieldPathProperty")
+    }
+    if tag.unknown_flags != 0 || tag.has_binary_or_native_serialize || tag.skipped_serialize ||
+        tag.bool_true || !tag.has_value_bytes {
+        fail path_error(.UnsupportedOperation, "FieldPath tag has unsupported flags or no value bytes")
+    }
+    if tag.array_index < 0 {
+        fail path_error(.MalformedProperty, "FieldPath tag array index is negative")
+    }
+    if tag.modern {
+        if tag.type_tree.len() != 1 {
+            fail path_error(.UnsupportedOperation, "Modern FieldPath tag lacks an exact root type")
+        }
+        let root = tag.type_tree[0]
+        if root.name.number != 0 || root.inner_count != 0 {
+            fail path_error(.UnsupportedOperation,
+                "Modern FieldPath tag has unsupported type parameters")
+        }
+    }
+}
+
+/// Validates a segment count against the signed wire maximum and configured limits.
+pub fn validate_segment_count(count: u64, limits: libuasset.core.parse_limits.ParseLimits)
+    -> () fails { libuasset.core.error.Error } {
+    if count > MAX_SEGMENT_COUNT || count > limits.max_container_elements {
+        fail path_error(.InvalidArgument,
+            "FieldPath segment count is invalid or exceeds limits")
+    }
+}
+
+/// Joins segment FName references with dots.
+pub fn join_segment_names(segments: [libuasset.format.binary.NameRef],
+    names: libuasset.package.tables.NameTable) -> Result<str, libuasset.core.error.Error> {
+    try {
+        let joined = ""
+        for position in 0..segments.len() {
+            validate_name_ref(names, segments[position])?
+            if position != NO_SEGMENT_COUNT {
+                joined.push(SEGMENT_SEPARATOR)
+            }
+            let text = match names.resolve_name(segments[position]) {
+                .Ok(resolved) => resolved
+                .Err(error) => fail path_error(.MalformedProperty, error.message)
+            }
+            joined.push(text)
+        }
+        .Ok(joined)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one serialized FieldPathProperty value.
+pub fn decode_field_path(bytes: [u8], names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits, export_count: i64, import_count: i64,
+    byte_swapped: bool) -> Result<DecodedFieldPath, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        reader.set_byte_swapped(byte_swapped)
+        let count = reader.read_i32()?
+        if count < 0 {
+            fail path_error(.MalformedProperty, "FieldPath segment count is negative")
+        }
+        if count.to_u64() > MAX_SEGMENT_COUNT || count.to_u64() > limits.max_container_elements {
+            fail path_error(.MalformedProperty, "FieldPath segment count exceeds configured limit")
+        }
+        if count.to_u64() > reader.remaining() / NAME_REF_BYTES {
+            fail path_error(.MalformedProperty,
+                "FieldPath segment count exceeds remaining wire bounds")
+        }
+        let segments = Vec.with_capacity<libuasset.format.binary.NameRef>(count.to_u64())
+        for _segment_index in 0..count {
+            let reference = reader.read_fname()?
+            validate_name_ref(names, reference)?
+            segments.push(reference)
+        }
+        let owner_gate = versions.field_path_owner_serialized()
+        let owner_package_index: i32 = NULL_OWNER_PACKAGE_INDEX
+        let owner_classification = libuasset.package.paths.ReferenceClassification {}
+        if owner_gate {
+            owner_package_index = reader.read_i32()?
+            owner_classification = libuasset.package.paths.classify_reference(
+                owner_package_index, export_count, import_count)
+            if !owner_classification.valid {
+                fail path_error(.MalformedProperty,
+                    "FieldPath owner package index is outside the package tables")
+            }
+        }
+        if !reader.at_end() {
+            fail path_error(.MalformedProperty, "Trailing bytes after FieldPath value")
+        }
+
+        let decoded = DecodedFieldPath {
+            owner_serialized: owner_gate,
+            owner_package_index,
+            owner_classification,
+            segments,
+            normalized_empty: false,
+            path: "",
+        }
+        let single_none = decoded.segments.len() == 1 &&
+            names.is_none(decoded.segments[0])
+        if single_none {
+            decoded.segments.clear()
+            decoded.normalized_empty = true
+        }
+        if owner_gate && owner_package_index == NULL_OWNER_PACKAGE_INDEX {
+            decoded.segments.clear()
+            decoded.normalized_empty = true
+        }
+        // shortcut: when an explicit non-null owner is present, C++ resolves
+        // the owner object path through the package import/export tables; this
+        // module joins segments and leaves owner path resolution to callers.
+        if !decoded.segments.is_empty() {
+            decoded.path = join_segment_names(decoded.segments.view_of(), names)?
+        }
+        .Ok(decoded)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Encodes one FieldPathProperty value; a zero owner normalizes to an empty
+/// segment list and requires the stored owner version gate.
+pub fn encode_field_path(spec: FieldPathSpec, names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.core.parse_limits.ParseLimits, export_count: i64, import_count: i64,
+    byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if spec.segments.len() > MAX_SEGMENT_COUNT || spec.segments.len() > limits.max_container_elements {
+            fail path_error(.InvalidArgument,
+                "FieldPath segment count is invalid or exceeds limits")
+        }
+        let owner_gate = versions.field_path_owner_serialized()
+        let has_owner = spec.owner_package_index != NULL_OWNER_PACKAGE_INDEX
+        if !has_owner && spec.segments.len() != NO_SEGMENT_COUNT {
+            fail path_error(.InvalidArgument,
+                "FieldPath segments require a nonzero owner; no owner normalizes to an empty path")
+        }
+        if has_owner {
+            let classification = libuasset.package.paths.classify_reference(
+                spec.owner_package_index, export_count, import_count)
+            if !classification.valid {
+                fail path_error(.InvalidArgument, "FieldPath owner is outside the package tables")
+            }
+            if !owner_gate {
+                fail path_error(.UnsupportedVersion,
+                    "FieldPath owner requires the stored owner version gate")
+            }
+            for segment in spec.segments {
+                if !names.is_valid_index(segment.index.to_i32()) {
+                    fail path_error(.InvalidArgument,
+                        "FieldPath segment name is outside the name table")
+                }
+            }
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        writer.write_i32(spec.segments.len().to_i32())
+        for segment in spec.segments {
+            writer.write_fname(segment)
+        }
+        if owner_gate {
+            writer.write_i32(spec.owner_package_index)
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}

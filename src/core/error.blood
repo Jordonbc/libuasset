@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.core.error
+
+/// Error taxonomy shared by parsing, validation, and the C API.
+@derive(Copy, Eq, Show)
+pub enum ErrorCode {
+    InvalidArgument
+    Io
+    UnsupportedVersion
+    UnsupportedCooked
+    UnsupportedSegment
+    UnsupportedUnversioned
+    UnsupportedContainer
+    UnsupportedTextFormat
+    UnsupportedCompression
+    MalformedStructure
+    MalformedProperty
+    SchemaUnresolved
+    HashMismatch
+    Preservation
+    UnsupportedOperation
+    Internal
+}
+
+/// Stable kebab-case category name matching the C API status names.
+pub fn status_name(code: ErrorCode) -> str {
+    match code {
+        .InvalidArgument => "invalid-argument"
+        .Io => "io-error"
+        .UnsupportedVersion => "unsupported-version"
+        .UnsupportedCooked => "unsupported-cooked"
+        .UnsupportedSegment => "unsupported-segment"
+        .UnsupportedUnversioned => "unsupported-unversioned"
+        .UnsupportedContainer => "unsupported-container"
+        .UnsupportedTextFormat => "unsupported-text-format"
+        .UnsupportedCompression => "unsupported-compression"
+        .MalformedStructure => "malformed-structure"
+        .MalformedProperty => "malformed-property"
+        .SchemaUnresolved => "schema-unresolved"
+        .HashMismatch => "hash-mismatch"
+        .Preservation => "preservation"
+        .UnsupportedOperation => "unsupported-operation"
+        .Internal => "internal-error"
+    }
+}
+
+/// Bounded failure description propagated through the library.
+pub struct Error {
+    pub code: ErrorCode = .Internal
+    pub message: str = ""
+    pub section: str = ""
+    pub offset: u64 = 0
+    pub has_offset: bool = false
+    pub no_output: bool = true
+}
+
+/// Constructs an error with no section or offset context.
+pub fn Error.new(code: ErrorCode, message: str) -> Error {
+    Error { code, message: message.clone(), section: "", offset: 0, has_offset: false, no_output: true }
+}
+
+/// Returns a copy of the error with a logical section attached.
+pub fn Error.with_section(error: Error, section: str) -> Error {
+    Error {
+        code: error.code,
+        message: error.message.clone(),
+        section: section.clone(),
+        offset: error.offset,
+        has_offset: error.has_offset,
+        no_output: error.no_output,
+    }
+}
+
+/// Returns a copy of the error with a byte offset attached.
+pub fn Error.with_offset(error: Error, offset: u64) -> Error {
+    Error {
+        code: error.code,
+        message: error.message.clone(),
+        section: error.section.clone(),
+        offset,
+        has_offset: true,
+        no_output: error.no_output,
+    }
+}

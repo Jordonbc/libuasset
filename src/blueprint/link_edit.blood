@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Minimal Blueprint graph link editing over an encoded optimized Pins array
+// mirroring edit_pin_links in src/blueprint/blueprint_link_edit.cpp
+// (Specifications/19-Blueprints/Graphs-And-Pins.md).
+
+namespace libuasset.blueprint.link_edit
+
+const SECTION: str = "blueprint-graph-write"
+const MAX_PIN_EDIT_ENTRIES: u64 = 65536
+
+/// Private pin identity used by graph link editing.
+@derive(Copy, Eq, Show)
+pub struct PinIdentity {
+    pub owning_node: i32 = 0
+    pub pin_id: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+}
+
+/// One directed link addition.
+@derive(Copy, Eq, Show)
+pub struct LinkUpdate {
+    pub from: PinIdentity = PinIdentity {}
+    pub to: PinIdentity = PinIdentity {}
+}
+
+/// Edited optimized Pins array bytes and the final identity of each non-null
+/// input entry in order; null entries are omitted from `identities`.
+pub struct EditedPins {
+    pub bytes: Vec<u8> = []
+    pub identities: Vec<PinIdentity> = []
+}
+
+/// One parsed pin entry paired with its identity.
+struct WorkPin {
+    pub entry: libuasset.blueprint.pins.PinArrayEntry = libuasset.blueprint.pins.PinArrayEntry {}
+    pub identity: PinIdentity = PinIdentity {}
+}
+
+priv fn input_error(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.InvalidArgument, message), SECTION)
+}
+
+priv fn malformed_error(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.MalformedProperty, message), SECTION)
+}
+
+priv fn guid_is_zero(guid: libuasset.format.binary.Guid) -> bool {
+    guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0
+}
+
+priv fn same_identity(left: PinIdentity, right: PinIdentity) -> bool {
+    left.owning_node == right.owning_node && left.pin_id == right.pin_id
+}
+
+priv fn contains_identity(items: [PinIdentity], value: PinIdentity) -> bool {
+    for item in items {
+        if same_identity(item, value) { return true }
+    }
+    false
+}
+
+priv fn validate_identity(package: libuasset.package.Package, identity: PinIdentity,
+    field: str) -> () fails { libuasset.core.error.Error } {
+    if !libuasset.package.classify_reference(package, identity.owning_node).valid {
+        fail input_error("$field package index is out of range")
+    }
+    if guid_is_zero(identity.pin_id) {
+        fail input_error("Pin identity GUID must be nonzero")
+    }
+}
+
+priv fn to_pin_ref(identity: PinIdentity) -> libuasset.blueprint.pins.PinRef {
+    libuasset.blueprint.pins.PinRef.record(identity.owning_node, identity.pin_id)
+}
+
+priv fn contains_ref(refs: [libuasset.blueprint.pins.PinRef], identity: PinIdentity) -> bool {
+    for reference in refs {
+        if !reference.is_null && reference.owning_node == identity.owning_node &&
+            reference.pin_guid == identity.pin_id {
+            return true
+        }
+    }
+    false
+}
+
+priv fn without_ref(refs: [libuasset.blueprint.pins.PinRef], identity: PinIdentity)
+    -> Vec<libuasset.blueprint.pins.PinRef> {
+    let kept: Vec<libuasset.blueprint.pins.PinRef> = []
+    for reference in refs {
+        if !reference.is_null && reference.owning_node == identity.owning_node &&
+            reference.pin_guid == identity.pin_id {
+            continue
+        }
+        kept.push(reference)
+    }
+    kept
+}
+
+/// Reads the exact optimized Pins array and validates local/graph pin universes
+/// and stored pin references, mirroring parse_pins and remap_ref_list in C++.
+priv fn parse_pins(pins_bytes: [u8], format: libuasset.blueprint.format.BlueprintFormat,
+    package: libuasset.package.Package, graph_pins: [PinIdentity])
+    -> Result<(Vec<WorkPin>, Vec<PinIdentity>), libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(pins_bytes)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, format.byte_swapped)
+        let entries = libuasset.blueprint.pins.read_pin_array(mut reader, format)?
+        if !libuasset.format.binary.Reader.at_end(reader) {
+            fail malformed_error("Trailing bytes after Pins array")
+        }
+        let local: Vec<PinIdentity> = []
+        let work: Vec<WorkPin> = []
+        for entry in entries.view_of() {
+            let current = WorkPin { entry: entry.clone() }
+            if current.entry.is_null {
+                work.push(current)
+                continue
+            }
+            let identity = PinIdentity {
+                owning_node: current.entry.pin.owning_node,
+                pin_id: current.entry.pin.pin_id,
+            }
+            validate_identity(package, identity, "OwningNode")?
+            if contains_identity(local.view_of(), identity) {
+                fail input_error("Duplicate owning-node pin identity")
+            }
+            local.push(identity)
+            current.identity = identity
+            work.push(current)
+        }
+        let universe = Vec.new<PinIdentity>()
+        if graph_pins.len() > 0 {
+            for identity in graph_pins {
+                validate_identity(package, identity, "graph_pins")?
+                if contains_identity(universe.view_of(), identity) {
+                    fail input_error("Duplicate graph pin identity")
+                }
+                universe.push(identity)
+            }
+            for identity in local.view_of() {
+                if !contains_identity(universe.view_of(), identity) {
+                    fail input_error("Pins array contains a pin absent from graph_pins")
+                }
+            }
+        } else {
+            for identity in local.view_of() { universe.push(identity) }
+        }
+        for pin in mut work {
+            if pin.entry.is_null { continue }
+            pin.entry.pin.linked_to =
+                validate_refs(pin.entry.pin.linked_to.view_of(), package,
+                    universe.view_of(), pin.identity)?
+            pin.entry.pin.sub_pins =
+                validate_refs(pin.entry.pin.sub_pins.view_of(), package,
+                    universe.view_of(), pin.identity)?
+            if !pin.entry.pin.parent_pin.is_null {
+                pin.entry.pin.parent_pin =
+                    validate_ref(pin.entry.pin.parent_pin, package,
+                        universe.view_of(), pin.identity)?
+            }
+            if !pin.entry.pin.reference_pass_through.is_null {
+                pin.entry.pin.reference_pass_through =
+                    validate_ref(pin.entry.pin.reference_pass_through, package,
+                        universe.view_of(), pin.identity)?
+            }
+        }
+        .Ok((work, universe))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn validate_ref(reference: libuasset.blueprint.pins.PinRef,
+    package: libuasset.package.Package, universe: [PinIdentity], self_identity: PinIdentity)
+    -> Result<libuasset.blueprint.pins.PinRef, libuasset.core.error.Error> {
+    try {
+        if reference.is_null { return .Ok(libuasset.blueprint.pins.PinRef.null()) }
+        let identity = PinIdentity {
+            owning_node: reference.owning_node,
+            pin_id: reference.pin_guid,
+        }
+        validate_identity(package, identity, "PinReference")?
+        if same_identity(identity, self_identity) {
+            fail input_error("Pin reference cannot target itself")
+        }
+        if !contains_identity(universe, identity) {
+            fail input_error("Pin reference points to an absent graph pin")
+        }
+        .Ok(reference)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn validate_refs(references: [libuasset.blueprint.pins.PinRef],
+    package: libuasset.package.Package, universe: [PinIdentity], self_identity: PinIdentity)
+    -> Result<Vec<libuasset.blueprint.pins.PinRef>, libuasset.core.error.Error> {
+    try {
+        let result: Vec<libuasset.blueprint.pins.PinRef> = []
+        let seen: Vec<PinIdentity> = []
+        for reference in references {
+            let checked = validate_ref(reference, package, universe, self_identity)?
+            if !checked.is_null {
+                let current = PinIdentity {
+                    owning_node: checked.owning_node,
+                    pin_id: checked.pin_guid,
+                }
+                if contains_identity(seen.view_of(), current) {
+                    fail input_error("Duplicate pin link reference")
+                }
+                seen.push(current)
+            }
+            result.push(checked)
+        }
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn find_pin(work: [WorkPin], identity: PinIdentity) -> Option<u64> {
+    for index in 0..work.len() {
+        if work[index].entry.is_null { continue }
+        if same_identity(work[index].identity, identity) { return .Some(index) }
+    }
+    .None
+}
+
+/// Applies C++ add-only link rules: local source, no self link, no duplicate
+/// link or update, and a reverse link when the target is a distinct local pin.
+priv fn apply_add(mut work: Vec<WorkPin>, local: [PinIdentity], universe: [PinIdentity],
+    package: libuasset.package.Package, update: LinkUpdate,
+    seen_from: [PinIdentity], seen_to: [PinIdentity])
+    -> () fails { libuasset.core.error.Error } {
+    validate_identity(package, update.from, "updates")?
+    validate_identity(package, update.to, "updates")?
+    if same_identity(update.from, update.to) {
+        fail input_error("Pin link update cannot target itself")
+    }
+    if !contains_identity(local, update.from) {
+        fail input_error("Pin link update source is absent from pins array")
+    }
+    if !contains_identity(universe, update.to) {
+        fail input_error("Pin link update target is dangling")
+    }
+    for index in 0..seen_from.len() {
+        if same_identity(seen_from[index], update.from) &&
+            same_identity(seen_to[index], update.to) {
+            fail input_error("Duplicate pin link update")
+        }
+    }
+    let source_index = match find_pin(work, update.from) {
+        .Some(value) => value
+        .None => fail input_error("Pin link update source is absent")
+    }
+    if contains_ref(work[source_index].entry.pin.linked_to.view_of(), update.to) {
+        fail input_error("Duplicate pin link")
+    }
+    work[source_index].entry.pin.linked_to.push(to_pin_ref(update.to))
+    match find_pin(work, update.to) {
+        .Some(mirror_index) => {
+            if !contains_ref(work[mirror_index].entry.pin.linked_to.view_of(), update.from) {
+                work[mirror_index].entry.pin.linked_to.push(to_pin_ref(update.from))
+            }
+        }
+        .None => ()
+    }
+}
+
+priv fn encode_pins(work: [WorkPin], format: libuasset.blueprint.format.BlueprintFormat)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
+        for pin in work {
+            entries.push(pin.entry.clone())
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(format.byte_swapped)
+        libuasset.blueprint.pins.write_pin_array(mut writer, format, entries.view_of())?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn collect_identities(work: [WorkPin]) -> Vec<PinIdentity> {
+    let identities: Vec<PinIdentity> = []
+    for pin in work {
+        if !pin.entry.is_null { identities.push(pin.identity) }
+    }
+    identities
+}
+
+/// Adds one directed link between two pins of an encoded optimized Pins array.
+/// `from` must belong to the array; `to` must be a pin in the same universe.
+/// shortcut: call edit_pin_links with graph_pins for a wider pin universe;
+/// identity remapping from other packages is not implemented.
+pub fn add_pin_link(pins_bytes: [u8], format: libuasset.blueprint.format.BlueprintFormat,
+    package: libuasset.package.Package, from: PinIdentity, to: PinIdentity)
+    -> Result<EditedPins, libuasset.core.error.Error> {
+    edit_pin_links(pins_bytes, format, package, [], [LinkUpdate { from, to }])
+}
+
+/// Applies one or more directed link additions to an encoded optimized Pins
+/// array. With an empty `graph_pins`, the universe defaults to local pins.
+/// shortcut: identity remapping is not implemented; upgrade when copying links
+/// between packages with different pin identities.
+pub fn edit_pin_links(pins_bytes: [u8], format: libuasset.blueprint.format.BlueprintFormat,
+    package: libuasset.package.Package, graph_pins: [PinIdentity], updates: [LinkUpdate])
+    -> Result<EditedPins, libuasset.core.error.Error> {
+    try {
+        if pins_bytes.len() == 0 {
+            fail input_error("Pins bytes are required")
+        }
+        if graph_pins.len() > MAX_PIN_EDIT_ENTRIES || updates.len() > MAX_PIN_EDIT_ENTRIES {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedOperation,
+                    "Pin link edit input exceeds the entry cap"), SECTION)
+        }
+        let parsed = parse_pins(pins_bytes, format, package, graph_pins)?
+        let work = parsed.0
+        let universe = parsed.1
+        let local = collect_identities(work.view_of())
+        let seen_from: Vec<PinIdentity> = []
+        let seen_to: Vec<PinIdentity> = []
+        for update in updates {
+            apply_add(mut work, local.view_of(), universe.view_of(), package, update,
+                seen_from.view_of(), seen_to.view_of())?
+            seen_from.push(update.from)
+            seen_to.push(update.to)
+        }
+        let bytes = encode_pins(work.view_of(), format)?
+        .Ok(EditedPins { bytes, identities: local })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Removes one directed link and its reverse mirror from an encoded optimized
+/// Pins array, preserving the order of all remaining links. An absent link is
+/// rejected with invalid-argument.
+pub fn remove_pin_link(pins_bytes: [u8], format: libuasset.blueprint.format.BlueprintFormat,
+    package: libuasset.package.Package, from: PinIdentity, to: PinIdentity)
+    -> Result<EditedPins, libuasset.core.error.Error> {
+    try {
+        let parsed = parse_pins(pins_bytes, format, package, [])?
+        let work = parsed.0
+        let local = collect_identities(work.view_of())
+        validate_identity(package, from, "updates")?
+        validate_identity(package, to, "updates")?
+        if same_identity(from, to) {
+            fail input_error("Pin link update cannot target itself")
+        }
+        let source_index = match find_pin(work, from) {
+            .Some(value) => value
+            .None => fail input_error("Pin link update source is absent from pins array")
+        }
+        if !contains_ref(work[source_index].entry.pin.linked_to.view_of(), to) {
+            fail input_error("Pin link is absent")
+        }
+        work[source_index].entry.pin.linked_to =
+            without_ref(work[source_index].entry.pin.linked_to.view_of(), to)
+        match find_pin(work, to) {
+            .Some(mirror_index) => {
+                work[mirror_index].entry.pin.linked_to =
+                    without_ref(work[mirror_index].entry.pin.linked_to.view_of(), from)
+            }
+            .None => ()
+        }
+        let bytes = encode_pins(work.view_of(), format)?
+        .Ok(EditedPins { bytes, identities: local })
+    } catch {
+        error => .Err(error)
+    }
+}

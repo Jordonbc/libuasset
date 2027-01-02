@@ -1,0 +1,914 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// First reflected World scene slice over Package and export property access,
+// mirroring the strict decode path in src/world/world_scene_semantics_*.cpp.
+
+namespace libuasset.world.reflected
+
+const SECTION: str = "world-scene-semantics"
+const ACTORS_FIELD: str = "Actors"
+const ROOT_COMPONENT_FIELD: str = "RootComponent"
+const ATTACH_PARENT_FIELD: str = "AttachParent"
+const ATTACH_SOCKET_NAME_FIELD: str = "AttachSocketName"
+const RELATIVE_LOCATION_FIELD: str = "RelativeLocation"
+const RELATIVE_ROTATION_FIELD: str = "RelativeRotation"
+const RELATIVE_SCALE3D_FIELD: str = "RelativeScale3D"
+const ABSOLUTE_LOCATION_FIELD: str = "bAbsoluteLocation"
+const ABSOLUTE_ROTATION_FIELD: str = "bAbsoluteRotation"
+const ABSOLUTE_SCALE_FIELD: str = "bAbsoluteScale"
+const ATTACH_CHILDREN_FIELD: str = "AttachChildren"
+
+const ARRAY_PROPERTY: str = "ArrayProperty"
+const OBJECT_PROPERTY: str = "ObjectProperty"
+const STRUCT_PROPERTY: str = "StructProperty"
+const BOOL_PROPERTY: str = "BoolProperty"
+const NAME_PROPERTY: str = "NameProperty"
+const NONE_NAME: str = "None"
+const CORE_UOBJECT_PACKAGE: str = "/Script/CoreUObject"
+const EXTERNAL_ACTORS_ROOT: str = "__ExternalActors__"
+const EXTERNAL_OBJECTS_ROOT: str = "__ExternalObjects__"
+
+const OUTER_CHAIN_MAX_DEPTH: u64 = 1024
+const OBJECT_REF_WIRE_BYTES: u64 = 4
+const RELEASE_LEVEL_TRANS_ARRAY_CONVERTED_TO_TARRAY: i32 = 3
+
+const VECTOR_NAMES: [str; 6] = ["Vector", "FVector", "Vector3d", "FVector3d",
+    "Vector3f", "FVector3f"]
+const VECTOR_AXES: [str; 3] = ["X", "Y", "Z"]
+const ROTATOR_NAMES: [str; 6] = ["Rotator", "FRotator", "Rotator3d", "FRotator3d",
+    "Rotator3f", "FRotator3f"]
+const ROTATOR_AXES: [str; 3] = ["Pitch", "Yaw", "Roll"]
+const QUAT_NAMES: [str; 6] = ["Quat", "FQuat", "Quat4d", "FQuat4d", "Quat4f", "FQuat4f"]
+const QUAT_AXES: [str; 4] = ["X", "Y", "Z", "W"]
+
+/// Tri-state outcome of a local class proof.
+@derive(Copy, Eq, Show)
+pub enum ClassProof {
+    Proved
+    Mismatch
+    Unproved
+}
+
+/// Availability of a reflected Level Actors array.
+@derive(Copy, Eq, Show)
+pub enum LevelActorListState {
+    Absent
+    Skipped
+    Present
+}
+
+/// Structured blocker for absent native ULevel actors membership evidence.
+@derive(Copy, Eq, Show)
+pub enum LevelActorNativeBlocker {
+    None
+    VerifiedByteRangeRequired
+    LegacyTransArrayUnsupported
+    ReleaseGateAbsent
+    ReleaseGateConflict
+    ReleaseGateInvalid
+}
+
+/// Decoded reflected ULevel Actors membership plus native evidence blocker.
+pub struct LevelActors {
+    pub state: LevelActorListState = .Absent
+    pub actor_refs: Vec<i32> = []
+    pub native_blocker: LevelActorNativeBlocker = .None
+}
+
+/// Stored containment classification for a proved Actor export.
+@derive(Copy, Eq, Show)
+pub enum ActorContainmentState {
+    Unknown
+    LocalLevel
+    ExternalPackage
+    Other
+}
+
+/// Decoded Actor containment result.
+@derive(Copy, Eq, Show)
+pub struct ActorContainment {
+    pub state: ActorContainmentState = .Unknown
+    pub has_local_level_outer: bool = false
+    pub outer_export_index: u64 = 0
+    pub outer_ref: i32 = 0
+}
+
+/// Actor RootComponent resolution state.
+@derive(Copy, Eq, Show)
+pub enum ActorRootState {
+    Absent
+    Skipped
+    NullReference
+    Import
+    LocalUnproved
+    Confirmed
+}
+
+/// Decoded Actor RootComponent resolution result.
+@derive(Copy, Eq, Show)
+pub struct ActorRoot {
+    pub state: ActorRootState = .Absent
+    pub has_root_export: bool = false
+    pub root_export_index: u64 = 0
+    pub root_ref: i32 = 0
+}
+
+/// Presence state of one reflected scene component field.
+@derive(Copy, Eq, Show)
+pub enum SceneFieldState {
+    Absent
+    Present
+    Skipped
+}
+
+/// Rotation representation of a decoded RelativeRotation struct.
+@derive(Copy, Eq, Show)
+pub enum SceneRotationRepresentation {
+    None
+    Rotator
+    Quaternion
+}
+
+/// Fixed decoded reflected scene component field profile.
+pub struct SceneComponentFields {
+    pub attach_parent_state: SceneFieldState = .Absent
+    pub attach_socket_name_state: SceneFieldState = .Absent
+    pub relative_location_state: SceneFieldState = .Absent
+    pub relative_rotation_state: SceneFieldState = .Absent
+    pub relative_scale3d_state: SceneFieldState = .Absent
+    pub absolute_location_state: SceneFieldState = .Absent
+    pub absolute_rotation_state: SceneFieldState = .Absent
+    pub absolute_scale_state: SceneFieldState = .Absent
+    pub attach_children_state: SceneFieldState = .Absent
+    pub rotation_representation: SceneRotationRepresentation = .None
+    pub attach_parent_ref: i32 = 0
+    pub has_attach_parent_ref: bool = false
+    pub attach_socket_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub is_socket_name_none: bool = false
+    pub relative_location_decoded: bool = false
+    pub relative_location: libuasset.world.property_access.Vector3 =
+        libuasset.world.property_access.Vector3 {}
+    pub relative_rotation_decoded: bool = false
+    pub relative_rotation: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    pub relative_scale3d_decoded: bool = false
+    pub relative_scale3d: libuasset.world.property_access.Vector3 =
+        libuasset.world.property_access.Vector3 {}
+    pub absolute_location_decoded: bool = false
+    pub absolute_location_value: bool = false
+    pub absolute_rotation_decoded: bool = false
+    pub absolute_rotation_value: bool = false
+    pub absolute_scale_decoded: bool = false
+    pub absolute_scale_value: bool = false
+    pub attach_children_decoded: bool = false
+    pub attach_children: Vec<i32> = []
+}
+
+priv fn scene_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn malformed_property(message: str) -> libuasset.core.error.Error {
+    scene_error(.MalformedProperty, message)
+}
+
+priv fn malformed_structure(message: str) -> libuasset.core.error.Error {
+    scene_error(.MalformedStructure, message)
+}
+
+priv fn unsupported(message: str) -> libuasset.core.error.Error {
+    scene_error(.UnsupportedOperation, message)
+}
+
+priv fn schema_unresolved(message: str) -> libuasset.core.error.Error {
+    scene_error(.SchemaUnresolved, message)
+}
+
+priv fn invalid_argument(message: str) -> libuasset.core.error.Error {
+    scene_error(.InvalidArgument, message)
+}
+
+priv fn export_entry(package: libuasset.package.Package, export_index: u64)
+    -> Result<libuasset.package.tables.ExportEntry, libuasset.core.error.Error> {
+    if export_index >= package.exports.len() {
+        return .Err(invalid_argument("Export index is out of range"))
+    }
+    .Ok(package.exports.entries()[export_index].clone())
+}
+
+/// Maps one authoritative ancestry result onto the reflected class proof.
+priv fn proof_from_ancestry(result: libuasset.package.class_ancestry.ClassAncestryResult)
+    -> ClassProof {
+    match libuasset.package.class_ancestry.class_proof(result) {
+        .Proved => .Proved
+        .Mismatch => .Mismatch
+        .Unproved => .Unproved
+    }
+}
+
+/// Resolves a raw class reference proof, propagating malformed and invalid inputs.
+priv fn class_ref_proof_result(package: libuasset.package.Package, class_ref: i32,
+    base_path: str) -> Result<ClassProof, libuasset.core.error.Error> {
+    let resolved = libuasset.package.class_ancestry.resolve_class_ancestry(
+        package, class_ref, base_path, .None)?
+    .Ok(proof_from_ancestry(resolved))
+}
+
+/// Resolves an export instance proof, propagating malformed and invalid inputs.
+priv fn export_class_proof_result(package: libuasset.package.Package, export_index: u64,
+    base_path: str) -> Result<ClassProof, libuasset.core.error.Error> {
+    let resolved = libuasset.package.class_ancestry.resolve_export_instance_class_ancestry(
+        package, export_index, base_path, .None)?
+    .Ok(proof_from_ancestry(resolved))
+}
+
+/// Proves one raw class reference via table-backed package class ancestry.
+pub fn class_ref_proof(package: libuasset.package.Package, class_ref: i32, base_path: str)
+    -> ClassProof {
+    match class_ref_proof_result(package, class_ref, base_path) {
+        .Ok(proof) => proof
+        .Err(_) => .Unproved
+    }
+}
+
+/// Proves one export's live instance class via table-backed package class ancestry.
+pub fn export_class_proof(package: libuasset.package.Package, export_index: u64,
+    base_path: str) -> ClassProof {
+    match export_class_proof_result(package, export_index, base_path) {
+        .Ok(proof) => proof
+        .Err(_) => .Unproved
+    }
+}
+
+/// Counts stored custom-version entries matching the ReleaseObjectVersion key.
+pub fn level_actor_native_blocker(package: libuasset.package.Package)
+    -> LevelActorNativeBlocker {
+    let matches: u64 = 0
+    for entry in package.summary.custom_versions.entries() {
+        if entry.key == libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY {
+            matches += 1
+        }
+    }
+    if matches == 0 {
+        return .ReleaseGateAbsent
+    }
+    if matches > 1 {
+        return .ReleaseGateConflict
+    }
+    let stored = package.summary.custom_versions.version(
+        libuasset.core.versioning.RELEASE_OBJECT_VERSION_KEY)
+    if stored is .None {
+        return .ReleaseGateInvalid
+    }
+    if stored is .Some(version) {
+        if version < 0 {
+            return .ReleaseGateInvalid
+        }
+        if version < RELEASE_LEVEL_TRANS_ARRAY_CONVERTED_TO_TARRAY {
+            return .LegacyTransArrayUnsupported
+        }
+        return .VerifiedByteRangeRequired
+    }
+    .ReleaseGateInvalid
+}
+
+/// One strict top-level tagged field lookup result.
+struct StrictLookup {
+    pub found: bool = false
+    pub skipped: bool = false
+    pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
+}
+
+/// Validates tag flags and resolves one tag's exact property name.
+priv fn strict_tag_name(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag) -> Result<str, libuasset.core.error.Error> {
+    try {
+        if (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0 ||
+            tag.array_index != 0 {
+            fail malformed_property("Array-indexed tagged field is unsupported")
+        }
+        if tag.unknown_flags != 0 || tag.has_binary_or_native_serialize {
+            fail unsupported("Unsupported field tag flags or extensions")
+        }
+        if tag.extensions is .Some(extension) {
+            if (extension.mask & libuasset.property.tags.EXTENSION_MASK_KNOWN) != 0 ||
+                extension.experimental_overridable_logic ||
+                extension.experimental_external_objects {
+                fail unsupported("Unsupported field tag flags or extensions")
+            }
+        }
+        if !package.names.is_valid_index(tag.name_ref.index.to_i32()) {
+            fail malformed_property("Tagged field name index is outside name table")
+        }
+        .Ok(package.names.resolve_name(tag.name_ref)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Finds one top-level tagged field, rejecting strict-invalid tags anywhere in the stream.
+priv fn find_strict_tag(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, wanted: str)
+    -> Result<StrictLookup, libuasset.core.error.Error> {
+    try {
+        let lookup = StrictLookup {}
+        for tag in accessor.parsed.properties {
+            if tag.terminator { break }
+            let property_name = strict_tag_name(package, tag)?
+            if property_name != wanted { continue }
+            if lookup.found {
+                fail malformed_property("Duplicate top-level tagged field identity")
+            }
+            lookup.found = true
+            lookup.skipped = tag.skipped_serialize
+            lookup.tag = tag.clone()
+        }
+        .Ok(lookup)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Validates an exact ArrayProperty<ObjectProperty> type tree.
+priv fn validate_object_array_type(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag) -> Result<(), libuasset.core.error.Error> {
+    let spec = libuasset.property.values.type_spec_from_tag(tag, package.names)?
+    if spec.name != ARRAY_PROPERTY || spec.children.len() != 1 ||
+        spec.children[0].name != OBJECT_PROPERTY || spec.children[0].children.len() != 0 {
+        return .Err(unsupported("Expected standard ArrayProperty<ObjectProperty> type tree"))
+    }
+    .Ok(())
+}
+
+/// Validates an exact ObjectProperty type tree.
+priv fn validate_object_type(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag) -> Result<(), libuasset.core.error.Error> {
+    let spec = libuasset.property.values.type_spec_from_tag(tag, package.names)?
+    if spec.name != OBJECT_PROPERTY || spec.children.len() != 0 {
+        return .Err(unsupported("Expected standard ObjectProperty type tree"))
+    }
+    .Ok(())
+}
+
+/// Validates an exact leaf property type tree.
+priv fn validate_leaf_type(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag, expected: str)
+    -> Result<(), libuasset.core.error.Error> {
+    let spec = libuasset.property.values.type_spec_from_tag(tag, package.names)?
+    if spec.name != expected || spec.children.len() != 0 {
+        return .Err(unsupported("Field has an unexpected property type tree"))
+    }
+    .Ok(())
+}
+
+/// Validates a stock CoreUObject StructProperty type tree and returns its struct name.
+priv fn validate_stock_struct_type(package: libuasset.package.Package,
+    tag: libuasset.property.tags.PropertyTag, allowed: [str; 6])
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        let spec = libuasset.property.values.type_spec_from_tag(tag, package.names)?
+        if spec.name != STRUCT_PROPERTY || spec.children.len() == 0 ||
+            spec.children.len() > 2 {
+            fail malformed_property("StructProperty type tree is not standard")
+        }
+        let struct_name = spec.children[0].name.clone()
+        let struct_child_count = spec.children[0].children.len()
+        let owner_name = ""
+        let owner_child_count: u64 = 0
+        if struct_child_count >= 1 {
+            owner_name = spec.children[0].children[0].name.clone()
+            owner_child_count = spec.children[0].children[0].children.len()
+        }
+        let found = false
+        for candidate in allowed {
+            if struct_name == candidate { found = true }
+        }
+        if struct_name.is_empty() || !found {
+            fail unsupported("StructProperty has an unsupported struct identity")
+        }
+        if tag.modern {
+            if struct_child_count != 1 ||
+                owner_name != CORE_UOBJECT_PACKAGE || owner_child_count != 0 {
+                fail schema_unresolved("Modern StructProperty lacks CoreUObject stock owner")
+            }
+        } else if tag.legacy_struct_name is .None {
+            fail malformed_property("Legacy StructProperty lacks its struct name")
+        }
+        .Ok(struct_name)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads one decoded array of validated object references.
+priv fn decode_object_refs(package: libuasset.package.Package,
+    tree: libuasset.property.values.ValueTree)
+    -> Result<Vec<i32>, libuasset.core.error.Error> {
+    try {
+        let root = libuasset.world.property_access.value_root(tree)?
+        if root.category != .Array || root.element_count != root.child_count.to_u64() {
+            fail malformed_property("Object reference array node is not a standard Array")
+        }
+        let refs: Vec<i32> = []
+        let child = root.first_child
+        let visited: u64 = 0
+        while child != libuasset.property.values.NO_NODE_INDEX {
+            if child.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
+                fail malformed_property("Object reference array node is unavailable")
+            }
+            let node = tree.nodes[child.to_u64()]
+            if node.role != .Element || node.category != .Reference ||
+                !node.has_package_index {
+                fail malformed_property("Array element is not an ObjectProperty reference")
+            }
+            let classification = libuasset.package.classify_reference(package, node.package_index)
+            if !classification.valid {
+                fail malformed_property("Object reference package index is out of range")
+            }
+            refs.push(node.package_index)
+            visited += 1
+            child = node.next_sibling
+        }
+        .Ok(refs)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads one decoded ObjectProperty reference value.
+priv fn decode_object_ref(package: libuasset.package.Package,
+    tree: libuasset.property.values.ValueTree)
+    -> Result<i32, libuasset.core.error.Error> {
+    try {
+        let root = libuasset.world.property_access.value_root(tree)?
+        if root.category != .Reference || !root.has_package_index ||
+            root.value_size != OBJECT_REF_WIRE_BYTES {
+            fail malformed_property("ObjectProperty field did not decode an object reference")
+        }
+        let classification = libuasset.package.classify_reference(package, root.package_index)
+        if !classification.valid {
+            fail malformed_property("Object reference package index is out of range")
+        }
+        .Ok(root.package_index)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// True when a package path identifies an OFPA external actors bundle or EDL.
+pub fn is_external_actor_package_path(package_path: str) -> bool {
+    // shortcut: only the external root segment is checked; full OFPA path
+    // scheme and base-filename validation is deferred.
+    let actors_segment = false
+    let objects_segment = false
+    for segment in package_path.split("/") {
+        if segment == EXTERNAL_ACTORS_ROOT { actors_segment = true }
+        if segment == EXTERNAL_OBJECTS_ROOT { objects_segment = true }
+    }
+    actors_segment && !objects_segment
+}
+
+/// Decodes the reflected ULevel Actors array and the native evidence blocker.
+pub fn decode_level_reflected_actors(package: libuasset.package.Package, export_index: u64,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<LevelActors, libuasset.core.error.Error> {
+    try {
+        let _entry = export_entry(package, export_index)?
+        let level_proof = export_class_proof_result(package, export_index,
+            libuasset.world.property_access.LEVEL_CLASS_PATH)?
+        if level_proof == .Unproved {
+            fail schema_unresolved("Level class ancestry is unresolved")
+        }
+        if level_proof != .Proved {
+            fail unsupported("Export is not /Script/Engine.Level or a local subclass")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(
+            package, export_index)?
+        let lookup = find_strict_tag(accessor, package, ACTORS_FIELD)?
+        let result = LevelActors { native_blocker: level_actor_native_blocker(package) }
+        if !lookup.found {
+            result.state = .Absent
+            return .Ok(result)
+        }
+        if lookup.skipped {
+            result.state = .Skipped
+            return .Ok(result)
+        }
+        validate_object_array_type(package, lookup.tag)?
+        let decoded = libuasset.world.property_access.decode_field(accessor, package,
+            ACTORS_FIELD, limits)?
+        let root = libuasset.world.property_access.value_root(decoded.value)?
+        if root.value_offset != 0 || root.value_size != lookup.tag.value_size {
+            fail malformed_property("Property value did not consume its exact serialized bytes")
+        }
+        result.actor_refs = decode_object_refs(package, decoded.value)?
+        result.state = .Present
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Walks a validated outer chain to the nearest proved Actor export.
+priv fn component_owner_export_index(package: libuasset.package.Package, export_index: u64)
+    -> Result<Option<u64>, libuasset.core.error.Error> {
+    try {
+        let entry = package.exports.entries()[export_index]
+        let start_ref = (export_index + 1).to_i32()
+        let start_path = libuasset.package.resolve_object_path(package, start_ref)
+        match start_path {
+            .Ok(_) => ()
+            .Err(_) => fail malformed_structure("Component outer chain is invalid or cyclic")
+        }
+        let visited: Vec<i32> = []
+        let current = entry.outer_index
+        while visited.len() < OUTER_CHAIN_MAX_DEPTH {
+            let classification = libuasset.package.classify_reference(package, current)
+            if !classification.valid || visited.contains(current) {
+                fail malformed_structure("Component outer chain is invalid or cyclic")
+            }
+            visited.push(current)
+            if classification.kind == .Null || classification.kind == .Import {
+                return .Ok(.None)
+            }
+            let index = classification.resolved_index.to_u64()
+            let proof = export_class_proof_result(package, index,
+                libuasset.world.property_access.ACTOR_CLASS_PATH)?
+            if proof == .Proved {
+                return .Ok(.Some(index))
+            }
+            current = package.exports.entries()[index].outer_index
+        }
+        fail malformed_structure("Component outer chain exceeds supported depth")
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Queries containment of a proved Actor export; an optional known Level export
+/// skips the superclass chain proof for that local Level.
+pub fn actor_containment(package: libuasset.package.Package, export_index: u64,
+    level_export_index: Option<u64>) -> Result<ActorContainment, libuasset.core.error.Error> {
+    try {
+        let entry = export_entry(package, export_index)?
+        let actor_proof = export_class_proof_result(package, export_index,
+            libuasset.world.property_access.ACTOR_CLASS_PATH)?
+        if actor_proof == .Unproved {
+            fail schema_unresolved("Actor class ancestry is unresolved")
+        }
+        if actor_proof != .Proved {
+            fail unsupported("Export is not /Script/Engine.Actor or a local subclass")
+        }
+        let outer_path = libuasset.package.resolve_object_path(package,
+            (export_index + 1).to_i32())
+        match outer_path {
+            .Ok(_) => ()
+            .Err(_) => fail malformed_structure("Actor outer chain is invalid or cyclic")
+        }
+        let result = ActorContainment { outer_ref: entry.outer_index }
+        let outer = libuasset.package.classify_reference(package, entry.outer_index)
+        if !outer.valid {
+            fail malformed_structure("Actor outer package index is out of range")
+        }
+        if outer.kind == .Export {
+            let outer_index = outer.resolved_index.to_u64()
+            result.outer_export_index = outer_index
+            let level_proof = ClassProof.Proved
+            if !(level_export_index is .Some(known) && known == outer_index) {
+                level_proof = export_class_proof_result(package, outer_index,
+                    libuasset.world.property_access.LEVEL_CLASS_PATH)?
+            }
+            if level_proof == .Unproved {
+                fail schema_unresolved("Outer Level class ancestry is unresolved")
+            }
+            if level_proof == .Proved {
+                result.state = .LocalLevel
+                result.has_local_level_outer = true
+                return .Ok(result)
+            }
+            result.state = .Other
+            return .Ok(result)
+        }
+        if outer.kind == .Null {
+            if is_external_actor_package_path(package.summary.package_name) {
+                result.state = .ExternalPackage
+                return .Ok(result)
+            }
+            result.state = .Other
+            return .Ok(result)
+        }
+        result.state = .Unknown
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves the strict reflected RootComponent of a proved Actor export.
+pub fn decode_actor_root_component(package: libuasset.package.Package, export_index: u64,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<ActorRoot, libuasset.core.error.Error> {
+    try {
+        let _entry = export_entry(package, export_index)?
+        let actor_proof = export_class_proof_result(package, export_index,
+            libuasset.world.property_access.ACTOR_CLASS_PATH)?
+        if actor_proof == .Unproved {
+            fail schema_unresolved("Actor class ancestry is unresolved")
+        }
+        if actor_proof != .Proved {
+            fail unsupported("Export is not /Script/Engine.Actor or a local subclass")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(
+            package, export_index)?
+        let lookup = find_strict_tag(accessor, package, ROOT_COMPONENT_FIELD)?
+        let result = ActorRoot {}
+        if !lookup.found {
+            result.state = .Absent
+            return .Ok(result)
+        }
+        if lookup.skipped {
+            result.state = .Skipped
+            return .Ok(result)
+        }
+        validate_object_type(package, lookup.tag)?
+        let decoded = libuasset.world.property_access.decode_field(accessor, package,
+            ROOT_COMPONENT_FIELD, limits)?
+        let root = libuasset.world.property_access.value_root(decoded.value)?
+        if root.value_offset != 0 || root.value_size != lookup.tag.value_size {
+            fail malformed_property("Property value did not consume its exact serialized bytes")
+        }
+        let root_ref = decode_object_ref(package, decoded.value)?
+        result.root_ref = root_ref
+        let classified = libuasset.package.classify_reference(package, root_ref)
+        if classified.kind == .Null {
+            result.state = .NullReference
+            return .Ok(result)
+        }
+        if classified.kind == .Import {
+            result.state = .Import
+            return .Ok(result)
+        }
+        let root_export = classified.resolved_index.to_u64()
+        let scene_proof = export_class_proof_result(package, root_export,
+            libuasset.world.property_access.SCENE_COMPONENT_CLASS_PATH)?
+        if scene_proof != .Proved {
+            result.state = .LocalUnproved
+            return .Ok(result)
+        }
+        let owner = component_owner_export_index(package, root_export)?
+        if owner is .Some(owner_index) && owner_index == export_index {
+            result.state = .Confirmed
+            result.has_root_export = true
+            result.root_export_index = root_export
+            return .Ok(result)
+        }
+        result.state = .LocalUnproved
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads one numeric struct axis child from the root struct node.
+priv fn struct_axis_number(tree: libuasset.property.values.ValueTree, child: u32)
+    -> Result<f64, libuasset.core.error.Error> {
+    let child_node = libuasset.world.property_access.node_at(tree, child)?
+    if child_node.role != .Field ||
+        (child_node.category != .Integer && child_node.category != .Unsigned &&
+            child_node.category != .Float) ||
+        child_node.first_child != libuasset.property.values.NO_NODE_INDEX {
+        return .Err(malformed_property("Struct axis is not a numeric scalar field"))
+    }
+    let single: Vec<libuasset.property.values.ValueNode> = []
+    single.push(child_node)
+    libuasset.world.property_access.value_number(
+        libuasset.property.values.ValueTree { nodes: single, value_bytes: tree.value_bytes.clone() })
+}
+
+/// Decodes the expected struct axes in any order, rejecting missing, duplicate
+/// or extra axes.
+priv fn decode_struct_axes(tree: libuasset.property.values.ValueTree, expected_struct: str,
+    expected_axes: [str]) -> Result<Vec<f64>, libuasset.core.error.Error> {
+    try {
+        let root = libuasset.world.property_access.value_root(tree)?
+        if root.category != .Struct || root.child_count.to_u64() != expected_axes.len() {
+            fail malformed_property("Struct value has an unexpected child axis count")
+        }
+        let seen: Vec<bool> = []
+        let out_values: Vec<f64> = []
+        for _slot in 0..expected_axes.len() {
+            seen.push(false)
+            out_values.push(0.0)
+        }
+        let child = root.first_child
+        let visited: u64 = 0
+        while child != libuasset.property.values.NO_NODE_INDEX {
+            if child.to_u64() >= tree.nodes.len() || visited > tree.nodes.len() {
+                fail malformed_property("Struct value node is unavailable")
+            }
+            let node = tree.nodes[child.to_u64()]
+            let label = node.property_name.clone()
+            let axis_index: Option<u64> = .None
+            for slot in 0..expected_axes.len() {
+                if label == expected_axes[slot] { axis_index = .Some(slot) }
+            }
+            if axis_index is .None {
+                fail malformed_property("Struct value has an unexpected axis")
+            }
+            if axis_index is .Some(slot) {
+                if seen[slot] {
+                    fail malformed_property("Struct value has a duplicate axis")
+                }
+                out_values[slot] = struct_axis_number(tree, child)?
+                seen[slot] = true
+            }
+            visited += 1
+            child = node.next_sibling
+        }
+        for slot in 0..expected_axes.len() {
+            if !seen[slot] {
+                fail malformed_property("Struct value is missing an axis")
+            }
+        }
+        .Ok(out_values)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one stock vector struct field.
+priv fn decode_vector_field(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, lookup: StrictLookup, field_name: str,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<libuasset.world.property_access.Vector3, libuasset.core.error.Error> {
+    try {
+        let struct_name = validate_stock_struct_type(package, lookup.tag, VECTOR_NAMES)?
+        let decoded = libuasset.world.property_access.decode_field(accessor, package,
+            field_name, limits)?
+        let root = libuasset.world.property_access.value_root(decoded.value)?
+        if root.value_offset != 0 || root.value_size != lookup.tag.value_size {
+            fail malformed_property("Property value did not consume its exact serialized bytes")
+        }
+        let axes = decode_struct_axes(decoded.value, struct_name, VECTOR_AXES)?
+        .Ok(libuasset.world.property_access.Vector3 { x: axes[0], y: axes[1], z: axes[2] })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Maps a strict lookup onto its presence state.
+priv fn field_state(lookup: StrictLookup) -> SceneFieldState {
+    if !lookup.found { return .Absent }
+    if lookup.skipped { return .Skipped }
+    .Present
+}
+
+/// True when a struct identity matches one allowed stock name.
+priv fn in_names(candidate: str, allowed: [str; 6]) -> bool {
+    for name in allowed {
+        if candidate == name { return true }
+    }
+    false
+}
+
+/// Decodes one exact tagged field value, requiring full byte consumption.
+priv fn decode_strict_field(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, field_name: str, lookup: StrictLookup,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
+    try {
+        let decoded = libuasset.world.property_access.decode_field(accessor, package,
+            field_name, limits)?
+        let root = libuasset.world.property_access.value_root(decoded.value)?
+        if root.value_offset != 0 || root.value_size != lookup.tag.value_size {
+            fail malformed_property("Property value did not consume its exact serialized bytes")
+        }
+        .Ok(decoded.value)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one exact tagged BoolProperty field.
+priv fn decode_bool_field(accessor: libuasset.world.property_access.PropertyAccessor,
+    package: libuasset.package.Package, lookup: StrictLookup, field_name: str,
+    limits: libuasset.property.values.ValueDecodeLimits) -> Result<bool, libuasset.core.error.Error> {
+    validate_leaf_type(package, lookup.tag, BOOL_PROPERTY)?
+    let decoded = decode_strict_field(accessor, package, field_name, lookup, limits)?
+    libuasset.world.property_access.value_bool(decoded)
+}
+
+/// Decodes the fixed reflected scene component field profile of one export.
+pub fn decode_scene_component_fields(package: libuasset.package.Package, export_index: u64,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<SceneComponentFields, libuasset.core.error.Error> {
+    try {
+        let _entry = export_entry(package, export_index)?
+        let accessor = libuasset.world.property_access.open_export_properties(
+            package, export_index)?
+        let attach_parent = find_strict_tag(accessor, package, ATTACH_PARENT_FIELD)?
+        let attach_socket_name = find_strict_tag(accessor, package, ATTACH_SOCKET_NAME_FIELD)?
+        let relative_location = find_strict_tag(accessor, package, RELATIVE_LOCATION_FIELD)?
+        let relative_rotation = find_strict_tag(accessor, package, RELATIVE_ROTATION_FIELD)?
+        let relative_scale3d = find_strict_tag(accessor, package, RELATIVE_SCALE3D_FIELD)?
+        let absolute_location = find_strict_tag(accessor, package, ABSOLUTE_LOCATION_FIELD)?
+        let absolute_rotation = find_strict_tag(accessor, package, ABSOLUTE_ROTATION_FIELD)?
+        let absolute_scale = find_strict_tag(accessor, package, ABSOLUTE_SCALE_FIELD)?
+        let attach_children = find_strict_tag(accessor, package, ATTACH_CHILDREN_FIELD)?
+        let result = SceneComponentFields {
+            attach_parent_state: field_state(attach_parent),
+            attach_socket_name_state: field_state(attach_socket_name),
+            relative_location_state: field_state(relative_location),
+            relative_rotation_state: field_state(relative_rotation),
+            relative_scale3d_state: field_state(relative_scale3d),
+            absolute_location_state: field_state(absolute_location),
+            absolute_rotation_state: field_state(absolute_rotation),
+            absolute_scale_state: field_state(absolute_scale),
+            attach_children_state: field_state(attach_children),
+        }
+        if attach_parent.found && !attach_parent.skipped {
+            validate_object_type(package, attach_parent.tag)?
+            let decoded = decode_strict_field(accessor, package, ATTACH_PARENT_FIELD,
+                attach_parent, limits)?
+            result.attach_parent_ref = decode_object_ref(package, decoded)?
+            result.has_attach_parent_ref = true
+        }
+        if attach_socket_name.found && !attach_socket_name.skipped {
+            validate_leaf_type(package, attach_socket_name.tag, NAME_PROPERTY)?
+            let decoded = decode_strict_field(accessor, package, ATTACH_SOCKET_NAME_FIELD,
+                attach_socket_name, limits)?
+            let root = libuasset.world.property_access.value_root(decoded)?
+            if root.category != .Name || !root.has_name_ref {
+                fail malformed_property("AttachSocketName is not a stored FName")
+            }
+            let text = package.names.resolve_name(root.name_ref)?
+            result.attach_socket_name = root.name_ref
+            result.is_socket_name_none = root.name_ref.number == 0 &&
+                package.names.is_none(root.name_ref) && text == NONE_NAME
+        }
+        if relative_location.found && !relative_location.skipped {
+            result.relative_location = decode_vector_field(accessor, package, relative_location,
+                RELATIVE_LOCATION_FIELD, limits)?
+            result.relative_location_decoded = true
+        }
+        if relative_scale3d.found && !relative_scale3d.skipped {
+            result.relative_scale3d = decode_vector_field(accessor, package, relative_scale3d,
+                RELATIVE_SCALE3D_FIELD, limits)?
+            result.relative_scale3d_decoded = true
+        }
+        if relative_rotation.found && !relative_rotation.skipped {
+            let spec = libuasset.property.values.type_spec_from_tag(
+                relative_rotation.tag, package.names)?
+            if spec.name != STRUCT_PROPERTY || spec.children.len() == 0 {
+                fail malformed_property("RelativeRotation is not a StructProperty")
+            }
+            let candidate = spec.children[0].name
+            let is_rotator = in_names(candidate, ROTATOR_NAMES)
+            let struct_name = if is_rotator {
+                validate_stock_struct_type(package, relative_rotation.tag, ROTATOR_NAMES)?
+            } else {
+                validate_stock_struct_type(package, relative_rotation.tag, QUAT_NAMES)?
+            }
+            let decoded = decode_strict_field(accessor, package, RELATIVE_ROTATION_FIELD,
+                relative_rotation, limits)?
+            let axes = if is_rotator {
+                decode_struct_axes(decoded, struct_name, ROTATOR_AXES)?
+            } else {
+                decode_struct_axes(decoded, struct_name, QUAT_AXES)?
+            }
+            let components: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+            for slot in 0..axes.len() {
+                components[slot] = axes[slot]
+            }
+            result.relative_rotation = components
+            result.rotation_representation = if is_rotator { .Rotator } else { .Quaternion }
+            result.relative_rotation_decoded = true
+        }
+        if absolute_location.found && !absolute_location.skipped {
+            result.absolute_location_value = decode_bool_field(accessor, package,
+                absolute_location, ABSOLUTE_LOCATION_FIELD, limits)?
+            result.absolute_location_decoded = true
+        }
+        if absolute_rotation.found && !absolute_rotation.skipped {
+            result.absolute_rotation_value = decode_bool_field(accessor, package,
+                absolute_rotation, ABSOLUTE_ROTATION_FIELD, limits)?
+            result.absolute_rotation_decoded = true
+        }
+        if absolute_scale.found && !absolute_scale.skipped {
+            result.absolute_scale_value = decode_bool_field(accessor, package,
+                absolute_scale, ABSOLUTE_SCALE_FIELD, limits)?
+            result.absolute_scale_decoded = true
+        }
+        if attach_children.found && !attach_children.skipped {
+            validate_object_array_type(package, attach_children.tag)?
+            let decoded = decode_strict_field(accessor, package, ATTACH_CHILDREN_FIELD,
+                attach_children, limits)?
+            result.attach_children = decode_object_refs(package, decoded)?
+            result.attach_children_decoded = true
+        }
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}

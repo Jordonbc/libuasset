@@ -1,0 +1,927 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Encodes a decoded ValueTree back to property value wire bytes. Mirrors the
+// decoder in values.blood and the C++ scalar/container/struct writers.
+//
+// Encodable root types: fixed-width scalars, Byte/Enum/Name, Str and compact
+// string, Object references, Array/Set/Map/Optional, Struct (recursively from
+// its decoded fields, with the root tag's type tree supplying field types), and the
+// codec-backed Text/SoftPath/FieldPath/Delegate when the tree carries the
+// metadata those codecs require. Unknown nodes (native/unsupported types,
+// non-Base/None FText, payload-bearing multicast delegates) are rejected rather
+// than guessed, because their extents depend on schema this tree does not hold.
+
+namespace libuasset.property.encode
+
+/// Tagged BoolProperty value lives in the tag flag, so its value region is empty.
+pub const BOOL_TAG_VALUE_BYTES: u64 = 0
+
+const SECTION: str = "property-encode"
+const MAP_TYPE_CHILDREN: u64 = 2
+const DIRECT_BOOL_FALSE: u8 = 0
+const DIRECT_BOOL_TRUE: u8 = 1
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const MAP_REPLACE_SENTINEL: i32 = -1
+const I8_MIN: i64 = -128
+const I8_MAX: i64 = 127
+const I16_MIN: i64 = -32768
+const I16_MAX: i64 = 32767
+const I32_MIN: i64 = -2147483648
+const I32_MAX: i64 = 2147483647
+const U8_MAX: u64 = 255
+const U16_MAX: u64 = 65535
+const U32_MAX: u64 = 4294967295
+const STRING_FORM_EMPTY: u32 = 0
+const STRING_FORM_ANSI: u32 = 1
+const STRING_FORM_UTF16: u32 = 2
+const STRING_FORM_UTF8: u32 = 3
+const STRING_FORM_ANSI_COMPACT: u32 = 4
+const UTF16_UNIT_BYTES: u64 = 2
+
+priv fn encode_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+priv fn invalid(message: str, offset: u64) -> libuasset.core.error.Error {
+    encode_error(.InvalidArgument, message, offset)
+}
+
+priv fn malformed(message: str, offset: u64) -> libuasset.core.error.Error {
+    encode_error(.MalformedProperty, message, offset)
+}
+
+priv fn unsupported(message: str, offset: u64) -> libuasset.core.error.Error {
+    encode_error(.UnsupportedOperation, message, offset)
+}
+
+priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let copied = Vec.with_capacity<u8>(bytes.len())
+    for byte_value in bytes {
+        copied.push(byte_value)
+    }
+    copied
+}
+
+priv fn slice_bytes(tree: libuasset.property.values.ValueTree, start: u64, length: u64,
+    offset: u64) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if start > tree.value_bytes.len() || length > tree.value_bytes.len() - start {
+            fail malformed("value span is outside the stored value bytes", offset)
+        }
+        .Ok(copy_bytes(tree.value_bytes[start..start + length]))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn parse_limits_for(limits: libuasset.property.values.ValueDecodeLimits)
+    -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits {
+        max_string_characters: limits.max_string_characters,
+        max_container_elements: limits.max_container_elements,
+        max_property_tags: limits.max_property_tags,
+        max_value_nodes: limits.max_nodes,
+        max_value_depth: limits.max_depth,
+    }
+}
+
+priv fn version_view_for(limits: libuasset.property.values.ValueDecodeLimits, ue4: i32,
+    ue5: i32) -> libuasset.core.versioning.VersionView {
+    let custom = libuasset.core.versioning.CustomVersionContainer.new()
+    if limits.delegate_payload_version != 0 {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+            limits.delegate_payload_version))
+    }
+    if limits.field_path_owner_serialized {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+            libuasset.core.versioning.FORTNITE_MAIN_FIELD_PATH_OWNER_SERIALIZATION))
+    }
+    if limits.soft_path_utf8_subpaths {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+            libuasset.core.versioning.FORTNITE_MAIN_SOFT_OBJECT_PATH_UTF8_SUBPATHS))
+    }
+    if limits.soft_path_trailing_nuls_maintained {
+        custom.add(libuasset.core.versioning.CustomVersionEntry.new(
+            libuasset.core.versioning.FORTNITE_MAIN_BRANCH_OBJECT_VERSION_KEY,
+            libuasset.core.versioning.FORTNITE_MAIN_SOFT_OBJECT_PATH_TRAILING_NULS_MAINTAINED))
+    }
+    let file = libuasset.core.versioning.PackageFileVersion { ue4, ue5 }
+    libuasset.core.versioning.VersionView.new(file, custom)
+}
+
+priv fn following_sibling(tree: libuasset.property.values.ValueTree, cursor: u32)
+    -> u32 fails { libuasset.core.error.Error } {
+    let next = tree.nodes[cursor.to_u64()].next_sibling
+    if next != libuasset.property.values.NO_NODE_INDEX && next.to_u64() >= tree.nodes.len() {
+        fail invalid("value tree sibling index is outside the node table",
+            tree.nodes[cursor.to_u64()].value_offset)
+    }
+    next
+}
+
+/// Lists direct children of `parent_index` matching `role`, in sibling order.
+priv fn collect_role(tree: libuasset.property.values.ValueTree, parent_index: u32,
+    role: libuasset.property.values.ValueRole)
+    -> Result<Vec<u32>, libuasset.core.error.Error> {
+    try {
+        let collected: Vec<u32> = []
+        let cursor = tree.nodes[parent_index.to_u64()].first_child
+        if cursor != libuasset.property.values.NO_NODE_INDEX &&
+            cursor.to_u64() >= tree.nodes.len() {
+            fail invalid("value tree child index is outside the node table",
+                tree.nodes[parent_index.to_u64()].value_offset)
+        }
+        let steps: u64 = 0
+        while cursor != libuasset.property.values.NO_NODE_INDEX {
+            if steps > tree.nodes.len() {
+                fail invalid("value tree child/sibling links form a cycle",
+                    tree.nodes[parent_index.to_u64()].value_offset)
+            }
+            let child = tree.nodes[cursor.to_u64()]
+            if child.role == role {
+                collected.push(cursor)
+            }
+            cursor = following_sibling(tree, cursor)?
+            steps += 1
+        }
+        .Ok(collected)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Lists all direct children of `parent_index` in sibling order.
+priv fn collect_children(tree: libuasset.property.values.ValueTree, parent_index: u32)
+    -> Result<Vec<u32>, libuasset.core.error.Error> {
+    try {
+        let collected: Vec<u32> = []
+        let cursor = tree.nodes[parent_index.to_u64()].first_child
+        if cursor != libuasset.property.values.NO_NODE_INDEX &&
+            cursor.to_u64() >= tree.nodes.len() {
+            fail invalid("value tree child index is outside the node table",
+                tree.nodes[parent_index.to_u64()].value_offset)
+        }
+        let steps: u64 = 0
+        while cursor != libuasset.property.values.NO_NODE_INDEX {
+            if steps > tree.nodes.len() {
+                fail invalid("value tree child/sibling links form a cycle",
+                    tree.nodes[parent_index.to_u64()].value_offset)
+            }
+            collected.push(cursor)
+            cursor = following_sibling(tree, cursor)?
+            steps += 1
+        }
+        .Ok(collected)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn write_signed(mut writer: libuasset.format.binary.Writer, value: i64, type_name: str,
+    offset: u64) -> () fails { libuasset.core.error.Error } {
+    if type_name == "Int8Property" {
+        if value < I8_MIN || value > I8_MAX {
+            fail invalid("Int8Property value is out of range", offset)
+        }
+        writer.write_i8(value.to_i8())
+    } else if type_name == "Int16Property" {
+        if value < I16_MIN || value > I16_MAX {
+            fail invalid("Int16Property value is out of range", offset)
+        }
+        writer.write_i16(value.to_i16())
+    } else if type_name == "IntProperty" {
+        if value < I32_MIN || value > I32_MAX {
+            fail invalid("IntProperty value is out of range", offset)
+        }
+        writer.write_i32(value.to_i32())
+    } else if type_name == "Int64Property" {
+        writer.write_i64(value)
+    } else {
+        fail invalid("value is not a signed scalar type", offset)
+    }
+}
+
+priv fn write_unsigned(mut writer: libuasset.format.binary.Writer, value: u64, type_name: str,
+    offset: u64) -> () fails { libuasset.core.error.Error } {
+    if type_name == "ByteProperty" {
+        if value > U8_MAX {
+            fail invalid("ByteProperty value is out of range", offset)
+        }
+        writer.write_u8(value.to_u8())
+    } else if type_name == "UInt16Property" {
+        if value > U16_MAX {
+            fail invalid("UInt16Property value is out of range", offset)
+        }
+        writer.write_u16(value.to_u16())
+    } else if type_name == "UInt32Property" {
+        if value > U32_MAX {
+            fail invalid("UInt32Property value is out of range", offset)
+        }
+        writer.write_u32(value.to_u32())
+    } else if type_name == "UInt64Property" {
+        writer.write_u64(value)
+    } else {
+        fail invalid("value is not an unsigned scalar type", offset)
+    }
+}
+
+priv fn write_float(mut writer: libuasset.format.binary.Writer, value: f64, type_name: str,
+    offset: u64) -> () fails { libuasset.core.error.Error } {
+    if type_name == "FloatProperty" {
+        let narrowed = std.f64.to_f32(value)
+        writer.write_u32(std.f32.to_bits(narrowed))
+    } else if type_name == "DoubleProperty" {
+        writer.write_u64(std.f64.to_bits(value))
+    } else {
+        fail invalid("value is not a floating scalar type", offset)
+    }
+}
+
+/// Encodes the fixed-width payload selected by the type-name descriptor, since
+/// container element nodes do not carry type_name.
+priv fn write_scalar(mut writer: libuasset.format.binary.Writer,
+    node: libuasset.property.values.ValueNode, type_name: str, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if node.category == .Integer {
+        write_signed(mut writer, node.signed_value, type_name, offset)?
+        return
+    }
+    if node.category == .Unsigned {
+        write_unsigned(mut writer, node.unsigned_value, type_name, offset)?
+        return
+    }
+    if node.category == .Float {
+        write_float(mut writer, node.float_value, type_name, offset)?
+        return
+    }
+    fail invalid("scalar node has a non-numeric category", offset)
+}
+
+/// Rebuilds the FString wire form recorded on one string node from its stored
+/// payload bytes: ANSI bytes, UTF-16 code units or a zero-length marker.
+priv fn node_fstring(node: libuasset.property.values.ValueNode,
+    tree: libuasset.property.values.ValueTree, offset: u64)
+    -> Result<libuasset.property.fstring.FStringWire, libuasset.core.error.Error> {
+    try {
+        let wire = libuasset.property.fstring.FStringWire { text: node.text.clone() }
+        if node.role == libuasset.property.values.ValueRole.TextField {
+            return .Ok(text_field_fstring(node, offset)?)
+        }
+        if node.string_form == STRING_FORM_EMPTY {
+            return .Ok(libuasset.property.fstring.FStringWire {})
+        }
+        if node.string_form == STRING_FORM_ANSI || node.string_form == STRING_FORM_UTF8 ||
+            node.string_form == STRING_FORM_ANSI_COMPACT {
+            let span = if node.string_form == STRING_FORM_ANSI_COMPACT {
+                node.payload_size
+            } else {
+                // ANSI/UTF-8 FString payloads include the trailing NUL byte.
+                node.string_units
+            }
+            let payload = slice_bytes(tree, node.payload_offset, span, offset)?
+            wire.ansi_bytes = payload
+            wire.encoding = if node.string_form == STRING_FORM_ANSI && node.string_units == 0 {
+                .LegacyEmptyAnsi
+            } else {
+                .Ansi
+            }
+            return .Ok(wire)
+        }
+        if node.string_form == STRING_FORM_UTF16 {
+            let payload = slice_bytes(tree, node.payload_offset,
+                node.string_units * UTF16_UNIT_BYTES, offset)?
+            if payload.len() % UTF16_UNIT_BYTES != 0 {
+                fail malformed("UTF-16 string payload has an odd byte count", offset)
+            }
+            let reader = libuasset.format.binary.Reader.from_vec(payload)
+            reader.set_byte_swapped(node.string_swapped)
+            let units = Vec.with_capacity<u16>(reader.remaining() / UTF16_UNIT_BYTES)
+            for _unit_index in 0..(reader.remaining() / UTF16_UNIT_BYTES) {
+                units.push(reader.read_u16()?)
+            }
+            wire.encoding = if units.len() == 0 { .LegacyEmptyUtf16 } else { .Utf16 }
+            wire.utf16_units = units
+            return .Ok(wire)
+        }
+        fail invalid("unknown FString form", offset)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Rebuilds an FText field's FString from its decoded form and text, because
+/// FText field nodes do not store per-field payload spans.
+priv fn text_field_fstring(node: libuasset.property.values.ValueNode, offset: u64)
+    -> libuasset.property.fstring.FStringWire fails { libuasset.core.error.Error } {
+    if node.string_form == STRING_FORM_EMPTY {
+        return libuasset.property.fstring.FStringWire {}
+    }
+    if node.string_form == STRING_FORM_UTF16 {
+        let units = std.utf16.utf8_to_utf16(node.text)
+        return libuasset.property.fstring.FStringWire {
+            encoding: if units.len() == 0 { .LegacyEmptyUtf16 } else { .Utf16 },
+            ansi_bytes: Vec.new<u8>(),
+            utf16_units: units,
+            text: node.text.clone(),
+        }
+    }
+    if node.string_form == STRING_FORM_ANSI || node.string_form == STRING_FORM_UTF8 ||
+        node.string_form == STRING_FORM_ANSI_COMPACT {
+        let bytes = std.bytes.of_str(node.text)
+        let _ = offset
+        return libuasset.property.fstring.FStringWire {
+            encoding: if node.string_form == STRING_FORM_ANSI && node.string_units == 0 {
+                .LegacyEmptyAnsi
+            } else {
+                .Ansi
+            },
+            ansi_bytes: bytes,
+            utf16_units: Vec.new<u16>(),
+            text: node.text.clone(),
+        }
+    }
+    fail invalid("unknown FString form", offset)
+}
+
+priv fn write_fstring_node(mut writer: libuasset.format.binary.Writer,
+    node: libuasset.property.values.ValueNode,
+    tree: libuasset.property.values.ValueTree, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let wire = node_fstring(node, tree, offset)?
+    libuasset.property.fstring.write_fstring(mut writer, wire)?
+}
+
+/// Encodes a compact Utf8/Ansi string from its stored payload bytes.
+priv fn write_compact_string_node(mut writer: libuasset.format.binary.Writer,
+    node: libuasset.property.values.ValueNode,
+    tree: libuasset.property.values.ValueTree, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let payload = slice_bytes(tree, node.payload_offset, node.payload_size, offset)?
+    let encoding = if node.string_form == STRING_FORM_ANSI_COMPACT {
+        libuasset.property.fstring.COMPACT_STRING_ANSI
+    } else {
+        libuasset.property.fstring.COMPACT_STRING_UTF8
+    }
+    libuasset.property.fstring.write_compact_string(mut writer,
+        libuasset.property.fstring.CompactStringValue { encoding, bytes: payload })?
+}
+
+priv fn text_field_wire(tree: libuasset.property.values.ValueTree, parent_index: u32,
+    occurrence: u64, offset: u64)
+    -> Result<libuasset.property.fstring.FStringWire, libuasset.core.error.Error> {
+    try {
+        let fields = collect_role(tree, parent_index, .TextField)?
+        if occurrence >= fields.len() {
+            fail malformed("FText field child is missing", offset)
+        }
+        let node = tree.nodes[fields[occurrence]]
+        .Ok(node_fstring(node, tree, offset)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reconstructs the FText record from the Text node and its TextField children.
+priv fn text_wire(tree: libuasset.property.values.ValueTree, node_index: u32,
+    node: libuasset.property.values.ValueNode, gates: libuasset.property.ftext.FTextGates,
+    offset: u64) -> Result<libuasset.property.ftext.FTextWire, libuasset.core.error.Error> {
+    try {
+        if !node.has_text_history {
+            fail invalid("FText node has no decoded history", offset)
+        }
+        let wire = libuasset.property.ftext.FTextWire {
+            flags: node.text_flags, history: node.text_history,
+        }
+        let fields = collect_role(tree, node_index, .TextField)?
+        if node.text_history == libuasset.property.ftext.HISTORY_NONE {
+            if gates.culture_invariant_marker_serialized && fields.len() > 0 {
+                let child = tree.nodes[fields[0]]
+                wire.none = libuasset.property.ftext.FTextNoneFields {
+                    has_invariant_marker: true,
+                    invariant_string: node_fstring(child, tree, offset)?,
+                }
+            }
+            return .Ok(wire)
+        }
+        wire.base = libuasset.property.ftext.FTextBaseFields {
+            name_space: text_field_wire(tree, node_index, 0, offset)?,
+            key: text_field_wire(tree, node_index, 1, offset)?,
+            source: text_field_wire(tree, node_index, 2, offset)?,
+            has_dev_notes: gates.serialize_dev_notes,
+            dev_notes: if gates.serialize_dev_notes {
+                text_field_wire(tree, node_index, 3, offset)?
+            } else {
+                libuasset.property.fstring.FStringWire {}
+            },
+        }
+        .Ok(wire)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn delegate_spec_for(node: libuasset.property.values.ValueNode,
+    tree: libuasset.property.values.ValueTree, offset: u64)
+    -> Result<libuasset.property.delegate.DelegateSpec, libuasset.core.error.Error> {
+    let payload: Vec<u8> = []
+    if node.delegate_payload_present {
+        payload = slice_bytes(tree, node.payload_offset, node.payload_size, offset)?
+    }
+    .Ok(libuasset.property.delegate.DelegateSpec {
+        object_index: node.package_index,
+        function: node.name_ref,
+        payload_present: node.delegate_payload_present,
+        payload_bytes: payload,
+    })
+}
+
+priv fn name_matches(names: libuasset.package.tables.NameTable, text: str)
+    -> Result<libuasset.format.binary.NameRef, libuasset.core.error.Error> {
+    try {
+        let index: u32 = 0
+        for entry in names.entries() {
+            if entry.name == text {
+                return .Ok(libuasset.format.binary.NameRef { index, number: 0 })
+            }
+            index += 1
+        }
+        fail invalid("field name is not present in the package name table", 0)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn encode_struct_fields(mut out: libuasset.format.binary.Writer,
+    tree: libuasset.property.values.ValueTree, node_index: u32,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.property.values.ValueDecodeLimits, depth: u64,
+    ue4: i32, ue5: i32, byte_swapped: bool)
+    -> () fails { libuasset.core.error.Error } {
+    let field_indices = collect_children(tree, node_index)?
+    for field_index in field_indices {
+        emit_struct_field(mut out, tree, field_index, names, versions, limits,
+            depth, ue4, ue5, byte_swapped)?
+    }
+    let terminator = name_matches(names, libuasset.property.tags.NONE_NAME)?
+    out.write_fname(terminator)
+}
+
+priv fn field_type_spec(field: libuasset.property.values.ValueNode)
+    -> libuasset.property.values.TypeSpec {
+    let children: Vec<libuasset.property.values.TypeSpec> = []
+    if field.type_name == "ByteProperty" && field.category == .Enum {
+        children.push(libuasset.property.values.TypeSpec { name: "None" })
+    }
+    libuasset.property.values.TypeSpec { name: field.type_name.clone(), children }
+}
+
+priv fn is_nested_field_type(type_name: str) -> bool {
+    if type_name == "ArrayProperty" || type_name == "SetProperty" ||
+        type_name == "MapProperty" || type_name == "OptionalProperty" ||
+        type_name == "StructProperty" {
+        return true
+    }
+    false
+}
+
+priv fn emit_struct_field(mut out: libuasset.format.binary.Writer,
+    tree: libuasset.property.values.ValueTree, field_index: u32,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.property.values.ValueDecodeLimits, depth: u64,
+    ue4: i32, ue5: i32, byte_swapped: bool)
+    -> () fails { libuasset.core.error.Error } {
+    let field = tree.nodes[field_index.to_u64()]
+    if field.role != .Field {
+        fail invalid("struct child is not a tagged field", field.value_offset)
+    }
+    let offset = field.value_offset
+    if is_nested_field_type(field.type_name) {
+        // shortcut: nested container/struct field tags require the original
+        // tag type tree, which ValueNode does not retain; upgrade when the
+        // tree stores per-field type specs.
+        fail unsupported("nested container or struct field inside a struct stream cannot be re-encoded", offset)
+    }
+    let spec = field_type_spec(field)
+    let is_bool = field.type_name == "BoolProperty"
+    let value_writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+    if !is_bool {
+        encode_node(mut value_writer, tree, field_index, spec, .Field, names, versions,
+            limits, depth + 1, ue4, ue5, byte_swapped)?
+    }
+    let value = value_writer.take_bytes()
+    let value_length = value.len()
+
+    out.write_fname(name_matches(names, field.property_name)?)
+    if ue5 >= libuasset.property.tags.UE5_PROPERTY_TAG_COMPLETE_TYPE_NAME {
+        out.write_fname(name_matches(names, field.type_name)?)
+        out.write_i32(spec.children.len().to_i32())
+        for child in spec.children {
+            out.write_fname(name_matches(names, child.name)?)
+            out.write_i32(0)
+        }
+        out.write_i32(value_length.to_i32())
+        let flags: u8 = bool_flag_byte(field, is_bool) | array_index_flag(field.array_index)
+        out.write_u8(flags)
+        if field.array_index != 0 {
+            out.write_i32(field.array_index)
+        }
+        out.write_bytes(value.view_of())
+        return
+    }
+    if field.type_name == "EnumProperty" ||
+        (field.type_name == "ByteProperty" && field.category == .Enum) {
+        fail unsupported("legacy enum struct field requires the enum type FName", offset)
+    }
+    out.write_fname(name_matches(names, field.type_name)?)
+    out.write_i32(value_length.to_i32())
+    out.write_i32(field.array_index)
+    let extras = libuasset.property.tags.legacy_tag_extras_for(field.type_name, ue4)
+    if extras.struct_name {
+        out.write_fname(name_matches(names, libuasset.property.tags.NONE_NAME)?)
+    }
+    if extras.struct_guid {
+        out.write_guid(libuasset.format.binary.Guid {})
+    }
+    if extras.bool_value {
+        out.write_u8(if field.bool_value { libuasset.property.tags.LEGACY_BOOL_TRUE_BYTE }
+            else { 0 })
+    }
+    if ue4 >= libuasset.property.tags.UE4_PROPERTY_GUID_IN_TAG {
+        out.write_u8(0)
+    }
+    if ue5 >= libuasset.property.tags.UE5_PROPERTY_TAG_EXTENSION {
+        out.write_u8(0)
+    }
+    out.write_bytes(value.view_of())
+}
+
+priv fn bool_flag_byte(field: libuasset.property.values.ValueNode, is_bool: bool) -> u8 {
+    if is_bool && field.bool_value {
+        return libuasset.property.tags.TAG_FLAG_BOOL_TRUE
+    }
+    0
+}
+
+priv fn array_index_flag(array_index: i32) -> u8 {
+    if array_index != 0 {
+        return libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX
+    }
+    0
+}
+
+priv fn encode_struct(mut out: libuasset.format.binary.Writer,
+    tree: libuasset.property.values.ValueTree, node_index: u32,
+    type_spec: libuasset.property.values.TypeSpec,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.property.values.ValueDecodeLimits, depth: u64,
+    ue4: i32, ue5: i32, byte_swapped: bool)
+    -> () fails { libuasset.core.error.Error } {
+    let node = tree.nodes[node_index.to_u64()]
+    let offset = node.value_offset
+    if node.has_binary_or_native_serialize || node.category == .Unknown {
+        fail unsupported("native or unknown struct value cannot be re-encoded", offset)
+    }
+    // Nested struct field tags need their full type trees, which the decoder
+    // does not retain on ValueNode; only top-level structs carry a TypeSpec.
+    if depth != 0 {
+        fail unsupported("nested struct value requires an explicit field type tree", offset)
+    }
+    let _ = type_spec
+    encode_struct_fields(mut out, tree, node_index, names, versions, limits, depth,
+        ue4, ue5, byte_swapped)?
+}
+
+priv fn encode_container(mut out: libuasset.format.binary.Writer,
+    tree: libuasset.property.values.ValueTree, node_index: u32,
+    type_spec: libuasset.property.values.TypeSpec,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.property.values.ValueDecodeLimits, depth: u64, ue4: i32, ue5: i32,
+    byte_swapped: bool) -> () fails { libuasset.core.error.Error } {
+    let node = tree.nodes[node_index.to_u64()]
+    let offset = node.value_offset
+    if type_spec.name == "ArrayProperty" {
+        if type_spec.children.len() != 1 {
+            fail invalid("ArrayProperty requires one inner type", offset)
+        }
+        if node.category == .ByteArray {
+            let payload = slice_bytes(tree, node.payload_offset, node.payload_size, offset)?
+            check_count(payload.len(), limits, offset)?
+            out.write_i32(payload.len().to_i32())
+            out.write_bytes(payload.view_of())
+            return
+        }
+        let elements = collect_role(tree, node_index, .Element)?
+        check_count(elements.len(), limits, offset)?
+        out.write_i32(elements.len().to_i32())
+        for child_index in elements {
+            encode_node(mut out, tree, child_index, type_spec.children[0],
+                libuasset.property.values.ValueRole.Element, names, versions, limits,
+                depth + 1, ue4, ue5, byte_swapped)?
+        }
+        return
+    }
+    if type_spec.name == "SetProperty" {
+        if type_spec.children.len() != 1 {
+            fail invalid("SetProperty requires one inner type", offset)
+        }
+        let removals = collect_role(tree, node_index, .SetRemoval)?
+        let elements = collect_role(tree, node_index, .SetElement)?
+        check_count(removals.len(), limits, offset)?
+        check_count(elements.len(), limits, offset)?
+        out.write_i32(removals.len().to_i32())
+        for child_index in removals {
+            encode_node(mut out, tree, child_index, type_spec.children[0],
+                libuasset.property.values.ValueRole.SetRemoval, names, versions, limits,
+                depth + 1, ue4, ue5, byte_swapped)?
+        }
+        out.write_i32(elements.len().to_i32())
+        for child_index in elements {
+            encode_node(mut out, tree, child_index, type_spec.children[0],
+                libuasset.property.values.ValueRole.SetElement, names, versions, limits,
+                depth + 1, ue4, ue5, byte_swapped)?
+        }
+        return
+    }
+    if type_spec.name == "MapProperty" {
+        if type_spec.children.len() != MAP_TYPE_CHILDREN {
+            fail invalid("MapProperty requires key and value types", offset)
+        }
+        let removals = collect_role(tree, node_index, .MapRemoval)?
+        let entries = collect_role(tree, node_index, .MapEntry)?
+        check_count(removals.len(), limits, offset)?
+        check_count(entries.len(), limits, offset)?
+        if node.map_replace_sentinel {
+            if removals.len() != 0 {
+                fail invalid("map replace sentinel cannot carry removal keys", offset)
+            }
+            out.write_i32(MAP_REPLACE_SENTINEL)
+        } else {
+            out.write_i32(removals.len().to_i32())
+            for removal_index in removals {
+                encode_node(mut out, tree, removal_index, type_spec.children[0],
+                    libuasset.property.values.ValueRole.MapRemoval, names, versions, limits,
+                    depth + 1, ue4, ue5, byte_swapped)?
+            }
+        }
+        out.write_i32(entries.len().to_i32())
+        for entry_index in entries {
+            let keys = collect_role(tree, entry_index, .MapKey)?
+            let values = collect_role(tree, entry_index, .MapValue)?
+            if keys.len() != 1 || values.len() != 1 {
+                fail invalid("map entry must have one key and one value", offset)
+            }
+            encode_node(mut out, tree, keys[0], type_spec.children[0],
+                libuasset.property.values.ValueRole.MapKey, names, versions, limits,
+                depth + 1, ue4, ue5, byte_swapped)?
+            encode_node(mut out, tree, values[0], type_spec.children[1],
+                libuasset.property.values.ValueRole.MapValue, names, versions, limits,
+                depth + 1, ue4, ue5, byte_swapped)?
+        }
+        return
+    }
+    if type_spec.children.len() != 1 {
+        fail invalid("OptionalProperty requires one inner type", offset)
+    }
+    let present = collect_role(tree, node_index, .OptionalValue)?
+    if present.len() > 1 {
+        fail invalid("OptionalProperty carries at most one value", offset)
+    }
+    if present.len() == 0 {
+        out.write_u32(BOOL32_FALSE)
+        return
+    }
+    out.write_u32(BOOL32_TRUE)
+    encode_node(mut out, tree, present[0], type_spec.children[0],
+        libuasset.property.values.ValueRole.OptionalValue, names, versions, limits,
+        depth + 1, ue4, ue5, byte_swapped)?
+}
+
+/// Encodes one node using the wire shape `type_spec` prescribes.
+priv fn encode_node(mut out: libuasset.format.binary.Writer,
+    tree: libuasset.property.values.ValueTree, node_index: u32,
+    type_spec: libuasset.property.values.TypeSpec,
+    role: libuasset.property.values.ValueRole,
+    names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView,
+    limits: libuasset.property.values.ValueDecodeLimits, depth: u64, ue4: i32, ue5: i32,
+    byte_swapped: bool) -> () fails { libuasset.core.error.Error } {
+    if node_index.to_u64() >= tree.nodes.len() {
+        fail invalid("value node index is outside the node table", 0)
+    }
+    let node = tree.nodes[node_index.to_u64()]
+    let offset = node.value_offset
+    if depth > limits.max_depth {
+        fail invalid("value nesting exceeds depth limit", offset)
+    }
+    let name = type_spec.name
+    if !libuasset.property.values.is_supported_type(name) {
+        fail unsupported("property type is not supported for encoding", offset)
+    }
+    if node.category == .Unknown {
+        fail unsupported("unknown value cannot be re-encoded", offset)
+    }
+    if name == "BoolProperty" {
+        out.write_u8(if node.bool_value { DIRECT_BOOL_TRUE } else { DIRECT_BOOL_FALSE })
+        return
+    }
+    if numeric_type_name(name) {
+        write_scalar(mut out, node, name, offset)?
+        return
+    }
+    if name == "ByteProperty" && type_spec.children.len() == 0 {
+        write_unsigned(mut out, node.unsigned_value, "ByteProperty", offset)?
+        return
+    }
+    if name == "NameProperty" || name == "EnumProperty" ||
+        (name == "ByteProperty" && type_spec.children.len() > 0) {
+        if !node.has_name_ref {
+            fail invalid("name or enum node has no stored FName reference", offset)
+        }
+        if !names.is_valid_index(node.name_ref.index.to_i32()) {
+            fail invalid("FName reference index is outside the name table", offset)
+        }
+        out.write_fname(node.name_ref)
+        return
+    }
+    if name == "StrProperty" {
+        write_fstring_node(mut out, node, tree, offset)?
+        return
+    }
+    if name == "Utf8StrProperty" || name == "AnsiStrProperty" {
+        write_compact_string_node(mut out, node, tree, offset)?
+        return
+    }
+    if is_object_family(name) {
+        if !node.has_package_index {
+            fail invalid("object reference has no stored package index", offset)
+        }
+        out.write_i32(node.package_index)
+        return
+    }
+    if name == "SoftObjectProperty" || name == "SoftClassProperty" ||
+        name == "SoftClassPathProperty" || name == "AssetObjectProperty" {
+        let form = if node.has_soft_path_form {
+            node.soft_path_form
+        } else {
+            libuasset.property.soft_path.soft_path_form_for(versions)
+        }
+        let path = libuasset.property.soft_path.SoftPath {
+            form,
+            package_name: node.soft_package_name,
+            asset_name: node.soft_asset_name,
+            sub_path: node.sub_path.clone(),
+            legacy_asset_path: node.soft_package_name,
+            legacy_sub_path: node.sub_path.clone(),
+            legacy_full_path: node.text.clone(),
+        }
+        libuasset.property.soft_path.write_soft_path(mut out, path, names, versions,
+            parse_limits_for(limits))?
+        return
+    }
+    if name == "TextProperty" {
+        let gates = libuasset.property.ftext.FTextGates {
+            has_text_history: ue4 >= libuasset.property.ftext.UE4_FTEXT_HISTORY,
+            serialize_dev_notes: limits.ftext_serialize_dev_notes,
+            culture_invariant_marker_serialized: limits.ftext_culture_invariant_marker_serialized,
+            allow_invariant: limits.ftext_allow_invariant,
+        }
+        let wire = text_wire(tree, node_index, node, gates, offset)?
+        let encoded = libuasset.property.ftext.encode_text_wire(wire, gates)?
+        out.write_bytes(encoded.view_of())
+        return
+    }
+    if name == "DelegateProperty" || name == "MulticastInlineDelegateProperty" ||
+        name == "MulticastSparseDelegateProperty" {
+        let children = collect_children(tree, node_index)?
+        if name == "DelegateProperty" {
+            if children.len() != 0 {
+                fail invalid("DelegateProperty carries no child records", offset)
+            }
+            if !node.has_delegate || !node.has_name_ref || !node.has_package_index {
+                fail invalid("delegate node is missing binding metadata", offset)
+            }
+            let encoded = libuasset.property.delegate.encode_delegate_record(
+                delegate_spec_for(node, tree, offset)?, names, versions, limits.export_count,
+                limits.import_count)?
+            out.write_bytes(encoded.view_of())
+            return
+        }
+        check_count(children.len(), limits, offset)?
+        out.write_i32(children.len().to_i32())
+        for child_index in children {
+            let child = tree.nodes[child_index.to_u64()]
+            if !child.has_delegate || !child.has_name_ref || !child.has_package_index {
+                fail invalid("multicast delegate entry is missing binding metadata", offset)
+            }
+            let encoded = libuasset.property.delegate.encode_delegate_record(
+                delegate_spec_for(child, tree, offset)?, names, versions, limits.export_count,
+                limits.import_count)?
+            out.write_bytes(encoded.view_of())
+        }
+        return
+    }
+    if name == "FieldPathProperty" {
+        // Direct wire write mirrors decode_field_path_node: the FieldPath codec
+        // forbids segments without an owner, while decoded values permit them.
+        let children = collect_role(tree, node_index, .PathSegment)?
+        check_count(children.len(), limits, offset)?
+        out.write_i32(children.len().to_i32())
+        for child_index in children {
+            let child = tree.nodes[child_index.to_u64()]
+            if !child.has_name_ref {
+                fail invalid("FieldPath segment has no FName reference", offset)
+            }
+            if !names.is_valid_index(child.name_ref.index.to_i32()) {
+                fail invalid("FieldPath segment FName is outside the name table", offset)
+            }
+            out.write_fname(child.name_ref)
+        }
+        if node.field_path_owner_serialized {
+            out.write_i32(node.package_index)
+        }
+        return
+    }
+    if name == "StructProperty" {
+        encode_struct(mut out, tree, node_index, type_spec, names, versions, limits, depth,
+            ue4, ue5, byte_swapped)?
+        return
+    }
+    if name == "ArrayProperty" || name == "SetProperty" || name == "MapProperty" ||
+        name == "OptionalProperty" {
+        encode_container(mut out, tree, node_index, type_spec, names, versions, limits, depth,
+            ue4, ue5, byte_swapped)?
+        return
+    }
+    let _ = role
+    fail unsupported("property type is not supported for encoding", offset)
+}
+
+priv fn is_object_family(name: str) -> bool {
+    if name == "ObjectProperty" || name == "ClassProperty" || name == "InterfaceProperty" ||
+        name == "WeakObjectProperty" || name == "LazyObjectProperty" {
+        return true
+    }
+    false
+}
+
+priv fn numeric_type_name(name: str) -> bool {
+    if name == "Int8Property" || name == "Int16Property" || name == "IntProperty" ||
+        name == "Int64Property" || name == "UInt16Property" || name == "UInt32Property" ||
+        name == "UInt64Property" || name == "FloatProperty" || name == "DoubleProperty" {
+        return true
+    }
+    false
+}
+
+priv fn check_count(count: u64, limits: libuasset.property.values.ValueDecodeLimits,
+    offset: u64) -> () fails { libuasset.core.error.Error } {
+    if count > limits.max_container_elements || count > I32_MAX.to_u64() {
+        fail invalid("container element count exceeds configured limit", offset)
+    }
+}
+
+/// Encodes the value region for a tagged property described by `tag`.
+pub fn encode_property_value(tree: libuasset.property.values.ValueTree,
+    tag: libuasset.property.tags.PropertyTag, names: libuasset.package.tables.NameTable,
+    ue4: i32, ue5: i32, limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if tag.terminator {
+            fail invalid("cannot encode the None terminator as a property", 0)
+        }
+        if tree.nodes.len() == 0 {
+            fail invalid("value tree has no root node", 0)
+        }
+        if tag.skipped_serialize || tag.root_type_name == "BoolProperty" {
+            if tag.size != 0 || tag.value.len() != 0 {
+                fail invalid("tagged BoolProperty or skipped tag has nonzero value bytes", 0)
+            }
+            if tree.nodes[0].category == .Bool && tree.nodes[0].bool_value != tag.bool_true {
+                fail invalid("BoolProperty tree value disagrees with the tag flag", 0)
+            }
+            if tag.skipped_serialize && tree.nodes[0].category != .None {
+                fail invalid("skipped-serialize tag requires a None root node", 0)
+            }
+            return .Ok(Vec.new<u8>())
+        }
+        let spec = libuasset.property.values.type_spec_from_tag(tag, names)?
+        let versions = version_view_for(limits, ue4, ue5)
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(limits.byte_swapped)
+        encode_node(mut writer, tree, 0, spec, tree.nodes[0].role, names, versions, limits, 0,
+            ue4, ue5, limits.byte_swapped)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}

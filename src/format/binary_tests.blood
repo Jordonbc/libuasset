@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.format.binary
+
+const SAMPLE_U16: u16 = 0x1234
+const SAMPLE_U32: u32 = 0x12345678
+const SAMPLE_U64: u64 = 0x0102030405060708
+const SAMPLE_SIGNED_I8: i8 = -5
+const SAMPLE_SIGNED_I16: i16 = -1234
+const SAMPLE_SIGNED_I32: i32 = -123456
+const SAMPLE_SIGNED_I64: i64 = -987654321
+const U16_FIRST_BYTE_INDEX: u64 = 0
+const U16_FIRST_BYTE: u8 = 0x12
+const BIG_ENDIAN_U64_LAST_BYTE_INDEX: u64 = 13
+const BIG_ENDIAN_U64_LAST_BYTE: u8 = 0x08
+const OUT_OF_RANGE_OFFSET: u64 = 5
+const SEEK_TARGET_OFFSET: u64 = 1
+const SKIP_COUNT: u64 = 2
+const EXPECTED_POSITION: u64 = 3
+const REMAINING_BYTES: u64 = 1
+const COPY_OFFSET: u64 = 2
+const COPY_LENGTH: u64 = 3
+const READ_BYTES_COUNT: u64 = 2
+const TEST_BUFFER_SIZE: u64 = 4
+const FSTRING_PAYLOAD_LENGTH: u64 = 3
+const FNAME_INDEX_BE_BYTE_OFFSET: u64 = 3
+const FNAME_INDEX_BE_BYTE: u8 = 1
+const FNAME_NUMBER_BE_BYTE_OFFSET: u64 = 7
+const PATCH_TARGET_OFFSET: u64 = 4
+const PATCH_VALUE: u32 = 0x01020304
+const PATCH_LAST_BYTE_OFFSET: u64 = 7
+const PATCH_FIRST_BYTE_LE: u8 = 0x04
+const PATCH_LAST_BYTE_LE: u8 = 0x01
+const PATCH_LAST_BYTE_OFFSET_BE: u64 = 3
+const PATCH_FIRST_BYTE_BE: u8 = 0x01
+const PATCH_LAST_BYTE_BE: u8 = 0x04
+const INVALID_PATCH_OFFSET: u64 = 1
+
+test "little-endian primitives round trip" {
+    let writer = Writer.new()
+    writer.write_u8(0x12)
+    writer.write_i8(SAMPLE_SIGNED_I8)
+    writer.write_u16(SAMPLE_U16)
+    writer.write_i16(SAMPLE_SIGNED_I16)
+    writer.write_u32(SAMPLE_U32)
+    writer.write_i32(SAMPLE_SIGNED_I32)
+    writer.write_u64(SAMPLE_U64)
+    writer.write_i64(SAMPLE_SIGNED_I64)
+    // primitives are infallible; only reads below fail
+    let bytes = writer.take_bytes()
+    let reader = Reader.from_bytes(bytes.view_of())
+    assert reader.read_u8()? == 0x12
+    assert reader.read_i8()? == SAMPLE_SIGNED_I8
+    assert reader.read_u16()? == SAMPLE_U16
+    assert reader.read_i16()? == SAMPLE_SIGNED_I16
+    assert reader.read_u32()? == SAMPLE_U32
+    assert reader.read_i32()? == SAMPLE_SIGNED_I32
+    assert reader.read_u64()? == SAMPLE_U64
+    assert reader.read_i64()? == SAMPLE_SIGNED_I64
+    assert reader.at_end()
+}
+
+test "byte-swapped primitives use big-endian order and round trip" {
+    let writer = Writer.with_byte_swapped(true)
+    writer.write_u16(SAMPLE_U16)
+    writer.write_u32(SAMPLE_U32)
+    writer.write_u64(SAMPLE_U64)
+    let bytes = writer.take_bytes()
+    assert bytes.view_of()[U16_FIRST_BYTE_INDEX] == U16_FIRST_BYTE
+    assert bytes.view_of()[BIG_ENDIAN_U64_LAST_BYTE_INDEX] == BIG_ENDIAN_U64_LAST_BYTE
+    let reader = Reader.from_vec(bytes.into_vec())
+    reader.set_byte_swapped(true)
+    assert reader.read_u16()? == SAMPLE_U16
+    assert reader.read_u32()? == SAMPLE_U32
+    assert reader.read_u64()? == SAMPLE_U64
+}
+
+test "truncated read fails malformed structure" {
+    let reader = Reader.from_bytes(b"AB")
+    let failed: bool = try {
+        let _value = reader.read_u32()?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    }
+    assert failed
+}
+
+test "seek and skip beyond end fail" {
+    let reader = Reader.from_bytes(b"abcd")
+    assert reader.size() == TEST_BUFFER_SIZE
+    assert (try { reader.seek(OUT_OF_RANGE_OFFSET)?; false } catch { libuasset.core.error.Error { .. } => true })
+    assert (try { reader.skip(OUT_OF_RANGE_OFFSET)?; false } catch { libuasset.core.error.Error { .. } => true })
+    reader.seek(SEEK_TARGET_OFFSET)?
+    reader.skip(SKIP_COUNT)?
+    assert reader.position() == EXPECTED_POSITION
+    assert reader.remaining() == REMAINING_BYTES
+}
+
+test "read bytes advances and copy_at does not" {
+    let reader = Reader.from_bytes(b"abcdef")
+    let copied = reader.copy_at(COPY_OFFSET, COPY_LENGTH)?
+    assert copied.len() == COPY_LENGTH
+    assert copied[0] == 'c'
+    assert reader.position() == 0
+    let copied_bytes = reader.read_bytes(READ_BYTES_COUNT)?
+    assert copied_bytes.len() == READ_BYTES_COUNT
+    assert copied_bytes[1] == 'b'
+    assert reader.position() == READ_BYTES_COUNT
+}
+
+test "fstring empty, ascii round trip, and NUL validation" {
+    let writer = Writer.new()
+    writer.write_fstring("")?
+    writer.write_fstring("hello")?
+    let bytes = writer.take_bytes()
+    assert bytes.view_of()[0] == 0
+    let valid_reader = Reader.from_vec(bytes.into_vec())
+    assert valid_reader.read_fstring()? == ""
+    assert valid_reader.read_fstring()? == "hello"
+    let invalid_reader = Reader.from_bytes(b"\x03\x00\x00\x00ab!")
+    let rejected: bool = try {
+        let _value = invalid_reader.read_fstring()?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    }
+    assert rejected
+}
+
+test "fstring negative length fails unsupported operation" {
+    let reader = Reader.from_bytes(b"\xfe\xff\xff\xff")
+    let unsupported: bool = try {
+        let _value = reader.read_fstring()?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .UnsupportedOperation
+    }
+    assert unsupported
+}
+
+test "fname and guid round trip" {
+    let writer = Writer.new()
+    writer.write_fname(NameRef { index: 7, number: 2 })
+    writer.write_guid(Guid { a: 1, b: 2, c: 3, d: 4 })
+    let reader = Reader.from_vec(writer.take_bytes().into_vec())
+    assert reader.read_fname()? == NameRef { index: 7, number: 2 }
+    assert reader.read_guid()? == Guid { a: 1, b: 2, c: 3, d: 4 }
+}
+
+test "write_fname honours byte swap" {
+    let writer = Writer.with_byte_swapped(true)
+    writer.write_fname(NameRef { index: 1, number: 0 })
+    let bytes = writer.take_bytes()
+    assert bytes.view_of()[0] == 0
+    assert bytes.view_of()[FNAME_INDEX_BE_BYTE_OFFSET] == FNAME_INDEX_BE_BYTE
+    assert bytes.view_of()[FNAME_NUMBER_BE_BYTE_OFFSET] == 0
+}
+
+test "patch_u32 overwrites in place in both byte orders" {
+    let writer = Writer.new()
+    writer.write_u32(0)
+    writer.write_u32(0)
+    writer.patch_u32(PATCH_TARGET_OFFSET, PATCH_VALUE)?
+    let le_bytes = writer.take_bytes()
+    assert le_bytes.view_of()[PATCH_TARGET_OFFSET] == PATCH_FIRST_BYTE_LE
+    assert le_bytes.view_of()[PATCH_LAST_BYTE_OFFSET] == PATCH_LAST_BYTE_LE
+    let big_endian_writer = Writer.with_byte_swapped(true)
+    big_endian_writer.write_u32(0)
+    big_endian_writer.patch_u32(0, PATCH_VALUE)?
+    let be_bytes = big_endian_writer.take_bytes()
+    assert be_bytes.view_of()[0] == PATCH_FIRST_BYTE_BE
+    assert be_bytes.view_of()[PATCH_LAST_BYTE_OFFSET_BE] == PATCH_LAST_BYTE_BE
+    let out_of_bounds = Writer.new()
+    out_of_bounds.write_u32(0)
+    assert (try { out_of_bounds.patch_u32(INVALID_PATCH_OFFSET, 1)?; false } catch { libuasset.core.error.Error { .. } => true })
+}

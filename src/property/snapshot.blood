@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.snapshot
+
+const SNAPSHOT_SECTION: str = "property-snapshot"
+const BYTE_WIRE_BYTES: u64 = 1
+const SHORT_WIRE_BYTES: u64 = 2
+const WORD_WIRE_BYTES: u64 = 4
+const NUMERIC64_WIRE_BYTES: u64 = 8
+const NAME_REF_WIRE_BYTES: u64 = 8
+const REFERENCE_WIRE_BYTES: u64 = 4
+const REFERENCE_INDEX_NULL: i32 = 0
+const SIGNED8_MAX: i64 = 127
+const SIGNED8_MIN: i64 = -128
+const SIGNED16_MAX: i64 = 32_767
+const SIGNED16_MIN: i64 = -32_768
+const SIGNED32_MAX: i64 = 2_147_483_647
+const SIGNED32_MIN: i64 = -2_147_483_648
+const UNSIGNED16_MAX: u64 = 65_535
+const UNSIGNED32_MAX: u64 = 4_294_967_295
+
+/// Framing metadata and exact retained bytes of one tagged property stream.
+pub struct PropertyFrame {
+    pub stream_offset: u64 = 0
+    pub stream_length: u64 = 0
+    pub terminator_offset: u64 = 0
+    pub class_stream: bool = false
+    pub byte_swapped: bool = false
+    pub parsed: libuasset.property.tags.TaggedPropertyStream =
+        libuasset.property.tags.TaggedPropertyStream {}
+    pub raw_bytes: Vec<u8> = []
+}
+
+/// One non-terminating top-level property descriptor in wire order.
+pub struct PropertyEntry {
+    pub ordinal: u32 = 0
+    pub name_text: str = ""
+    pub root_type_text: str = ""
+    pub array_index: i32 = 0
+    pub has_array_index: bool = false
+    pub size: i32 = 0
+    pub value_offset: u64 = 0
+    pub value_size: u64 = 0
+}
+
+/// Immutable snapshot retaining the exact framed stream bytes, parsed tags and entries.
+pub struct PropertySnapshot {
+    pub frame: PropertyFrame = PropertyFrame {}
+    pub entries: Vec<PropertyEntry> = []
+}
+
+/// Outcome of a deterministic named property lookup.
+@derive(Copy, Eq, Show)
+pub enum PropertyLookupState {
+    Absent
+    Found
+    Ambiguous
+}
+
+@derive(Copy, Eq, Show)
+pub struct PropertyLookupResult {
+    pub state: PropertyLookupState = .Absent
+    pub ordinal: u32 = 0
+    pub match_count: u32 = 0
+}
+
+/// Fixed-width numeric replacement; Float32Bits/Float64Bits hold IEEE-754 bit patterns.
+/// Narrow integer variants carry the exact signed/unsigned kind and are range-checked on encode.
+@derive(Copy, Eq, Show)
+pub enum NumericValue {
+    Int8(i64)
+    Int16(i64)
+    Int32(i64)
+    Int64(i64)
+    UInt16(u64)
+    UInt32(u64)
+    UInt64(u64)
+    Float32Bits(u32)
+    Float64Bits(u64)
+}
+
+/// Replacement payload for a same-size non-numeric top-level property value.
+@derive(Copy, Eq, Show)
+pub enum PropertyValueReplacement {
+    Name(libuasset.format.binary.NameRef)
+    Reference(i32)
+}
+
+priv fn snapshot_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SNAPSHOT_SECTION), offset)
+}
+
+/// Parses an exact framed tagged property stream starting at offset zero.
+/// If export framing places the stream inside a larger payload, pass that stream subslice.
+pub fn read_property_snapshot(payload_bytes: [u8], class_stream: bool,
+    name_table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, byte_swapped: bool,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<PropertySnapshot, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+        reader.set_byte_swapped(byte_swapped)
+        let parsed = libuasset.property.tags.parse_tagged_property_stream(mut reader,
+            name_table, ue4, ue5, class_stream, limits.max_property_tags)
+        let stream = match parsed {
+            .Ok(parsed_stream) => parsed_stream
+            .Err(parse_error) => {
+                // Running out of input before a terminator means the stream is unterminated.
+                if parse_error.code == .MalformedStructure && parse_error.has_offset &&
+                    parse_error.offset >= payload_bytes.len() {
+                    fail snapshot_error(.MalformedProperty,
+                        "tagged stream is missing its None terminator", parse_error.offset)
+                }
+                fail parse_error
+            }
+        }
+        if stream.properties.len() == 0 ||
+            !stream.properties[stream.properties.len() - 1].terminator {
+            fail snapshot_error(.MalformedProperty, "tagged stream is missing its None terminator",
+                stream.consumed_size)
+        }
+        if stream.consumed_size != payload_bytes.len() {
+            fail snapshot_error(.MalformedProperty,
+                "trailing bytes after tagged stream terminator", stream.consumed_size)
+        }
+        let frame = PropertyFrame {
+            stream_offset: 0,
+            stream_length: stream.consumed_size,
+            terminator_offset: stream.terminator_offset,
+            class_stream,
+            byte_swapped,
+            raw_bytes: stream.raw.clone(),
+            parsed: stream,
+        }
+        let entries: Vec<PropertyEntry> = []
+        let property_count = frame.parsed.properties.len()
+        let property_index: u64 = 0
+        while property_index < property_count {
+            let tag = frame.parsed.properties[property_index]
+            property_index += 1
+            if tag.terminator { continue }
+            if tag.value_offset > frame.stream_length ||
+                tag.value_size > frame.stream_length - tag.value_offset {
+                fail snapshot_error(.MalformedProperty, "property value lies outside framed stream",
+                    tag.value_offset)
+            }
+            let has_array_index = if tag.modern {
+                (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+            } else {
+                tag.array_index != 0
+            }
+            let entry = PropertyEntry {
+                ordinal: entries.len().to_u32(),
+                name_text: tag.name_text.clone(),
+                root_type_text: tag.root_type_name.clone(),
+                array_index: tag.array_index,
+                has_array_index,
+                size: tag.size,
+                value_offset: tag.value_offset,
+                value_size: tag.value_size,
+            }
+            entries.push(entry)
+        }
+        .Ok(PropertySnapshot { frame, entries })
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+/// True when the current framed payload bytes still match the retained snapshot bytes.
+pub fn snapshot_matches_payload(snapshot: PropertySnapshot, payload_bytes: [u8]) -> bool {
+    let stored_bytes = snapshot.frame.raw_bytes.view_of()
+    if payload_bytes.len() != stored_bytes.len() { return false }
+    for byte_index in 0..payload_bytes.len() {
+        if payload_bytes[byte_index] != stored_bytes[byte_index] { return false }
+    }
+    true
+}
+
+/// Finds top-level properties by exact resolved name and optional static array index.
+pub fn find_property(snapshot: PropertySnapshot, name: str, array_index: Option<i32>)
+    -> PropertyLookupResult {
+    let result = PropertyLookupResult {}
+    let entry_count = snapshot.entries.len()
+    let entry_index: u64 = 0
+    while entry_index < entry_count {
+        let entry = snapshot.entries[entry_index]
+        entry_index += 1
+        if entry.name_text != name { continue }
+        if array_index is .Some(wanted) && entry.array_index != wanted { continue }
+        if result.match_count == 0 { result.ordinal = entry.ordinal }
+        result.match_count += 1
+    }
+    if result.match_count == 0 {
+        result.state = .Absent
+    } else if result.match_count == 1 {
+        result.state = .Found
+    } else {
+        result.state = .Ambiguous
+    }
+    result
+}
+
+/// Decodes one top-level property value from the retained raw bytes.
+pub fn decode_property(snapshot: PropertySnapshot, ordinal: u32,
+    name_table: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.PackageFileVersion,
+    limits: libuasset.property.values.ValueDecodeLimits)
+    -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
+    try {
+        if ordinal.to_u64() >= snapshot.entries.len() {
+            fail snapshot_error(.InvalidArgument, "property ordinal is out of range", ordinal.to_u64())
+        }
+        let tag = snapshot.frame.parsed.properties[ordinal.to_u64()].clone()
+        if tag.terminator {
+            fail snapshot_error(.MalformedProperty, "cannot decode the None terminator",
+                tag.tag_offset)
+        }
+        if tag.value_offset > snapshot.frame.raw_bytes.len() ||
+            tag.value_size > snapshot.frame.raw_bytes.len() - tag.value_offset {
+            fail snapshot_error(.MalformedProperty, "property value lies outside framed stream",
+                tag.value_offset)
+        }
+        let value_start = tag.value_offset
+        let value_end = value_start + tag.value_size
+        let value_slice = snapshot.frame.raw_bytes.view_of()[value_start..value_end]
+        let tree = libuasset.property.values.decode_property_value(tag, value_slice, name_table,
+            versions.ue4, versions.ue5, limits)?
+        .Ok(tree)
+    } catch {
+        decode_error => .Err(decode_error)
+    }
+}
+
+/// Number of nodes in a decoded value tree.
+pub fn value_tree_node_count(tree: libuasset.property.values.ValueTree) -> u64 {
+    tree.nodes.len()
+}
+
+/// Returns one depth-first decoded node with bounds checking; node zero is the root.
+pub fn value_tree_node(tree: libuasset.property.values.ValueTree, index: u64)
+    -> Result<libuasset.property.values.ValueNode, libuasset.core.error.Error> {
+    try {
+        if index >= tree.nodes.len() {
+            fail snapshot_error(.InvalidArgument, "decoded value node index is out of range", index)
+        }
+        let node = tree.nodes[index].clone()
+        .Ok(node)
+    } catch {
+        lookup_error => .Err(lookup_error)
+    }
+}
+
+/// Encodes a fixed-width numeric value in its native width (little endian unless byte_swapped).
+/// Fails with InvalidArgument when the integer variant carries a value that does not fit its type.
+pub fn encode_numeric_value(value: NumericValue, byte_swapped: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        match value {
+            .Int8(signed) => {
+                if signed < SIGNED8_MIN || signed > SIGNED8_MAX {
+                    fail snapshot_error(.InvalidArgument,
+                        "Int8 value is outside its range", 0)
+                }
+                writer.write_i8(signed.to_i8())
+            }
+            .Int16(signed) => {
+                if signed < SIGNED16_MIN || signed > SIGNED16_MAX {
+                    fail snapshot_error(.InvalidArgument,
+                        "Int16 value is outside its range", 0)
+                }
+                writer.write_i16(signed.to_i16())
+            }
+            .Int32(signed) => {
+                if signed < SIGNED32_MIN || signed > SIGNED32_MAX {
+                    fail snapshot_error(.InvalidArgument,
+                        "Int32 value is outside its range", 0)
+                }
+                writer.write_i32(signed.to_i32())
+            }
+            .Int64(signed) => { writer.write_i64(signed) }
+            .UInt16(unsigned) => {
+                if unsigned > UNSIGNED16_MAX {
+                    fail snapshot_error(.InvalidArgument,
+                        "UInt16 value is outside its range", 0)
+                }
+                writer.write_u16(unsigned.to_u16())
+            }
+            .UInt32(unsigned) => {
+                if unsigned > UNSIGNED32_MAX {
+                    fail snapshot_error(.InvalidArgument,
+                        "UInt32 value is outside its range", 0)
+                }
+                writer.write_u32(unsigned.to_u32())
+            }
+            .UInt64(unsigned) => { writer.write_u64(unsigned) }
+            .Float32Bits(bits) => { writer.write_u32(bits) }
+            .Float64Bits(bits) => { writer.write_u64(bits) }
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        encode_error => .Err(encode_error)
+    }
+}
+
+priv fn numeric_type_name(value: NumericValue) -> str {
+    match value {
+        .Int8(_) => "Int8Property"
+        .Int16(_) => "Int16Property"
+        .Int32(_) => "IntProperty"
+        .Int64(_) => "Int64Property"
+        .UInt16(_) => "UInt16Property"
+        .UInt32(_) => "UInt32Property"
+        .UInt64(_) => "UInt64Property"
+        .Float32Bits(_) => "FloatProperty"
+        .Float64Bits(_) => "DoubleProperty"
+    }
+}
+
+priv fn numeric_wire_bytes(value: NumericValue) -> u64 {
+    match value {
+        .Int8(_) => BYTE_WIRE_BYTES
+        .Int16(_) => SHORT_WIRE_BYTES
+        .Int32(_) => WORD_WIRE_BYTES
+        .Int64(_) => NUMERIC64_WIRE_BYTES
+        .UInt16(_) => SHORT_WIRE_BYTES
+        .UInt32(_) => WORD_WIRE_BYTES
+        .UInt64(_) => NUMERIC64_WIRE_BYTES
+        .Float32Bits(_) => WORD_WIRE_BYTES
+        .Float64Bits(_) => NUMERIC64_WIRE_BYTES
+    }
+}
+
+/// Matches the C++ selected-encoding gate: one plain type node, inline value bytes and no
+/// skipped/native/exotic tag payloads that would make a spot value edit unsound.
+priv fn tag_plain_inline_supported(tag: libuasset.property.tags.PropertyTag) -> bool {
+    if tag.terminator || tag.skipped_serialize || tag.unknown_flags != 0 ||
+        tag.has_binary_or_native_serialize || tag.has_property_guid ||
+        tag.extensions.is_some() || tag.legacy_struct_name.is_some() ||
+        tag.legacy_struct_guid.is_some() || tag.legacy_enum_name.is_some() ||
+        tag.legacy_inner_type.is_some() || tag.legacy_value_type.is_some() ||
+        tag.bool_true {
+        return false
+    }
+    let plain_type = if tag.modern {
+        tag.type_tree.len() == 1 && tag.type_tree[0].inner_count == 0 &&
+            tag.type_tree[0].name.number == 0
+    } else {
+        tag.type_ref.number == 0
+    }
+    plain_type && tag.has_value_bytes && tag.value_offset == tag.tag_offset + tag.tag_size
+}
+
+priv fn numeric_tag_supported(tag: libuasset.property.tags.PropertyTag, value: NumericValue) -> bool {
+    if !tag_plain_inline_supported(tag) { return false }
+    tag.value_size == numeric_wire_bytes(value) &&
+        tag.size == numeric_wire_bytes(value).to_i32() &&
+        tag.root_type_name == numeric_type_name(value)
+}
+
+/// Replaces one property's value bytes with same-size bytes, preserving all other bytes.
+/// Stale, resized or out-of-range requests fail without producing an edit.
+pub fn replace_property_value_bytes(snapshot: PropertySnapshot, current_payload_bytes: [u8],
+    ordinal: u32, replacement: [u8]) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if !snapshot_matches_payload(snapshot, current_payload_bytes) {
+            fail snapshot_error(.Preservation,
+                "snapshot no longer matches current payload bytes", 0)
+        }
+        if ordinal.to_u64() >= snapshot.entries.len() {
+            fail snapshot_error(.InvalidArgument, "property ordinal is out of range", ordinal.to_u64())
+        }
+        let tag = snapshot.frame.parsed.properties[ordinal.to_u64()]
+        if tag.terminator || tag.value_offset > snapshot.frame.raw_bytes.len() ||
+            tag.value_size > snapshot.frame.raw_bytes.len() - tag.value_offset {
+            fail snapshot_error(.MalformedProperty, "property value lies outside framed stream",
+                tag.value_offset)
+        }
+        if replacement.len() != tag.value_size {
+            fail snapshot_error(.Preservation, "property value replacement must preserve size",
+                tag.value_offset)
+        }
+        let output: Vec<u8> = []
+        let source_bytes = snapshot.frame.raw_bytes.view_of()
+        for byte_index in 0..source_bytes.len() {
+            output.push(source_bytes[byte_index])
+        }
+        for byte_index in 0..replacement.len() {
+            output[tag.value_offset + byte_index] = replacement[byte_index]
+        }
+        .Ok(output)
+    } catch {
+        edit_error => .Err(edit_error)
+    }
+}
+
+/// Applies a same-width numeric replacement to one top-level scalar.
+pub fn apply_property_edit_numeric(snapshot: PropertySnapshot, current_payload_bytes: [u8],
+    ordinal: u32, value: NumericValue) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if !snapshot_matches_payload(snapshot, current_payload_bytes) {
+            fail snapshot_error(.Preservation,
+                "snapshot no longer matches current payload bytes", 0)
+        }
+        if ordinal.to_u64() >= snapshot.entries.len() {
+            fail snapshot_error(.InvalidArgument, "property ordinal is out of range", ordinal.to_u64())
+        }
+        let tag = snapshot.frame.parsed.properties[ordinal.to_u64()]
+        if !numeric_tag_supported(tag, value) {
+            fail snapshot_error(.UnsupportedOperation,
+                "numeric edit requires a matching plain fixed-width scalar", tag.value_offset)
+        }
+        let encoded = encode_numeric_value(value, snapshot.frame.byte_swapped)?
+        let edited = replace_property_value_bytes(snapshot, current_payload_bytes, ordinal,
+            encoded.view_of())?
+        .Ok(edited)
+    } catch {
+        edit_error => .Err(edit_error)
+    }
+}
+
+/// Applies a same-size Name or object-reference replacement to one top-level property.
+/// Name indices must exist in the supplied name table; references accept any int32 package index.
+pub fn apply_property_edit_value(snapshot: PropertySnapshot, current_payload_bytes: [u8],
+    ordinal: u32, replacement: PropertyValueReplacement,
+    name_table: libuasset.package.tables.NameTable)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if !snapshot_matches_payload(snapshot, current_payload_bytes) {
+            fail snapshot_error(.Preservation,
+                "snapshot no longer matches current payload bytes", 0)
+        }
+        if ordinal.to_u64() >= snapshot.entries.len() {
+            fail snapshot_error(.InvalidArgument, "property ordinal is out of range", ordinal.to_u64())
+        }
+        let tag = snapshot.frame.parsed.properties[ordinal.to_u64()]
+        if !tag_plain_inline_supported(tag) {
+            fail snapshot_error(.UnsupportedOperation,
+                "value edit requires a plain inline property value", tag.value_offset)
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(snapshot.frame.byte_swapped)
+        match replacement {
+            .Name(reference) => {
+                if tag.root_type_name != "NameProperty" ||
+                    tag.value_size != NAME_REF_WIRE_BYTES ||
+                    tag.size != NAME_REF_WIRE_BYTES.to_i32() {
+                    fail snapshot_error(.UnsupportedOperation,
+                        "name edit requires an eight-byte NameProperty value", tag.value_offset)
+                }
+                if !name_table.is_valid_index(reference.index.to_i32()) {
+                    fail snapshot_error(.InvalidArgument,
+                        "replacement name index is outside the name table", tag.value_offset)
+                }
+                writer.write_fname(reference)
+            }
+            .Reference(index) => {
+                if !reference_property_type(tag.root_type_name) ||
+                    tag.value_size != REFERENCE_WIRE_BYTES ||
+                    tag.size != REFERENCE_WIRE_BYTES.to_i32() || tag.array_index < 0 {
+                    fail snapshot_error(.UnsupportedOperation,
+                        "reference edit requires a four-byte reference property value",
+                        tag.value_offset)
+                }
+                // C++ requires caller-validated GUID proof for a non-null LazyObject retarget.
+                if tag.root_type_name == "LazyObjectProperty" && index != REFERENCE_INDEX_NULL {
+                    fail snapshot_error(.UnsupportedOperation,
+                        "lazy reference retarget requires caller-validated GUID proof",
+                        tag.value_offset)
+                }
+                // shortcut: package-index bounds need export/import tables, so callers validate them until package context is threaded in.
+                writer.write_i32(index)
+            }
+        }
+        let encoded = writer.take_bytes()
+        let edited = replace_property_value_bytes(snapshot, current_payload_bytes, ordinal,
+            encoded.view_of())?
+        .Ok(edited)
+    } catch {
+        edit_error => .Err(edit_error)
+    }
+}
+
+/// Object-reference property types accepted by the C++ same-size reference edit.
+priv fn reference_property_type(root_type: str) -> bool {
+    root_type == "ObjectProperty" || root_type == "ClassProperty" ||
+        root_type == "InterfaceProperty" || root_type == "WeakObjectProperty" ||
+        root_type == "LazyObjectProperty"
+}

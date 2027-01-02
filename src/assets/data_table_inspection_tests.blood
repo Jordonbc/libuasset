@@ -1,0 +1,580 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for package-bound DataTable inspection mirroring
+// tests/unit/assets/data_table_inspection_tests.cpp with synthetic packages.
+
+namespace libuasset.assets.data_table_inspection
+
+const UE4_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE4
+const UE5_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE5
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const IMPORT_INDEX_BIAS: i64 = 1
+const IMPORT_INDEX_NONE: i32 = 0
+const EXPORT_INDEX_NONE: i32 = 0
+const FIRST_EXPORT_DEPENDENCY_NONE: i32 = -1
+const PACKAGE_NAME: str = "/Game/TestDataTable"
+
+const NAME_NONE: u32 = 0
+const NAME_CORE: u32 = 1
+const NAME_PACKAGE: u32 = 2
+const NAME_CLASS: u32 = 3
+const NAME_ENGINE: u32 = 4
+const NAME_DATATABLE: u32 = 5
+const NAME_ROW_STRUCT: u32 = 6
+const NAME_ROW_STRUCT_PATH_NAME: u32 = 7
+const NAME_ROW_STRUCT_NAME_DEPRECATED: u32 = 8
+const NAME_IMPORT_OPTIONS: u32 = 9
+const NAME_CUSTOM_RAW: u32 = 10
+const NAME_OBJECT_PROPERTY: u32 = 11
+const NAME_STR_PROPERTY: u32 = 12
+const NAME_NAME_PROPERTY: u32 = 13
+const NAME_INT_PROPERTY: u32 = 14
+const NAME_UNKNOWN_PROPERTY: u32 = 15
+const NAME_ROW1: u32 = 16
+const NAME_FIELD_UNKNOWN: u32 = 17
+const NAME_LEGACY_ROW_STRUCT: u32 = 18
+const NAME_SKIPPED_PROP: u32 = 19
+const NAME_BINARY_PROP: u32 = 20
+const NAME_ARRAY_PROP: u32 = 21
+const NAME_OTHER_CLASS: u32 = 22
+
+const ROOT_CONTROL_NONE: u8 = 0
+const MODERN_INNER_COUNT: i32 = 0
+const TAG_FLAGS_NONE: u8 = 0
+const LAZY_MARKER_FALSE: u32 = 0
+const ROW_STRUCT_IMPORT_REF: i32 = -1
+const ROW_STRUCT_NULL_REF: i32 = 0
+const ROW_STRUCT_BAD_INT: i32 = 3
+const UNKNOWN_PAYLOAD_VALUE: u32 = 0xDEADBEEF
+const ROW_UNKNOWN_BYTE_A: u8 = 0x11
+const ROW_UNKNOWN_BYTE_B: u8 = 0x22
+const ROW_UNKNOWN_BYTE_C: u8 = 0x33
+const ROW_UNKNOWN_BYTE_D: u8 = 0x44
+const ROW_UNKNOWN_BYTES_COUNT: u64 = 4
+const ROW_NAME_BYTES: u64 = 8
+const INT32_BYTES: u64 = 4
+const ARRAY_INDEX_VALUE: i32 = 2
+const ONE_ROW: i32 = 1
+const ZERO_ROWS: i32 = 0
+const DATA_HEADER_SIZE: u64 = 4
+const CUSTOM_VALUE_BYTES: u64 = 4
+const FLAG_PRESENT_ALL: u32 = FLAG_ROW_STRUCT_PRESENT | FLAG_ROW_STRUCT_IS_REFERENCE |
+    FLAG_ROW_STRUCT_PATH_NAME_PRESENT | FLAG_ROW_STRUCT_NAME_DEPRECATED_PRESENT |
+    FLAG_LEGACY_GATE_UNRESOLVED | FLAG_RAW_PROPERTY_VALUES_PRESERVED |
+    FLAG_UNCLASSIFIED_PROPERTIES_PRESENT | FLAG_DATA_SECTION_PRESENT |
+    FLAG_ROWS_FRAMING_VALID | FLAG_ROW_BYTES_PRESERVED
+
+@derive(Copy, Eq)
+enum FixtureMode {
+    Normal
+    NullRowStruct
+    BadRowStruct
+    EmptyRows
+    InvalidRows
+    TruncatedData
+    Flags
+}
+
+struct Fixture {
+    pub mode: FixtureMode = .Normal
+    pub swapped: bool = false
+    pub class_name_index: u32 = NAME_DATATABLE
+    pub data_section: Vec<u8> = []
+    pub row_stream: Vec<u8> = []
+    pub row_bytes: Vec<u8> = []
+    pub path_value: Vec<u8> = []
+    pub deprecated_value: Vec<u8> = []
+    pub options_value: Vec<u8> = []
+    pub custom_value: Vec<u8> = []
+    pub data_offset: u64 = 0
+    pub script_end: u64 = 0
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("DataTable"))
+    entries.push(name_entry("RowStruct"))
+    entries.push(name_entry("RowStructPathName"))
+    entries.push(name_entry("RowStructName_DEPRECATED"))
+    entries.push(name_entry("ImportOptions"))
+    entries.push(name_entry("CustomRaw"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("StrProperty"))
+    entries.push(name_entry("NameProperty"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("UnknownProperty"))
+    entries.push(name_entry("Row1"))
+    entries.push(name_entry("FieldUnknown"))
+    entries.push(name_entry("LegacyRowStruct"))
+    entries.push(name_entry("SkippedProp"))
+    entries.push(name_entry("BinaryProp"))
+    entries.push(name_entry("ArrayProp"))
+    entries.push(name_entry("OtherClass"))
+    entries
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn writer_for(swapped: bool) -> libuasset.format.binary.Writer {
+    libuasset.format.binary.Writer.with_byte_swapped(swapped)
+}
+
+priv fn fstring_bytes(swapped: bool, text: str) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = writer_for(swapped)
+        writer.write_fstring(text)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn i32_bytes(swapped: bool, value: i32) -> Vec<u8> {
+    let writer = writer_for(swapped)
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn u32_bytes(swapped: bool, value: u32) -> Vec<u8> {
+    let writer = writer_for(swapped)
+    writer.write_u32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn name_bytes(swapped: bool, index: u32) -> Vec<u8> {
+    let writer = writer_for(swapped)
+    writer.write_fname(name_ref(index))
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_modern_tag(mut writer: libuasset.format.binary.Writer,
+    property_index: u32, type_index: u32, value_bytes: [u8], flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(type_index))
+    writer.write_i32(MODERN_INNER_COUNT)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value_bytes)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+/// Builds a synthetic UE5 DataTable package for the requested fixture mode.
+priv fn build_fixture(swapped: bool, mode: FixtureMode, class_name_index: u32)
+    -> Result<(libuasset.package.Package, Fixture), libuasset.core.error.Error> {
+    try {
+        let fixture = Fixture { swapped, mode, class_name_index }
+        let row_field_value: Vec<u8> = [ROW_UNKNOWN_BYTE_A, ROW_UNKNOWN_BYTE_B,
+            ROW_UNKNOWN_BYTE_C, ROW_UNKNOWN_BYTE_D]
+        fixture.row_stream = []
+        let row_stream_writer = writer_for(swapped)
+        if mode == .Normal || mode == .EmptyRows || mode == .InvalidRows ||
+            mode == .TruncatedData || mode == .BadRowStruct || mode == .NullRowStruct {
+            if mode == .Normal || mode == .InvalidRows || mode == .TruncatedData {
+                write_modern_tag(mut row_stream_writer, NAME_FIELD_UNKNOWN,
+                    NAME_UNKNOWN_PROPERTY, row_field_value.view_of(), TAG_FLAGS_NONE)
+                write_terminator(mut row_stream_writer)
+            }
+        }
+        fixture.row_stream = row_stream_writer.take_bytes().into_vec()
+
+        let data_writer = writer_for(swapped)
+        if mode == .TruncatedData {
+            data_writer.write_u8(ROW_UNKNOWN_BYTE_A)
+        } else if mode == .InvalidRows {
+            data_writer.write_i32(ONE_ROW)
+        } else if mode == .Normal {
+            data_writer.write_i32(ONE_ROW)
+            data_writer.write_fname(name_ref(NAME_ROW1))
+            data_writer.write_bytes(fixture.row_stream.view_of())
+        } else {
+            data_writer.write_i32(ZERO_ROWS)
+        }
+        fixture.data_section = data_writer.take_bytes().into_vec()
+        if mode == .Normal {
+            let row_bytes_writer = writer_for(swapped)
+            row_bytes_writer.write_fname(name_ref(NAME_ROW1))
+            row_bytes_writer.write_bytes(fixture.row_stream.view_of())
+            fixture.row_bytes = row_bytes_writer.take_bytes().into_vec()
+        }
+
+        let tags_writer = writer_for(swapped)
+        if mode == .Flags {
+            write_modern_tag(mut tags_writer, NAME_SKIPPED_PROP, NAME_INT_PROPERTY, [],
+                libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE)
+            write_modern_tag(mut tags_writer, NAME_BINARY_PROP, NAME_UNKNOWN_PROPERTY,
+                row_field_value.view_of(),
+                libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE)
+            tags_writer.write_fname(name_ref(NAME_ARRAY_PROP))
+            tags_writer.write_fname(name_ref(NAME_INT_PROPERTY))
+            tags_writer.write_i32(MODERN_INNER_COUNT)
+            tags_writer.write_i32(INT32_BYTES.to_i32())
+            tags_writer.write_u8(libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX |
+                libuasset.property.tags.TAG_FLAG_UNKNOWN_MASK)
+            tags_writer.write_i32(ARRAY_INDEX_VALUE)
+            tags_writer.write_bytes(i32_bytes(swapped, ROW_STRUCT_BAD_INT).view_of())
+        } else if mode == .NullRowStruct {
+            let row_struct_value = i32_bytes(swapped, ROW_STRUCT_NULL_REF)
+            write_modern_tag(mut tags_writer, NAME_ROW_STRUCT, NAME_OBJECT_PROPERTY,
+                row_struct_value.view_of(), TAG_FLAGS_NONE)
+        } else if mode == .BadRowStruct {
+            let row_struct_value = i32_bytes(swapped, ROW_STRUCT_BAD_INT)
+            write_modern_tag(mut tags_writer, NAME_ROW_STRUCT, NAME_INT_PROPERTY,
+                row_struct_value.view_of(), TAG_FLAGS_NONE)
+        } else {
+            let row_struct_value = i32_bytes(swapped, ROW_STRUCT_IMPORT_REF)
+            write_modern_tag(mut tags_writer, NAME_ROW_STRUCT, NAME_OBJECT_PROPERTY,
+                row_struct_value.view_of(), TAG_FLAGS_NONE)
+            fixture.path_value = fstring_bytes(swapped, "row/path")?
+            write_modern_tag(mut tags_writer, NAME_ROW_STRUCT_PATH_NAME, NAME_STR_PROPERTY,
+                fixture.path_value.view_of(), TAG_FLAGS_NONE)
+            fixture.deprecated_value = name_bytes(swapped, NAME_LEGACY_ROW_STRUCT)
+            write_modern_tag(mut tags_writer, NAME_ROW_STRUCT_NAME_DEPRECATED,
+                NAME_NAME_PROPERTY, fixture.deprecated_value.view_of(), TAG_FLAGS_NONE)
+            fixture.options_value = fstring_bytes(swapped, "opts")?
+            write_modern_tag(mut tags_writer, NAME_IMPORT_OPTIONS, NAME_STR_PROPERTY,
+                fixture.options_value.view_of(), TAG_FLAGS_NONE)
+            fixture.custom_value = u32_bytes(swapped, UNKNOWN_PAYLOAD_VALUE)
+            write_modern_tag(mut tags_writer, NAME_CUSTOM_RAW, NAME_UNKNOWN_PROPERTY,
+                fixture.custom_value.view_of(), TAG_FLAGS_NONE)
+        }
+        write_terminator(mut tags_writer)
+
+        let payload_writer = writer_for(swapped)
+        payload_writer.write_u8(ROOT_CONTROL_NONE)
+        payload_writer.write_bytes(tags_writer.view())
+        fixture.script_end = payload_writer.len()
+        payload_writer.write_u32(LAZY_MARKER_FALSE)
+        fixture.data_offset = payload_writer.len()
+        payload_writer.write_bytes(fixture.data_section.view_of())
+        let payload = payload_writer.take_bytes().into_vec()
+
+        let names = fixture_names()
+        let names_probe = writer_for(swapped)
+        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+        let summary_probe = writer_for(swapped)
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
+        let summary_size = summary_probe.len()
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let import_entry = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: IMPORT_INDEX_NONE,
+            object_name: name_ref(class_name_index),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: -IMPORT_INDEX_BIAS.to_i32(),
+            super_index: EXPORT_INDEX_NONE,
+            template_index: EXPORT_INDEX_NONE,
+            outer_index: EXPORT_INDEX_NONE,
+            object_name: name_ref(NAME_DATATABLE),
+            object_flags: 0,
+            serial_size: payload.len().to_i64(),
+            serial_offset: header_limit.to_i64(),
+            first_export_dependency: FIRST_EXPORT_DEPENDENCY_NONE,
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: fixture.script_end.to_i64(),
+        }
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            name_count: names.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: 1,
+            export_offset: export_offset.to_i32(),
+            import_count: 1,
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: names.len().to_i32(),
+        }
+        let out = writer_for(swapped)
+        libuasset.package.summary.write_summary(mut out, summary)?
+        let names_writer = writer_for(swapped)
+        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+        let import_writer = writer_for(swapped)
+        libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+            UE4_CURRENT, UE5_CURRENT)
+        out.write_bytes(import_writer.view())
+        let export_writer = writer_for(swapped)
+        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
+            UE4_CURRENT, UE5_CURRENT)?
+        out.write_bytes(export_writer.view())
+        out.write_bytes(payload.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        let package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?
+        .Ok((package, fixture))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn inspect_error_code(result: Result<DataTableInspection, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn value_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn property_error_code(result: Result<InspectedProperty, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+test "inspects normal DataTable with all recognized properties and one row" {
+    test_normal(false)?
+    test_normal(true)?
+}
+
+priv fn test_normal(swapped: bool) -> () fails { libuasset.core.error.Error } {
+    let (package, fixture) = build_fixture(swapped, .Normal, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.export_index == 0
+    assert report.class_path == DATA_TABLE_CLASS_PATH
+    assert report.property_count == 5
+    assert report.unclassified_property_count == 2
+    assert (report.flags & FLAG_PRESENT_ALL) == FLAG_PRESENT_ALL
+    assert (report.flags & FLAG_ROW_STRUCT_IS_NULL) == 0
+    assert report.has_row_struct
+    assert report.row_struct_is_reference
+    assert !report.row_struct_is_null
+    assert report.row_struct_package_index == ROW_STRUCT_IMPORT_REF
+    assert report.row_struct_property_ordinal == 0
+    assert report.has_row_struct_path_name
+    assert report.row_struct_path_name_ordinal == 1
+    assert report.has_row_struct_name_deprecated
+    assert report.row_struct_name_deprecated_ordinal == 2
+    assert report.legacy_gate_unresolved
+    assert report.num_rows == ONE_ROW
+    assert report.row_count == 1
+    assert report.rows_framing_valid
+    assert report.rows_decode_status is .None
+    assert report.data_section_offset == fixture.data_offset
+    assert report.data_section_size == fixture.data_section.len()
+    assert report.data_section_preserved
+    assert data_section_bytes(report) == fixture.data_section
+    assert property_count(report) == 5
+
+    let expected_names: [str; 5] = ["RowStruct", "RowStructPathName",
+        "RowStructName_DEPRECATED", "ImportOptions", "CustomRaw"]
+    let expected_types: [str; 5] = ["ObjectProperty", "StrProperty", "NameProperty",
+        "StrProperty", "UnknownProperty"]
+    let expected_roles = [PropertyRole.RowStruct, .RowStructPathName,
+        .RowStructNameDeprecated, .Unclassified, .Unclassified]
+    let property_index: u64 = 0
+    while property_index < 5 {
+        let property = property_at(report, property_index.to_u32())?
+        assert property.ordinal == property_index.to_u32()
+        assert property.name_text == expected_names[property_index]
+        assert property.root_type_name == expected_types[property_index]
+        assert property.role == expected_roles[property_index]
+        assert property.value_decode_status is .None
+        assert property.has_decoded_value
+        assert property.modern
+        assert property.has_value_bytes
+        assert property.declared_size == property.value_size.to_i32()
+        property_index += 1
+    }
+    let row_struct = property_at(report, 0)?
+    assert row_struct.name.index == NAME_ROW_STRUCT
+    assert row_struct.root_type.index == NAME_OBJECT_PROPERTY
+    assert row_struct.tag_offset == 1
+    assert row_struct.value_offset == row_struct.tag_offset + row_struct.tag_size
+    assert row_struct.value_size == INT32_BYTES
+    assert property_raw_value(report, 0)? == i32_bytes(swapped, ROW_STRUCT_IMPORT_REF)
+    let row_struct_value = property_value(report, 0)?
+    assert row_struct_value.nodes[0].category == .Reference
+    assert row_struct_value.nodes[0].package_index == ROW_STRUCT_IMPORT_REF
+
+    let path_property = property_at(report, 1)?
+    assert property_raw_value(report, 1)? == fixture.path_value
+    assert path_property.value_size == fixture.path_value.len()
+    let path_value = property_value(report, 1)?
+    assert path_value.nodes[0].category == .String
+    assert path_value.nodes[0].text == "row/path"
+
+    let deprecated_property = property_at(report, 2)?
+    assert property_raw_value(report, 2)? == fixture.deprecated_value
+    let deprecated_value = property_value(report, 2)?
+    assert deprecated_value.nodes[0].category == .Name
+    assert deprecated_value.nodes[0].text == "LegacyRowStruct"
+    assert deprecated_property.name.index == NAME_ROW_STRUCT_NAME_DEPRECATED
+
+    let options_property = property_at(report, 3)?
+    assert options_property.role == .Unclassified
+    assert property_raw_value(report, 3)? == fixture.options_value
+    let custom_property = property_at(report, 4)?
+    assert custom_property.root_type.index == NAME_UNKNOWN_PROPERTY
+    assert property_raw_value(report, 4)? == fixture.custom_value
+    let custom_value = property_value(report, 4)?
+    assert custom_value.nodes[0].category == .Unknown
+    assert custom_value.nodes[0].payload_size == CUSTOM_VALUE_BYTES
+
+    let found = find_property(report, "ImportOptions")
+    assert found is .Some(found_property) && found_property.ordinal == 3
+    assert find_property(report, "Missing").is_none()
+
+    assert row_count(report) == 1
+    let row = row_at(report, 0)?
+    assert row.ordinal == 0
+    assert row.name.index == NAME_ROW1
+    assert row.name_text == "Row1"
+    assert row.stream_offset == fixture.data_offset + DATA_HEADER_SIZE + ROW_NAME_BYTES
+    assert row.stream_length == fixture.row_stream.len()
+    assert row.raw_offset == DATA_HEADER_SIZE
+    assert row.raw_size == fixture.row_bytes.len()
+    assert row_name(report, 0)? == "Row1"
+    assert row_raw_bytes(report, 0)? == fixture.row_bytes
+
+    assert property_error_code(property_at(report, 5)) == .InvalidArgument
+    assert value_error_code(property_raw_value(report, 5)) == .InvalidArgument
+    assert row_raw_bytes(report, 1) is .Err(_)
+}
+
+test "reports null RowStruct and empty rows" {
+    let (package, fixture) = build_fixture(false, .NullRowStruct, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.property_count == 1
+    assert report.unclassified_property_count == 0
+    assert report.has_row_struct
+    assert report.row_struct_is_reference
+    assert report.row_struct_is_null
+    assert report.row_struct_package_index == 0
+    assert (report.flags & FLAG_ROW_STRUCT_IS_NULL) != 0
+    assert (report.flags & FLAG_ROW_STRUCT_IS_REFERENCE) != 0
+    assert report.num_rows == ZERO_ROWS
+    assert report.row_count == 0
+    assert report.rows_framing_valid
+    assert report.rows_decode_status is .None
+    assert (report.flags & FLAG_ROW_BYTES_PRESERVED) == 0
+    assert report.data_section_bytes == fixture.data_section
+    assert data_section_bytes(report) == fixture.data_section
+}
+
+test "reports empty Data section rows as valid framing" {
+    let (package, fixture) = build_fixture(false, .EmptyRows, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.num_rows == ZERO_ROWS
+    assert report.row_count == 0
+    assert report.rows_framing_valid
+    assert report.rows_decode_status is .None
+    assert (report.flags & FLAG_ROWS_FRAMING_VALID) != 0
+    assert (report.flags & FLAG_ROW_BYTES_PRESERVED) == 0
+    assert report.data_section_size == DATA_HEADER_SIZE
+    assert data_section_bytes(report) == fixture.data_section
+}
+
+test "keeps success and Data bytes when row framing is invalid" {
+    let (package, fixture) = build_fixture(false, .InvalidRows, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.num_rows == ONE_ROW
+    assert report.row_count == 0
+    assert !report.rows_framing_valid
+    assert report.rows_decode_status is .Some(.MalformedStructure)
+    assert (report.flags & FLAG_ROWS_FRAMING_VALID) == 0
+    assert report.data_section_preserved
+    assert report.data_section_bytes == fixture.data_section
+    assert report.properties.len() == 5
+}
+
+test "reports non-reference RowStruct and unsupported row decode status" {
+    let (package, fixture) = build_fixture(false, .BadRowStruct, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.property_count == 1
+    assert report.has_row_struct
+    assert !report.row_struct_is_reference
+    assert !report.row_struct_is_null
+    assert report.row_struct_package_index == 0
+    assert !report.rows_framing_valid
+    assert report.rows_decode_status is .Some(.UnsupportedOperation)
+    assert report.data_section_preserved
+    assert report.data_section_bytes == fixture.data_section
+    let value = property_value(report, 0)?
+    assert value.nodes[0].category == .Integer
+    assert value.nodes[0].signed_value == ROW_STRUCT_BAD_INT.to_i64()
+}
+
+test "retains skipped, binary/native and unknown tag flags" {
+    let (package, fixture) = build_fixture(false, .Flags, NAME_DATATABLE)?
+    let report = inspect_data_table(package, 0)?
+    assert report.property_count == 3
+    assert report.unclassified_property_count == 3
+    let skipped = property_at(report, 0)?
+    assert skipped.skipped_serialize
+    assert !skipped.has_value_bytes
+    assert skipped.value_offset == 0
+    assert skipped.value_size == 0
+    assert skipped.raw_value_bytes.len() == 0
+    let binary_property = property_at(report, 1)?
+    assert binary_property.binary_or_native_serialize
+    assert binary_property.has_value_bytes
+    assert binary_property.raw_value_bytes.len() == ROW_UNKNOWN_BYTES_COUNT
+    assert binary_property.value_decode_status is .None
+    let array_property = property_at(report, 2)?
+    assert array_property.has_array_index
+    assert array_property.array_index == ARRAY_INDEX_VALUE
+    assert array_property.has_unknown_flags
+    assert (array_property.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+    assert report.data_section_bytes == fixture.data_section
+}
+
+test "rejects invalid export index, wrong class and truncated Data header" {
+    let (normal_package, _normal_fixture) = build_fixture(false, .Normal, NAME_DATATABLE)?
+    assert normal_package.exports.len() == 1
+    assert normal_package.imports.len() == 1
+    assert normal_package.names.len() == 23
+    assert normal_package.summary.versions.ue5_at_least(1010)
+    assert inspect_error_code(inspect_data_table(normal_package, 7)) == .InvalidArgument
+    let (wrong_class_package, _wrong_fixture) =
+        build_fixture(false, .Normal, NAME_OTHER_CLASS)?
+    assert inspect_error_code(inspect_data_table(wrong_class_package, 0)) ==
+        .UnsupportedOperation
+    let (truncated_package, _truncated_fixture) =
+        build_fixture(false, .TruncatedData, NAME_DATATABLE)?
+    match inspect_data_table(truncated_package, 0) {
+        .Ok(_) => assert false
+        .Err(truncated_error) => {
+            assert truncated_error.code == .MalformedStructure
+            assert truncated_error.message == "DataTable Data section header is truncated"
+        }
+    }
+}

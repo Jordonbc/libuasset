@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Table-backed class ancestry resolution, mirroring src/world/class_ancestry.cpp
+// for local exports and direct import path matches. External package lookups
+// and native payload cross-validation are deferred (shortcuts below).
+
+namespace libuasset.package.class_ancestry
+
+const ERROR_SECTION: str = "world-class-ancestry"
+const DEFAULT_MAX_DEPTH: u64 = 128
+const ZERO_DEPTH: u64 = 0
+const DEPTH_STEP: u64 = 1
+const NO_DEPTH_LIMIT: u64 = 0
+const NO_EXPORT_INDEX: i32 = -1
+const EXPORT_INDEX_BIAS: i64 = 1
+const MAX_PACKAGE_INDEX: i64 = 2147483647
+const PACKAGE_PATH_DOT: u8 = '.'
+const OBJECT_PATH_COLON: u8 = ':'
+
+const CORE_UOBJECT_PACKAGE: str = "/Script/CoreUObject"
+const ENGINE_PACKAGE: str = "/Script/Engine"
+const UCLASS_PATH: str = "/Script/CoreUObject.Class"
+const SCRIPT_STRUCT_CLASS_NAME: str = "ScriptStruct"
+const CLASS_NAME: str = "Class"
+const PACKAGE_CLASS_NAME: str = "Package"
+const BLUEPRINT_GENERATED_CLASS_NAME: str = "BlueprintGeneratedClass"
+const CLASS_ZERO: i32 = 0
+const NAME_NUMBER_NONE: u32 = 0
+
+/// Terminal outcome matching uasset_class_ancestry_state.
+@derive(Copy, Eq, Show)
+pub enum ClassAncestryState {
+    Unresolved
+    ConfirmedCompatible
+    ConfirmedIncompatible
+    Unsupported
+}
+
+/// Structured reason matching uasset_class_ancestry_reason.
+@derive(Copy, Eq, Show)
+pub enum ClassAncestryReason {
+    None
+    BaseMatch
+    ChainRoot
+    ImportPackageUnregistered
+    ImportExportMissing
+    ImportExportAmbiguous
+    Cycle
+    DepthLimit
+    SuperRelationContradiction
+    NotAClass
+    MalformedReference
+    UnsupportedLayout
+    Other
+}
+
+/// Structured result mirroring the table-backed subset of ClassAncestryResult.
+@derive(Copy, Eq, Show)
+pub struct ClassAncestryResult {
+    pub state: ClassAncestryState = .Unresolved
+    pub reason: ClassAncestryReason = .None
+    pub depth: u64 = 0
+    pub terminal_export_index: Option<u64> = .None
+    pub matched_via_import_path: bool = false
+    pub used_table_super: bool = false
+}
+
+/// Consumer-facing proof summary of one resolved ancestry.
+@derive(Copy, Eq, Show)
+pub enum ClassProof {
+    Proved
+    Mismatch
+    Unproved
+}
+
+/// Stable state names matching the public C enum names.
+pub fn state_name(state: ClassAncestryState) -> str {
+    match state {
+        .Unresolved => "unresolved"
+        .ConfirmedCompatible => "confirmed-compatible"
+        .ConfirmedIncompatible => "confirmed-incompatible"
+        .Unsupported => "unsupported"
+    }
+}
+
+/// Stable reason names matching the public C enum names.
+pub fn reason_name(reason: ClassAncestryReason) -> str {
+    match reason {
+        .None => "none"
+        .BaseMatch => "base-match"
+        .ChainRoot => "chain-root"
+        .ImportPackageUnregistered => "import-package-unregistered"
+        .ImportExportMissing => "import-export-missing"
+        .ImportExportAmbiguous => "import-export-ambiguous"
+        .Cycle => "cycle"
+        .DepthLimit => "depth-limit"
+        .SuperRelationContradiction => "super-relation-contradiction"
+        .NotAClass => "not-a-class"
+        .MalformedReference => "malformed-reference"
+        .UnsupportedLayout => "unsupported-layout"
+        .Other => "other"
+    }
+}
+
+/// Maps a result to a tri-state proof for world/graph consumers.
+pub fn class_proof(result: ClassAncestryResult) -> ClassProof {
+    match result.state {
+        .ConfirmedCompatible => .Proved
+        .ConfirmedIncompatible => .Mismatch
+        .Unresolved => .Unproved
+        .Unsupported => .Unproved
+    }
+}
+
+/// True when path has the canonical package.object shape (mirrors valid_base_class_path).
+pub fn valid_base_class_path(path: str) -> bool {
+    let bytes = std.bytes.of_str(path)
+    let dot_position = find_byte(bytes, PACKAGE_PATH_DOT)
+    let dot = match dot_position {
+        .Some(position) => position
+        .None => return false
+    }
+    if dot == 0 || dot + 1 >= bytes.len() {
+        return false
+    }
+    find_byte_from(bytes, OBJECT_PATH_COLON, dot + 1) is .None
+}
+
+priv fn find_byte(bytes: Vec<u8>, target: u8) -> Option<u64> {
+    for position in 0..bytes.len() {
+        if bytes[position] == target {
+            return .Some(position)
+        }
+    }
+    .None
+}
+
+priv fn find_byte_from(bytes: Vec<u8>, target: u8, start: u64) -> Option<u64> {
+    let position = start
+    while position < bytes.len() {
+        if bytes[position] == target {
+            return .Some(position)
+        }
+        position += 1
+    }
+    .None
+}
+
+priv fn section_error(error: libuasset.core.error.Error) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(error, ERROR_SECTION)
+}
+
+priv fn reference_error(message: str) -> libuasset.core.error.Error {
+    section_error(libuasset.core.error.Error.new(.MalformedStructure, message))
+}
+
+priv fn invalid_argument_error(message: str) -> libuasset.core.error.Error {
+    section_error(libuasset.core.error.Error.new(.InvalidArgument, message))
+}
+
+/// Resolves the class ancestry of one raw package index against a base class path.
+pub fn resolve_class_ancestry(package: libuasset.package.Package, class_ref: i32,
+    base_class_path: str, max_depth: Option<u64>)
+    -> Result<ClassAncestryResult, libuasset.core.error.Error> {
+    try {
+        if !valid_base_class_path(base_class_path) {
+            fail invalid_argument_error("Base class path is not canonical")
+        }
+        let classification = libuasset.package.classify_reference(package, class_ref)
+        if !classification.valid || classification.kind == .Null {
+            fail invalid_argument_error("Starting class reference is invalid")
+        }
+        if classification.kind == .Import {
+            return .Ok(resolve_import_step(package, class_ref, base_class_path, ZERO_DEPTH)?)
+        }
+        if classification.resolved_index < 0 {
+            fail invalid_argument_error("Starting class reference is invalid")
+        }
+        let start_export = classification.resolved_index.to_u64()
+        .Ok(resolve_export_chain(package, start_export, base_class_path, max_depth))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves one export's class ancestry, using the export itself for class objects.
+pub fn resolve_export_class_ancestry(package: libuasset.package.Package, export_index: u64,
+    base_class_path: str, max_depth: Option<u64>)
+    -> Result<ClassAncestryResult, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail invalid_argument_error("Export index is out of range")
+        }
+        if !valid_base_class_path(base_class_path) {
+            fail invalid_argument_error("Base class path is not canonical")
+        }
+        let entry = package.exports.entries()[export_index]
+        let classified = classify_class_node(package, entry)?
+        if classified {
+            return .Ok(resolve_export_chain(package, export_index, base_class_path, max_depth))
+        }
+        if entry.class_index == CLASS_ZERO {
+            fail reference_error("Non-class export has null class index")
+        }
+        resolve_class_ancestry(package, entry.class_index, base_class_path, max_depth)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves the live-instance class ancestry of one export.
+pub fn resolve_export_instance_class_ancestry(package: libuasset.package.Package,
+    export_index: u64, base_class_path: str, max_depth: Option<u64>)
+    -> Result<ClassAncestryResult, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail invalid_argument_error("Export index is out of range")
+        }
+        if !valid_base_class_path(base_class_path) {
+            fail invalid_argument_error("Base class path is not canonical")
+        }
+        let entry = package.exports.entries()[export_index]
+        let classified = classify_class_node(package, entry)?
+        if classified {
+            if entry.class_index == CLASS_ZERO {
+                // shortcut: zero-class payload layout check is deferred, only the exact UClass identity is compared
+                let result = if libuasset.package.paths.object_paths_equal(UCLASS_PATH,
+                    base_class_path) {
+                    result_with(.ConfirmedCompatible, .BaseMatch, ZERO_DEPTH, export_index)
+                } else {
+                    result_with(.ConfirmedIncompatible, .ChainRoot, ZERO_DEPTH, export_index)
+                }
+                return .Ok(result)
+            }
+            return resolve_class_ancestry(package, entry.class_index, base_class_path, max_depth)
+        }
+        if entry.class_index == CLASS_ZERO {
+            fail reference_error("Non-class export has null class index")
+        }
+        resolve_class_ancestry(package, entry.class_index, base_class_path, max_depth)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn result_with(state: ClassAncestryState, reason: ClassAncestryReason, depth: u64,
+    export_index: u64) -> ClassAncestryResult {
+    ClassAncestryResult {
+        state, reason, depth,
+        terminal_export_index: .Some(export_index),
+        matched_via_import_path: false,
+        used_table_super: false,
+    }
+}
+
+/// True when path names one exact supported UStruct-family class node (exact checks only).
+pub fn classify_class_node(package: libuasset.package.Package,
+    entry: libuasset.package.tables.ExportEntry)
+    -> Result<bool, libuasset.core.error.Error> {
+    try {
+        let classified = libuasset.package.classify_reference(package, entry.class_index)
+        if !classified.valid {
+            fail reference_error("Export class index is out of range")
+        }
+        if entry.class_index == CLASS_ZERO {
+            return .Ok(true)
+        }
+        if entry.class_index < 0 {
+            return .Ok(is_exact_core_uobject_class(package, entry.class_index, CLASS_NAME) ||
+                is_exact_core_uobject_class(package, entry.class_index,
+                    SCRIPT_STRUCT_CLASS_NAME) ||
+                is_exact_native_class(package, entry.class_index, ENGINE_PACKAGE,
+                    BLUEPRINT_GENERATED_CLASS_NAME))
+        }
+        .Ok(false)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn import_at(package: libuasset.package.Package, reference: i32)
+    -> Option<libuasset.package.tables.ImportEntry> {
+    if reference >= 0 {
+        return .None
+    }
+    let offset = (-(reference.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
+    if offset >= package.imports.len() {
+        return .None
+    }
+    .Some(package.imports.entries()[offset])
+}
+
+priv fn package_name_is_ascii(package: libuasset.package.Package,
+    reference: libuasset.format.binary.NameRef, expected: str) -> bool {
+    if reference.number != NAME_NUMBER_NONE {
+        return false
+    }
+    match package.names.resolve_name(reference) {
+        .Ok(found) => libuasset.package.paths.object_paths_equal(found, expected)
+        .Err(_) => false
+    }
+}
+
+priv fn package_name_agrees(package: libuasset.package.Package,
+    entry: libuasset.package.tables.ImportEntry, expected_package: str) -> bool {
+    !package.names.is_none(entry.package_name) ||
+        (entry.package_name.number == NAME_NUMBER_NONE &&
+            package.names.is_none(entry.package_name)) ||
+        package_name_is_ascii(package, entry.package_name, expected_package)
+}
+
+priv fn is_exact_native_class(package: libuasset.package.Package, class_index: i32,
+    package_path: str, class_name: str) -> bool {
+    let type_import = match import_at(package, class_index) {
+        .Some(found) => found
+        .None => return false
+    }
+    if type_import.import_optional ||
+        !package_name_is_ascii(package, type_import.object_name, class_name) ||
+        !package_name_is_ascii(package, type_import.class_package, CORE_UOBJECT_PACKAGE) ||
+        !package_name_is_ascii(package, type_import.class_name, CLASS_NAME) ||
+        !package_name_agrees(package, type_import, package_path) {
+        return false
+    }
+    let has_explicit_package = !package.names.is_none(type_import.package_name) &&
+        !(type_import.package_name.number == NAME_NUMBER_NONE &&
+            package.names.is_none(type_import.package_name))
+    if has_explicit_package && type_import.outer_index == 0 {
+        return true
+    }
+    let outer_import = match import_at(package, type_import.outer_index) {
+        .Some(found) => found
+        .None => return false
+    }
+    !outer_import.import_optional && outer_import.outer_index == 0 &&
+        package_name_is_ascii(package, outer_import.object_name, package_path) &&
+        package_name_is_ascii(package, outer_import.class_package, CORE_UOBJECT_PACKAGE) &&
+        package_name_is_ascii(package, outer_import.class_name, PACKAGE_CLASS_NAME) &&
+        package_name_agrees(package, outer_import, package_path)
+}
+
+priv fn is_exact_core_uobject_class(package: libuasset.package.Package, class_index: i32,
+    class_name: str) -> bool {
+    is_exact_native_class(package, class_index, CORE_UOBJECT_PACKAGE, class_name)
+}
+
+/// Derives package and object paths for one import reference, rejecting empty path shapes.
+priv fn derive_import_paths(package: libuasset.package.Package, reference: i32)
+    -> Result<libuasset.package.paths.ObjectPathDerivation, libuasset.core.error.Error> {
+    try {
+        let derived = libuasset.package.paths.derive_object_path(package.names,
+            package.imports, package.exports, package.summary.package_name, reference)?
+        if derived.components.is_empty() {
+            fail reference_error("Import chain does not identify a package object")
+        }
+        if derived.package_segment.is_empty() {
+            fail reference_error("Import chain does not resolve to a package path")
+        }
+        .Ok(derived)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves one import node: direct path match or unresolved (external packages deferred).
+priv fn resolve_import_step(package: libuasset.package.Package, reference: i32,
+    base_class_path: str, depth: u64)
+    -> Result<ClassAncestryResult, libuasset.core.error.Error> {
+    let derived = derive_import_paths(package, reference)?
+    if libuasset.package.paths.object_paths_equal(derived.object_path, base_class_path) {
+        // shortcut: external package lookup context is deferred, imports only match by path
+        return .Ok(ClassAncestryResult {
+            state: .ConfirmedCompatible,
+            reason: .BaseMatch,
+            depth,
+            terminal_export_index: .None,
+            matched_via_import_path: true,
+            used_table_super: false,
+        })
+    }
+    // shortcut: external package resolution is deferred, nonmatching imports report unregistered
+    .Ok(ClassAncestryResult {
+        state: .Unresolved,
+        reason: .ImportPackageUnregistered,
+        depth,
+        terminal_export_index: .None,
+        matched_via_import_path: false,
+        used_table_super: false,
+    })
+}
+
+priv fn effective_max_depth(max_depth: Option<u64>) -> u64 {
+    match max_depth {
+        .Some(limit) => if limit == NO_DEPTH_LIMIT { DEFAULT_MAX_DEPTH } else { limit }
+        .None => DEFAULT_MAX_DEPTH
+    }
+}
+
+/// Walks one export class node and its table super chain until a terminal outcome.
+pub fn resolve_export_chain(package: libuasset.package.Package, start_export: u64,
+    base_class_path: str, max_depth: Option<u64>) -> ClassAncestryResult {
+    let depth_budget = effective_max_depth(max_depth)
+    let visited: Vec<u64> = []
+    let current = start_export
+    let depth = ZERO_DEPTH
+    loop {
+        if visited.contains(current) {
+            return result_with(.Unresolved, .Cycle, depth, current)
+        }
+        visited.push(current)
+        let entry = package.exports.entries()[current]
+        let object_path = match libuasset.package.paths.resolve_export_object_path(
+            package.names, package.imports, package.exports,
+            package.summary.package_name, current) {
+            .Ok(path) => path
+            .Err(_) => return result_with(.Unresolved, .MalformedReference, depth, current)
+        }
+        if object_path.is_empty() {
+            return result_with(.Unresolved, .MalformedReference, depth, current)
+        }
+        let is_class_node = match classify_class_node(package, entry) {
+            .Ok(value) => value
+            .Err(_) => return result_with(.Unresolved, .MalformedReference, depth, current)
+        }
+        if !is_class_node {
+            return result_with(.Unresolved, .NotAClass, depth, current)
+        }
+        // shortcut: native payload SuperStruct cross-validation is deferred, table SuperIndex only
+        if libuasset.package.paths.object_paths_equal(object_path, base_class_path) {
+            let matched = ClassAncestryResult {
+                state: .ConfirmedCompatible,
+                reason: .BaseMatch,
+                depth,
+                terminal_export_index: .Some(current),
+                matched_via_import_path: false,
+                used_table_super: false,
+            }
+            return matched
+        }
+        let table_super = entry.super_index
+        let super_classified = libuasset.package.classify_reference(package, table_super)
+        if !super_classified.valid {
+            return result_with(.Unresolved, .MalformedReference, depth, current)
+        }
+        if table_super == CLASS_ZERO {
+            return result_with(.ConfirmedIncompatible, .ChainRoot, depth, current)
+        }
+        let next_depth = depth + DEPTH_STEP
+        if next_depth >= depth_budget {
+            return result_with(.Unresolved, .DepthLimit, depth, current)
+        }
+        if super_classified.kind == .Export {
+            if super_classified.resolved_index < NO_EXPORT_INDEX {
+                return result_with(.Unresolved, .MalformedReference, depth, current)
+            }
+            let next_export = super_classified.resolved_index.to_u64()
+            depth = next_depth
+            current = next_export
+            continue
+        }
+        if super_classified.kind == .Import {
+            match resolve_import_step(package, table_super, base_class_path, next_depth) {
+                .Ok(result) => return result
+                .Err(_) => return result_with(.Unresolved, .MalformedReference, depth, current)
+            }
+        }
+        return result_with(.Unresolved, .MalformedReference, depth, current)
+    }
+}

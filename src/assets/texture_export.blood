@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-bound UTexture/UTexture2D export inspection mirroring
+// uasset_package_inspect_texture_export in
+// src/api/advanced/assets/c_api_texture_readers.cpp, with frame discovery from
+// src/property/object_property_frame.cpp and native prefixes from
+// libuasset.assets.texture_prefix (Specifications/21-Asset-Types/README.md 1.1
+// and Media-Meshes-Audio-And-Interaction.md 1.1/1.2).
+//
+// Top-level Source, AssetImportData and LightingGuid values remain opaque spans.
+// FEditorBulkData classification runs only when Source is a StructProperty
+// FTextureSource whose entire value span is exactly one recognized record.
+
+namespace libuasset.assets.texture_export
+
+pub const TEXTURE_CLASS_PATH: str = "/Script/Engine.Texture"
+pub const TEXTURE2D_CLASS_PATH: str = "/Script/Engine.Texture2D"
+
+const SECTION: str = "texture-readers"
+const SOURCE_PROPERTY_NAME: str = "Source"
+const ASSET_IMPORT_DATA_PROPERTY_NAME: str = "AssetImportData"
+const LIGHTING_GUID_PROPERTY_NAME: str = "LightingGuid"
+const STRUCT_PROPERTY_TYPE_NAME: str = "StructProperty"
+const TEXTURE_SOURCE_STRUCT_NAME: str = "FTextureSource"
+const TEXTURE_SOURCE_SHORT_NAME: str = "TextureSource"
+const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const UE5_SCRIPT_SERIALIZATION_OFFSET: i32 = 1010
+const LAZY_GUID_MARKER_FALSE: u32 = 0
+const LAZY_GUID_MARKER_TRUE: u32 = 1
+const ZERO_OFFSET: u64 = 0
+const ZERO_SIZE: u64 = 0
+const NO_TRAILER_ENTRY_INDEX: i64 = -1
+
+const EDITOR_BULK_FLAGS_BYTES: u64 = 4
+const EDITOR_BULK_GUID_BYTES: u64 = 16
+const EDITOR_BULK_CONTENT_ID_BYTES: u64 = 20
+const EDITOR_BULK_PAYLOAD_SIZE_BYTES: u64 = 8
+const EDITOR_BULK_OFFSET_BYTES: u64 = 8
+const EDITOR_BULK_FIXED_PREFIX_BYTES: u64 = EDITOR_BULK_FLAGS_BYTES +
+    EDITOR_BULK_GUID_BYTES + EDITOR_BULK_CONTENT_ID_BYTES + EDITOR_BULK_PAYLOAD_SIZE_BYTES
+const EDITOR_BULK_OFFSET_PREFIX_BYTES: u64 =
+    EDITOR_BULK_FIXED_PREFIX_BYTES + EDITOR_BULK_OFFSET_BYTES
+
+const EDITOR_BULK_FLAG_IS_VIRTUALIZED: u32 = 0x00000001
+const EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE: u32 = 0x00000002
+const EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE: u32 = 0x00000004
+const EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED: u32 = 0x00000008
+const EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN: u32 = 0x00000100
+const EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER: u32 = 0x00000200
+const EDITOR_BULK_FLAG_IS_COOKED: u32 = 0x00000400
+
+/// Documented UTexture/UTexture2D asset family classification.
+@derive(Copy, Eq, Show)
+pub enum TextureFamily {
+    Texture
+    Texture2D
+}
+
+/// Placement branch of a classified FEditorBulkData record
+/// (src/package/editor_bulk_data.h EditorBulkBranch).
+@derive(Copy, Eq, Show)
+pub enum SourceBulkBranch {
+    Trailer
+    VirtualizedOrCooked
+    LegacyReference
+    WorkspaceReference
+    SidecarLegacy
+    SelfContainedInline
+    AdditionalData
+    Unknown
+}
+
+/// Frame boundary discovered from export script offsets and the lazy GUID marker.
+@derive(Copy, Eq, Show)
+pub struct ExportFrame {
+    pub stream_offset: u64 = 0
+    pub stream_length: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub has_lazy_guid_marker: bool = false
+    pub has_lazy_guid: bool = false
+}
+
+/// Classification of one Source FEditorBulkData prefix.
+@derive(Copy, Eq, Show)
+pub struct SourceBulkInfo {
+    pub branch: SourceBulkBranch = .Unknown
+    pub flags: u32 = 0
+    pub has_offset_in_file: bool = false
+    pub offset_in_file: i64 = 0
+    pub payload_size: i64 = 0
+    pub requires_trailer_lookup: bool = false
+    pub has_trailer_entry: bool = false
+    pub trailer_entry_index: i64 = NO_TRAILER_ENTRY_INDEX
+    pub payload_content_id: [u8; 20] = [0; 20]
+}
+
+/// Package-bound UTexture/UTexture2D export inspection result.
+/// All offsets and sizes are relative to the export payload.
+@derive(Eq, Show)
+pub struct TextureExportInspection {
+    pub family: TextureFamily = .Texture
+    pub has_property_frame: bool = false
+    pub has_texture_prefix: bool = false
+    pub is_texture2d: bool = false
+    pub strip_flags: libuasset.assets.texture_prefix.StripDataFlags =
+        libuasset.assets.texture_prefix.StripDataFlags {}
+    pub has_cooked_branch: bool = false
+    pub b_cooked: bool = false
+    pub has_source_property: bool = false
+    pub has_asset_import_data_property: bool = false
+    pub has_lighting_guid_property: bool = false
+    pub has_opaque_native_tail: bool = false
+    pub has_serialize_mip_data: bool = false
+    pub serialize_mip_data: bool = false
+    pub tagged_property_count: u64 = 0
+    pub tagged_stream_offset: u64 = 0
+    pub tagged_stream_length: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub native_tail_size: u64 = 0
+    pub prefix_consumed_size: u64 = 0
+    pub platform_block_offset: u64 = 0
+    pub platform_block_size: u64 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub source_value_offset: u64 = 0
+    pub source_value_size: u64 = 0
+    pub asset_import_data_value_offset: u64 = 0
+    pub asset_import_data_value_size: u64 = 0
+    pub lighting_guid_value_offset: u64 = 0
+    pub lighting_guid_value_size: u64 = 0
+    pub source_bulk: Option<SourceBulkInfo> = .None
+}
+
+/// Optional budgets for property value decoding used during Source bulk schema checks.
+@derive(Eq)
+pub struct InspectLimits {
+    pub value_limits: libuasset.property.values.ValueDecodeLimits =
+        libuasset.property.values.ValueDecodeLimits {}
+}
+
+pub fn InspectLimits.new() -> InspectLimits {
+    InspectLimits {}
+}
+
+pub fn InspectLimits.from_parse_limits(limits: libuasset.core.parse_limits.ParseLimits)
+    -> InspectLimits {
+    InspectLimits {
+        value_limits: libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits),
+    }
+}
+
+priv fn export_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+priv fn classify_family(class_path: str) -> Option<TextureFamily> {
+    if class_path == TEXTURE_CLASS_PATH { return .Some(.Texture) }
+    if class_path == TEXTURE2D_CLASS_PATH { return .Some(.Texture2D) }
+    .None
+}
+
+/// Reads the lazy GUID annotation after the tagged stream (mirrors
+/// read_lazy_guid_annotation in src/property/object_property_frame.cpp).
+priv fn read_lazy_guid_annotation(payload: [u8], stream_end: u64, byte_swapped: bool)
+    -> Result<ExportFrame, libuasset.core.error.Error> {
+    try {
+        if stream_end >= payload.len() ||
+            payload.len() - stream_end < libuasset.property.tags.INT32_WIRE_BYTES {
+            fail export_error(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", stream_end)
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(payload)
+        reader.set_byte_swapped(byte_swapped)
+        reader.seek(stream_end)?
+        let marker = reader.read_u32() catch {
+            _ => fail export_error(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", stream_end)
+        }
+        if marker != LAZY_GUID_MARKER_FALSE && marker != LAZY_GUID_MARKER_TRUE {
+            fail export_error(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", stream_end)
+        }
+        let frame = ExportFrame {
+            stream_offset: ZERO_OFFSET,
+            stream_length: ZERO_SIZE,
+            native_tail_offset: reader.position(),
+            has_lazy_guid_marker: true,
+            has_lazy_guid: false,
+        }
+        if marker == LAZY_GUID_MARKER_TRUE {
+            let guid = reader.read_guid() catch {
+                _ => fail export_error(.MalformedProperty,
+                    "Truncated UObject lazy GUID annotation", stream_end)
+            }
+            if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+                fail export_error(.MalformedProperty,
+                    "UObject lazy GUID annotation is zero", stream_end)
+            }
+            frame.has_lazy_guid = true
+            frame.native_tail_offset = reader.position()
+        }
+        .Ok(frame)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Computes the tagged stream and native tail boundaries for one export.
+priv fn discover_frame(package: libuasset.package.Package, accessor: libuasset.world.property_access.PropertyAccessor)
+    -> Result<ExportFrame, libuasset.core.error.Error> {
+    try {
+        let entry = package.exports.entries()[accessor.export_index]
+        let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
+        let stream_end = accessor.stream_offset + accessor.stream_length
+        if stream_end > accessor.payload.len() {
+            fail export_error(.MalformedStructure,
+                "Texture tagged stream exceeds export payload", stream_end)
+        }
+        let frame = if is_cdo {
+            ExportFrame {
+                stream_offset: accessor.stream_offset,
+                stream_length: accessor.stream_length,
+                native_tail_offset: stream_end,
+                has_lazy_guid_marker: false,
+                has_lazy_guid: false,
+            }
+        } else {
+            let lazy = read_lazy_guid_annotation(accessor.payload.view_of(), stream_end,
+                package.byte_swapped)?
+            ExportFrame {
+                stream_offset: accessor.stream_offset,
+                stream_length: accessor.stream_length,
+                native_tail_offset: lazy.native_tail_offset,
+                has_lazy_guid_marker: lazy.has_lazy_guid_marker,
+                has_lazy_guid: lazy.has_lazy_guid,
+            }
+        }
+        .Ok(frame)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves the struct type name of a tagged StructProperty (modern or legacy).
+priv fn struct_type_name(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable) -> Result<str, libuasset.core.error.Error> {
+    if tag.root_type_name != STRUCT_PROPERTY_TYPE_NAME { return .Ok("") }
+    if tag.type_tree.len() > 1 {
+        match names.resolve_name(tag.type_tree[1].name) {
+            .Ok(value) => return .Ok(value)
+            .Err(_) => return .Ok("")
+        }
+    }
+    if tag.legacy_struct_name is .Some(reference) {
+        match names.resolve_name(reference) {
+            .Ok(value) => return .Ok(value)
+            .Err(_) => return .Ok("")
+        }
+    }
+    .Ok("")
+}
+
+/// True when a Source value is the documented StructProperty FTextureSource schema.
+priv fn is_texture_source_schema(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable) -> bool {
+    match struct_type_name(tag, names) {
+        .Ok(struct_name) =>
+            struct_name == TEXTURE_SOURCE_STRUCT_NAME || struct_name == TEXTURE_SOURCE_SHORT_NAME
+        .Err(_) => false
+    }
+}
+
+/// True when a classified FEditorBulkData placement satisfies structural flag rules.
+priv fn editor_bulk_placement_is_valid(placement: SourceBulkInfo) -> bool {
+    if placement.branch == .Unknown { return false }
+    let trailer = (placement.flags & EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER) != 0
+    let virtualized = (placement.flags & EDITOR_BULK_FLAG_IS_VIRTUALIZED) != 0
+    if trailer && virtualized { return false }
+    let legacy_reference = (placement.flags & EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0
+    let legacy_compressed = (placement.flags & EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED) != 0
+    if legacy_compressed && !legacy_reference { return false }
+    let conflicting_sidecar = EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER |
+        EDITOR_BULK_FLAG_IS_VIRTUALIZED | EDITOR_BULK_FLAG_IS_COOKED
+    return (placement.flags & EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE) == 0 ||
+        (placement.flags & conflicting_sidecar) == 0
+}
+
+/// Derives the absolute stream position immediately after a Source bulk prefix.
+priv fn source_bulk_stream_position(entry: libuasset.package.tables.ExportEntry,
+    source_value_offset: u64) -> u64 {
+    let prefix_start = source_value_offset
+    if entry.serial_offset >= 0 {
+        prefix_start = entry.serial_offset.to_u64() + source_value_offset
+    }
+    if prefix_start <= std.u64.MAX - EDITOR_BULK_OFFSET_PREFIX_BYTES {
+        return prefix_start + EDITOR_BULK_OFFSET_PREFIX_BYTES
+    }
+    prefix_start
+}
+
+/// Classifies a Source span as exactly one FEditorBulkData record prefix.
+priv fn classify_editor_bulk_source(source_span: [u8], byte_swapped: bool,
+    stream_position_after_record: u64) -> Option<SourceBulkInfo> {
+    if source_span.len() < EDITOR_BULK_FIXED_PREFIX_BYTES { return .None }
+    let reader = libuasset.format.binary.Reader.from_bytes(source_span)
+    reader.set_byte_swapped(byte_swapped)
+    let flags = reader.read_u32() ?? 0
+    reader.skip(EDITOR_BULK_GUID_BYTES) ?? return .None
+    let payload_content_id: [u8; 20] = [0; 20]
+    for byte_index in 0..EDITOR_BULK_CONTENT_ID_BYTES {
+        payload_content_id[byte_index] = reader.read_u8() ?? return .None
+    }
+    let raw_payload_size = reader.read_u64() ?? return .None
+    let payload_size = raw_payload_size.to_i64()
+    if payload_size < 0 { return .None }
+    let trailer = (flags & EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER) != 0
+    let virtualized = (flags & EDITOR_BULK_FLAG_IS_VIRTUALIZED) != 0
+    let cooked = (flags & EDITOR_BULK_FLAG_IS_COOKED) != 0
+    let legacy = (flags & EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0
+    let workspace = (flags & EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN) != 0
+    let sidecar = (flags & EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE) != 0
+    let expected_size = if !trailer && !virtualized && !cooked {
+        EDITOR_BULK_OFFSET_PREFIX_BYTES
+    } else {
+        EDITOR_BULK_FIXED_PREFIX_BYTES
+    }
+    if source_span.len() != expected_size { return .None }
+    let placement = SourceBulkInfo {
+        branch: .Unknown,
+        flags,
+        has_offset_in_file: false,
+        offset_in_file: 0,
+        payload_size,
+        requires_trailer_lookup: false,
+        has_trailer_entry: false,
+        trailer_entry_index: NO_TRAILER_ENTRY_INDEX,
+        payload_content_id,
+    }
+    if trailer {
+        placement.branch = .Trailer
+        placement.requires_trailer_lookup = true
+    } else if virtualized || cooked {
+        placement.branch = .VirtualizedOrCooked
+    } else {
+        let raw_offset = reader.read_u64() ?? return .None
+        let offset_in_file = raw_offset.to_i64()
+        placement.has_offset_in_file = true
+        placement.offset_in_file = offset_in_file
+        if legacy {
+            placement.branch = .LegacyReference
+        } else if workspace {
+            placement.branch = .WorkspaceReference
+        } else if offset_in_file < 0 {
+            placement.branch = .Unknown
+        } else if sidecar {
+            placement.branch = .SidecarLegacy
+        } else if offset_in_file.to_u64() == stream_position_after_record {
+            placement.branch = .SelfContainedInline
+        } else {
+            placement.branch = .AdditionalData
+        }
+    }
+    if !editor_bulk_placement_is_valid(placement) { return .None }
+    .Some(placement)
+}
+
+/// Finds one trailer payload entry by its raw 20-byte PayloadContentId.
+priv fn find_trailer_payload_by_id(package: libuasset.package.Package,
+    content_id: [u8; 20]) -> Option<u64> {
+    if !package.trailer.present { return .None }
+    let entries = package.trailer.entries.view_of()
+    let index: u64 = 0
+    while index < entries.len() {
+        if entries[index].identifier == content_id { return .Some(index) }
+        index += 1
+    }
+    .None
+}
+
+/// Inspects one UTexture or UTexture2D export's frame, tagged header properties
+/// and native prefix. Cooked platform and opaque trailing bytes stay unparsed.
+/// Source bulk classification is limited to an exact FTextureSource
+/// FEditorBulkData record prefix; other layouts leave source_bulk as .None.
+pub fn inspect_texture_export_with_limits(package: libuasset.package.Package, export_index: u64,
+    limits: InspectLimits)
+    -> Result<TextureExportInspection, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail export_error(.InvalidArgument, "Export index is out of range", ZERO_OFFSET)
+        }
+        let class_path = libuasset.world.property_access.export_class_path(package,
+            export_index)?
+        let family = match classify_family(class_path) {
+            .Some(classified) => classified
+            .None => fail export_error(.UnsupportedOperation,
+                "Export is not a documented UTexture/UTexture2D", ZERO_OFFSET)
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let frame = discover_frame(package, accessor)?
+        let payload = accessor.payload.view_of()
+        if frame.native_tail_offset > payload.len() {
+            fail export_error(.MalformedStructure,
+                "Texture native tail offset exceeds export payload", frame.native_tail_offset)
+        }
+
+        let result = TextureExportInspection {
+            family,
+            has_property_frame: true,
+            is_texture2d: family == .Texture2D,
+            tagged_stream_offset: frame.stream_offset,
+            tagged_stream_length: frame.stream_length,
+            native_tail_offset: frame.native_tail_offset,
+            native_tail_size: payload.len() - frame.native_tail_offset,
+        }
+        let tag_count = accessor.parsed.properties.len()
+        let tag_index: u64 = 0
+        while tag_index < tag_count {
+            let tag = accessor.parsed.properties[tag_index]
+            if !tag.terminator {
+                result.tagged_property_count += 1
+                let property_name = package.names.resolve_name(tag.name_ref)?
+                if property_name == SOURCE_PROPERTY_NAME ||
+                    property_name == ASSET_IMPORT_DATA_PROPERTY_NAME ||
+                    property_name == LIGHTING_GUID_PROPERTY_NAME {
+                    let value_offset = frame.stream_offset + tag.value_offset
+                    if tag.has_value_bytes {
+                        if value_offset > payload.len() ||
+                            tag.value_size > payload.len() - value_offset {
+                            fail export_error(.MalformedStructure,
+                                "Tagged property value exceeds export payload", value_offset)
+                        }
+                    }
+                    if property_name == SOURCE_PROPERTY_NAME {
+                        result.has_source_property = true
+                        if tag.has_value_bytes {
+                            result.source_value_offset = value_offset
+                            result.source_value_size = tag.value_size
+                            if is_texture_source_schema(tag, package.names) &&
+                                tag.value_size != ZERO_SIZE {
+                                let source_span = payload[value_offset..value_offset +
+                                    tag.value_size]
+                                let stream_position = source_bulk_stream_position(
+                                    package.exports.entries()[export_index], value_offset)
+                                match classify_editor_bulk_source(source_span,
+                                    package.byte_swapped, stream_position) {
+                                    .Some(placement) => {
+                                        let bulk = placement
+                                        if bulk.requires_trailer_lookup {
+                                            match find_trailer_payload_by_id(package,
+                                                bulk.payload_content_id) {
+                                                .Some(entry_index) => {
+                                                    bulk.has_trailer_entry = true
+                                                    bulk.trailer_entry_index =
+                                                        entry_index.to_i64()
+                                                }
+                                                .None => ()
+                                            }
+                                        }
+                                        result.source_bulk = .Some(bulk)
+                                    }
+                                    .None => ()
+                                }
+                            }
+                        }
+                    } else if property_name == ASSET_IMPORT_DATA_PROPERTY_NAME {
+                        result.has_asset_import_data_property = true
+                        if tag.has_value_bytes {
+                            result.asset_import_data_value_offset = value_offset
+                            result.asset_import_data_value_size = tag.value_size
+                        }
+                    } else {
+                        result.has_lighting_guid_property = true
+                        if tag.has_value_bytes {
+                            result.lighting_guid_value_offset = value_offset
+                            result.lighting_guid_value_size = tag.value_size
+                        }
+                    }
+                }
+            }
+            tag_index += 1
+        }
+
+        let tail = payload[frame.native_tail_offset..payload.len()]
+        if family == .Texture2D {
+            let decoded = libuasset.assets.texture_prefix.decode_texture2d_native(
+                package.byte_swapped, tail, false)?
+            result.strip_flags = decoded.strip_flags
+            result.has_texture_prefix = true
+            result.b_cooked = decoded.b_cooked
+            result.has_cooked_branch = decoded.has_cooked_branch
+            result.has_serialize_mip_data = decoded.has_serialize_mip_data
+            result.serialize_mip_data = decoded.serialize_mip_data
+            result.prefix_consumed_size = decoded.consumed
+            result.platform_block_offset =
+                frame.native_tail_offset + decoded.cooked_platform_block_offset
+            result.platform_block_size = decoded.cooked_platform_block_size
+            result.opaque_tail_offset = frame.native_tail_offset + decoded.opaque_tail_offset
+            result.opaque_tail_size = decoded.opaque_tail_size
+        } else {
+            let decoded = libuasset.assets.texture_prefix.decode_texture_native(
+                package.byte_swapped, tail)?
+            result.strip_flags = decoded.strip_flags
+            result.has_texture_prefix = true
+            result.prefix_consumed_size = decoded.consumed
+            result.opaque_tail_offset = frame.native_tail_offset + decoded.opaque_tail_offset
+            result.opaque_tail_size = decoded.opaque_tail_size
+        }
+        result.has_opaque_native_tail = result.opaque_tail_size != ZERO_SIZE
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Default-budget variant of inspect_texture_export.
+pub fn inspect_texture_export(package: libuasset.package.Package, export_index: u64)
+    -> Result<TextureExportInspection, libuasset.core.error.Error> {
+    inspect_texture_export_with_limits(package, export_index, InspectLimits.new())
+}

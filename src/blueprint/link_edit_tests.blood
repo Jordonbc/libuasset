@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Tests for libuasset.blueprint.link_edit over synthetic memory pin arrays.
+
+namespace libuasset.blueprint.link_edit
+
+const SAMPLE_UE4: i32 = 522
+const SAMPLE_BLUEPRINTS: i32 = 10
+const SAMPLE_FRAMEWORK: i32 = 31
+const SAMPLE_RELEASE: i32 = 32
+const SAMPLE_UE5_MAIN: i32 = 50
+const SAMPLE_UE5_RELEASE: i32 = 36
+const TABLE_PREFIX_BYTES: u64 = 16
+const ZERO_U8: u8 = 0
+const TWO_EXPORTS: i64 = 2
+const ONE_EXPORT: i64 = 1
+const ZERO_EXPORTS: i64 = 0
+const NODE_A: i32 = 1
+const NODE_B: i32 = 2
+const NODE_INVALID: i32 = 99
+const GUID_A_A: u32 = 1
+const GUID_A_B: u32 = 2
+const GUID_A_C: u32 = 3
+const GUID_A_D: u32 = 4
+const GUID_B_A: u32 = 5
+const GUID_B_B: u32 = 6
+const GUID_B_C: u32 = 7
+const GUID_B_D: u32 = 8
+const GUID_C_A: u32 = 9
+const GUID_C_B: u32 = 10
+const GUID_C_C: u32 = 11
+const GUID_C_D: u32 = 12
+const GUID_D_A: u32 = 13
+const GUID_D_B: u32 = 14
+const GUID_D_C: u32 = 15
+const GUID_D_D: u32 = 16
+const NAME_NONE: str = "None"
+const NAME_PIN: str = "Pin"
+const NAME_CAT: str = "Cat"
+const NAME_SUB: str = "Sub"
+const NAME_INDEX_PIN: u32 = 1
+const NAME_INDEX_CAT: u32 = 2
+const NAME_INDEX_SUB: u32 = 3
+
+priv fn modern_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: SAMPLE_UE4
+        blueprints_object_version: SAMPLE_BLUEPRINTS
+        framework_object_version: SAMPLE_FRAMEWORK
+        release_object_version: SAMPLE_RELEASE
+        ue5_main_stream_version: SAMPLE_UE5_MAIN
+        ue5_release_stream_version: SAMPLE_UE5_RELEASE
+        has_editor_only_data: true
+    }
+}
+
+priv fn guid(a: u32, b: u32, c: u32, d: u32) -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid { a, b, c, d }
+}
+
+priv fn identity(owning_node: i32, pin_id: libuasset.format.binary.Guid) -> PinIdentity {
+    PinIdentity { owning_node, pin_id }
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+/// Builds a minimal package exposing NODE_A/NODE_B as valid export refs.
+priv fn sample_package() -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let names_vec: Vec<libuasset.package.tables.NameEntry> = []
+        names_vec.push(name_entry(NAME_NONE.clone()))
+        names_vec.push(name_entry(NAME_PIN.clone()))
+        names_vec.push(name_entry(NAME_CAT.clone()))
+        names_vec.push(name_entry(NAME_SUB.clone()))
+        let name_writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..TABLE_PREFIX_BYTES { name_writer.write_u8(ZERO_U8) }
+        libuasset.package.tables.write_name_table(mut name_writer, names_vec.view_of(),
+            SAMPLE_UE4)?
+        let names_blob = name_writer.take_bytes().into_vec()
+        let name_reader = libuasset.format.binary.Reader.from_vec(names_blob.clone())
+        let names = libuasset.package.tables.read_name_table(mut name_reader,
+            names_vec.len().to_i64(), TABLE_PREFIX_BYTES, SAMPLE_UE4, names_blob.len())?
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..TABLE_PREFIX_BYTES { import_writer.write_u8(ZERO_U8) }
+        let empty_imports: Vec<libuasset.package.tables.ImportEntry> = []
+        libuasset.package.tables.write_import_table(mut import_writer, empty_imports.view_of(),
+            SAMPLE_UE4, SAMPLE_UE5_MAIN)
+        let imports_blob = import_writer.take_bytes().into_vec()
+        let import_reader = libuasset.format.binary.Reader.from_vec(imports_blob.clone())
+        let imports = libuasset.package.tables.read_import_table(mut import_reader,
+            ZERO_EXPORTS, TABLE_PREFIX_BYTES, SAMPLE_UE4, SAMPLE_UE5_MAIN, imports_blob.len(),
+            names, TWO_EXPORTS);
+        let imports = match imports {
+            .Ok(value) => value
+            .Err(error) => { dbg(error.message.clone()); fail error }
+        };
+
+        let export_writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..TABLE_PREFIX_BYTES { export_writer.write_u8(ZERO_U8) }
+        let export_entries: Vec<libuasset.package.tables.ExportEntry> = []
+        for _export_index in 0..TWO_EXPORTS {
+            let export_entry: libuasset.package.tables.ExportEntry = libuasset.package.tables.ExportEntry {}
+            export_entries.push(export_entry)
+        }
+        libuasset.package.tables.write_export_table(mut export_writer,
+            export_entries.view_of(), SAMPLE_UE4, SAMPLE_UE5_MAIN)?
+        let exports_blob = export_writer.take_bytes().into_vec()
+        let export_reader = libuasset.format.binary.Reader.from_vec(exports_blob.clone())
+        let exports = libuasset.package.tables.read_export_table(mut export_reader,
+            TWO_EXPORTS, TABLE_PREFIX_BYTES, SAMPLE_UE4, SAMPLE_UE5_MAIN, exports_blob.len(),
+            names, ZERO_EXPORTS, 0);
+        let exports = match exports {
+            .Ok(value) => value
+            .Err(error) => { dbg(error.message.clone()); fail error }
+        };
+        .Ok(libuasset.package.Package {
+            summary: libuasset.package.summary.PackageSummary {
+                package_name: "/Game/Tests/LinkEdit",
+            },
+            names,
+            imports,
+            exports,
+            loaded_from_source: true,
+        })
+    } catch {
+        error => { dbg(error.message.clone()); .Err(error) }
+    }
+}
+
+priv fn sample_pin(owning_node: i32, pin_id: libuasset.format.binary.Guid)
+    -> libuasset.blueprint.pins.Pin {
+    libuasset.blueprint.pins.Pin {
+        owning_node
+        pin_id
+        pin_name: libuasset.blueprint.pins.PinNameField {
+            ref: libuasset.format.binary.NameRef { index: NAME_INDEX_PIN, number: 0 }
+            is_fname: true
+        }
+        friendly_name: .Some(libuasset.blueprint.pins.PinText {})
+        source_index: .Some(0)
+        tool_tip: "Tip"
+        direction: .Output
+        pin_type: libuasset.blueprint.pins.PinType {
+            category: libuasset.blueprint.pins.PinNameField {
+                ref: libuasset.format.binary.NameRef { index: NAME_INDEX_CAT, number: 0 }
+                is_fname: true
+            }
+            sub_category: libuasset.blueprint.pins.PinNameField {
+                ref: libuasset.format.binary.NameRef { index: NAME_INDEX_SUB, number: 0 }
+                is_fname: true
+            }
+            has_member_reference: true
+        }
+        default_value: "Default"
+        autogenerated_default_value: "Auto"
+        default_text_value: libuasset.blueprint.pins.PinText {}
+        persistent_guid: .Some(guid(GUID_D_A, GUID_D_B, GUID_D_C, GUID_D_D))
+        flags: .Some(libuasset.blueprint.pins.PinFlags { raw: 0 })
+    }
+}
+
+priv fn pin_entry(owning_node: i32, pin_id: libuasset.format.binary.Guid)
+    -> libuasset.blueprint.pins.PinArrayEntry {
+    libuasset.blueprint.pins.PinArrayEntry {
+        is_null: false
+        pin: sample_pin(owning_node, pin_id)
+    }
+}
+
+priv fn encode_entries(entries: [libuasset.blueprint.pins.PinArrayEntry])
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.new()
+        libuasset.blueprint.pins.write_pin_array(mut writer, modern_format(), entries)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn decode_entries(bytes: [u8])
+    -> Result<Vec<libuasset.blueprint.pins.PinArrayEntry>, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        let entries = libuasset.blueprint.pins.read_pin_array(mut reader, modern_format())?
+        if !libuasset.format.binary.Reader.at_end(reader) {
+            fail libuasset.core.error.Error.new(.MalformedProperty, "trailing bytes")
+        }
+        .Ok(entries)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Two pins on node A (ids A, B) and one on node B (id C), no links.
+priv fn two_node_pins() -> Result<Vec<u8>, libuasset.core.error.Error> {
+    encode_entries([
+        pin_entry(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)),
+        pin_entry(NODE_A, guid(GUID_B_A, GUID_B_B, GUID_B_C, GUID_B_D)),
+        pin_entry(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D)),
+    ])
+}
+
+test "add_pin_link updates both linked_to lists and round trips" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(error) => { dbg(error.message.clone()); assert false; return }
+    }
+    let pins = match two_node_pins() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let from = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let to = identity(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D))
+    let edited = match add_pin_link(pins.view_of(), modern_format(), package, from, to) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert edited.identities.len() == 3
+    let decoded = match decode_entries(edited.bytes.view_of()) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert decoded.len() == 3
+    assert decoded[0].pin.linked_to.len() == 1
+    assert decoded[1].pin.linked_to.len() == 0
+    assert decoded[2].pin.linked_to.len() == 1
+    let forward = decoded[0].pin.linked_to[0]
+    assert !forward.is_null && forward.owning_node == NODE_B
+    let reverse = decoded[2].pin.linked_to[0]
+    assert !reverse.is_null && reverse.owning_node == NODE_A
+}
+
+test "duplicate link, self link and unknown identities are rejected" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let pins = match two_node_pins() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let from = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let to = identity(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D))
+    let edited = match add_pin_link(pins.view_of(), modern_format(), package, from, to) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let duplicate = add_pin_link(edited.bytes.view_of(), modern_format(), package, from, to)
+    assert duplicate.is_err()
+    let self_link = add_pin_link(pins.view_of(), modern_format(), package, from, from)
+    assert self_link.is_err()
+    let dangling = add_pin_link(pins.view_of(), modern_format(), package, from,
+        identity(NODE_B, guid(GUID_D_A, GUID_D_B, GUID_D_C, GUID_D_D)))
+    assert dangling.is_err()
+    let bad_owner = add_pin_link(pins.view_of(), modern_format(), package,
+        identity(NODE_INVALID, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)), to)
+    assert bad_owner.is_err()
+    let zero_guid = add_pin_link(pins.view_of(), modern_format(), package, from,
+        identity(NODE_B, guid(0, 0, 0, 0)))
+    assert zero_guid.is_err()
+}
+
+test "duplicate local pin identity and malformed input are rejected" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let duplicate_entries = match encode_entries([
+        pin_entry(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)),
+        pin_entry(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)),
+    ]) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let from = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let to = identity(NODE_A, guid(GUID_B_A, GUID_B_B, GUID_B_C, GUID_B_D))
+    assert add_pin_link(duplicate_entries.view_of(), modern_format(), package, from, to)
+        .is_err()
+    let trailing: Vec<u8> = []
+    for byte_value in duplicate_entries.view_of() { trailing.push(byte_value) }
+    trailing.push(ZERO_U8)
+    assert add_pin_link(trailing.view_of(), modern_format(), package, from, to).is_err()
+    assert add_pin_link([], modern_format(), package, from, to).is_err()
+}
+
+test "remove_pin_link drops both directions and preserves link order" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let pins = match two_node_pins() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let first = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let second = identity(NODE_A, guid(GUID_B_A, GUID_B_B, GUID_B_C, GUID_B_D))
+    let third = identity(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D))
+    let edited = match edit_pin_links(pins.view_of(), modern_format(), package, [],
+        [LinkUpdate { from: first, to: third }, LinkUpdate { from: second, to: third }]) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let removed = match remove_pin_link(edited.bytes.view_of(), modern_format(), package,
+        first, third) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let decoded = match decode_entries(removed.bytes.view_of()) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert decoded[0].pin.linked_to.len() == 0
+    assert decoded[1].pin.linked_to.len() == 1
+    assert decoded[2].pin.linked_to.len() == 1
+    assert decoded[2].pin.linked_to[0].owning_node == NODE_A
+    let absent = remove_pin_link(removed.bytes.view_of(), modern_format(), package, first, third)
+    assert absent.is_err()
+}
+
+test "graph_pins universe accepts a nonlocal target but does not mirror" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let pins = match encode_entries([
+        pin_entry(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)),
+    ]) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let source = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let external = identity(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D))
+    let local_only = add_pin_link(pins.view_of(), modern_format(), package, source, external)
+    assert local_only.is_err()
+    let edited = match edit_pin_links(pins.view_of(), modern_format(), package,
+        [source, external], [LinkUpdate { from: source, to: external }]) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let decoded = match decode_entries(edited.bytes.view_of()) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert decoded[0].pin.linked_to.len() == 1
+    assert decoded[0].pin.linked_to[0].owning_node == NODE_B
+}
+
+test "byte-swapped pins array edits preserve byte order" {
+    let package = match sample_package() {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let swapped_format = libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: true
+        file_version_ue4: SAMPLE_UE4
+        blueprints_object_version: SAMPLE_BLUEPRINTS
+        framework_object_version: SAMPLE_FRAMEWORK
+        release_object_version: SAMPLE_RELEASE
+        ue5_main_stream_version: SAMPLE_UE5_MAIN
+        ue5_release_stream_version: SAMPLE_UE5_RELEASE
+        has_editor_only_data: true
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    libuasset.blueprint.pins.write_pin_array(mut writer, swapped_format, [
+        pin_entry(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D)),
+        pin_entry(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D)),
+    ]) catch {
+        _error => { assert false; return }
+    }
+    let pins = writer.take_bytes().into_vec()
+    let from = identity(NODE_A, guid(GUID_A_A, GUID_A_B, GUID_A_C, GUID_A_D))
+    let to = identity(NODE_B, guid(GUID_C_A, GUID_C_B, GUID_C_C, GUID_C_D))
+    let edited = match add_pin_link(pins.view_of(), swapped_format, package, from, to) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(edited.bytes.view_of())
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, true)
+    let decoded = match libuasset.blueprint.pins.read_pin_array(mut reader, swapped_format) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert libuasset.format.binary.Reader.at_end(reader)
+    assert decoded[0].pin.linked_to.len() == 1
+    assert decoded[1].pin.linked_to.len() == 1
+}

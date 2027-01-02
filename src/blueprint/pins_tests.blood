@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.pins
+
+const SAMPLE_NODE_OWNING: i32 = -1
+const SAMPLE_CATEGORY_INDEX: u32 = 3
+const SAMPLE_SUB_CATEGORY_INDEX: u32 = 4
+const SAMPLE_PIN_NAME_INDEX: u32 = 5
+const SAMPLE_MEMBER_NAME_INDEX: u32 = 6
+const SAMPLE_SOURCE_INDEX: i32 = 5
+const SAMPLE_FLAGS: u32 = 0xA5
+const SAMPLE_GUID_A: u32 = 0xA1
+const SAMPLE_GUID_B: u32 = 0xA2
+const SAMPLE_GUID_C: u32 = 0xA3
+const SAMPLE_GUID_D: u32 = 0xA4
+const SAMPLE_PERSISTENT_A: u32 = 0x91
+const SAMPLE_PERSISTENT_B: u32 = 0x92
+const SAMPLE_PERSISTENT_C: u32 = 0x93
+const SAMPLE_PERSISTENT_D: u32 = 0x94
+const SAMPLE_MEMBER_GUID_A: u32 = 1
+const SAMPLE_MEMBER_GUID_B: u32 = 2
+const SAMPLE_MEMBER_GUID_C: u32 = 3
+const SAMPLE_MEMBER_GUID_D: u32 = 4
+const TERMINAL_CATEGORY_INDEX: u32 = 7
+const TERMINAL_SUB_CATEGORY_INDEX: u32 = 8
+const NAME_REF_BYTES: u64 = 8
+const I32_BYTES: u64 = 4
+const U8_BYTES: u64 = 1
+const I8_BYTES: u64 = 1
+const BOOL32_BYTES: u64 = 4
+const GUID_BYTES: u64 = 16
+const FTEXT_HEADER_BYTES: u64 = BOOL32_BYTES + I8_BYTES
+const MODERN_PIN_TYPE_BYTES: u64 =
+    NAME_REF_BYTES + NAME_REF_BYTES + I32_BYTES + U8_BYTES + BOOL32_BYTES + BOOL32_BYTES +
+    (I32_BYTES + NAME_REF_BYTES + GUID_BYTES) + BOOL32_BYTES + BOOL32_BYTES + BOOL32_BYTES
+const PIN_REF_RECORD_BYTES: u64 = BOOL32_BYTES + I32_BYTES + GUID_BYTES
+const ARCHIVE_BOOL_TRUE: u32 = 1
+const ARCHIVE_BOOL_FALSE: u32 = 0
+const NEGATIVE_COUNT: i32 = -1
+const COUNT_ZERO: i32 = 0
+const COUNT_ONE: i32 = 1
+const SAMPLE_TRUNCATED_COUNT: i32 = 5
+const RECORD_OWNING_NODE: i32 = 1
+const UNSUPPORTED_TEXT_HISTORY: i8 = 2
+const SAMPLE_UE4_VERSION: i32 = 522
+const SAMPLE_BLUEPRINTS_VERSION: i32 = 10
+const SAMPLE_FRAMEWORK_VERSION: i32 = 31
+const SAMPLE_RELEASE_VERSION: i32 = 32
+const SAMPLE_UE5_MAIN_VERSION: i32 = 50
+const SAMPLE_UE5_RELEASE_VERSION: i32 = 36
+const LEGACY_UE4_VERSION: i32 = 350
+const LEGACY_BLUEPRINTS_VERSION: i32 = 4
+const LEGACY_FRAMEWORK_VERSION: i32 = 25
+const LEGACY_RELEASE_VERSION: i32 = 31
+const EARLY_LEGACY_BLUEPRINTS_VERSION: i32 = 5
+const PRE_OPTIMIZED_BLUEPRINTS_VERSION: i32 = 3
+const VERSION_BELOW_OFFSET: i32 = 1
+const SAMPLE_PIN_REF_COUNT: u64 = 2
+const SAMPLE_PIN_REF_ONE_COUNT: u64 = 1
+const SAMPLE_TEXT_FLAGS: u32 = 0
+
+fn modern_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: SAMPLE_UE4_VERSION
+        blueprints_object_version: SAMPLE_BLUEPRINTS_VERSION
+        framework_object_version: SAMPLE_FRAMEWORK_VERSION
+        release_object_version: SAMPLE_RELEASE_VERSION
+        ue5_main_stream_version: SAMPLE_UE5_MAIN_VERSION
+        ue5_release_stream_version: SAMPLE_UE5_RELEASE_VERSION
+        has_editor_only_data: true
+    }
+}
+
+fn legacy_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: LEGACY_UE4_VERSION
+        blueprints_object_version: LEGACY_BLUEPRINTS_VERSION
+        framework_object_version: LEGACY_FRAMEWORK_VERSION
+        release_object_version: LEGACY_RELEASE_VERSION
+    }
+}
+
+fn sample_guid() -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid {
+        a: SAMPLE_GUID_A,
+        b: SAMPLE_GUID_B,
+        c: SAMPLE_GUID_C,
+        d: SAMPLE_GUID_D,
+    }
+}
+
+fn fname_field(index: u32) -> PinNameField {
+    PinNameField {
+        ref: libuasset.format.binary.NameRef { index, number: 0 }
+        is_fname: true
+    }
+}
+
+fn ascii_wire(move value: str) -> libuasset.property.fstring.FStringWire {
+    let bytes: Vec<u8> = []
+    for byte_index in 0..value.len() {
+        bytes.push(value.byte(byte_index))
+    }
+    libuasset.property.fstring.FStringWire {
+        encoding: .Ansi,
+        ansi_bytes: bytes,
+        utf16_units: [],
+        text: value,
+    }
+}
+
+fn sample_pin_type() -> PinType {
+    PinType {
+        category: fname_field(SAMPLE_CATEGORY_INDEX),
+        sub_category: fname_field(SAMPLE_SUB_CATEGORY_INDEX),
+        has_member_reference: true,
+        member_name: libuasset.format.binary.NameRef {
+            index: SAMPLE_MEMBER_NAME_INDEX, number: 0
+        },
+        member_guid: libuasset.format.binary.Guid {
+            a: SAMPLE_MEMBER_GUID_A,
+            b: SAMPLE_MEMBER_GUID_B,
+            c: SAMPLE_MEMBER_GUID_C,
+            d: SAMPLE_MEMBER_GUID_D,
+        },
+    }
+}
+
+fn sample_pin() -> Pin {
+    Pin {
+        owning_node: SAMPLE_NODE_OWNING
+        pin_id: sample_guid()
+        pin_name: fname_field(SAMPLE_PIN_NAME_INDEX)
+        friendly_name: .Some(PinText {})
+        source_index: .Some(SAMPLE_SOURCE_INDEX)
+        tool_tip: "Tip"
+        direction: .Output
+        pin_type: PinType {
+            category: fname_field(SAMPLE_CATEGORY_INDEX)
+            sub_category: fname_field(SAMPLE_SUB_CATEGORY_INDEX)
+            has_member_reference: true
+            member_name: libuasset.format.binary.NameRef {
+                index: SAMPLE_MEMBER_NAME_INDEX, number: 0
+            }
+            member_guid: libuasset.format.binary.Guid {
+                a: SAMPLE_MEMBER_GUID_A,
+                b: SAMPLE_MEMBER_GUID_B,
+                c: SAMPLE_MEMBER_GUID_C,
+                d: SAMPLE_MEMBER_GUID_D,
+            }
+        }
+        default_value: "Default"
+        autogenerated_default_value: "Auto"
+        default_text_value: PinText {}
+        linked_to: [PinRef.record(SAMPLE_NODE_OWNING, sample_guid())]
+        persistent_guid: .Some(libuasset.format.binary.Guid {
+            a: SAMPLE_PERSISTENT_A,
+            b: SAMPLE_PERSISTENT_B,
+            c: SAMPLE_PERSISTENT_C,
+            d: SAMPLE_PERSISTENT_D,
+        })
+        flags: .Some(PinFlags { raw: SAMPLE_FLAGS })
+    }
+}
+
+fn count_wire(count: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(count)
+    writer.take_bytes().into_vec()
+}
+
+const OVER_CAP_STEP: i32 = 1
+
+fn over_cap_count() -> i32 {
+    MAX_PIN_ENTRIES.to_i32() + OVER_CAP_STEP
+}
+
+fn write_pin_type_to_bytes(format: libuasset.blueprint.format.BlueprintFormat, value: PinType)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    let writer = libuasset.format.binary.Writer.new()
+    try {
+        write_pin_type(mut writer, format, value)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+test "modern PinType round trips through the writer and reader" {
+    let format = modern_format()
+    let bytes = match write_pin_type_to_bytes(format, sample_pin_type()) {
+        .Ok(value) => value
+        .Err(_error) => { assert false; return }
+    }
+    assert bytes.len() == MODERN_PIN_TYPE_BYTES
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_type(mut reader, format) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert parsed.category.is_fname
+            assert parsed.category.ref.index == SAMPLE_CATEGORY_INDEX
+            assert parsed.sub_category.ref.index == SAMPLE_SUB_CATEGORY_INDEX
+            assert parsed.container_type == .None
+            assert !parsed.is_reference
+            assert !parsed.is_weak_pointer
+            assert parsed.has_member_reference
+            assert parsed.member_name.index == SAMPLE_MEMBER_NAME_INDEX
+            assert parsed.terminal is .None
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "legacy PinType uses string names and container flags" {
+    let format = legacy_format()
+    let writer = libuasset.format.binary.Writer.new()
+    libuasset.property.fstring.write_fstring(mut writer, ascii_wire("exec")) catch {
+        _error => { assert false; return }
+    }
+    libuasset.property.fstring.write_fstring(mut writer, ascii_wire("Sub")) catch {
+        _error => { assert false; return }
+    }
+    writer.write_i32(0)
+    writer.write_u32(ARCHIVE_BOOL_TRUE)
+    writer.write_u32(ARCHIVE_BOOL_FALSE)
+    writer.write_u32(ARCHIVE_BOOL_FALSE)
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_type(mut reader, format) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert !parsed.category.is_fname
+            assert !parsed.sub_category.is_fname
+            assert parsed.category.text == "exec"
+            assert parsed.sub_category.text == "Sub"
+            assert parsed.container_type == .Array
+            assert !parsed.has_member_reference
+            assert parsed.terminal is .None
+            let rewritten = match write_pin_type_to_bytes(format, parsed) {
+                .Ok(value) => value
+                .Err(_error) => { assert false; return }
+            }
+            assert rewritten.view_of() == bytes.view_of()
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "Map PinType serializes an inline terminal type" {
+    let format = modern_format()
+    let value = PinType {
+        category: fname_field(SAMPLE_CATEGORY_INDEX)
+        sub_category: fname_field(SAMPLE_SUB_CATEGORY_INDEX)
+        container_type: .Map
+        terminal: .Some(TerminalType {
+            category: fname_field(TERMINAL_CATEGORY_INDEX)
+            sub_category: fname_field(TERMINAL_SUB_CATEGORY_INDEX)
+            is_const: true
+            is_uobject_wrapper: true
+        })
+        is_const: true
+    }
+    let bytes = match write_pin_type_to_bytes(format, value) {
+        .Ok(bytes_value) => bytes_value
+        .Err(_error) => { assert false; return }
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_type(mut reader, format) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert parsed.container_type == .Map
+            match parsed.terminal {
+                .Some(terminal_value) => {
+                    assert terminal_value.is_const && terminal_value.is_uobject_wrapper
+                    assert terminal_value.category.ref.index == TERMINAL_CATEGORY_INDEX
+                }
+                .None => assert false
+            }
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "PinType writer rejects gated fields and pre-324 formats" {
+    let below = libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: libuasset.blueprint.format.MIN_SUPPORTED_UE4_VERSION - VERSION_BELOW_OFFSET
+    }
+    assert write_pin_type_to_bytes(below, PinType {}).is_err()
+    let early_legacy = libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: LEGACY_UE4_VERSION
+        blueprints_object_version: EARLY_LEGACY_BLUEPRINTS_VERSION
+        framework_object_version: LEGACY_FRAMEWORK_VERSION
+    }
+    let set_type = PinType { container_type: .Set }
+    assert write_pin_type_to_bytes(early_legacy, set_type).is_err()
+    assert write_pin_type_to_bytes(legacy_format(), PinType { is_const: true }).is_err()
+}
+
+test "PinRef null and record round trip with byte swap" {
+    let null_writer = libuasset.format.binary.Writer.new()
+    write_pin_ref(mut null_writer, PinRef.null())
+    let null_bytes = null_writer.take_bytes().into_vec()
+    assert null_bytes.len() == BOOL32_BYTES
+    let null_reader = libuasset.format.binary.Reader.from_bytes(null_bytes.view_of())
+    match read_pin_ref(mut null_reader) {
+        .Ok(parsed_null) => assert parsed_null.is_null
+        .Err(_error) => assert false
+    }
+    let reference = PinRef.record(SAMPLE_NODE_OWNING, sample_guid())
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    write_pin_ref(mut writer, reference)
+    let bytes = writer.take_bytes().into_vec()
+    assert bytes.len() == PIN_REF_RECORD_BYTES
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, true)
+    match read_pin_ref(mut reader) {
+        .Ok(parsed) => {
+            assert !parsed.is_null
+            assert parsed.owning_node == SAMPLE_NODE_OWNING
+            assert parsed.pin_guid == sample_guid()
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "pin reference list enforces bounds and round trips" {
+    let entries = [PinRef.null(), PinRef.record(RECORD_OWNING_NODE, sample_guid())]
+    let writer = libuasset.format.binary.Writer.new()
+    write_pin_ref_list(mut writer, entries) catch {
+        _error => { assert false; return }
+    }
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_ref_list(mut reader) {
+        .Ok(parsed) => {
+            assert parsed.len() == SAMPLE_PIN_REF_COUNT
+            assert parsed[0].is_null
+            assert parsed[1].owning_node == RECORD_OWNING_NODE
+        }
+        .Err(_error) => assert false
+    }
+    let negative_bytes = count_wire(NEGATIVE_COUNT)
+    let negative_reader = libuasset.format.binary.Reader.from_bytes(negative_bytes.view_of())
+    assert read_pin_ref_list(mut negative_reader).is_err()
+    let truncated_bytes = count_wire(SAMPLE_TRUNCATED_COUNT)
+    let truncated_reader = libuasset.format.binary.Reader.from_bytes(truncated_bytes.view_of())
+    assert read_pin_ref_list(mut truncated_reader).is_err()
+    let over_cap_bytes = count_wire(over_cap_count())
+    let over_cap_reader = libuasset.format.binary.Reader.from_bytes(over_cap_bytes.view_of())
+    let over_cap_result = read_pin_ref_list(mut over_cap_reader)
+    assert over_cap_result.is_err()
+    if over_cap_result is .Err(error) {
+        assert error.code == .UnsupportedOperation
+    }
+}
+
+test "modern Pin body round trips with editor-only fields" {
+    let format = modern_format()
+    let writer = libuasset.format.binary.Writer.new()
+    write_pin(mut writer, format, sample_pin()) catch {
+        _error => { assert false; return }
+    }
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin(mut reader, format) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert parsed.owning_node == SAMPLE_NODE_OWNING
+            assert parsed.pin_id == sample_guid()
+            assert parsed.pin_name.ref.index == SAMPLE_PIN_NAME_INDEX
+            assert parsed.source_index == .Some(SAMPLE_SOURCE_INDEX)
+            assert parsed.direction == .Output
+            assert parsed.default_value == "Default"
+            assert parsed.autogenerated_default_value == "Auto"
+            assert parsed.linked_to.len() == SAMPLE_PIN_REF_ONE_COUNT
+            assert parsed.parent_pin.is_null
+            assert parsed.flags == .Some(PinFlags { raw: SAMPLE_FLAGS })
+            if parsed.persistent_guid is .Some(guid) {
+                assert guid.a == SAMPLE_PERSISTENT_A
+            } else {
+                assert false
+            }
+            let rewritten = libuasset.format.binary.Writer.new()
+            write_pin(mut rewritten, format, parsed) catch {
+                _error => { assert false; return }
+            }
+            let rewritten_bytes = rewritten.take_bytes().into_vec()
+            assert rewritten_bytes.view_of() == bytes.view_of()
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "Base and None FText histories round trip in pin text" {
+    let base_text = PinText {
+        flags: SAMPLE_TEXT_FLAGS
+        history: libuasset.property.ftext.HISTORY_BASE
+        base: libuasset.property.ftext.FTextBaseFields {
+            name_space: ascii_wire("NS")
+            key: ascii_wire("K")
+            source: ascii_wire("S")
+        }
+    }
+    let writer = libuasset.format.binary.Writer.new()
+    write_pin_text(mut writer, base_text) catch {
+        _error => { assert false; return }
+    }
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_text(mut reader) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert parsed.history == libuasset.property.ftext.HISTORY_BASE
+            assert parsed.base.name_space.text == "NS"
+            assert parsed.base.source.text == "S"
+        }
+        .Err(_error) => assert false
+    }
+    let none_writer = libuasset.format.binary.Writer.new()
+    write_pin_text(mut none_writer, PinText {}) catch {
+        _error => { assert false; return }
+    }
+    assert none_writer.take_bytes().len() == FTEXT_HEADER_BYTES
+    let unsupported_text = PinText { history: UNSUPPORTED_TEXT_HISTORY }
+    let unsupported_writer = libuasset.format.binary.Writer.new()
+    let unsupported_result: Result<(), libuasset.core.error.Error> =
+        try { write_pin_text(mut unsupported_writer, unsupported_text)?; .Ok(()) } catch {
+            error => .Err(error)
+        }
+    assert unsupported_result.is_err()
+}
+
+test "optimized pin array round trips with a null entry" {
+    let format = modern_format()
+    let entries = [
+        PinArrayEntry { is_null: true },
+        PinArrayEntry { is_null: false, pin: sample_pin() },
+    ]
+    let writer = libuasset.format.binary.Writer.new()
+    write_pin_array(mut writer, format, entries) catch {
+        _error => { assert false; return }
+    }
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    match read_pin_array(mut reader, format) {
+        .Ok(parsed) => {
+            assert reader.at_end()
+            assert parsed.len() == SAMPLE_PIN_REF_COUNT
+            assert parsed[0].is_null
+            assert !parsed[1].is_null
+            assert parsed[1].pin.pin_id == sample_guid()
+        }
+        .Err(_error) => assert false
+    }
+}
+
+test "optimized pin array byte swaps and rejects mismatched headers" {
+    let format = modern_format()
+    let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    let pin = sample_pin()
+    write_pin_array(mut swapped_writer, format, [PinArrayEntry { is_null: false, pin }]) catch {
+        _error => { assert false; return }
+    }
+    let swapped_bytes = swapped_writer.take_bytes().into_vec()
+    let swapped_reader = libuasset.format.binary.Reader.from_bytes(swapped_bytes.view_of())
+    libuasset.format.binary.Reader.set_byte_swapped(mut swapped_reader, true)
+    match read_pin_array(mut swapped_reader, format) {
+        .Ok(parsed) => {
+            assert parsed.len() == SAMPLE_PIN_REF_ONE_COUNT
+            assert parsed[0].pin.owning_node == SAMPLE_NODE_OWNING
+            assert parsed[0].pin.pin_id == sample_guid()
+            let round_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+            write_pin_array(mut round_writer, format, parsed) catch {
+                _error => { assert false; return }
+            }
+            let round_bytes = round_writer.take_bytes().into_vec()
+            assert round_bytes.view_of() == swapped_bytes.view_of()
+        }
+        .Err(_error) => assert false
+    }
+    let pre_optimized = libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: SAMPLE_UE4_VERSION
+        blueprints_object_version: PRE_OPTIMIZED_BLUEPRINTS_VERSION
+        framework_object_version: SAMPLE_FRAMEWORK_VERSION
+    }
+    let zero_bytes = count_wire(COUNT_ZERO)
+    let pre_reader = libuasset.format.binary.Reader.from_bytes(zero_bytes.view_of())
+    assert read_pin_array(mut pre_reader, pre_optimized).is_err()
+    let mismatched = writer_for_pin_with_other_header(format)
+    let mismatch_reader = libuasset.format.binary.Reader.from_bytes(mismatched.view_of())
+    assert read_pin_array(mut mismatch_reader, format).is_err()
+}
+
+priv fn writer_for_pin_with_other_header(format: libuasset.blueprint.format.BlueprintFormat)
+    -> Vec<u8> {
+    let pin_writer = libuasset.format.binary.Writer.new()
+    write_pin(mut pin_writer, format, sample_pin()) catch {
+        _error => { assert false; return [] }
+    }
+    let body = pin_writer.take_bytes().into_vec()
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(COUNT_ONE)
+    writer.write_u32(ARCHIVE_BOOL_FALSE)
+    writer.write_i32(SAMPLE_NODE_OWNING + COUNT_ONE)
+    writer.write_guid(sample_guid())
+    writer.write_bytes(body.view_of())
+    writer.take_bytes().into_vec()
+}
+
+test "pin array rejects invalid counts and truncation" {
+    let format = modern_format()
+    let pre_optimized = libuasset.blueprint.format.BlueprintFormat {
+        file_version_ue4: SAMPLE_UE4_VERSION
+        blueprints_object_version: PRE_OPTIMIZED_BLUEPRINTS_VERSION
+        framework_object_version: SAMPLE_FRAMEWORK_VERSION
+    }
+    let negative_bytes = count_wire(NEGATIVE_COUNT)
+    let negative_reader = libuasset.format.binary.Reader.from_bytes(negative_bytes.view_of())
+    let negative = read_pin_array(mut negative_reader, format)
+    assert negative.is_err()
+    if negative is .Err(error) {
+        assert error.code == .MalformedProperty
+    }
+    let over_cap_bytes = count_wire(over_cap_count())
+    let over_cap_reader = libuasset.format.binary.Reader.from_bytes(over_cap_bytes.view_of())
+    let over_cap = read_pin_array(mut over_cap_reader, format)
+    assert over_cap.is_err()
+    if over_cap is .Err(error) {
+        assert error.code == .UnsupportedOperation
+    }
+    let truncated_bytes = count_wire(COUNT_ONE)
+    let truncated_reader = libuasset.format.binary.Reader.from_bytes(truncated_bytes.view_of())
+    assert read_pin_array(mut truncated_reader, format).is_err()
+    let pre_writer = libuasset.format.binary.Writer.new()
+    let pre_result: Result<(), libuasset.core.error.Error> =
+        try { write_pin_array(mut pre_writer, pre_optimized, [])?; .Ok(()) } catch {
+            error => .Err(error)
+        }
+    assert pre_result.is_err()
+}

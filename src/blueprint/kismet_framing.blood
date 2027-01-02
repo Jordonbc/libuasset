@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent Kismet bytecode framing and native layout tail slice,
+// mirroring src/blueprint/kismet_codec.cpp and the framing checks in
+// src/api/advanced/blueprint/c_api_kismet.cpp. No opcode decoding here.
+
+namespace libuasset.blueprint.kismet_framing
+
+const SECTION: str = "kismet"
+pub const INT32_BYTES: u64 = 4
+pub const INT16_BYTES: u64 = 2
+pub const NAME_BYTES: u64 = 8
+const SIZES_FIELD_COUNT: u64 = 2
+const EVENT_GRAPH_FIELD_COUNT: u64 = 2
+const INTERFACE_FIELD_COUNT: u64 = 3
+/// int32 ScriptBytecodeSize + int32 SerializedScriptSize.
+pub const SIZES_FIELD_BYTES: u64 = SIZES_FIELD_COUNT * INT32_BYTES
+pub const REP_OFFSET_BYTES: u64 = INT16_BYTES
+pub const EVENT_GRAPH_BYTES: u64 = EVENT_GRAPH_FIELD_COUNT * INT32_BYTES
+pub const FUNC_MAP_ENTRY_BYTES: u64 = NAME_BYTES + INT32_BYTES
+pub const INTERFACE_ENTRY_BYTES: u64 = INTERFACE_FIELD_COUNT * INT32_BYTES
+pub const NATIVE_KIND_STRUCT_VALUE: u32 = 1
+pub const NATIVE_KIND_CLASS_VALUE: u32 = 2
+pub const NATIVE_KIND_FUNCTION_VALUE: u32 = 3
+pub const NATIVE_KIND_OTHER_VALUE: u32 = 0
+/// 4-byte class tail prefix + ClassFlags + ClassWithin + ClassConfigName +
+/// post-config int32 + ClassGeneratedBy + bDeprecatedForceScriptOrder +
+/// dummy FName + CDO reference.
+pub const CLASS_FIXED_BYTES: u64 = INT32_BYTES + INT32_BYTES + INT32_BYTES + NAME_BYTES +
+    INT32_BYTES + INT32_BYTES + INT32_BYTES + NAME_BYTES + INT32_BYTES
+
+/// GMinScriptVmUe4 from src/blueprint/kismet_bytecode.h.
+pub const MIN_SCRIPT_VM_UE4: i32 = 400
+/// GMinScriptVmLicensee from src/blueprint/kismet_bytecode.h.
+pub const MIN_SCRIPT_VM_LICENSEE: i32 = 0
+
+/// Mirrors uasset_kismet_error_class and the private BytecodeErrorClass.
+@derive(Copy, Eq, Show)
+pub enum BytecodeErrorClass {
+    None
+    InvalidArgument
+    Unsupported
+    Malformed
+    ScriptSizeMismatch
+    ArchiveSizeMismatch
+    BoundaryMismatch
+}
+
+/// Native UStruct-family kinds that participate in layout_tail_bytes.
+/// Discriminants follow libuasset::NativeObjectKind for Struct, Class and Function.
+@derive(Copy, Eq, Show)
+pub enum NativeKind {
+    Other
+    Struct
+    Class
+    Function
+}
+
+/// Verified export-payload-relative Kismet bytecode framing offsets.
+@derive(Copy, Eq, Show)
+pub struct BytecodeOffsets {
+    pub sizes_offset: u64 = 0
+    pub bytecode_offset: u64 = 0
+    pub bytecode_end_offset: u64 = 0
+}
+
+/// Independent flags computed by uasset_kismet_validate_bytecode_framing.
+@derive(Copy, Eq, Show)
+pub struct FramingValidation {
+    pub serialized_size_matches_blob: bool = false
+    pub size_fields_equal: bool = false
+    pub size_fields_consistent: bool = false
+}
+
+/// Header of one framed script block: two int32 sizes followed by expression bytes.
+@derive(Copy, Eq, Show)
+pub struct FramedHeader {
+    pub script_size: u32 = 0
+    pub serialized_size: u32 = 0
+    pub body_offset: u64 = SIZES_FIELD_BYTES
+}
+
+/// Inputs to layout_tail_bytes from the decoded native object summary.
+@derive(Copy, Eq, Show)
+pub struct NativeLayoutInfo {
+    pub kind: NativeKind = .Other
+    pub has_struct_flags: bool = false
+    pub has_function_flags: bool = false
+    pub function_flags: u32 = 0
+    pub has_rep_offset: bool = false
+    pub rep_offset: i16 = 0
+    pub has_event_graph: bool = false
+    pub event_graph_function: i32 = 0
+    pub event_graph_call_offset: i32 = 0
+    pub func_map_count: u64 = 0
+    pub interface_count: u64 = 0
+    pub has_is_cooked: bool = false
+    pub has_class_default_object: bool = false
+}
+
+/// Maps libuasset::NativeObjectKind numeric values onto the framing kinds.
+pub fn NativeKind.from_c_kind(value: u32) -> NativeKind {
+    if value == NATIVE_KIND_STRUCT_VALUE { return .Struct }
+    if value == NATIVE_KIND_CLASS_VALUE { return .Class }
+    if value == NATIVE_KIND_FUNCTION_VALUE { return .Function }
+    .Other
+}
+
+/// Numeric libuasset::NativeObjectKind value for one framing kind.
+pub fn NativeKind.c_kind(kind: NativeKind) -> u32 {
+    match kind {
+        .Struct => NATIVE_KIND_STRUCT_VALUE
+        .Class => NATIVE_KIND_CLASS_VALUE
+        .Function => NATIVE_KIND_FUNCTION_VALUE
+        .Other => NATIVE_KIND_OTHER_VALUE
+    }
+}
+
+/// True when the package version gates enable Kismet script semantics.
+pub fn script_semantics_enabled(file_version_ue4: i32, licensee_version: i32) -> bool {
+    file_version_ue4 >= MIN_SCRIPT_VM_UE4 && licensee_version >= MIN_SCRIPT_VM_LICENSEE
+}
+
+/// Maps a framing error class onto the shared library ErrorCode taxonomy.
+pub fn status_for_error_class(error_class: BytecodeErrorClass) -> libuasset.core.error.ErrorCode {
+    match error_class {
+        .None => .InvalidArgument
+        .InvalidArgument => .InvalidArgument
+        .Unsupported => .UnsupportedVersion
+        .Malformed => .MalformedProperty
+        .ScriptSizeMismatch => .MalformedProperty
+        .ArchiveSizeMismatch => .MalformedProperty
+        .BoundaryMismatch => .MalformedProperty
+    }
+}
+
+priv fn framing_error(error_class: BytecodeErrorClass, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(status_for_error_class(error_class), message)
+        .with_section(SECTION)
+}
+
+/// True when two byte sequences have identical length and contents.
+pub fn bytes_equal(left: [u8], right: [u8]) -> bool {
+    if left.len() != right.len() { return false }
+    for byte_index in 0..left.len() {
+        if left[byte_index] != right[byte_index] { return false }
+    }
+    true
+}
+
+/// Raw signed int32 script size pair read from one offset.
+@derive(Copy, Eq, Show)
+pub struct RawSizes {
+    pub buffer_size: i32 = 0
+    pub serialized_size: i32 = 0
+}
+
+priv fn read_sizes_at(bytes: [u8], byte_swapped: bool, offset: u64)
+    -> RawSizes fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, byte_swapped)
+    reader.seek(offset)?
+    let buffer_size = reader.read_i32()?
+    let serialized_size = reader.read_i32()?
+    RawSizes { buffer_size, serialized_size }
+}
+
+/// Computes the fixed serialized layout tail following the bytecode blob.
+/// Mirrors libuasset::blueprint_kismet::layout_tail_bytes exactly.
+pub fn layout_tail_bytes(info: NativeLayoutInfo) -> u64 {
+    if info.kind == .Struct {
+        return if info.has_struct_flags { INT32_BYTES } else { 0 }
+    }
+    if info.kind == .Function {
+        let tail = INT32_BYTES // FunctionFlags
+        if info.has_rep_offset { tail += REP_OFFSET_BYTES }
+        if info.has_event_graph { tail += EVENT_GRAPH_BYTES }
+        return tail
+    }
+    if info.kind == .Class {
+        return CLASS_FIXED_BYTES +
+            info.func_map_count * FUNC_MAP_ENTRY_BYTES +
+            info.interface_count * INTERFACE_ENTRY_BYTES +
+            (if info.has_is_cooked { INT32_BYTES } else { 0 })
+    }
+    0
+}
+
+// Derives and verifies export-payload-relative script size and bytecode offsets.
+// Mirrors libuasset::blueprint_kismet::derive_bytecode_offsets. Returns Ok(None)
+// for native kinds with no Kismet layout tail (the caller-facing "offsets not
+// known" state of the C++ bool return); returns Err with a named error class
+// message when the layout or stored framing fails verification.
+pub fn derive_bytecode_offsets(payload_bytes: [u8], byte_swapped: bool,
+    info: NativeLayoutInfo, trailing_offset: u64, native_tail_offset: u64,
+    serialized_script_size: u32, script_bytecode_size: u32, stored_bytes: [u8])
+    -> Result<Option<BytecodeOffsets>, libuasset.core.error.Error> {
+    try {
+        if info.kind != .Struct && info.kind != .Function && info.kind != .Class {
+            return .Ok(.None)
+        }
+        let tail = layout_tail_bytes(info)
+        let payload_len = payload_bytes.len()
+        if trailing_offset < tail || trailing_offset > payload_len {
+            fail framing_error(.ArchiveSizeMismatch,
+                "Trailing offset is outside the native layout tail")
+        }
+        let bytecode_end = trailing_offset - tail
+        let serialized = serialized_script_size.to_u64()
+        if bytecode_end < serialized || bytecode_end - serialized < SIZES_FIELD_BYTES {
+            fail framing_error(.ArchiveSizeMismatch,
+                "Bytecode end cannot hold the serialized blob and size fields")
+        }
+        let bytecode_offset = bytecode_end - serialized
+        let sizes_offset = bytecode_offset - SIZES_FIELD_BYTES
+        if sizes_offset < native_tail_offset || bytecode_end > payload_len {
+            fail framing_error(.BoundaryMismatch,
+                "Derived framing offsets are outside the native payload")
+        }
+        let reader = read_sizes_at(payload_bytes, byte_swapped, sizes_offset)?
+        let stored_buffer_size = reader.buffer_size
+        let stored_serialized_size = reader.serialized_size
+        if stored_buffer_size < 0 || stored_serialized_size < 0 {
+            fail framing_error(.ScriptSizeMismatch,
+                "Stored framing size field is negative")
+        }
+        if stored_buffer_size.to_u32() != script_bytecode_size ||
+            stored_serialized_size.to_u32() != serialized_script_size {
+            fail framing_error(.ScriptSizeMismatch,
+                "Stored framing size fields disagree with the decoded sizes")
+        }
+        if stored_bytes.len() != serialized ||
+            (stored_bytes.len() != 0 &&
+                !bytes_equal(payload_bytes[bytecode_offset..bytecode_end], stored_bytes)) {
+            fail framing_error(.ArchiveSizeMismatch,
+                "Stored bytecode blob disagrees with the export payload")
+        }
+        .Ok(.Some(BytecodeOffsets {
+            sizes_offset,
+            bytecode_offset,
+            bytecode_end_offset: bytecode_end,
+        }))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Computes the independent framing validation flags without failing.
+pub fn assess_framing(script_size: i32, serialized_size: i32, blob: [u8])
+    -> FramingValidation {
+    if serialized_size < 0 {
+        return FramingValidation {
+            serialized_size_matches_blob: false,
+            size_fields_equal: script_size == serialized_size,
+            size_fields_consistent: false,
+        }
+    }
+    let serialized_size_matches_blob = serialized_size.to_u64() == blob.len()
+    FramingValidation {
+        serialized_size_matches_blob,
+        size_fields_equal: script_size == serialized_size,
+        size_fields_consistent: serialized_size_matches_blob,
+    }
+}
+
+/// Validates independently supplied framing sizes against a stored blob.
+/// Mirrors uasset_kismet_validate_bytecode_framing: negative sizes fail as
+/// script_size_mismatch and an inconsistent blob fails as malformed_property.
+pub fn validate_bytecode_framing(script_size: i32, serialized_size: i32, blob: [u8])
+    -> Result<FramingValidation, libuasset.core.error.Error> {
+    if script_size < 0 || serialized_size < 0 {
+        return .Err(framing_error(.ScriptSizeMismatch,
+            "Kismet bytecode size field is negative"))
+    }
+    let validation = assess_framing(script_size, serialized_size, blob)
+    if !validation.size_fields_consistent {
+        return .Err(framing_error(.Malformed,
+            "Kismet bytecode size fields are inconsistent with the stored blob"))
+    }
+    .Ok(validation)
+}
+
+/// Reads the two int32 size fields from the front of a framed script block.
+/// Mirrors read_framing in src/api/advanced/blueprint/c_api_kismet.cpp.
+pub fn read_framed_header(framed: [u8], byte_swapped: bool)
+    -> Result<FramedHeader, libuasset.core.error.Error> {
+    if framed.len() < SIZES_FIELD_BYTES {
+        return .Err(framing_error(.ArchiveSizeMismatch,
+            "Framed script block is shorter than the two int32 size fields"))
+    }
+    let sizes = read_sizes_at(framed, byte_swapped, 0) catch {
+        error => return .Err(error)
+    }
+    let buffer_size = sizes.buffer_size
+    let stored_size = sizes.serialized_size
+    if buffer_size < 0 || stored_size < 0 {
+        return .Err(framing_error(.ScriptSizeMismatch,
+            "Framed script size field is negative"))
+    }
+    if framed.len() - SIZES_FIELD_BYTES != stored_size.to_u64() {
+        return .Err(framing_error(.ArchiveSizeMismatch,
+            "SerializedScriptSize does not equal stored expression bytes"))
+    }
+    .Ok(FramedHeader {
+        script_size: buffer_size.to_u32(),
+        serialized_size: stored_size.to_u32(),
+        body_offset: SIZES_FIELD_BYTES,
+    })
+}

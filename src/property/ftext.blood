@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// FText wire codec mirroring src/property/ftext_layout_wire.cpp,
+// ftext_encode_wire.cpp (Base and None histories) and ftext_history_internal.h.
+
+namespace libuasset.property.ftext
+
+pub const UE4_FTEXT_HISTORY: i32 = 368
+
+pub const TEXT_FLAG_TRANSIENT: u32 = 0x01
+pub const TEXT_FLAG_CULTURE_INVARIANT: u32 = 0x02
+pub const TEXT_FLAG_CONVERTED_PROPERTY: u32 = 0x04
+pub const TEXT_FLAG_IMMUTABLE: u32 = 0x08
+pub const TEXT_FLAG_INITIALIZED_FROM_STRING: u32 = 0x10
+pub const TEXT_FLAG_KNOWN_MASK: u32 = 0x1F
+pub const TEXT_FLAG_SAVE_ONLY_MASK: u32 =
+    TEXT_FLAG_CONVERTED_PROPERTY | TEXT_FLAG_INITIALIZED_FROM_STRING
+
+pub const HISTORY_NONE: i8 = -1
+pub const HISTORY_BASE: i8 = 0
+pub const HISTORY_MIN: i8 = HISTORY_NONE
+pub const HISTORY_MAX: i8 = 12
+
+pub const MARKER_NO_STRING: u32 = 0
+pub const MARKER_PRESENT_STRING: u32 = 1
+
+const SECTION: str = "ftext"
+
+/// Version and policy gates supplied by the package summary.
+@derive(Copy, Eq, Show)
+pub struct FTextGates {
+    /// Package UE4 version is at least FTEXT_HISTORY (368).
+    pub has_text_history: bool = true
+    /// FortniteMain custom version serializes Base DevNotes.
+    pub serialize_dev_notes: bool = false
+    /// EditorObjectVersion serializes the None invariant-string marker.
+    pub culture_invariant_marker_serialized: bool = false
+    /// Accept the culture-invariant flag bit on the common prefix.
+    pub allow_invariant: bool = false
+}
+
+/// Decoded Base history payload.
+pub struct FTextBaseFields {
+    pub name_space: libuasset.property.fstring.FStringWire = libuasset.property.fstring.FStringWire {}
+    pub key: libuasset.property.fstring.FStringWire = libuasset.property.fstring.FStringWire {}
+    pub source: libuasset.property.fstring.FStringWire = libuasset.property.fstring.FStringWire {}
+    pub has_dev_notes: bool = false
+    pub dev_notes: libuasset.property.fstring.FStringWire = libuasset.property.fstring.FStringWire {}
+}
+
+/// Decoded None history payload.
+pub struct FTextNoneFields {
+    pub has_invariant_marker: bool = false
+    pub invariant_string: libuasset.property.fstring.FStringWire =
+        libuasset.property.fstring.FStringWire {}
+}
+
+/// Decoded FText wire record.
+pub struct FTextWire {
+    pub flags: u32 = 0
+    pub history: i8 = 0
+    pub base: FTextBaseFields = FTextBaseFields {}
+    pub none: FTextNoneFields = FTextNoneFields {}
+    /// Source bytes for histories other than Base/None.
+    pub opaque_bytes: Vec<u8> = Vec.new<u8>()
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.MalformedProperty, message).with_section(SECTION)
+}
+
+priv fn validate_flags(flags: u32, history: i8, gates: FTextGates)
+    -> () fails { libuasset.core.error.Error } {
+    if flags & ~TEXT_FLAG_KNOWN_MASK != 0 {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "FText flags contain unknown bits").with_section(SECTION)
+    }
+    if (flags & TEXT_FLAG_CULTURE_INVARIANT) != 0 && !gates.allow_invariant {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "FText culture-invariant flag is not allowed").with_section(SECTION)
+    }
+    if history != HISTORY_NONE && (flags & TEXT_FLAG_CULTURE_INVARIANT) != 0 {
+        fail malformed("Serialized FText history carries the culture-invariant flag")
+    }
+}
+
+/// Decodes one FText record, consuming exactly the supplied bytes.
+pub fn decode_text_wire(bytes: [u8], gates: FTextGates)
+    -> FTextWire fails { libuasset.core.error.Error } {
+    if !gates.has_text_history {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Pre-history FText layout is not supported").with_section(SECTION)
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    let flags = reader.read_u32()?
+    let history = reader.read_i8()?
+    if history < HISTORY_MIN || history > HISTORY_MAX {
+        fail malformed("FText history type is outside -1..12")
+    }
+    validate_flags(flags, history, gates)?
+    let result = FTextWire { flags, history }
+    if history == HISTORY_NONE {
+        if gates.culture_invariant_marker_serialized {
+            let marker = reader.read_u32()?
+            if marker != MARKER_NO_STRING && marker != MARKER_PRESENT_STRING {
+                fail malformed("FText invariant string marker must be 0 or 1")
+            }
+            if marker == MARKER_PRESENT_STRING {
+                result.none = FTextNoneFields {
+                    has_invariant_marker: true,
+                    invariant_string: libuasset.property.fstring.read_fstring(mut reader, 0)?,
+                }
+            }
+        }
+    } else if history == HISTORY_BASE {
+        let name_space = libuasset.property.fstring.read_fstring(mut reader, 0)?
+        let key = libuasset.property.fstring.read_fstring(mut reader, 0)?
+        let source = libuasset.property.fstring.read_fstring(mut reader, 0)?
+        let has_dev_notes = gates.serialize_dev_notes
+        if has_dev_notes {
+            result.base = FTextBaseFields {
+                name_space, key, source, has_dev_notes: true,
+                dev_notes: libuasset.property.fstring.read_fstring(mut reader, 0)?,
+            }
+        } else {
+            result.base = FTextBaseFields { name_space, key, source }
+        }
+    } else {
+        let remaining = reader.remaining()
+        result.opaque_bytes = reader.read_bytes(remaining)?
+    }
+    if reader.remaining() != 0 {
+        fail malformed("FText does not exactly consume the value")
+    }
+    result
+}
+
+/// Encodes Base or None FText; other histories copy their opaque bytes.
+pub fn encode_text_wire(value: FTextWire, gates: FTextGates)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !gates.has_text_history {
+        fail libuasset.core.error.Error.new(.UnsupportedOperation,
+            "Pre-history FText layout is not supported").with_section(SECTION)
+    }
+    if value.history < HISTORY_MIN || value.history > HISTORY_MAX {
+        fail libuasset.core.error.Error.new(.InvalidArgument,
+            "FText history type is outside -1..12")
+    }
+    validate_flags(value.flags, value.history, gates)?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(value.flags & ~TEXT_FLAG_SAVE_ONLY_MASK)
+    writer.write_i8(value.history)
+    if value.history == HISTORY_NONE {
+        if gates.culture_invariant_marker_serialized {
+            if value.none.has_invariant_marker {
+                writer.write_u32(MARKER_PRESENT_STRING)
+                libuasset.property.fstring.write_fstring(mut writer,
+                    value.none.invariant_string)?
+            } else {
+                writer.write_u32(MARKER_NO_STRING)
+            }
+        } else if value.none.has_invariant_marker {
+            fail libuasset.core.error.Error.new(.UnsupportedVersion,
+                "Stored versions do not serialize the invariant string").with_section(SECTION)
+        }
+    } else if value.history == HISTORY_BASE {
+        libuasset.property.fstring.write_fstring(mut writer, value.base.name_space)?
+        libuasset.property.fstring.write_fstring(mut writer, value.base.key)?
+        libuasset.property.fstring.write_fstring(mut writer, value.base.source)?
+        if gates.serialize_dev_notes {
+            libuasset.property.fstring.write_fstring(mut writer, value.base.dev_notes)?
+        } else if value.base.has_dev_notes {
+            fail libuasset.core.error.Error.new(.UnsupportedVersion,
+                "Stored versions do not serialize Base history DevNotes").with_section(SECTION)
+        }
+    } else {
+        writer.write_bytes(value.opaque_bytes.view_of())
+    }
+    writer.take_bytes().into_vec()
+}

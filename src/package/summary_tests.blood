@@ -1,0 +1,721 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.package.summary
+
+const F1_IMAGE_SIZE: u64 = 664
+const F1_TOTAL_HEADER_SIZE: u32 = 647
+const F1_SUMMARY_END_OFFSET: u64 = 308
+const F1_SAVED_HASH_OFFSET: u64 = 24
+const F1_TRUNCATED_SIZE: u64 = 100
+const F1_BAD_HEADER_SIZE: u32 = 10
+const ENGINE_VERSION_BYTES: u64 = 14
+const MAGIC_LOW_BYTE_MASK: u32 = 0xFF
+const INVALID_MAGIC_BYTE: u8 = 0x11
+const INT32_MAX_VALUE: u32 = 0x7FFFFFFF
+const CHUNK_UNCOMPRESSED_SIZE: i32 = 64
+const CHUNK_COMPRESSED_SIZE: i32 = 32
+const OUT_OF_RANGE_LEGACY: i32 = -10
+const OUT_OF_RANGE_UE4_BELOW: i32 = 213
+const OUT_OF_RANGE_UE4_ABOVE: i32 = 523
+const OUT_OF_RANGE_UE5_BELOW: i32 = 999
+const OUT_OF_RANGE_UE5_ABOVE: i32 = 1019
+const LICENSEE_TEST_VERSION: i32 = 1
+const PRE_SAVED_HASH_UE5: i32 = 1010
+const LEGACY_UE4_BEFORE_OWNER_GUID: i32 = 514
+const ZERO_PACKAGE_FLAGS: u32 = 0
+const ZERO_COMPRESSION_FLAGS: u32 = 0
+const LEGACY_TEST_GUID: libuasset.format.binary.Guid =
+    libuasset.format.binary.Guid { a: 0x01020304, b: 0, c: 0, d: 0 }
+const CORE_OBJECT_VERSION_KEY_GUID: libuasset.format.binary.Guid = libuasset.format.binary.Guid {
+    a: 0x375EC13C, b: 0x06E448FB, c: 0xB50084F0, d: 0x262A717E }
+const EDITOR_OBJECT_VERSION_KEY_GUID: libuasset.format.binary.Guid = libuasset.format.binary.Guid {
+    a: 0xE4B068ED, b: 0xF49442E9, c: 0xA231DA0B, d: 0x2E46BB41 }
+const TEST_UE4_FRIENDLY_LAYOUT: i32 = 450
+const TEST_UE4_LEGACY_ENGINE: i32 = 300
+const TEST_UE4_LICENSEE: i32 = 500
+const TEST_CORE_VERSION: i32 = 4
+const TEST_BLUEPRINTS_VERSION: i32 = 7
+const TEST_FRIENDLY_CORE_NAME: str = "Core"
+const TEST_FRIENDLY_BLUEPRINTS_NAME: str = "Blueprints"
+const TEST_TAGGED_KEY_FIRST: u32 = 11
+const TEST_TAGGED_KEY_SECOND: u32 = 22
+const TEST_TAGGED_VERSION: i32 = 9
+const TEST_NONZERO_KEY_WORD: u32 = 1
+const TEST_LEGACY_ENGINE_CHANGELIST: i32 = 12_345
+const TEST_LEGACY_CHUNK_ID: i32 = 5
+const TEST_ENGINE_MAJOR: u16 = 4
+const TEST_ENGINE_MINOR: u16 = 26
+const TEST_ENGINE_PATCH: u16 = 0
+const TEST_LICENSEE_FLAG_BIT: u32 = 0x80000000
+const TEST_LICENSEE_CHANGELIST_NUMBER: u32 = 13_000_000
+const TEST_ENGINE_BRANCH: str = "++UE4+Release-4.26"
+
+/// Builds a minimal F1-style UE 5.9 summary byte image (664 bytes total)
+/// matching Specifications/29-Test-Vectors/Complete-Package-Examples.md F1.
+priv fn f1_image(move flags: u32) -> libuasset.format.binary.Writer
+    fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(libuasset.core.versioning.FILE_TAG)
+    writer.write_i32(libuasset.core.versioning.CURRENT_LEGACY)
+    writer.write_i32(libuasset.core.versioning.LEGACY_UE3_CURRENT)
+    writer.write_i32(libuasset.core.versioning.CURRENT_UE4)
+    writer.write_i32(libuasset.core.versioning.CURRENT_UE5)
+    writer.write_i32(libuasset.core.versioning.CURRENT_LICENSEE)
+    for _byte in 0..SAVED_HASH_SIZE {
+        writer.write_u8(0)
+    }
+    writer.write_i32(F1_TOTAL_HEADER_SIZE.to_i32())
+    writer.write_i32(2)
+    writer.write_guid(CORE_OBJECT_VERSION_KEY_GUID)
+    writer.write_i32(4)
+    writer.write_guid(EDITOR_OBJECT_VERSION_KEY_GUID)
+    writer.write_i32(3)
+    writer.write_fstring("")?
+    writer.write_u32(flags)
+    writer.write_i32(6)
+    writer.write_i32(308)
+    writer.write_i32(0)
+    writer.write_i32(407)
+    writer.write_fstring("")?
+    writer.write_i32(0)
+    writer.write_i32(407)
+    writer.write_i32(1)
+    writer.write_i32(495)
+    writer.write_i32(2)
+    writer.write_i32(415)
+    writer.write_i32(0)
+    writer.write_i32(607)
+    writer.write_i32(0)
+    writer.write_i32(607)
+    writer.write_i32(407)
+    writer.write_i32(607)
+    writer.write_i32(0)
+    writer.write_i32(611)
+    writer.write_i32(611)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.write_i32(615)
+    for _byte in 0..GUID_SIZE {
+        writer.write_u8(0)
+    }
+    writer.write_i32(1)
+    writer.write_i32(1)
+    writer.write_i32(6)
+    for _byte in 0..ENGINE_VERSION_BYTES {
+        writer.write_u8(0)
+    }
+    for _byte in 0..ENGINE_VERSION_BYTES {
+        writer.write_u8(0)
+    }
+    writer.write_u32(0)
+    writer.write_i32(0)
+    writer.write_u32(0)
+    writer.write_i32(0)
+    writer.write_i32(619)
+    writer.write_i64(660)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.write_i32(-1)
+    writer.write_i32(F1_TOTAL_HEADER_SIZE.to_i32())
+    writer.write_i32(1)
+    writer.write_i64(-1)
+    writer.write_i32(-1)
+    let bytes = writer.take_bytes()
+    let padded = libuasset.format.binary.Writer.new()
+    padded.write_bytes(bytes.view_of())
+    let padding = F1_IMAGE_SIZE - padded.len()
+    for _byte in 0..padding {
+        padded.write_u8(0)
+    }
+    padded
+}
+
+/// Builds a compact summary with zeroed section locators, in either byte order.
+priv fn compact_image(move swapped: bool, move flags: u32, move legacy: i32,
+    move ue4: i32, move ue5: i32, move licensee: i32, move compression_flags: u32,
+    move chunk_count: i32, move data_resource_offset: i32)
+    -> libuasset.format.binary.Writer fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    // A swapped package writes the canonical tag in big-endian byte order.
+    writer.write_u32(libuasset.core.versioning.FILE_TAG)
+    writer.write_i32(legacy)
+    if legacy != LEGACY_WITHOUT_UE3_FIELD {
+        writer.write_i32(libuasset.core.versioning.LEGACY_UE3_CURRENT)
+    }
+    writer.write_i32(ue4)
+    if legacy <= LEGACY_FIRST_WITH_UE5_FIELD {
+        writer.write_i32(ue5)
+    }
+    writer.write_i32(licensee)
+    let version_prefix_size = writer.len()
+    let saved_hash_gate = ue5 >= libuasset.core.versioning.UE5_PACKAGE_SAVED_HASH
+    if saved_hash_gate {
+        for _byte in 0..SAVED_HASH_SIZE {
+            writer.write_u8(0)
+        }
+        writer.write_i32(0)
+    }
+    if legacy <= LEGACY_TAGGED_CUSTOM_VERSIONS {
+        writer.write_i32(0)
+    }
+    if !saved_hash_gate {
+        writer.write_i32(0)
+    }
+    writer.write_fstring("")?
+    writer.write_u32(flags)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    if ue5 >= UE5_ADD_SOFT_OBJECT_PATH_LIST {
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    if ue4 >= UE4_LOCALIZATION_ID {
+        writer.write_fstring("")?
+    }
+    if ue4 >= UE4_SERIALIZE_TEXT_IN_PACKAGES {
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    writer.write_i32(0)
+    if ue5 >= UE5_VERSE_CELLS {
+        writer.write_i32(0)
+        writer.write_i32(0)
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    if ue5 >= UE5_METADATA_SERIALIZATION_OFFSET {
+        writer.write_i32(0)
+    }
+    writer.write_i32(0)
+    if ue4 >= UE4_SOFT_PACKAGE_REFERENCES {
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    if ue4 >= UE4_SEARCHABLE_NAMES {
+        writer.write_i32(0)
+    }
+    writer.write_i32(0)
+    if ue5 >= UE5_IMPORT_TYPE_HIERARCHIES {
+        writer.write_i32(0)
+        writer.write_i32(0)
+    }
+    if ue5 < libuasset.core.versioning.UE5_PACKAGE_SAVED_HASH {
+        writer.write_guid(LEGACY_TEST_GUID)
+    }
+    if ue4 >= UE4_PACKAGE_OWNER {
+        for _byte in 0..GUID_SIZE {
+            writer.write_u8(0)
+        }
+        if ue4 < UE4_NON_OUTER_PACKAGE_IMPORT {
+            for _byte in 0..GUID_SIZE {
+                writer.write_u8(0)
+            }
+        }
+    }
+    writer.write_i32(0)
+    if ue4 >= libuasset.core.versioning.UE4_ENGINE_VERSION_OBJECT {
+        for _byte in 0..ENGINE_VERSION_BYTES {
+            writer.write_u8(0)
+        }
+        if ue4 >= libuasset.core.versioning.UE4_COMPATIBLE_ENGINE_VERSION {
+            for _byte in 0..ENGINE_VERSION_BYTES {
+                writer.write_u8(0)
+            }
+        }
+    } else {
+        writer.write_i32(0)
+    }
+    writer.write_u32(compression_flags)
+    writer.write_i32(chunk_count)
+    for _chunk in 0..chunk_count {
+        writer.write_i32(0)
+        writer.write_i32(CHUNK_UNCOMPRESSED_SIZE)
+        writer.write_i32(0)
+        writer.write_i32(CHUNK_COMPRESSED_SIZE)
+    }
+    writer.write_u32(0)
+    writer.write_i32(0)
+    if legacy > LEGACY_WITHOUT_TEXTURE_ALLOCATIONS {
+        writer.write_i32(0)
+    }
+    writer.write_i32(0)
+    writer.write_i64(0)
+    if ue4 >= libuasset.core.versioning.UE4_WORLD_LEVEL_INFO {
+        writer.write_i32(0)
+    }
+    if ue4 >= UE4_CHUNK_IDS_ARRAY {
+        writer.write_i32(0)
+    } else if ue4 >= UE4_ADDED_CHUNK_ID {
+        writer.write_i32(ABSENT_SENTINEL)
+    }
+    if ue4 >= UE4_PRELOAD_DEPENDENCIES {
+        writer.write_i32(ABSENT_SENTINEL)
+        writer.write_i32(0)
+    }
+    if ue5 >= UE5_NAMES_REFERENCED {
+        writer.write_i32(0)
+    }
+    if ue5 >= UE5_PAYLOAD_TOC {
+        writer.write_i64(ABSENT_SENTINEL.to_i64())
+    }
+    if ue5 >= UE5_DATA_RESOURCES {
+        writer.write_i32(data_resource_offset)
+    }
+    let end = writer.len()
+    let custom_version_count_size: u64 =
+        if legacy <= LEGACY_TAGGED_CUSTOM_VERSIONS { INT32_SIZE } else { 0 }
+    let total_header_offset: u64 = version_prefix_size +
+        if saved_hash_gate { SAVED_HASH_SIZE } else { custom_version_count_size }
+    writer.patch_u32(total_header_offset, end.to_u32())?
+    writer
+}
+
+/// Returns the ErrorCode produced by read_summary on the given image.
+priv fn image_error_code(move writer: libuasset.format.binary.Writer)
+    -> libuasset.core.error.ErrorCode {
+    let bytes = writer.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    try {
+        let _summary = read_summary(mut reader)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        libuasset.core.error.Error { code, .. } => code
+    }
+}
+
+test "F1-style summary parses versions, custom versions, flags and offsets" {
+    let writer = f1_image(0)?
+    let bytes = writer.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let summary = read_summary(mut reader)?
+    assert !summary.byte_swapped
+    assert summary.tag == libuasset.core.versioning.FILE_TAG
+    assert summary.raw_legacy_file_version == -9
+    assert summary.versions.legacy_file_version == -9
+    assert summary.versions.legacy_ue3_version == 864
+    assert summary.versions.ue4 == 522
+    assert summary.versions.ue5 == 1018
+    assert summary.versions.licensee == 0
+    assert summary.has_saved_hash
+    assert summary.saved_hash_offset == F1_SAVED_HASH_OFFSET
+    assert summary.saved_hash == [0; 20]
+    assert !summary.has_legacy_guid
+    assert summary.total_header_size == F1_TOTAL_HEADER_SIZE.to_i32()
+    assert summary.custom_versions.len() == 2
+    assert summary.custom_versions.version(libuasset.core.versioning.CORE_OBJECT_VERSION_KEY) == .Some(4)
+    assert summary.custom_versions.version(libuasset.core.versioning.EDITOR_OBJECT_VERSION_KEY) == .Some(3)
+    assert summary.package_name == ""
+    assert summary.package_flags == 0
+    assert summary.name_count == 6 && summary.name_offset == 308
+    assert summary.soft_object_paths_count == 0 && summary.soft_object_paths_offset == 407
+    assert summary.localization_id == ""
+    assert summary.gatherable_text_data_count == 0 && summary.gatherable_text_data_offset == 407
+    assert summary.export_count == 1 && summary.export_offset == 495
+    assert summary.import_count == 2 && summary.import_offset == 415
+    assert summary.cell_export_count == 0 && summary.cell_import_count == 0
+    assert summary.metadata_offset == 407 && summary.depends_offset == 607
+    assert summary.soft_package_references_count == 0
+    assert summary.searchable_names_offset == 611 && summary.thumbnail_table_offset == 0
+    assert summary.import_type_hierarchies_count == 0 && summary.import_type_hierarchies_offset == 615
+    assert summary.has_persistent_guid
+    assert !summary.has_owner_persistent_guid
+    assert summary.generation_count == 1
+    assert summary.generations.len() == 1
+    assert summary.generations[0].export_count == 1 && summary.generations[0].name_count == 6
+    assert summary.has_saved_by_engine_version && summary.saved_by_engine_version.is_empty()
+    assert summary.has_compatible_with_engine_version && summary.compatible_with_engine_version.is_empty()
+    assert summary.compression_flags == 0 && summary.compressed_chunks.len() == 0
+    assert summary.package_source == 0
+    assert summary.additional_packages_to_cook.len() == 0
+    assert !summary.has_num_texture_allocations
+    assert summary.asset_registry_data_offset == 619 && summary.bulk_data_start_offset == 660
+    assert summary.world_tile_info_data_offset == 0
+    assert summary.chunk_ids.len() == 0
+    assert summary.preload_dependency_count == -1 && summary.preload_dependency_offset == 647
+    assert summary.names_referenced_from_export_data_count == 1
+    assert summary.payload_toc_offset == -1 && summary.data_resource_offset == -1
+    assert summary.summary_end_offset == F1_SUMMARY_END_OFFSET
+    assert reader.position() == F1_SUMMARY_END_OFFSET
+    assert reader.byte_swapped() == false
+}
+
+test "swapped magic toggles byte order and parses the same summary fields" {
+    let writer = compact_image(true, 0, -9, 522, 1018, 0, 0, 0, -1)?
+    let bytes = writer.take_bytes()
+    assert bytes.view_of()[0] != (libuasset.core.versioning.FILE_TAG & MAGIC_LOW_BYTE_MASK).to_u8()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let summary = read_summary(mut reader)?
+    assert summary.byte_swapped
+    assert reader.byte_swapped()
+    assert summary.tag == libuasset.core.versioning.FILE_TAG
+    assert summary.versions.ue4 == 522 && summary.versions.ue5 == 1018
+    assert summary.total_header_size == summary.summary_end_offset.to_i32()
+}
+
+test "bad magic is rejected as unsupported container" {
+    let writer = f1_image(0)?
+    let bytes = writer.take_bytes()
+    let view = bytes.view_of()
+    let image = Vec.with_capacity<u8>(view.len())
+    image.push(INVALID_MAGIC_BYTE)
+    for byte_index in 1..view.len() {
+        image.push(view[byte_index])
+    }
+    let reader = libuasset.format.binary.Reader.from_vec(image)
+    assert (try {
+        let _summary = read_summary(mut reader)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .UnsupportedContainer
+    })
+}
+
+test "cooked and unversioned flags are rejected" {
+    assert image_error_code(f1_image(PKG_COOKED)?) == .UnsupportedCooked
+    assert image_error_code(f1_image(PKG_FILTER_EDITOR_ONLY)?) == .UnsupportedCooked
+    assert image_error_code(f1_image(PKG_UNVERSIONED_PROPERTIES)?) == .UnsupportedUnversioned
+}
+
+test "compression flags and chunks are rejected" {
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4, libuasset.core.versioning.CURRENT_UE5, libuasset.core.versioning.CURRENT_LICENSEE, 1, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedCompression
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4, libuasset.core.versioning.CURRENT_UE5, libuasset.core.versioning.CURRENT_LICENSEE, ZERO_COMPRESSION_FLAGS, 1, ABSENT_SENTINEL)?) ==
+        .UnsupportedCompression
+}
+
+test "version gates reject legacy, unversioned-native and out-of-range versions" {
+    let current_legacy = libuasset.core.versioning.CURRENT_LEGACY
+    let current_ue4 = libuasset.core.versioning.CURRENT_UE4
+    let current_ue5 = libuasset.core.versioning.CURRENT_UE5
+    let current_licensee = libuasset.core.versioning.CURRENT_LICENSEE
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, 0, current_ue4,
+        current_ue5, current_licensee, 0, 0, ABSENT_SENTINEL)?) == .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, OUT_OF_RANGE_LEGACY,
+        current_ue4, current_ue5, current_licensee, 0, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy, 0, 0, 0,
+        0, 0, ABSENT_SENTINEL)?) == .UnsupportedUnversioned
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy,
+        OUT_OF_RANGE_UE4_BELOW, current_ue5, current_licensee, 0, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy,
+        OUT_OF_RANGE_UE4_ABOVE, current_ue5, current_licensee, 0, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy, current_ue4,
+        OUT_OF_RANGE_UE5_BELOW, current_licensee, 0, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy, current_ue4,
+        OUT_OF_RANGE_UE5_ABOVE, current_licensee, 0, 0, ABSENT_SENTINEL)?) ==
+        .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy, current_ue4,
+        current_ue5, LICENSEE_TEST_VERSION, 0, 0, ABSENT_SENTINEL)?) == .UnsupportedVersion
+    assert image_error_code(compact_image(false, ZERO_PACKAGE_FLAGS, current_legacy, current_ue4,
+        current_ue5, current_licensee, 0, 0, 0)?) == .UnsupportedCooked
+}
+
+test "truncated input and bad TotalHeaderSize are rejected" {
+    let full = f1_image(0)?
+    let bytes = full.take_bytes()
+    let short: Vec<u8> = bytes.view_of()[0..F1_TRUNCATED_SIZE].to_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(short)
+    assert (try {
+        let _summary = read_summary(mut reader)?
+        false
+    } catch {
+        libuasset.core.error.Error { code, .. } => code == .MalformedStructure
+    })
+    let bad_header = libuasset.format.binary.Writer.new()
+    bad_header.write_bytes(bytes.view_of())
+    bad_header.patch_u32(F1_SAVED_HASH_OFFSET + SAVED_HASH_SIZE, F1_BAD_HEADER_SIZE)?
+    assert image_error_code(bad_header) == .MalformedStructure
+    let huge_header = libuasset.format.binary.Writer.new()
+    huge_header.write_bytes(bytes.view_of())
+    huge_header.patch_u32(F1_SAVED_HASH_OFFSET + SAVED_HASH_SIZE, INT32_MAX_VALUE)?
+    assert image_error_code(huge_header) == .MalformedStructure
+}
+
+/// Returns true when both byte slices have identical length and contents.
+priv fn bytes_match(left: [u8], right: [u8]) -> bool {
+    if left.len() != right.len() {
+        return false
+    }
+    for byte_index in 0..left.len() {
+        if left[byte_index] != right[byte_index] {
+            return false
+        }
+    }
+    true
+}
+
+/// Reads a summary then writes it back using its byte order.
+priv fn roundtrip_summary_bytes(bytes: [u8]) -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    let summary = read_summary(mut reader)?
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(summary.byte_swapped)
+    write_summary(mut writer, summary)?
+    writer.take_bytes().into_vec()
+}
+
+/// Builds a version-only summary for direct write gate tests.
+priv fn minimal_summary(move legacy: i32, move ue4: i32, move ue5: i32) -> PackageSummary {
+    let summary = PackageSummary {}
+    summary.versions.legacy_file_version = legacy
+    summary.versions.legacy_ue3_version = libuasset.core.versioning.LEGACY_UE3_CURRENT
+    summary.versions.ue4 = ue4
+    summary.versions.ue5 = ue5
+    summary.versions.licensee = libuasset.core.versioning.CURRENT_LICENSEE
+    summary.versions.legacy_ue3_field_present = legacy != LEGACY_WITHOUT_UE3_FIELD
+    summary.versions.ue5_field_present = legacy <= LEGACY_FIRST_WITH_UE5_FIELD
+    summary
+}
+
+/// Writes an authored summary twice so TotalHeaderSize equals its end offset.
+priv fn build_authored_summary(summary: PackageSummary) -> Vec<u8>
+    fails { libuasset.core.error.Error } {
+    let probe_writer = libuasset.format.binary.Writer.new()
+    write_summary(mut probe_writer, summary)?
+    let end_offset = probe_writer.len()
+    let final_summary = summary.clone()
+    final_summary.total_header_size = end_offset.to_i32()
+    let final_writer = libuasset.format.binary.Writer.new()
+    write_summary(mut final_writer, final_summary)?
+    final_writer.take_bytes().into_vec()
+}
+
+/// Returns the ErrorCode produced by write_summary for the given summary.
+priv fn summary_write_error_code(summary: PackageSummary)
+    -> libuasset.core.error.ErrorCode {
+    let writer = libuasset.format.binary.Writer.new()
+    try {
+        write_summary(mut writer, summary)?
+        libuasset.core.error.ErrorCode.Internal
+    } catch {
+        libuasset.core.error.Error { code, .. } => code
+    }
+}
+
+test "F1 summary writes a byte-identical image and re-parses the same fields" {
+    let fixture = f1_image(0)?
+    let fixture_bytes = fixture.take_bytes()
+    let fixture_view = fixture_bytes.view_of()
+    let reader = libuasset.format.binary.Reader.from_bytes(fixture_view)
+    let summary = read_summary(mut reader)?
+    let writer = libuasset.format.binary.Writer.new()
+    write_summary(mut writer, summary)?
+    assert writer.len() == F1_SUMMARY_END_OFFSET
+    let written_bytes = writer.take_bytes()
+    let written_view = written_bytes.view_of()
+    assert bytes_match(fixture_view[0..F1_SUMMARY_END_OFFSET], written_view)
+    // F1's TotalHeaderSize and BulkDataStartOffset span the full image, so pad
+    // the written summary prefix back to the fixture's full file size.
+    let padded = libuasset.format.binary.Writer.new()
+    padded.write_bytes(written_view)
+    for _byte in 0..(F1_IMAGE_SIZE - written_view.len()) {
+        padded.write_u8(0)
+    }
+    let reparsed_bytes = padded.take_bytes()
+    let reparsed_reader = libuasset.format.binary.Reader.from_bytes(reparsed_bytes.view_of())
+    let reparsed = read_summary(mut reparsed_reader)?
+    assert reparsed.saved_hash_offset == F1_SAVED_HASH_OFFSET
+    assert reparsed.summary_end_offset == F1_SUMMARY_END_OFFSET
+    assert reparsed.custom_versions.len() == 2
+    assert reparsed.custom_versions.version(
+        libuasset.core.versioning.CORE_OBJECT_VERSION_KEY) == .Some(4)
+    assert reparsed.custom_versions.version(
+        libuasset.core.versioning.EDITOR_OBJECT_VERSION_KEY) == .Some(3)
+    assert reparsed.has_raw_saved_by_engine_version && reparsed.raw_saved_by_engine_version.is_empty()
+}
+
+test "UE5 1018, legacy pre-1016 and byte-swapped summaries round trip byte-identically" {
+    let ue5_writer = compact_image(false, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4,
+        libuasset.core.versioning.CURRENT_UE5, libuasset.core.versioning.CURRENT_LICENSEE,
+        ZERO_COMPRESSION_FLAGS, 0, ABSENT_SENTINEL)?
+    let ue5_image = ue5_writer.take_bytes().into_vec()
+    let ue5_roundtrip = roundtrip_summary_bytes(ue5_image.view_of())?
+    assert bytes_match(ue5_image.view_of(), ue5_roundtrip.view_of())
+
+    let legacy_writer = compact_image(false, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4,
+        PRE_SAVED_HASH_UE5, libuasset.core.versioning.CURRENT_LICENSEE,
+        ZERO_COMPRESSION_FLAGS, 0, ABSENT_SENTINEL)?
+    let legacy_image = legacy_writer.take_bytes().into_vec()
+    let legacy_roundtrip = roundtrip_summary_bytes(legacy_image.view_of())?
+    assert bytes_match(legacy_image.view_of(), legacy_roundtrip.view_of())
+
+    let swapped_writer = compact_image(true, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4,
+        libuasset.core.versioning.CURRENT_UE5, libuasset.core.versioning.CURRENT_LICENSEE,
+        ZERO_COMPRESSION_FLAGS, 0, ABSENT_SENTINEL)?
+    let swapped_image = swapped_writer.take_bytes().into_vec()
+    let swapped_roundtrip = roundtrip_summary_bytes(swapped_image.view_of())?
+    assert bytes_match(swapped_image.view_of(), swapped_roundtrip.view_of())
+
+    let swapped_legacy_writer = compact_image(true, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4,
+        PRE_SAVED_HASH_UE5, libuasset.core.versioning.CURRENT_LICENSEE,
+        ZERO_COMPRESSION_FLAGS, 0, ABSENT_SENTINEL)?
+    let swapped_legacy_image = swapped_legacy_writer.take_bytes().into_vec()
+    let swapped_legacy_roundtrip = roundtrip_summary_bytes(swapped_legacy_image.view_of())?
+    assert bytes_match(swapped_legacy_image.view_of(), swapped_legacy_roundtrip.view_of())
+}
+
+test "legacy friendly and tagged custom versions round trip with layout fields" {
+    let friendly_summary = minimal_summary(-5, TEST_UE4_FRIENDLY_LAYOUT, 0)
+    friendly_summary.custom_versions.add(libuasset.core.versioning.CustomVersionEntry {
+        key: libuasset.core.versioning.CORE_OBJECT_VERSION_KEY,
+        version: TEST_CORE_VERSION,
+        friendly_name: TEST_FRIENDLY_CORE_NAME,
+        has_friendly_name: true,
+    })
+    friendly_summary.custom_versions.add(libuasset.core.versioning.CustomVersionEntry {
+        key: libuasset.core.versioning.BLUEPRINTS_OBJECT_VERSION_KEY,
+        version: TEST_BLUEPRINTS_VERSION,
+        friendly_name: TEST_FRIENDLY_BLUEPRINTS_NAME,
+        has_friendly_name: true,
+    })
+    let friendly_bytes = build_authored_summary(friendly_summary)?
+    let friendly_reader = libuasset.format.binary.Reader.from_bytes(friendly_bytes.view_of())
+    let friendly = read_summary(mut friendly_reader)?
+    assert friendly.versions.legacy_file_version == -5
+    assert !friendly.versions.ue5_field_present && friendly.versions.ue5 == 0
+    assert friendly.versions.legacy_ue3_field_present
+    assert !friendly.has_saved_hash && friendly.has_legacy_guid
+    assert friendly.has_num_texture_allocations
+    assert friendly.has_saved_by_engine_version && friendly.has_raw_saved_by_engine_version
+    assert friendly.has_compatible_with_engine_version &&
+        friendly.has_raw_compatible_with_engine_version
+    assert friendly.custom_versions.len() == 2
+    let friendly_entries = friendly.custom_versions.entries()
+    assert friendly_entries[0].key == libuasset.core.versioning.CORE_OBJECT_VERSION_KEY
+    assert friendly_entries[0].version == TEST_CORE_VERSION
+    assert friendly_entries[0].friendly_name == TEST_FRIENDLY_CORE_NAME
+    assert friendly_entries[0].has_friendly_name
+    assert friendly_entries[1].key == libuasset.core.versioning.BLUEPRINTS_OBJECT_VERSION_KEY
+    assert friendly_entries[1].version == TEST_BLUEPRINTS_VERSION
+    assert friendly_entries[1].friendly_name == TEST_FRIENDLY_BLUEPRINTS_NAME
+    let friendly_rewrite = roundtrip_summary_bytes(friendly_bytes.view_of())?
+    assert bytes_match(friendly_bytes.view_of(), friendly_rewrite.view_of())
+
+    let tagged_summary = minimal_summary(-2, TEST_UE4_FRIENDLY_LAYOUT, 0)
+    tagged_summary.custom_versions.add(libuasset.core.versioning.CustomVersionEntry {
+        key: libuasset.core.versioning.Guid { a: 0, b: 0, c: 0, d: TEST_TAGGED_KEY_SECOND },
+        version: TEST_TAGGED_VERSION,
+        friendly_name: "",
+        has_friendly_name: false,
+    })
+    tagged_summary.custom_versions.add(libuasset.core.versioning.CustomVersionEntry {
+        key: libuasset.core.versioning.Guid { a: 0, b: 0, c: 0, d: TEST_TAGGED_KEY_FIRST },
+        version: TEST_TAGGED_VERSION,
+        friendly_name: "",
+        has_friendly_name: false,
+    })
+    let tagged_bytes = build_authored_summary(tagged_summary)?
+    let tagged_reader = libuasset.format.binary.Reader.from_bytes(tagged_bytes.view_of())
+    let tagged = read_summary(mut tagged_reader)?
+    assert tagged.custom_versions.len() == 2
+    let tagged_entries = tagged.custom_versions.entries()
+    assert tagged_entries[0].key.d == TEST_TAGGED_KEY_FIRST
+    assert tagged_entries[0].version == TEST_TAGGED_VERSION
+    assert !tagged_entries[0].has_friendly_name
+    assert tagged_entries[1].key.d == TEST_TAGGED_KEY_SECOND
+    let tagged_rewrite = roundtrip_summary_bytes(tagged_bytes.view_of())?
+    assert bytes_match(tagged_bytes.view_of(), tagged_rewrite.view_of())
+}
+
+test "legacy without UE3 field and pre-336 engine changelist serialization gates" {
+    let summary = minimal_summary(LEGACY_WITHOUT_UE3_FIELD, TEST_UE4_LEGACY_ENGINE, 0)
+    summary.engine_changelist = TEST_LEGACY_ENGINE_CHANGELIST
+    summary.has_legacy_engine_changelist = true
+    summary.has_legacy_chunk_id = true
+    summary.legacy_chunk_id = TEST_LEGACY_CHUNK_ID
+    let bytes = build_authored_summary(summary)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let parsed = read_summary(mut reader)?
+    assert parsed.versions.legacy_file_version == LEGACY_WITHOUT_UE3_FIELD
+    assert !parsed.versions.legacy_ue3_field_present && parsed.versions.legacy_ue3_version == 0
+    assert !parsed.versions.ue5_field_present
+    assert parsed.has_legacy_engine_changelist
+    assert parsed.engine_changelist == TEST_LEGACY_ENGINE_CHANGELIST
+    assert parsed.has_legacy_chunk_id && parsed.legacy_chunk_id == TEST_LEGACY_CHUNK_ID
+    assert parsed.chunk_ids.len() == 1 && parsed.chunk_ids[0] == TEST_LEGACY_CHUNK_ID
+    let rewritten = roundtrip_summary_bytes(bytes.view_of())?
+    assert bytes_match(bytes.view_of(), rewritten.view_of())
+}
+
+test "engine version licensee correction preserves raw bytes on rewrite" {
+    let summary = minimal_summary(libuasset.core.versioning.CURRENT_LEGACY,
+        TEST_UE4_LICENSEE, PRE_SAVED_HASH_UE5)
+    summary.saved_by_engine_version = libuasset.core.versioning.EngineVersion.new(
+        TEST_ENGINE_MAJOR, TEST_ENGINE_MINOR, TEST_ENGINE_PATCH,
+        TEST_LICENSEE_FLAG_BIT | TEST_LICENSEE_CHANGELIST_NUMBER, TEST_ENGINE_BRANCH.clone())
+    let bytes = build_authored_summary(summary)?
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let parsed = read_summary(mut reader)?
+    assert parsed.saved_by_engine_version.major == TEST_ENGINE_MAJOR
+    assert parsed.saved_by_engine_version.minor == TEST_ENGINE_MINOR
+    assert parsed.saved_by_engine_version.changelist == TEST_LICENSEE_CHANGELIST_NUMBER
+    assert parsed.has_raw_saved_by_engine_version
+    assert parsed.raw_saved_by_engine_version.is_licensee_build()
+    assert parsed.raw_saved_by_engine_version.changelist ==
+        (TEST_LICENSEE_FLAG_BIT | TEST_LICENSEE_CHANGELIST_NUMBER)
+    let rewritten = roundtrip_summary_bytes(bytes.view_of())?
+    assert bytes_match(bytes.view_of(), rewritten.view_of())
+}
+
+test "write_summary rejects invalid custom version layouts and packed legacy offsets" {
+    let invalid_legacy = minimal_summary(0, TEST_UE4_FRIENDLY_LAYOUT, 0)
+    assert summary_write_error_code(invalid_legacy) == .InvalidArgument
+
+    let invalid_tagged = minimal_summary(-2, TEST_UE4_FRIENDLY_LAYOUT, 0)
+    invalid_tagged.custom_versions.add(libuasset.core.versioning.CustomVersionEntry {
+        key: libuasset.core.versioning.Guid { a: TEST_NONZERO_KEY_WORD, b: 0, c: 0,
+            d: TEST_TAGGED_KEY_FIRST },
+        version: TEST_TAGGED_VERSION,
+        friendly_name: "",
+        has_friendly_name: false,
+    })
+    assert summary_write_error_code(invalid_tagged) == .InvalidArgument
+
+    let invalid_offset = minimal_summary(libuasset.core.versioning.CURRENT_LEGACY,
+        TEST_UE4_FRIENDLY_LAYOUT, 0)
+    invalid_offset.legacy_unpacked.offset_table_offset =
+        libuasset.core.versioning.MAX_PACKED_OFFSET_TABLE_OFFSET
+    assert summary_write_error_code(invalid_offset) == .InvalidArgument
+}
+
+test "legacy UE5<1016 layout synthesizes SavedHash and PersistentGuid" {
+    let writer = compact_image(false, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, libuasset.core.versioning.CURRENT_UE4,
+        PRE_SAVED_HASH_UE5, libuasset.core.versioning.CURRENT_LICENSEE, 0, 0, ABSENT_SENTINEL)?
+    let bytes = writer.take_bytes()
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    let summary = read_summary(mut reader)?
+    assert !summary.has_saved_hash
+    assert summary.has_legacy_guid
+    assert summary.legacy_guid.a == LEGACY_TEST_GUID.a
+    assert summary.saved_hash[0] == 4 && summary.saved_hash[1] == 3
+    assert summary.saved_hash[2] == 2 && summary.saved_hash[3] == 1
+    assert summary.saved_hash[16] == 0 && summary.saved_hash[19] == 0
+    assert summary.has_persistent_guid
+    assert summary.persistent_guid.a == 0
+    assert summary.name_count == 0
+    assert summary.names_referenced_from_export_data_count == 0
+    assert summary.preload_dependency_count == ABSENT_SENTINEL
+    assert summary.data_resource_offset == ABSENT_SENTINEL
+
+    let older = compact_image(false, ZERO_PACKAGE_FLAGS,
+        libuasset.core.versioning.CURRENT_LEGACY, LEGACY_UE4_BEFORE_OWNER_GUID, PRE_SAVED_HASH_UE5,
+        libuasset.core.versioning.CURRENT_LICENSEE, 0, 0, ABSENT_SENTINEL)?
+    let older_bytes = older.take_bytes()
+    let older_reader = libuasset.format.binary.Reader.from_bytes(older_bytes.view_of())
+    let older_summary = read_summary(mut older_reader)?
+    assert !older_summary.has_saved_hash
+    assert older_summary.has_legacy_guid
+    assert !older_summary.has_persistent_guid
+    assert older_summary.persistent_guid.a == LEGACY_TEST_GUID.a
+}

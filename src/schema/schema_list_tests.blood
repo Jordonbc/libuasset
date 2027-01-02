@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.schema.schema_list
+
+const TABLE_PREFIX_SIZE: u64 = 16
+const TABLE_PREFIX_BYTE: u8 = 0xAA
+const TEST_FLAGS_DUMMY: u32 = 0x01020304
+const TEST_PROPERTY_FLAGS: u64 = 0x1122334455667788
+const TEST_DEFAULT_REP_INDEX: u16 = 0x1234
+const TEST_REPLICATION_CONDITION: u8 = 9
+const TEST_PRIMARY_REF: i32 = 1
+const TEST_SECONDARY_REF: i32 = -2
+const TEST_ZERO_REF: i32 = 0
+const TEST_EXPORT_COUNT: i64 = 1
+const TEST_IMPORT_COUNT: i64 = 2
+const INVALID_EXPORT_REF: i32 = 2
+const INVALID_IMPORT_REF: i32 = -3
+const TEST_TRAILING_BYTE: u8 = 0xAA
+const INVALID_BOOL32_VALUE: u32 = 2
+const MAX_DEPTH_REJECTED: u64 = 65
+const MAX_NODES_REJECTED: u64 = 65536
+const MIN_FIELD_SIZE: u64 = 51
+const NONE_TYPE_BYTES: u64 = 8
+const METADATA_PRESENCE_OFFSET: u64 = 24
+const SAMPLE_U16_A: u16 = 0x1111
+const SAMPLE_U16_B: u16 = 0x2222
+
+const NAME_NONE: u32 = 0
+const NAME_INT_PROPERTY: u32 = 1
+const NAME_STR_PROPERTY: u32 = 2
+const NAME_STRUCT_PROPERTY: u32 = 3
+const NAME_ARRAY_PROPERTY: u32 = 4
+const NAME_MAP_PROPERTY: u32 = 5
+const NAME_BOOL_PROPERTY: u32 = 6
+const NAME_ENUM_PROPERTY: u32 = 7
+const NAME_FIELD_PATH_PROPERTY: u32 = 8
+const NAME_VERSE_CLASS_PROPERTY: u32 = 9
+const NAME_UNKNOWN_PROPERTY: u32 = 10
+const NAME_FIELD_INT: u32 = 11
+const NAME_FIELD_STR: u32 = 12
+const NAME_FIELD_STRUCT: u32 = 13
+const NAME_FIELD_ARRAY: u32 = 14
+const NAME_FIELD_MAP: u32 = 15
+const NAME_FIELD_BOOL: u32 = 16
+const NAME_KEY_ONE: u32 = 17
+const NAME_KEY_TWO: u32 = 18
+const NAME_REP_NOTIFY: u32 = 19
+const NAME_INNER_FIELD: u32 = 20
+const NAME_MAP_KEY_FIELD: u32 = 21
+const NAME_MAP_VALUE_FIELD: u32 = 22
+const NAME_FIELD_CLASS: u32 = 23
+const NAME_UNDERLYING_FIELD: u32 = 24
+const NAME_COUNT: u64 = 25
+
+fn sample_names() -> libuasset.package.tables.NameTable fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    for _prefix_index in 0..TABLE_PREFIX_SIZE {
+        writer.write_u8(TABLE_PREFIX_BYTE)
+    }
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    let name_texts: Vec<str> = []
+    name_texts.push("None")
+    name_texts.push("IntProperty")
+    name_texts.push("StrProperty")
+    name_texts.push("StructProperty")
+    name_texts.push("ArrayProperty")
+    name_texts.push("MapProperty")
+    name_texts.push("BoolProperty")
+    name_texts.push("EnumProperty")
+    name_texts.push("FieldPathProperty")
+    name_texts.push("VerseClassProperty")
+    name_texts.push("UnknownProperty")
+    name_texts.push("FieldInt")
+    name_texts.push("FieldStr")
+    name_texts.push("FieldStruct")
+    name_texts.push("FieldArray")
+    name_texts.push("FieldMap")
+    name_texts.push("FieldBool")
+    name_texts.push("KeyOne")
+    name_texts.push("KeyTwo")
+    name_texts.push("RepNotify")
+    name_texts.push("InnerField")
+    name_texts.push("MapKeyField")
+    name_texts.push("MapValueField")
+    name_texts.push("FieldClass")
+    name_texts.push("UnderlyingField")
+    assert name_texts.len() == NAME_COUNT
+    for name_text in name_texts.view_of() {
+        entries.push(libuasset.package.tables.NameEntry {
+            name: name_text.clone(), non_case_hash: SAMPLE_U16_A, case_hash: SAMPLE_U16_B,
+        })
+    }
+    libuasset.package.tables.write_name_table(mut writer, entries.view_of(),
+        libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED)?
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    let total_size = reader.size()
+    let result = libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+        TABLE_PREFIX_SIZE, libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED, total_size)
+    match result {
+        .Ok(table) => table
+        .Err(error) => fail error
+    }
+}
+
+fn wire_name(mut writer: libuasset.format.binary.Writer, index: u32, number: u32) {
+    writer.write_fname(libuasset.format.binary.NameRef { index, number })
+}
+
+fn wire_ffield(mut writer: libuasset.format.binary.Writer, name: u32, flags_dummy: u32,
+    has_metadata: u32) {
+    wire_name(mut writer, name, 0)
+    writer.write_u32(flags_dummy)
+    writer.write_u32(has_metadata)
+}
+
+fn wire_fproperty(mut writer: libuasset.format.binary.Writer, array_dim: i32,
+    element_size: i32, property_flags: u64, default_rep_index: u16, rep_notify: u32,
+    condition: u8) {
+    writer.write_i32(array_dim)
+    writer.write_i32(element_size)
+    writer.write_u64(property_flags)
+    writer.write_u16(default_rep_index)
+    wire_name(mut writer, rep_notify, 0)
+    writer.write_u8(condition)
+}
+
+fn wire_minimal_body(mut writer: libuasset.format.binary.Writer, name: u32, element_size: i32) {
+    wire_ffield(mut writer, name, 0, 0)
+    wire_fproperty(mut writer, 1, element_size, 0, 0, NAME_NONE, 0)
+}
+
+fn wire_minimal_field(mut writer: libuasset.format.binary.Writer, type_name: u32,
+    field_name: u32, element_size: i32) {
+    wire_name(mut writer, type_name, 0)
+    wire_minimal_body(mut writer, field_name, element_size)
+}
+
+fn wire_metadata_pair(mut writer: libuasset.format.binary.Writer, key: u32, value: str)
+    -> () fails { libuasset.core.error.Error } {
+    wire_name(mut writer, key, 0)
+    writer.write_fstring(value)?
+}
+
+fn decode_ok(move writer: libuasset.format.binary.Writer, names: libuasset.package.tables.NameTable,
+    swapped: bool) -> SchemaList fails { libuasset.core.error.Error } {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    reader.set_byte_swapped(swapped)
+    let result = parse_schema_list(reader, names,
+        libuasset.core.parse_limits.ParseLimits.new(),
+        SchemaListGate {
+            editor_metadata: true, core_fproperties_supported: true, filtered_package: false,
+            export_count: TEST_EXPORT_COUNT, import_count: TEST_IMPORT_COUNT,
+        })
+    match result {
+        .Ok(list) => {
+            assert list.consumed > 0
+            list
+        }
+        .Err(error) => fail error
+    }
+}
+
+fn expect_fail(move writer: libuasset.format.binary.Writer, names: libuasset.package.tables.NameTable,
+    limits: libuasset.core.parse_limits.ParseLimits,
+    gate: SchemaListGate, expected: libuasset.core.error.ErrorCode) -> bool {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    let result = parse_schema_list(reader, names, limits, gate)
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+fn gate(editor_metadata: bool, core_supported: bool, filtered: bool) -> SchemaListGate {
+    SchemaListGate {
+        editor_metadata, core_fproperties_supported: core_supported, filtered_package: filtered,
+        export_count: TEST_EXPORT_COUNT, import_count: TEST_IMPORT_COUNT,
+    }
+}
+
+fn gate_malformed() -> SchemaListGate { gate(true, true, false) }
+
+fn default_limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+test "empty schema list and trailing bytes" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 1
+    assert list.consumed == U32_WORD_BYTES
+    let root = list.root()
+    assert root.kind == .Root && root.role == .Root
+    assert root.property_kind == .Unknown
+    assert root.parent_index == NO_NODE && root.first_child == NO_NODE
+    assert root.next_sibling == NO_NODE && root.child_count == 0 && root.property_count == 0
+    assert root.byte_offset == 0 && root.byte_size == U32_WORD_BYTES
+
+    let trailing = libuasset.format.binary.Writer.new()
+    trailing.write_i32(0)
+    trailing.write_u8(TEST_TRAILING_BYTE)
+    let with_tail = decode_ok(trailing, names, false)?
+    assert with_tail.consumed == U32_WORD_BYTES
+    assert with_tail.len() == 1
+    assert list.node_at(1).is_err()
+}
+
+test "int property with metadata map siblings" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(1)
+    wire_name(mut writer, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut writer, NAME_FIELD_INT, TEST_FLAGS_DUMMY, 1)
+    writer.write_i32(2)
+    wire_metadata_pair(mut writer, NAME_KEY_ONE, "first")?
+    wire_metadata_pair(mut writer, NAME_KEY_TWO, "second")?
+    wire_fproperty(mut writer, 2, 4, TEST_PROPERTY_FLAGS, TEST_DEFAULT_REP_INDEX,
+        NAME_REP_NOTIFY, TEST_REPLICATION_CONDITION)
+
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 4
+    assert list.consumed == list.root().byte_size
+    let root = list.root()
+    assert root.property_count == 1 && root.child_count == 1 && root.first_child == 1
+    let field = list.node_at(1)?
+    assert field.kind == .Field && field.role == .Property && field.property_kind == .Int32
+    assert field.type_name == libuasset.format.binary.NameRef { index: NAME_INT_PROPERTY, number: 0 }
+    assert field.type_name_text == "IntProperty"
+    assert field.name_text == "FieldInt"
+    assert field.field_flags_dummy == TEST_FLAGS_DUMMY && field.has_metadata
+    assert field.array_dim == 2 && field.element_size == 4
+    assert field.property_flags == TEST_PROPERTY_FLAGS
+    assert field.default_rep_index == TEST_DEFAULT_REP_INDEX
+    assert field.blueprint_replication_condition == TEST_REPLICATION_CONDITION
+    assert field.rep_notify_func.index == NAME_REP_NOTIFY
+    assert field.parent_index == 0 && field.first_child == 2 && field.child_count == 2
+    assert field.next_sibling == NO_NODE
+    assert field.byte_offset == U32_WORD_BYTES
+    assert field.byte_size == list.consumed - U32_WORD_BYTES
+    assert !field.has_object_ref && !field.has_bool_layout && !field.has_verse_flags
+    assert !field.has_field_path_property_class
+
+    let kids = list.children(1)
+    assert kids.len() == 2 && kids[0] == 2 && kids[1] == 3
+    let first_meta = list.node_at(2)?
+    assert first_meta.kind == .Metadata && first_meta.role == .Metadata
+    assert first_meta.property_kind == .Unknown
+    assert first_meta.name.index == NAME_KEY_ONE && first_meta.name_text == "KeyOne"
+    assert first_meta.metadata_value == "first"
+    assert first_meta.parent_index == 1 && first_meta.next_sibling == 3
+    assert first_meta.first_child == NO_NODE && first_meta.child_count == 0
+    assert first_meta.byte_offset > U32_WORD_BYTES && first_meta.byte_size > 0
+    let second_meta = list.node_at(3)?
+    assert second_meta.name.index == NAME_KEY_TWO && second_meta.metadata_value == "second"
+    assert second_meta.next_sibling == NO_NODE
+    assert list.name_text(1) == "FieldInt" && list.type_name_text(1) == "IntProperty"
+    assert list.name_text(99) == "" && list.type_name_text(99) == ""
+}
+
+test "str and struct references" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(2)
+    wire_minimal_field(mut writer, NAME_STR_PROPERTY, NAME_FIELD_STR, 8)
+    wire_minimal_field(mut writer, NAME_STRUCT_PROPERTY, NAME_FIELD_STRUCT, 16)
+    writer.write_i32(TEST_PRIMARY_REF)
+    writer.write_i32(TEST_SECONDARY_REF)
+
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 3
+    let str_node = list.node_at(1)?
+    assert str_node.property_kind == .Str && !str_node.has_object_ref
+    assert str_node.next_sibling == 2
+    let struct_node = list.node_at(2)?
+    assert struct_node.property_kind == .Struct && struct_node.has_object_ref
+    assert struct_node.object_ref == TEST_PRIMARY_REF
+    assert !struct_node.has_secondary_object_ref
+    assert struct_node.secondary_object_ref == 0
+    assert extras_shape(.Struct) == .PrimaryRef
+    assert extras_shape(.Str) == .None
+}
+
+test "array nested inner and null nested field" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(2)
+    wire_minimal_field(mut writer, NAME_ARRAY_PROPERTY, NAME_FIELD_ARRAY, 8)
+    wire_minimal_field(mut writer, NAME_INT_PROPERTY, NAME_INNER_FIELD, 4)
+    wire_minimal_field(mut writer, NAME_ARRAY_PROPERTY, NAME_FIELD_ARRAY, 8)
+    wire_name(mut writer, NAME_NONE, 0)
+
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 5
+    let outer = list.node_at(1)?
+    assert outer.property_kind == .Array && outer.child_count == 1 && outer.first_child == 2
+    assert outer.byte_offset == U32_WORD_BYTES
+    assert outer.byte_size == MIN_FIELD_SIZE + MIN_FIELD_SIZE
+    assert list.consumed == U32_WORD_BYTES + outer.byte_size + MIN_FIELD_SIZE + NONE_TYPE_BYTES
+    let inner = list.node_at(2)?
+    assert inner.kind == .Field && inner.role == .Inner && inner.property_kind == .Int32
+    assert inner.parent_index == 1 && inner.name_text == "InnerField"
+    assert inner.byte_size == MIN_FIELD_SIZE
+    let null_outer = list.node_at(3)?
+    assert null_outer.property_kind == .Array && null_outer.child_count == 1
+    assert null_outer.first_child == 4 && null_outer.byte_size == MIN_FIELD_SIZE + NONE_TYPE_BYTES
+    let null_inner = list.node_at(4)?
+    assert null_inner.kind == .Field && null_inner.role == .Inner
+    assert null_inner.property_kind == .Unknown && null_inner.type_name_text == ""
+    assert null_inner.byte_size == NONE_TYPE_BYTES
+}
+
+test "map key value and bool layout" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(2)
+    wire_minimal_field(mut writer, NAME_MAP_PROPERTY, NAME_FIELD_MAP, 16)
+    wire_minimal_field(mut writer, NAME_STR_PROPERTY, NAME_MAP_KEY_FIELD, 8)
+    wire_name(mut writer, NAME_NONE, 0)
+    wire_minimal_field(mut writer, NAME_BOOL_PROPERTY, NAME_FIELD_BOOL, 1)
+    writer.write_u8(1)
+    writer.write_u8(2)
+    writer.write_u8(3)
+    writer.write_u8(4)
+    writer.write_u8(5)
+    writer.write_u8(6)
+
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 5
+    let map_node = list.node_at(1)?
+    assert map_node.property_kind == .Map && map_node.child_count == 2
+    assert map_node.first_child == 2
+    let key_node = list.node_at(2)?
+    assert key_node.role == .Key && key_node.property_kind == .Str
+    assert key_node.next_sibling == 3
+    let value_node = list.node_at(3)?
+    assert value_node.role == .Value && value_node.property_kind == .Unknown
+    assert value_node.next_sibling == NO_NODE
+    let bool_node = list.node_at(4)?
+    assert bool_node.property_kind == .Bool && bool_node.has_bool_layout
+    assert bool_node.bool_field_size == 1 && bool_node.bool_byte_offset == 2
+    assert bool_node.bool_byte_mask == 3 && bool_node.bool_field_mask == 4
+    assert bool_node.bool_bool_size == 5 && bool_node.bool_native_bool == 6
+}
+
+test "enum, field path and verse class extras" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(3)
+    wire_minimal_field(mut writer, NAME_ENUM_PROPERTY, NAME_FIELD_INT, 8)
+    writer.write_i32(TEST_PRIMARY_REF)
+    wire_minimal_field(mut writer, NAME_INT_PROPERTY, NAME_UNDERLYING_FIELD, 4)
+    wire_minimal_field(mut writer, NAME_FIELD_PATH_PROPERTY, NAME_FIELD_STR, 8)
+    wire_name(mut writer, NAME_FIELD_CLASS, 3)
+    wire_minimal_field(mut writer, NAME_VERSE_CLASS_PROPERTY, NAME_FIELD_STRUCT, 8)
+    writer.write_i32(TEST_PRIMARY_REF)
+    writer.write_i32(TEST_SECONDARY_REF)
+    writer.write_u32(1)
+    writer.write_u32(0)
+
+    let list = decode_ok(writer, names, false)?
+    assert list.len() == 5
+    let enum_node = list.node_at(1)?
+    assert enum_node.property_kind == .Enum && enum_node.has_object_ref
+    assert enum_node.object_ref == TEST_PRIMARY_REF && enum_node.child_count == 1
+    assert list.node_at(2)?.role == .Underlying
+    let path_node = list.node_at(3)?
+    assert path_node.property_kind == .FieldPath && path_node.has_field_path_property_class
+    assert path_node.field_path_property_class.index == NAME_FIELD_CLASS
+    assert path_node.field_path_property_class.number == 3
+    let verse_node = list.node_at(4)?
+    assert verse_node.property_kind == .VerseClass
+    assert verse_node.has_object_ref && verse_node.object_ref == TEST_PRIMARY_REF
+    assert verse_node.has_secondary_object_ref && verse_node.secondary_object_ref == TEST_SECONDARY_REF
+    assert verse_node.has_verse_flags && verse_node.verse_requires_concrete
+    assert !verse_node.verse_requires_castable
+    assert kind_from_type_name("UnknownProperty") == .Unknown
+    assert is_builtin_schema_property_type("VerseClassProperty")
+    assert type_name_from_kind(.Int32) == "IntProperty"
+}
+
+test "byte swapped schema list" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    writer.write_i32(1)
+    wire_minimal_field(mut writer, NAME_INT_PROPERTY, NAME_FIELD_INT, 4)
+    let list = decode_ok(writer, names, true)?
+    assert list.len() == 2
+    let field = list.node_at(1)?
+    assert field.property_kind == .Int32
+    assert field.element_size == 4
+    assert list.consumed == U32_WORD_BYTES + MIN_FIELD_SIZE
+}
+
+test "gate and structural rejections" {
+    let names = sample_names()?
+    let limits = default_limits()
+    let empty = libuasset.format.binary.Writer.new()
+    empty.write_i32(0)
+    assert expect_fail(empty, names, limits, gate(false, true, false), .UnsupportedOperation)
+
+    let filtered = libuasset.format.binary.Writer.new()
+    filtered.write_i32(0)
+    assert expect_fail(filtered, names, limits, gate(true, true, true), .UnsupportedOperation)
+
+    let legacy = libuasset.format.binary.Writer.new()
+    legacy.write_i32(0)
+    assert expect_fail(legacy, names, limits, gate(true, false, false), .UnsupportedOperation)
+    assert core_fproperties_gate(.None)
+    assert core_fproperties_gate(.Some(CORE_FPROPERTIES))
+    assert !core_fproperties_gate(.Some(CORE_FPROPERTIES - 1))
+
+    let negative_count = libuasset.format.binary.Writer.new()
+    negative_count.write_i32(-1)
+    assert expect_fail(negative_count, names, limits, gate_malformed(), .MalformedProperty)
+
+    let unknown_type = libuasset.format.binary.Writer.new()
+    unknown_type.write_i32(1)
+    wire_minimal_field(mut unknown_type, NAME_UNKNOWN_PROPERTY, NAME_FIELD_INT, 4)
+    assert expect_fail(unknown_type, names, limits, gate_malformed(), .MalformedProperty)
+
+    let bad_name = libuasset.format.binary.Writer.new()
+    bad_name.write_i32(1)
+    wire_name(mut bad_name, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut bad_name, NAME_COUNT.to_u32(), 0, 0)
+    wire_fproperty(mut bad_name, 1, 4, 0, 0, NAME_NONE, 0)
+    assert expect_fail(bad_name, names, limits, gate_malformed(), .MalformedProperty)
+
+    // Metadata presence word is at count 4 + type 8 + name 8 + flags 4 = 24.
+    let negative_metadata = libuasset.format.binary.Writer.new()
+    negative_metadata.write_i32(1)
+    wire_minimal_field(mut negative_metadata, NAME_INT_PROPERTY, NAME_FIELD_INT, 4)
+    let bytes = negative_metadata.take_bytes().into_vec()
+    let patched = libuasset.format.binary.Writer.new()
+    patched.write_bytes(bytes.view_of())
+    patched.patch_u32(METADATA_PRESENCE_OFFSET, 1)?
+    patched.write_i32(-1)
+    assert expect_fail(patched, names, limits, gate_malformed(), .MalformedProperty)
+
+    let empty_metadata = libuasset.format.binary.Writer.new()
+    empty_metadata.write_i32(1)
+    wire_name(mut empty_metadata, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut empty_metadata, NAME_FIELD_INT, 0, 1)
+    empty_metadata.write_i32(0)
+    wire_fproperty(mut empty_metadata, 1, 4, 0, 0, NAME_REP_NOTIFY, 0)
+    let parsed_empty = decode_ok(empty_metadata, names, false)?
+    assert parsed_empty.len() == 2
+    assert parsed_empty.node_at(1)?.has_metadata
+
+    let bad_bool32 = libuasset.format.binary.Writer.new()
+    bad_bool32.write_i32(1)
+    wire_name(mut bad_bool32, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut bad_bool32, NAME_FIELD_INT, 0, INVALID_BOOL32_VALUE)
+    wire_fproperty(mut bad_bool32, 1, 4, 0, 0, NAME_NONE, 0)
+    assert expect_fail(bad_bool32, names, limits, gate_malformed(), .MalformedProperty)
+
+    let bad_array_dim = libuasset.format.binary.Writer.new()
+    bad_array_dim.write_i32(1)
+    wire_name(mut bad_array_dim, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut bad_array_dim, NAME_FIELD_INT, 0, 0)
+    wire_fproperty(mut bad_array_dim, 0, 4, 0, 0, NAME_NONE, 0)
+    assert expect_fail(bad_array_dim, names, limits, gate_malformed(), .MalformedProperty)
+
+    let bad_element_size = libuasset.format.binary.Writer.new()
+    bad_element_size.write_i32(1)
+    wire_name(mut bad_element_size, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut bad_element_size, NAME_FIELD_INT, 0, 0)
+    wire_fproperty(mut bad_element_size, 1, -1, 0, 0, NAME_NONE, 0)
+    assert expect_fail(bad_element_size, names, limits, gate_malformed(), .MalformedProperty)
+
+    let top_level_none = libuasset.format.binary.Writer.new()
+    top_level_none.write_i32(1)
+    wire_name(mut top_level_none, NAME_NONE, 0)
+    assert expect_fail(top_level_none, names, limits, gate_malformed(), .MalformedProperty)
+
+    let truncated_property = libuasset.format.binary.Writer.new()
+    truncated_property.write_i32(1)
+    wire_name(mut truncated_property, NAME_INT_PROPERTY, 0)
+    assert expect_fail(truncated_property, names, limits, gate_malformed(), .MalformedProperty)
+
+    let missing_fproperty = libuasset.format.binary.Writer.new()
+    missing_fproperty.write_i32(1)
+    wire_name(mut missing_fproperty, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut missing_fproperty, NAME_FIELD_INT, 0, 0)
+    assert expect_fail(missing_fproperty, names, limits, gate_malformed(), .MalformedProperty)
+
+    let truncated_rep_notify = libuasset.format.binary.Writer.new()
+    truncated_rep_notify.write_i32(1)
+    wire_name(mut truncated_rep_notify, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut truncated_rep_notify, NAME_FIELD_INT, 0, 0)
+    truncated_rep_notify.write_i32(1)
+    truncated_rep_notify.write_i32(4)
+    truncated_rep_notify.write_u64(0)
+    truncated_rep_notify.write_u16(0)
+    assert expect_fail(truncated_rep_notify, names, limits, gate_malformed(), .MalformedProperty)
+
+    let truncated_condition = libuasset.format.binary.Writer.new()
+    truncated_condition.write_i32(1)
+    wire_name(mut truncated_condition, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut truncated_condition, NAME_FIELD_INT, 0, 0)
+    truncated_condition.write_i32(1)
+    truncated_condition.write_i32(4)
+    truncated_condition.write_u64(0)
+    truncated_condition.write_u16(0)
+    wire_name(mut truncated_condition, NAME_NONE, 0)
+    assert expect_fail(truncated_condition, names, limits, gate_malformed(), .MalformedProperty)
+}
+
+test "package index bounds on struct references" {
+    let names = sample_names()?
+    let null_ref = libuasset.format.binary.Writer.new()
+    null_ref.write_i32(1)
+    wire_minimal_field(mut null_ref, NAME_STRUCT_PROPERTY, NAME_FIELD_STRUCT, 16)
+    null_ref.write_i32(TEST_ZERO_REF)
+    let null_ref_list = decode_ok(null_ref, names, false)?
+    assert null_ref_list.node_at(1)?.object_ref == TEST_ZERO_REF
+
+    let bad_export = libuasset.format.binary.Writer.new()
+    bad_export.write_i32(1)
+    wire_minimal_field(mut bad_export, NAME_STRUCT_PROPERTY, NAME_FIELD_STRUCT, 16)
+    bad_export.write_i32(INVALID_EXPORT_REF)
+    assert expect_fail(bad_export, names, default_limits(), gate_malformed(), .MalformedProperty)
+
+    let bad_import = libuasset.format.binary.Writer.new()
+    bad_import.write_i32(1)
+    wire_minimal_field(mut bad_import, NAME_STRUCT_PROPERTY, NAME_FIELD_STRUCT, 16)
+    bad_import.write_i32(INVALID_IMPORT_REF)
+    assert expect_fail(bad_import, names, default_limits(), gate_malformed(), .MalformedProperty)
+}
+
+test "depth, metadata limit and node budget" {
+    let names = sample_names()?
+    let deep = libuasset.format.binary.Writer.new()
+    deep.write_i32(1)
+    for _depth_index in 0..MAX_DEPTH_REJECTED {
+        wire_minimal_field(mut deep, NAME_ARRAY_PROPERTY, NAME_FIELD_ARRAY, 8)
+    }
+    wire_name(mut deep, NAME_NONE, 0)
+    assert expect_fail(deep, names, default_limits(), gate_malformed(), .MalformedProperty)
+
+    let metadata_limits = default_limits()
+    metadata_limits.max_metadata_entries = 1
+    let many_metadata = libuasset.format.binary.Writer.new()
+    many_metadata.write_i32(1)
+    wire_name(mut many_metadata, NAME_INT_PROPERTY, 0)
+    wire_ffield(mut many_metadata, NAME_FIELD_INT, 0, 1)
+    many_metadata.write_i32(2)
+    wire_metadata_pair(mut many_metadata, NAME_KEY_ONE, "first")?
+    wire_metadata_pair(mut many_metadata, NAME_KEY_TWO, "second")?
+    wire_fproperty(mut many_metadata, 1, 4, 0, 0, NAME_NONE, 0)
+    assert expect_fail(many_metadata, names, metadata_limits, gate_malformed(), .MalformedProperty)
+
+    let section_limits = default_limits()
+    section_limits.max_section_entries = 1
+    let two_fields = libuasset.format.binary.Writer.new()
+    two_fields.write_i32(2)
+    wire_minimal_field(mut two_fields, NAME_STR_PROPERTY, NAME_FIELD_STR, 8)
+    wire_minimal_field(mut two_fields, NAME_STR_PROPERTY, NAME_FIELD_STR, 8)
+    assert expect_fail(two_fields, names, section_limits, gate_malformed(), .MalformedProperty)
+
+    // Root plus 65536 minimal properties exceeds the 65536-node budget.
+    let budget = libuasset.format.binary.Writer.new()
+    budget.write_i32(MAX_NODES_REJECTED.to_i32())
+    for _field_index in 0..MAX_NODES_REJECTED {
+        wire_minimal_field(mut budget, NAME_INT_PROPERTY, NAME_FIELD_INT, 4)
+    }
+    let budget_limits = default_limits()
+    budget_limits.max_section_entries = MAX_NODES_REJECTED
+    assert expect_fail(budget, names, budget_limits, gate_malformed(), .MalformedProperty)
+}

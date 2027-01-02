@@ -1,0 +1,817 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for the reflected world scene slice over Package and
+// property access using minimal synthetic packages.
+
+namespace libuasset.world.reflected
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Test"
+
+const NONE_INDEX: u32 = 0
+const COREUOBJECT_INDEX: u32 = 1
+const PACKAGE_CLASS_INDEX: u32 = 2
+const CLASS_CLASS_INDEX: u32 = 3
+const ENGINE_INDEX: u32 = 4
+const LEVEL_NAME: u32 = 5
+const ACTOR_NAME: u32 = 6
+const ACTOR_COMPONENT_NAME: u32 = 7
+const SCENE_COMPONENT_NAME: u32 = 8
+const ACTORS_NAME: u32 = 9
+const ROOT_COMPONENT_NAME: u32 = 10
+const ARRAY_PROPERTY_INDEX: u32 = 11
+const OBJECT_PROPERTY_INDEX: u32 = 12
+const FLOAT_PROPERTY: u32 = 13
+const STRUCT_PROPERTY_INDEX: u32 = 14
+const BOOL_PROPERTY_INDEX: u32 = 15
+const NAME_PROPERTY_INDEX: u32 = 16
+const ATTACH_PARENT_NAME: u32 = 17
+const ATTACH_SOCKET_NAME: u32 = 18
+const RELATIVE_LOCATION_NAME: u32 = 19
+const RELATIVE_ROTATION_NAME: u32 = 20
+const RELATIVE_SCALE_NAME: u32 = 21
+const ABSOLUTE_LOCATION_NAME: u32 = 22
+const ABSOLUTE_ROTATION_NAME: u32 = 23
+const ABSOLUTE_SCALE_NAME: u32 = 24
+const ATTACH_CHILDREN_NAME: u32 = 25
+const VECTOR_NAME: u32 = 26
+const ROTATOR_NAME: u32 = 27
+const QUAT_NAME: u32 = 28
+const X_NAME: u32 = 29
+const Y_NAME: u32 = 30
+const Z_NAME: u32 = 31
+const W_NAME: u32 = 32
+const PITCH_NAME: u32 = 33
+const YAW_NAME: u32 = 34
+const ROLL_NAME: u32 = 35
+const DOUBLE_PROPERTY: u32 = 36
+const SOCKET_NAME: u32 = 37
+const INSTANCE_ACTOR: u32 = 38
+const FLOAT_LEAF_NAME: u32 = 39
+const FLOAT_AXIS_PROPERTY: u32 = 40
+const DERIVED_LEVEL_CLASS_NAME: u32 = 41
+const ROOT_CLASS_NAME: u32 = 42
+const ACTOR_DERIVED_CLASS_NAME: u32 = 43
+const CYCLE_CLASS_A_NAME: u32 = 44
+const CYCLE_CLASS_B_NAME: u32 = 45
+const UCLASS_CLASS_PATH: str = "/Script/CoreUObject.Class"
+const MODERN_ROOT_ZERO: i32 = 0
+const MODERN_INNER_ONE: i32 = 1
+const TAG_FLAG_NONE: u8 = 0
+const LAZY_MARKER_FALSE: u32 = 0
+
+const X_VALUE: f64 = 1.5
+const Y_VALUE: f64 = -2.25
+const Z_VALUE: f64 = 4.0
+const W_VALUE: f64 = 0.75
+const PITCH_VALUE: f64 = 10.5
+const YAW_VALUE: f64 = 20.0
+const ROLL_VALUE: f64 = -30.25
+const X_BITS: u64 = 0x3FF8000000000000
+const Y_BITS: u64 = 0xC002000000000000
+const Z_BITS: u64 = 0x4010000000000000
+const W_BITS: u64 = 0x3FE8000000000000
+const PITCH_BITS: u64 = 0x4025000000000000
+const YAW_BITS: u64 = 0x4034000000000000
+const ROLL_BITS: u64 = 0xC03E400000000000
+const EPSILON: f64 = 0.000001
+const EMPTY_VALUE_LEN: u64 = 0
+const BAD_REF: i32 = 999
+const BAD_NEGATIVE_REF: i32 = -999
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Level"))
+    entries.push(name_entry("Actor"))
+    entries.push(name_entry("ActorComponent"))
+    entries.push(name_entry("SceneComponent"))
+    entries.push(name_entry("Actors"))
+    entries.push(name_entry("RootComponent"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("FloatProperty"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("NameProperty"))
+    entries.push(name_entry("AttachParent"))
+    entries.push(name_entry("AttachSocketName"))
+    entries.push(name_entry("RelativeLocation"))
+    entries.push(name_entry("RelativeRotation"))
+    entries.push(name_entry("RelativeScale3D"))
+    entries.push(name_entry("bAbsoluteLocation"))
+    entries.push(name_entry("bAbsoluteRotation"))
+    entries.push(name_entry("bAbsoluteScale"))
+    entries.push(name_entry("AttachChildren"))
+    entries.push(name_entry("Vector"))
+    entries.push(name_entry("Rotator"))
+    entries.push(name_entry("Quat"))
+    entries.push(name_entry("X"))
+    entries.push(name_entry("Y"))
+    entries.push(name_entry("Z"))
+    entries.push(name_entry("W"))
+    entries.push(name_entry("Pitch"))
+    entries.push(name_entry("Yaw"))
+    entries.push(name_entry("Roll"))
+    entries.push(name_entry("DoubleProperty"))
+    entries.push(name_entry("Socket"))
+    entries.push(name_entry("InstanceActor"))
+    entries.push(name_entry("FloatLeaf"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("DerivedLevelClass"))
+    entries.push(name_entry("RootClass"))
+    entries.push(name_entry("ActorDerivedClass"))
+    entries.push(name_entry("CycleClassA"))
+    entries.push(name_entry("CycleClassB"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    // import 0: /Script/CoreUObject package (outer null).
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(NONE_INDEX), class_name: ref(PACKAGE_CLASS_INDEX),
+        outer_index: 0, object_name: ref(COREUOBJECT_INDEX), package_name: ref(NONE_INDEX),
+    })
+    // import 1: Level class owned by /Script/Engine package? Use a package import
+    // at index 3 for /Script/Engine, and class imports referencing it.
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(LEVEL_NAME), package_name: ref(ENGINE_INDEX),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(ACTOR_NAME), package_name: ref(ENGINE_INDEX),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(ACTOR_COMPONENT_NAME), package_name: ref(ENGINE_INDEX),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(SCENE_COMPONENT_NAME), package_name: ref(ENGINE_INDEX),
+    })
+    // import 5: exact /Script/CoreUObject.Class metaclass.
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(CLASS_CLASS_INDEX), package_name: ref(COREUOBJECT_INDEX),
+    })
+    // import 6: placeholder root import without an object identity.
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(NONE_INDEX), package_name: ref(NONE_INDEX),
+    })
+    entries
+}
+
+const IMPORT_LEVEL: i32 = -2
+const IMPORT_ACTOR: i32 = -3
+const IMPORT_ACTOR_COMPONENT: i32 = -4
+const IMPORT_SCENE_COMPONENT: i32 = -5
+const IMPORT_CLASS_METACLASS: i32 = -6
+const IMPORT_OBJECTLESS: i32 = -7
+
+priv fn write_leaf_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_bytes: [u8], flags: u8) {
+    let skipped = (flags & libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE) != 0
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(type_index))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    if skipped {
+        writer.write_i32(0)
+    } else {
+        writer.write_i32(value_bytes.len().to_i32())
+    }
+    writer.write_u8(flags)
+    if !skipped {
+        writer.write_bytes(value_bytes)
+    }
+}
+
+priv fn object_tag(mut writer: libuasset.format.binary.Writer, property_index: u32, target: i32,
+    flags: u8) {
+    let value = libuasset.format.binary.Writer.new()
+    value.write_i32(target)
+    write_leaf_tag(mut writer, property_index, OBJECT_PROPERTY_INDEX, value.view(), flags)
+}
+
+priv fn array_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    inner_type: u32, value_bytes: [u8], flags: u8) {
+    let skipped = (flags & libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE) != 0
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(ARRAY_PROPERTY_INDEX))
+    writer.write_i32(MODERN_INNER_ONE)
+    writer.write_fname(ref(inner_type))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    if skipped {
+        writer.write_i32(0)
+    } else {
+        writer.write_i32(value_bytes.len().to_i32())
+    }
+    writer.write_u8(flags)
+    if !skipped {
+        writer.write_bytes(value_bytes)
+    }
+}
+
+priv fn refs_bytes(entries: [i32]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(entries.len().to_i32())
+    for entry in entries {
+        writer.write_i32(entry)
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn bool_tag(mut writer: libuasset.format.binary.Writer, property_index: u32, value: bool,
+    flags: u8) {
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(BOOL_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    writer.write_i32(0)
+    if value {
+        writer.write_u8(libuasset.property.tags.TAG_FLAG_BOOL_TRUE | flags)
+    } else {
+        writer.write_u8(flags)
+    }
+}
+
+priv fn name_value_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    value_index: u32, number: u32) {
+    let value = libuasset.format.binary.Writer.new()
+    value.write_fname(libuasset.format.binary.NameRef { index: value_index, number })
+    write_leaf_tag(mut writer, property_index, NAME_PROPERTY_INDEX, value.view(), TAG_FLAG_NONE)
+}
+
+priv fn double_bits_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    bits: u64) {
+    let number = libuasset.format.binary.Writer.new()
+    number.write_u64(bits)
+    write_leaf_tag(mut writer, property_index, DOUBLE_PROPERTY, number.view(), TAG_FLAG_NONE)
+}
+
+priv fn add_struct_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    struct_name: u32, nested: [u8], modern_owner: bool) {
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(STRUCT_PROPERTY_INDEX))
+    if modern_owner {
+        writer.write_i32(MODERN_INNER_ONE)
+        writer.write_fname(ref(struct_name))
+        writer.write_i32(MODERN_INNER_ONE)
+        writer.write_fname(ref(COREUOBJECT_INDEX))
+        writer.write_i32(MODERN_ROOT_ZERO)
+    } else {
+        writer.write_fname(ref(struct_name))
+        writer.write_i32(MODERN_ROOT_ZERO)
+    }
+    writer.write_i32(nested.len().to_i32())
+    writer.write_u8(TAG_FLAG_NONE)
+    writer.write_bytes(nested)
+}
+
+priv fn vector_nested() -> Vec<u8> {
+    let nested = libuasset.format.binary.Writer.new()
+    double_bits_tag(mut nested, X_NAME, X_BITS)
+    double_bits_tag(mut nested, Y_NAME, Y_BITS)
+    double_bits_tag(mut nested, Z_NAME, Z_BITS)
+    nested.write_fname(ref(NONE_INDEX))
+    nested.take_bytes().into_vec()
+}
+
+priv fn reordered_vector_nested() -> Vec<u8> {
+    let nested = libuasset.format.binary.Writer.new()
+    double_bits_tag(mut nested, Z_NAME, Z_BITS)
+    double_bits_tag(mut nested, X_NAME, X_BITS)
+    double_bits_tag(mut nested, Y_NAME, Y_BITS)
+    nested.write_fname(ref(NONE_INDEX))
+    nested.take_bytes().into_vec()
+}
+
+priv fn rotator_nested() -> Vec<u8> {
+    let nested = libuasset.format.binary.Writer.new()
+    double_bits_tag(mut nested, PITCH_NAME, PITCH_BITS)
+    double_bits_tag(mut nested, YAW_NAME, YAW_BITS)
+    double_bits_tag(mut nested, ROLL_NAME, ROLL_BITS)
+    nested.write_fname(ref(NONE_INDEX))
+    nested.take_bytes().into_vec()
+}
+
+priv fn quat_nested() -> Vec<u8> {
+    let nested = libuasset.format.binary.Writer.new()
+    double_bits_tag(mut nested, X_NAME, X_BITS)
+    double_bits_tag(mut nested, Y_NAME, Y_BITS)
+    double_bits_tag(mut nested, Z_NAME, Z_BITS)
+    double_bits_tag(mut nested, W_NAME, W_BITS)
+    nested.write_fname(ref(NONE_INDEX))
+    nested.take_bytes().into_vec()
+}
+
+/// Writes one tag stream with root class-control byte and trailing None.
+priv fn start_stream() -> libuasset.format.binary.Writer {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(0)
+    stream
+}
+
+priv fn finish_stream(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(ref(NONE_INDEX))
+}
+
+priv fn build_stream_level_actors(refs: [i32], wrong_inner: bool, skipped: bool) -> Vec<u8> {
+    let stream = start_stream()
+    let inner = if wrong_inner { NAME_PROPERTY_INDEX } else { OBJECT_PROPERTY_INDEX }
+    let flags = if skipped {
+        libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE
+    } else {
+        TAG_FLAG_NONE
+    }
+    array_tag(mut stream, ACTORS_NAME, inner, refs_bytes(refs).view_of(), flags)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_stream_root(root_ref: i32) -> Vec<u8> {
+    let stream = start_stream()
+    object_tag(mut stream, ROOT_COMPONENT_NAME, root_ref, TAG_FLAG_NONE)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn build_scene_stream(quat: bool) -> Vec<u8> {
+    let stream = start_stream()
+    object_tag(mut stream, ATTACH_PARENT_NAME, 1, TAG_FLAG_NONE)
+    name_value_tag(mut stream, ATTACH_SOCKET_NAME, SOCKET_NAME, 0)
+    add_struct_tag(mut stream, RELATIVE_LOCATION_NAME, VECTOR_NAME,
+        reordered_vector_nested().view_of(), true)
+    if quat {
+        add_struct_tag(mut stream, RELATIVE_ROTATION_NAME, QUAT_NAME,
+            quat_nested().view_of(), true)
+    } else {
+        add_struct_tag(mut stream, RELATIVE_ROTATION_NAME, ROTATOR_NAME,
+            rotator_nested().view_of(), true)
+    }
+    add_struct_tag(mut stream, RELATIVE_SCALE_NAME, VECTOR_NAME,
+        vector_nested().view_of(), true)
+    bool_tag(mut stream, ABSOLUTE_LOCATION_NAME, true, TAG_FLAG_NONE)
+    bool_tag(mut stream, ABSOLUTE_ROTATION_NAME, false, TAG_FLAG_NONE)
+    bool_tag(mut stream, ABSOLUTE_SCALE_NAME, true,
+        libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE)
+    array_tag(mut stream, ATTACH_CHILDREN_NAME, OBJECT_PROPERTY_INDEX,
+        refs_bytes([1, 0, IMPORT_SCENE_COMPONENT]).view_of(), TAG_FLAG_NONE)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+struct ExportSpec {
+    class_index: i32 = 0,
+    object_name: u32 = 0,
+    outer_index: i32 = 0,
+    stream: Vec<u8> = [],
+    super_index: i32 = 0,
+}
+
+priv fn build_package(exports: [ExportSpec]) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names()
+        let import_entries = fixture_imports()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_writer.len()
+
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
+        let summary_size = summary_writer.len()
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for import_entry in import_entries {
+            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+                UE4_CURRENT, UE5_CURRENT)
+        }
+        let import_size = import_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_entry_size * exports.len()
+
+        let payload_offsets: Vec<u64> = []
+        let payload_sizes: Vec<u64> = []
+        let payload_total = libuasset.format.binary.Writer.new()
+        for export in exports {
+            let offset = payload_total.len()
+            payload_total.write_bytes(export.stream.view_of())
+            let marker = libuasset.format.binary.Writer.new()
+            marker.write_u32(LAZY_MARKER_FALSE)
+            payload_total.write_bytes(marker.view())
+            payload_offsets.push(offset)
+            payload_sizes.push(export.stream.len() + 4)
+        }
+        let payload_bytes = payload_total.take_bytes().into_vec()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: exports.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        out.write_bytes(import_writer.view())
+        for index in 0..exports.len() {
+            let export = exports[index]
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: export.class_index,
+                super_index: export.super_index,
+                object_name: ref(export.object_name),
+                outer_index: export.outer_index,
+                serial_offset: (header_limit + payload_offsets[index]).to_i64(),
+                serial_size: payload_sizes[index].to_i64(),
+                script_serialization_start_offset: 0,
+                script_serialization_end_offset: export.stream.len().to_i64(),
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_bytes(payload_bytes.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn limits() -> libuasset.property.values.ValueDecodeLimits {
+    libuasset.property.values.ValueDecodeLimits.new()
+}
+
+priv fn near(left: f64, right: f64) -> bool {
+    let difference = left - right
+    difference < EPSILON && difference > -EPSILON
+}
+
+test "reflected slice decodes Level Actors missing present skipped and invalid" {
+    let level_stream = build_stream_level_actors([1, 0, IMPORT_ACTOR_COMPONENT], false, false)
+    let package = build_package([
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: level_stream },
+    ])?
+    let decoded = decode_level_reflected_actors(package, 0, limits())?
+    assert decoded.state == .Present
+    assert decoded.actor_refs.len() == 3
+    assert decoded.actor_refs[0] == 1
+    assert decoded.actor_refs[1] == 0
+    assert decoded.actor_refs[2] == IMPORT_ACTOR_COMPONENT
+    assert decoded.native_blocker == .ReleaseGateAbsent
+
+    let absent_stream = { let stream = start_stream(); finish_stream(mut stream);
+        stream.take_bytes().into_vec() }
+    let absent_package = build_package([
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: absent_stream },
+    ])?
+    let absent = decode_level_reflected_actors(absent_package, 0, limits())?
+    assert absent.state == .Absent
+    assert absent.actor_refs.len() == 0
+
+    let skipped_package = build_package([
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: build_stream_level_actors([], false, true) },
+    ])?
+    let skipped = decode_level_reflected_actors(skipped_package, 0, limits())?
+    assert skipped.state == .Skipped
+    assert skipped.actor_refs.len() == 0
+
+    let invalid_package = build_package([
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: build_stream_level_actors([2], true, false) },
+    ])?
+    match decode_level_reflected_actors(invalid_package, 0, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .UnsupportedOperation
+    }
+
+    let bad_ref_package = build_package([
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: build_stream_level_actors([BAD_REF], false, false) },
+    ])?
+    match decode_level_reflected_actors(bad_ref_package, 0, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "reflected slice proves classes directly and through local super chains" {
+    let package = build_package([
+        // 0: local class export extending imported Level.
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: DERIVED_LEVEL_CLASS_NAME,
+            outer_index: 0, stream: build_stream_root(0), super_index: IMPORT_LEVEL },
+        // 1: Level instance whose class is export 0.
+        ExportSpec { class_index: 1, object_name: LEVEL_NAME, outer_index: 0,
+            stream: [] },
+        // 2: Level instance with a direct imported Level class.
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: [] },
+        // 3: root local class export (super_index zero).
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: ROOT_CLASS_NAME,
+            outer_index: 0, stream: [] },
+        // 4: instance of the root local class (mismatch for Level).
+        ExportSpec { class_index: 4, object_name: LEVEL_NAME, outer_index: 0,
+            stream: [] },
+        // 5: export with a null class index (zero-class UClass identity).
+        ExportSpec { class_index: 0, object_name: LEVEL_NAME, outer_index: 0,
+            stream: [] },
+    ])?
+    assert export_class_proof(package, 1,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Proved
+    assert export_class_proof(package, 2,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Proved
+    assert export_class_proof(package, 4,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Mismatch
+    // A class export is an instance of its metaclass, not of Level.
+    assert export_class_proof(package, 0,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Unproved
+    // Zero class identity compares only the exact UClass path.
+    assert export_class_proof(package, 5,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Mismatch
+    assert export_class_proof(package, 5, UCLASS_CLASS_PATH) == .Proved
+    // Out-of-range export is Unproved for class_proof and invalid for decoders.
+    assert export_class_proof(package, 99,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Unproved
+    match decode_level_reflected_actors(package, 99, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    match decode_level_reflected_actors(package, 4, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .UnsupportedOperation
+    }
+    match decode_level_reflected_actors(package, 3, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .SchemaUnresolved
+    }
+}
+
+test "reflected slice decodes Level actors through derived local class ancestry" {
+    let package = build_package([
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: DERIVED_LEVEL_CLASS_NAME,
+            super_index: IMPORT_LEVEL },
+        ExportSpec { class_index: 1, object_name: LEVEL_NAME,
+            stream: build_stream_level_actors([1], false, false) },
+    ])?
+    assert export_class_proof(package, 1,
+        libuasset.world.property_access.LEVEL_CLASS_PATH) == .Proved
+    let decoded = decode_level_reflected_actors(package, 1, limits())?
+    assert decoded.state == .Present
+    assert decoded.actor_refs.len() == 1
+    assert decoded.actor_refs[0] == 1
+}
+
+test "reflected slice class ancestry reports mismatch and unproved terminals" {
+    let package = build_package([
+        // 0: root local class (mismatch for Level).
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: ROOT_CLASS_NAME,
+            super_index: 0 },
+        // 1: instance of root class.
+        ExportSpec { class_index: 1, object_name: LEVEL_NAME },
+        // 2: class export extending imported Actor (unregistered for Level).
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: ACTOR_DERIVED_CLASS_NAME,
+            super_index: IMPORT_ACTOR },
+        // 3: instance of export 2.
+        ExportSpec { class_index: 3, object_name: LEVEL_NAME },
+        // 4/5: cyclic class chain.
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: CYCLE_CLASS_A_NAME,
+            super_index: 6 },
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: CYCLE_CLASS_B_NAME,
+            super_index: 5 },
+        // 6: instance of cycle class 4 (raw ref 5).
+        ExportSpec { class_index: 5, object_name: LEVEL_NAME },
+    ])?
+    let level_path = libuasset.world.property_access.LEVEL_CLASS_PATH
+    assert export_class_proof(package, 1, level_path) == .Mismatch
+    assert export_class_proof(package, 3, level_path) == .Unproved
+    assert export_class_proof(package, 6, level_path) == .Unproved
+    assert class_ref_proof(package, 1, level_path) == .Mismatch
+    assert class_ref_proof(package, 5, level_path) == .Unproved
+    assert class_ref_proof(package, IMPORT_LEVEL, level_path) == .Proved
+    assert class_ref_proof(package, IMPORT_ACTOR, level_path) == .Unproved
+    assert class_ref_proof(package, 0, level_path) == .Unproved
+    assert class_ref_proof(package, 1, "not-canonical") == .Unproved
+}
+
+test "reflected slice class proof errors propagate from decoders" {
+    let level_path = libuasset.world.property_access.LEVEL_CLASS_PATH
+    let package = build_package([
+        // 0: export with a malformed class reference (objectless placeholder import).
+        ExportSpec { class_index: IMPORT_OBJECTLESS, object_name: ROOT_CLASS_NAME },
+        // 1: class export with a malformed super reference (objectless placeholder import).
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: DERIVED_LEVEL_CLASS_NAME,
+            super_index: IMPORT_OBJECTLESS },
+        // 2: instance of the malformed-super class.
+        ExportSpec { class_index: 2, object_name: LEVEL_NAME },
+    ])?
+    assert export_class_proof(package, 0, level_path) == .Unproved
+    assert class_ref_proof(package, BAD_REF, level_path) == .Unproved
+    match decode_level_reflected_actors(package, 0, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedStructure
+    }
+    assert export_class_proof(package, 2, level_path) == .Unproved
+    match decode_level_reflected_actors(package, 2, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .SchemaUnresolved
+    }
+}
+
+test "reflected slice classifies Actor containment over outer chains" {
+    let empty_stream = { let stream = start_stream(); finish_stream(mut stream);
+        stream.take_bytes().into_vec() }
+    let package = build_package([
+        // 0: Level export.
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_NAME, outer_index: 0,
+            stream: empty_stream },
+        // 1: Actor outered to export 0.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 1,
+            stream: [] },
+        // 2: top-level Actor.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: [] },
+        // 3: Actor with imported outer.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME,
+            outer_index: IMPORT_ACTOR_COMPONENT, stream: [] },
+        // 4: local class export with no super (mismatch for Level).
+        ExportSpec { class_index: IMPORT_CLASS_METACLASS, object_name: ROOT_CLASS_NAME,
+            outer_index: 0, stream: [] },
+        // 5: non-Level host instance of export 4.
+        ExportSpec { class_index: 5, object_name: LEVEL_NAME, outer_index: 0, stream: [] },
+        // 6: Actor outered to non-Level local export 5.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 6,
+            stream: [] },
+    ])?
+    let local = actor_containment(package, 1, .None)?
+    assert local.state == .LocalLevel
+    assert local.has_local_level_outer
+    assert local.outer_export_index == 0
+    assert local.outer_ref == 1
+
+    let top = actor_containment(package, 2, .None)?
+    assert top.state == .Other
+    assert !top.has_local_level_outer
+    assert top.outer_ref == 0
+
+    let imported = actor_containment(package, 3, .None)?
+    assert imported.state == .Unknown
+    assert imported.outer_ref == IMPORT_ACTOR_COMPONENT
+
+    let other = actor_containment(package, 6, .None)?
+    assert other.state == .Other
+    assert other.outer_export_index == 5
+    assert other.outer_ref == 6
+
+    match actor_containment(package, 0, .None) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .SchemaUnresolved
+    }
+}
+
+test "resolves Actor RootComponent states" {
+    let package = build_package([
+        // 0: Actor with confirmed local SceneComponent root (export 1).
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: build_stream_root(2) },
+        // 1: SceneComponent owned by actor export 0 (raw ref 1).
+        ExportSpec { class_index: IMPORT_SCENE_COMPONENT, object_name: SCENE_COMPONENT_NAME,
+            outer_index: 1, stream: [] },
+        // 2: Actor with absent root.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: { let stream = start_stream(); finish_stream(mut stream);
+                stream.take_bytes().into_vec() } },
+        // 3: Actor with skipped root.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: { let stream = start_stream(); object_tag(mut stream, ROOT_COMPONENT_NAME,
+                0, libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE);
+                finish_stream(mut stream); stream.take_bytes().into_vec() } },
+        // 4: Actor with null root reference.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: build_stream_root(0) },
+        // 5: Actor with imported root reference.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: build_stream_root(IMPORT_SCENE_COMPONENT) },
+        // 6: Root SceneComponent outered elsewhere (to export 2, raw ref 3).
+        ExportSpec { class_index: IMPORT_SCENE_COMPONENT, object_name: SCENE_COMPONENT_NAME,
+            outer_index: 3, stream: [] },
+        // 7: Actor claiming export 6 root -> LocalUnproved.
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_NAME, outer_index: 0,
+            stream: build_stream_root(7) },
+    ])?
+    let confirmed = decode_actor_root_component(package, 0, limits())?
+    assert confirmed.state == .Confirmed
+    assert confirmed.has_root_export
+    assert confirmed.root_export_index == 1
+    assert confirmed.root_ref == 2
+
+    assert decode_actor_root_component(package, 2, limits())?.state == .Absent
+    assert decode_actor_root_component(package, 3, limits())?.state == .Skipped
+    let null_root = decode_actor_root_component(package, 4, limits())?
+    assert null_root.state == .NullReference
+    assert null_root.root_ref == 0
+    let imported_root = decode_actor_root_component(package, 5, limits())?
+    assert imported_root.state == .Import
+    assert imported_root.root_ref == IMPORT_SCENE_COMPONENT
+    let foreign = decode_actor_root_component(package, 7, limits())?
+    assert foreign.state == .LocalUnproved
+    assert !foreign.has_root_export
+}
+
+test "reflected slice decodes SceneComponent fields with stock structs" {
+    let package = build_package([
+        ExportSpec { class_index: IMPORT_SCENE_COMPONENT, object_name: SCENE_COMPONENT_NAME,
+            outer_index: 0, stream: build_scene_stream(true) },
+    ])?
+    let fields = decode_scene_component_fields(package, 0, limits())?
+    assert fields.attach_parent_state == .Present
+    assert fields.has_attach_parent_ref
+    assert fields.attach_parent_ref == 1
+    assert fields.attach_socket_name_state == .Present
+    assert !fields.is_socket_name_none
+    assert fields.attach_socket_name.index == SOCKET_NAME
+    assert fields.relative_location_state == .Present
+    assert fields.relative_location_decoded
+    assert near(fields.relative_location.x, X_VALUE)
+    assert near(fields.relative_location.y, Y_VALUE)
+    assert near(fields.relative_location.z, Z_VALUE)
+    assert fields.relative_rotation_state == .Present
+    assert fields.relative_rotation_decoded
+    assert fields.rotation_representation == .Quaternion
+    assert near(fields.relative_rotation[0], X_VALUE)
+    assert near(fields.relative_rotation[1], Y_VALUE)
+    assert near(fields.relative_rotation[2], Z_VALUE)
+    assert near(fields.relative_rotation[3], W_VALUE)
+    assert fields.relative_scale3d_state == .Present
+    assert fields.relative_scale3d_decoded
+    assert near(fields.relative_scale3d.x, X_VALUE)
+    assert near(fields.relative_scale3d.z, Z_VALUE)
+    assert fields.absolute_location_state == .Present
+    assert fields.absolute_location_decoded && fields.absolute_location_value
+    assert fields.absolute_rotation_state == .Present
+    assert fields.absolute_rotation_decoded && !fields.absolute_rotation_value
+    assert fields.absolute_scale_state == .Skipped
+    assert !fields.absolute_scale_decoded
+    assert fields.attach_children_state == .Present
+    assert fields.attach_children_decoded
+    assert fields.attach_children.len() == 3
+    assert fields.attach_children[0] == 1
+    assert fields.attach_children[1] == 0
+    assert fields.attach_children[2] == IMPORT_SCENE_COMPONENT
+}
+
+test "reflected slice decodes Rotator representation and None socket name" {
+    let package = build_package([
+        ExportSpec { class_index: IMPORT_SCENE_COMPONENT, object_name: SCENE_COMPONENT_NAME,
+            outer_index: 0, stream: {
+                let stream = start_stream()
+                add_struct_tag(mut stream, RELATIVE_ROTATION_NAME, ROTATOR_NAME,
+                    rotator_nested().view_of(), true)
+                name_value_tag(mut stream, ATTACH_SOCKET_NAME, NONE_INDEX, 0)
+                finish_stream(mut stream)
+                stream.take_bytes().into_vec()
+            } },
+    ])?
+    let fields = decode_scene_component_fields(package, 0, limits())?
+    assert fields.relative_rotation_state == .Present
+    assert fields.rotation_representation == .Rotator
+    assert near(fields.relative_rotation[0], PITCH_VALUE)
+    assert near(fields.relative_rotation[1], YAW_VALUE)
+    assert near(fields.relative_rotation[2], ROLL_VALUE)
+    assert near(fields.relative_rotation[3], 0.0)
+    assert fields.attach_socket_name_state == .Present
+    assert fields.is_socket_name_none
+    assert fields.relative_location_state == .Absent
+    assert fields.attach_children_state == .Absent
+}

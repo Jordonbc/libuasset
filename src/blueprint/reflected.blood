@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.reflected
+
+const REFLECTED_SECTION: str = "blueprint"
+
+const OBJECT_PROPERTY: str = "ObjectProperty"
+const CLASS_PROPERTY: str = "ClassProperty"
+const WEAK_OBJECT_PROPERTY: str = "WeakObjectProperty"
+const LAZY_OBJECT_PROPERTY: str = "LazyObjectProperty"
+const INTERFACE_PROPERTY: str = "InterfaceProperty"
+const SOFT_OBJECT_PROPERTY: str = "SoftObjectProperty"
+const SOFT_CLASS_PROPERTY: str = "SoftClassProperty"
+const ASSET_OBJECT_PROPERTY: str = "AssetObjectProperty"
+const STR_PROPERTY: str = "StrProperty"
+const UTF8_STR_PROPERTY: str = "Utf8StrProperty"
+const ANSI_STR_PROPERTY: str = "AnsiStrProperty"
+const INT_PROPERTY: str = "IntProperty"
+const INT64_PROPERTY: str = "Int64Property"
+const UINT64_PROPERTY: str = "UInt64Property"
+const BP_VARIABLE_DESCRIPTION: str = "BPVariableDescription"
+const FBP_VARIABLE_DESCRIPTION: str = "FBPVariableDescription"
+
+/// Semantic identity of a reflected Blueprint-family field (matches C++ ReflectedField order).
+@derive(Copy, Eq, Show)
+pub enum ReflectedField {
+    Unknown
+    BlueprintGuid
+    ParentClass
+    GeneratedClass
+    SkeletonGeneratedClass
+    BlueprintType
+    BRecompileOnLoad
+    BlueprintSystemVersion
+    SimpleConstructionScript
+    UbergraphPages
+    FunctionGraphs
+    DelegateSignatureGraphs
+    MacroGraphs
+    ComponentTemplates
+    Timelines
+    ComponentClassOverrides
+    InheritableComponentHandler
+    NewVariables
+    GeneratedVariables
+    CategorySorting
+    ImportedNamespaces
+    ImplementedInterfaces
+    LastEditedDocuments
+    Bookmarks
+    BookmarkNodes
+    ComponentTemplateNameIndex
+    Extensions
+    BlueprintStatus
+    BlueprintDisplayName
+    BlueprintDescription
+    BlueprintNamespace
+    BlueprintCategory
+    HideCategories
+    BDeprecate
+    ShouldCookPropertyGuids
+    CompileMode
+    BHasBeenRegenerated
+    BIsRegeneratingOnLoad
+    BBeingCompiled
+    BQueuedForCompilation
+    IntermediateGeneratedGraphs
+    EventGraphs
+    PrivateCachedMacroInfo
+    OldToNewComponentTemplateNames
+    PropertyGuids
+    CookedPropertyGuids
+    NumReplicatedProperties
+    BHasCookedComponentInstancingData
+    BSupportsDynamicInstancedReference
+    BIsSparseClassDataSerializable
+    BIsInternalClass
+    BIsNativePropertyInitFastPathDisabled
+    DynamicBindingObjects
+    FieldNotifies
+    UberGraphFunction
+    FastCallPairsDeprecated
+    OverridenArchetypeForCdo
+    CalledFunctions
+    CookedComponentInstancingData
+    TargetSkeleton
+    Groups
+    BIsTemplate
+    BUseMultithreadedAnimationUpdate
+    BWarnAboutBlueprintUsage
+    BEnableLinkedAnimLayerInstanceSharing
+    Bindings
+    Animations
+    WidgetVariableNameToGuidMap
+    PaletteCategory
+    BCanCallInitializedWithoutPlayerContext
+    WidgetTree
+    WidgetGeneratedClass
+    DisplayNameMap
+    UserStructGuid
+    UserStructStatus
+    PropertyIds
+    EditorData
+    UserStructData
+    Schema
+    Nodes
+    BEditable
+    BAllowDeletion
+    BAllowRenaming
+    Subgraphs
+    GraphGuid
+    InterfaceGuid
+    DeprecatedPins
+    NodePosX
+    NodePosY
+    NodeWidth
+    NodeHeight
+    AdvancedPinDisplay
+    EnabledState
+    NodeComment
+    ErrorType
+    ErrorMsg
+    NodeGuid
+}
+
+/// Expected root type family of a reflected field spec.
+@derive(Copy, Eq, Show)
+pub enum ExpectedKind {
+    GuidStruct
+    ObjectRef
+    Bool
+    Int32
+    Int64
+    ByteEnum
+    BytePlain
+    String
+    Array
+    Map
+    Set
+    Any
+}
+
+/// Semantic decode state of a reflected tag value.
+@derive(Copy, Eq, Show)
+pub enum ReflectedTagState {
+    Decoded
+    OpaqueUnsupported
+    Custom
+    Skipped
+}
+
+/// One name-to-field-to-type rule in the reflected field identity table.
+pub struct FieldSpec {
+    pub name: str = ""
+    pub field: ReflectedField = .Unknown
+    pub kind: ExpectedKind = .Any
+}
+
+/// One reflected tag with resolved names, field identity, state and preserved bytes.
+pub struct ReflectedTagEntry {
+    pub tag: libuasset.property.tags.PropertyTag = libuasset.property.tags.PropertyTag {}
+    pub stored_name: str = ""
+    pub effective_name: str = ""
+    pub root_type_name: str = ""
+    pub field: ReflectedField = .Unknown
+    pub state: ReflectedTagState = .Decoded
+    pub has_value_bytes: bool = false
+    pub skipped_serialize: bool = false
+    pub modern: bool = false
+    pub value: Option<libuasset.property.values.ValueTree> = .None
+}
+
+/// One parsed package-independent reflected object frame.
+pub struct ReflectedObject {
+    pub entries: Vec<ReflectedTagEntry> = []
+    pub stream_offset: u64 = 0
+    pub stream_length: u64 = 0
+    pub trailing_bytes: Vec<u8> = []
+    pub terminator_offset: u64 = 0
+    pub tag_count: u64 = 0
+    pub opaque_count: u64 = 0
+}
+
+/// Reflected field identity table matching src/blueprint/blueprint_reflected.cpp.
+pub fn field_specs() -> Vec<FieldSpec> {
+    [
+        FieldSpec { name: "BlueprintGuid", field: .BlueprintGuid, kind: .GuidStruct },
+        FieldSpec { name: "ParentClass", field: .ParentClass, kind: .ObjectRef },
+        FieldSpec { name: "GeneratedClass", field: .GeneratedClass, kind: .ObjectRef },
+        FieldSpec { name: "SkeletonGeneratedClass", field: .SkeletonGeneratedClass,
+            kind: .ObjectRef },
+        FieldSpec { name: "BlueprintType", field: .BlueprintType, kind: .ByteEnum },
+        FieldSpec { name: "bRecompileOnLoad", field: .BRecompileOnLoad, kind: .Bool },
+        FieldSpec { name: "BlueprintSystemVersion", field: .BlueprintSystemVersion, kind: .Int32 },
+        FieldSpec { name: "SimpleConstructionScript", field: .SimpleConstructionScript,
+            kind: .ObjectRef },
+        FieldSpec { name: "UbergraphPages", field: .UbergraphPages, kind: .Array },
+        FieldSpec { name: "FunctionGraphs", field: .FunctionGraphs, kind: .Array },
+        FieldSpec { name: "DelegateSignatureGraphs", field: .DelegateSignatureGraphs,
+            kind: .Array },
+        FieldSpec { name: "MacroGraphs", field: .MacroGraphs, kind: .Array },
+        FieldSpec { name: "ComponentTemplates", field: .ComponentTemplates, kind: .Array },
+        FieldSpec { name: "Timelines", field: .Timelines, kind: .Array },
+        FieldSpec { name: "ComponentClassOverrides", field: .ComponentClassOverrides,
+            kind: .Array },
+        FieldSpec { name: "InheritableComponentHandler", field: .InheritableComponentHandler,
+            kind: .ObjectRef },
+        FieldSpec { name: "NewVariables", field: .NewVariables, kind: .Array },
+        FieldSpec { name: "GeneratedVariables", field: .GeneratedVariables, kind: .Array },
+        FieldSpec { name: "CategorySorting", field: .CategorySorting, kind: .Array },
+        FieldSpec { name: "ImportedNamespaces", field: .ImportedNamespaces, kind: .Set },
+        FieldSpec { name: "ImplementedInterfaces", field: .ImplementedInterfaces, kind: .Array },
+        FieldSpec { name: "LastEditedDocuments", field: .LastEditedDocuments, kind: .Array },
+        FieldSpec { name: "Bookmarks", field: .Bookmarks, kind: .Map },
+        FieldSpec { name: "BookmarkNodes", field: .BookmarkNodes, kind: .Any },
+        FieldSpec { name: "ComponentTemplateNameIndex", field: .ComponentTemplateNameIndex,
+            kind: .Map },
+        FieldSpec { name: "Extensions", field: .Extensions, kind: .Array },
+        FieldSpec { name: "Status", field: .BlueprintStatus, kind: .String },
+        FieldSpec { name: "BlueprintDisplayName", field: .BlueprintDisplayName, kind: .String },
+        FieldSpec { name: "BlueprintDescription", field: .BlueprintDescription, kind: .String },
+        FieldSpec { name: "BlueprintNamespace", field: .BlueprintNamespace, kind: .String },
+        FieldSpec { name: "BlueprintCategory", field: .BlueprintCategory, kind: .String },
+        FieldSpec { name: "HideCategories", field: .HideCategories, kind: .Any },
+        FieldSpec { name: "bDeprecate", field: .BDeprecate, kind: .Bool },
+        FieldSpec { name: "ShouldCookPropertyGuidsValue", field: .ShouldCookPropertyGuids,
+            kind: .Bool },
+        FieldSpec { name: "bShouldCookPropertyGuidsValue", field: .ShouldCookPropertyGuids,
+            kind: .Bool },
+        FieldSpec { name: "CompileMode", field: .CompileMode, kind: .ByteEnum },
+        FieldSpec { name: "bHasBeenRegenerated", field: .BHasBeenRegenerated, kind: .Bool },
+        FieldSpec { name: "bIsRegeneratingOnLoad", field: .BIsRegeneratingOnLoad, kind: .Bool },
+        FieldSpec { name: "bBeingCompiled", field: .BBeingCompiled, kind: .Bool },
+        FieldSpec { name: "bQueuedForCompilation", field: .BQueuedForCompilation, kind: .Bool },
+        FieldSpec { name: "IntermediateGeneratedGraphs", field: .IntermediateGeneratedGraphs,
+            kind: .Any },
+        FieldSpec { name: "EventGraphs", field: .EventGraphs, kind: .Any },
+        FieldSpec { name: "PRIVATE_CachedMacroInfo", field: .PrivateCachedMacroInfo, kind: .Any },
+        FieldSpec { name: "OldToNewComponentTemplateNames", field: .OldToNewComponentTemplateNames,
+            kind: .Any },
+        FieldSpec { name: "PropertyGuids", field: .PropertyGuids, kind: .Map },
+        FieldSpec { name: "CookedPropertyGuids", field: .CookedPropertyGuids, kind: .Map },
+        FieldSpec { name: "NumReplicatedProperties", field: .NumReplicatedProperties,
+            kind: .Int32 },
+        FieldSpec { name: "bHasCookedComponentInstancingData",
+            field: .BHasCookedComponentInstancingData, kind: .Bool },
+        FieldSpec { name: "bSupportsDynamicInstancedReference",
+            field: .BSupportsDynamicInstancedReference, kind: .Bool },
+        FieldSpec { name: "bIsSparseClassDataSerializable", field: .BIsSparseClassDataSerializable,
+            kind: .Bool },
+        FieldSpec { name: "bIsInternalClass", field: .BIsInternalClass, kind: .Bool },
+        FieldSpec { name: "bIsNativePropertyInitFastPathDisabled",
+            field: .BIsNativePropertyInitFastPathDisabled, kind: .Bool },
+        FieldSpec { name: "DynamicBindingObjects", field: .DynamicBindingObjects, kind: .Array },
+        FieldSpec { name: "FieldNotifies", field: .FieldNotifies, kind: .Array },
+        FieldSpec { name: "UberGraphFunction", field: .UberGraphFunction, kind: .ObjectRef },
+        FieldSpec { name: "FastCallPairs_DEPRECATED", field: .FastCallPairsDeprecated,
+            kind: .Array },
+        FieldSpec { name: "OverridenArchetypeForCDO", field: .OverridenArchetypeForCdo,
+            kind: .ObjectRef },
+        FieldSpec { name: "CalledFunctions", field: .CalledFunctions, kind: .Array },
+        FieldSpec { name: "CookedComponentInstancingData", field: .CookedComponentInstancingData,
+            kind: .Map },
+        FieldSpec { name: "TargetSkeleton", field: .TargetSkeleton, kind: .ObjectRef },
+        FieldSpec { name: "Groups", field: .Groups, kind: .Array },
+        FieldSpec { name: "bIsTemplate", field: .BIsTemplate, kind: .Bool },
+        FieldSpec { name: "bUseMultiThreadedAnimationUpdate",
+            field: .BUseMultithreadedAnimationUpdate, kind: .Bool },
+        FieldSpec { name: "bWarnAboutBlueprintUsage", field: .BWarnAboutBlueprintUsage,
+            kind: .Bool },
+        FieldSpec { name: "bEnableLinkedAnimLayerInstanceSharing",
+            field: .BEnableLinkedAnimLayerInstanceSharing, kind: .Bool },
+        FieldSpec { name: "Bindings", field: .Bindings, kind: .Array },
+        FieldSpec { name: "Animations", field: .Animations, kind: .Array },
+        FieldSpec { name: "WidgetVariableNameToGuidMap", field: .WidgetVariableNameToGuidMap,
+            kind: .Map },
+        FieldSpec { name: "PaletteCategory", field: .PaletteCategory, kind: .String },
+        FieldSpec { name: "bCanCallInitializedWithoutPlayerContext",
+            field: .BCanCallInitializedWithoutPlayerContext, kind: .Bool },
+        FieldSpec { name: "WidgetTree", field: .WidgetTree, kind: .ObjectRef },
+        FieldSpec { name: "WidgetGeneratedClass", field: .WidgetGeneratedClass, kind: .ObjectRef },
+        FieldSpec { name: "DisplayNameMap", field: .DisplayNameMap, kind: .Map },
+        FieldSpec { name: "Guid", field: .UserStructGuid, kind: .GuidStruct },
+        FieldSpec { name: "Status", field: .UserStructStatus, kind: .BytePlain },
+        FieldSpec { name: "PropertyIDs", field: .PropertyIds, kind: .Array },
+        FieldSpec { name: "EditorData", field: .EditorData, kind: .ObjectRef },
+        FieldSpec { name: "Data", field: .UserStructData, kind: .Any },
+        FieldSpec { name: "Schema", field: .Schema, kind: .ObjectRef },
+        FieldSpec { name: "Nodes", field: .Nodes, kind: .Array },
+        FieldSpec { name: "bEditable", field: .BEditable, kind: .Bool },
+        FieldSpec { name: "bAllowDeletion", field: .BAllowDeletion, kind: .Bool },
+        FieldSpec { name: "bAllowRenaming", field: .BAllowRenaming, kind: .Bool },
+        FieldSpec { name: "SubGraphs", field: .Subgraphs, kind: .Array },
+        FieldSpec { name: "GraphGuid", field: .GraphGuid, kind: .GuidStruct },
+        FieldSpec { name: "InterfaceGuid", field: .InterfaceGuid, kind: .GuidStruct },
+        FieldSpec { name: "DeprecatedPins", field: .DeprecatedPins, kind: .Any },
+        FieldSpec { name: "NodePosX", field: .NodePosX, kind: .Int32 },
+        FieldSpec { name: "NodePosY", field: .NodePosY, kind: .Int32 },
+        FieldSpec { name: "NodeWidth", field: .NodeWidth, kind: .Int32 },
+        FieldSpec { name: "NodeHeight", field: .NodeHeight, kind: .Int32 },
+        FieldSpec { name: "AdvancedPinDisplay", field: .AdvancedPinDisplay, kind: .ByteEnum },
+        FieldSpec { name: "EnabledState", field: .EnabledState, kind: .ByteEnum },
+        FieldSpec { name: "NodeComment", field: .NodeComment, kind: .String },
+        FieldSpec { name: "ErrorType", field: .ErrorType, kind: .Int32 },
+        FieldSpec { name: "ErrorMsg", field: .ErrorMsg, kind: .String },
+        FieldSpec { name: "NodeGuid", field: .NodeGuid, kind: .GuidStruct }
+    ]
+}
+
+/// True for the eight object/class/weak/lazy/interface/soft object/class reference types.
+pub fn is_object_reference_type(name: str) -> bool {
+    if name == OBJECT_PROPERTY || name == CLASS_PROPERTY || name == WEAK_OBJECT_PROPERTY ||
+        name == LAZY_OBJECT_PROPERTY || name == INTERFACE_PROPERTY ||
+        name == SOFT_OBJECT_PROPERTY || name == SOFT_CLASS_PROPERTY ||
+        name == ASSET_OBJECT_PROPERTY {
+        return true
+    }
+    false
+}
+
+/// Checks a root type name against an expected type family.
+pub fn type_matches(kind: ExpectedKind, root_type_name: str) -> bool {
+    if kind == .Any { return true }
+    if kind == .ObjectRef { return is_object_reference_type(root_type_name) }
+    if kind == .Bool { return root_type_name == libuasset.property.tags.BOOL_PROPERTY }
+    if kind == .String {
+        return root_type_name == STR_PROPERTY ||
+            root_type_name == UTF8_STR_PROPERTY ||
+            root_type_name == ANSI_STR_PROPERTY
+    }
+    if kind == .Int32 { return root_type_name == INT_PROPERTY }
+    if kind == .Int64 {
+        return root_type_name == INT64_PROPERTY || root_type_name == UINT64_PROPERTY
+    }
+    if kind == .ByteEnum {
+        return root_type_name == libuasset.property.tags.BYTE_PROPERTY ||
+            root_type_name == libuasset.property.tags.ENUM_PROPERTY
+    }
+    if kind == .BytePlain { return root_type_name == libuasset.property.tags.BYTE_PROPERTY }
+    if kind == .GuidStruct || kind == .Array || kind == .Map || kind == .Set {
+        if kind == .GuidStruct { return root_type_name == libuasset.property.tags.STRUCT_PROPERTY }
+        if kind == .Array { return root_type_name == libuasset.property.tags.ARRAY_PROPERTY }
+        if kind == .Map { return root_type_name == libuasset.property.tags.MAP_PROPERTY }
+        return root_type_name == libuasset.property.tags.SET_PROPERTY
+    }
+    false
+}
+
+/// Resolves the first matching field identity by effective name and root type family.
+/// Array-indexed tags (nonzero ArrayIndex) are never treated as named fields.
+pub fn match_field_identity(effective_name: str, root_type_name: str, array_index: i32)
+    -> ReflectedField {
+    if array_index != 0 { return .Unknown }
+    for spec in field_specs() {
+        if spec.name == effective_name && type_matches(spec.kind, root_type_name) {
+            return spec.field
+        }
+    }
+    .Unknown
+}
+
+/// True for an ArrayProperty of BPVariableDescription structs needing a custom decoder.
+pub fn is_variable_array_tag(tag: libuasset.property.tags.PropertyTag,
+    name_table: libuasset.package.tables.NameTable) -> bool {
+    let spec = match libuasset.property.values.type_spec_from_tag(tag, name_table) {
+        .Ok(value) => value
+        .Err(_) => return false
+    }
+    if spec.name != libuasset.property.tags.ARRAY_PROPERTY || spec.children.len() != 1 {
+        return false
+    }
+    let inner = spec.children[0]
+    if inner.name != libuasset.property.tags.STRUCT_PROPERTY || inner.children.len() == 0 {
+        return false
+    }
+    let struct_name = inner.children[0].name
+    struct_name == BP_VARIABLE_DESCRIPTION || struct_name == FBP_VARIABLE_DESCRIPTION
+}
+
+priv fn reflected_error(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedProperty, message), REFLECTED_SECTION),
+        offset)
+}
+
+/// Parses one reflected tagged stream from raw bytes into field-matched tag entries.
+/// The stream must terminate exactly at the None terminator with no trailing bytes.
+pub fn parse_reflected_object(stream_bytes: [u8], class_stream: bool,
+    name_table: libuasset.package.tables.NameTable, ue4: i32, ue5: i32, byte_swapped: bool,
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<ReflectedObject, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(stream_bytes)
+        reader.set_byte_swapped(byte_swapped)
+        let stream = libuasset.property.tags.parse_tagged_property_stream(mut reader, name_table,
+            ue4, ue5, class_stream, limits.max_property_tags)?
+        if stream.consumed_size != stream_bytes.len() {
+            fail reflected_error("Reflected stream does not end exactly at None",
+                stream.consumed_size)
+        }
+        let value_limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(limits)
+        let result = ReflectedObject {
+            stream_offset: 0,
+            stream_length: stream.consumed_size,
+            trailing_bytes: [],
+            terminator_offset: stream.terminator_offset,
+        }
+        let entries: Vec<ReflectedTagEntry> = []
+        for property in stream.properties {
+            if property.terminator { continue }
+            let stored_name = property.name_text.clone()
+            let root_type_name = property.root_type_name.clone()
+            let value_offset = property.value_offset
+            let value_size = property.value_size
+            let has_value_bytes = property.has_value_bytes
+            let skipped_serialize = property.skipped_serialize
+            let modern = property.modern
+            let entry_state: ReflectedTagState = .Decoded
+            let entry_value: Option<libuasset.property.values.ValueTree> = .None
+            if is_variable_array_tag(property, name_table) {
+                entry_state = .Custom
+            } else {
+                let value_end = value_offset + value_size
+                if value_end > stream_bytes.len() || value_offset > value_end {
+                    fail reflected_error("Reflected tag value exceeds the stream", value_offset)
+                }
+                let value_bytes = stream_bytes[value_offset..value_end]
+                let decoded = libuasset.property.values.decode_property_value(property,
+                    value_bytes, name_table, ue4, ue5, value_limits)
+                match decoded {
+                    .Ok(tree) => {
+                        let unknown_root = tree.nodes.len() > 0 &&
+                            tree.nodes[0].category == .Unknown
+                        entry_state = if unknown_root { .OpaqueUnsupported } else { .Decoded }
+                        entry_value = .Some(tree)
+                    }
+                    .Err(decode_error) => {
+                        if decode_error.code == .MalformedProperty ||
+                            decode_error.code == .MalformedStructure {
+                            fail decode_error
+                        }
+                        entry_state = .OpaqueUnsupported
+                    }
+                }
+            }
+            entries.push(ReflectedTagEntry {
+                tag: property.clone(),
+                stored_name: stored_name.clone(),
+                effective_name: stored_name,
+                root_type_name: root_type_name,
+                field: .Unknown,
+                state: entry_state,
+                has_value_bytes: has_value_bytes,
+                skipped_serialize: skipped_serialize,
+                modern: modern,
+                value: entry_value,
+            })
+        }
+        for entry in mut entries {
+            entry.field = match_field_identity(entry.effective_name, entry.root_type_name,
+                entry.tag.array_index)
+            if entry.state == .OpaqueUnsupported { result.opaque_count += 1 }
+        }
+        result.tag_count = entries.len()
+        result.entries = entries
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}

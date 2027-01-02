@@ -1,0 +1,683 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Canonical package serialization: rebuilds summary, name/import/export tables
+// and export payloads in canonical order, rejecting packages whose optional
+// sections or uninterpreted gaps cannot be safely relocated.
+// Mirrors canonical layout rules in src/package/package_writer*.cpp.
+
+namespace libuasset.package.writer
+
+const PACKAGE_END_TAG_SIZE: u64 = 4
+const SAVED_HASH_SIZE: u64 = 20
+const ZERO_BYTE: u8 = 0
+const MAX_I32_AS_U64: u64 = 2_147_483_647
+const MAX_I64_AS_U64: u64 = 9_223_372_036_854_775_807
+const MIN_UE5_VERSION_WITH_TRAILER: i32 = 1002
+const PRIMARY_OFFSET_TABLE_UE5: i32 = libuasset.core.versioning.UE5_IMPORT_TYPE_HIERARCHIES
+const OFFSET_TABLE_ALIGNMENT_MASK: u64 = 3
+const OFFSET_TABLE_ENTRY_SIZE: u64 = 16
+const OFFSET_TABLE_HEADER_SLOTS: u64 = 1
+const PACKED_OFFSET_TABLE_MAX: u64 = 0x7FFFFF
+const OFFSET_TABLE_ROW_LIMIT: u64 = 0xFFFFFFFFFF
+const EMPTY_TRAILER_VERSION: i32 = 2
+const EMPTY_TRAILER_HEADER_SIZE: u64 = 28
+const EMPTY_TRAILER_FOOTER_SIZE: u64 = 20
+const EMPTY_TRAILER_LENGTH: u64 = EMPTY_TRAILER_HEADER_SIZE + EMPTY_TRAILER_FOOTER_SIZE
+const ERROR_SECTION: str = "package-writer"
+
+/// One half-open byte range used for gap and payload accounting.
+@derive(Copy, Eq)
+priv struct ByteRange {
+    pub start: u64 = 0
+    pub end: u64 = 0
+}
+
+/// Builds a preservation error at a byte offset.
+priv fn preservation_error(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.Preservation, message), ERROR_SECTION),
+        offset)
+}
+
+/// Builds an unsupported-operation error for layouts the canonical writer refuses.
+priv fn unsupported_error(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.UnsupportedOperation, message), ERROR_SECTION)
+}
+
+/// Adds `right`, failing when the u64 sum would overflow.
+priv fn checked_add(left: u64, right: u64, field: str) -> u64
+    fails { libuasset.core.error.Error } {
+    if right > std.u64.MAX - left {
+        fail libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.InvalidArgument,
+                "${field} exceeds 64-bit offset range"), ERROR_SECTION)
+    }
+    left + right
+}
+
+/// Converts a byte offset or count to int32, rejecting values that do not fit.
+priv fn checked_i32(value: u64, field: str) -> i32
+    fails { libuasset.core.error.Error } {
+    if value > MAX_I32_AS_U64 {
+        fail libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.InvalidArgument,
+                "${field} exceeds int32 maximum"), ERROR_SECTION)
+    }
+    value.to_i32()
+}
+
+/// Serializes the summary header using the requested writer byte order.
+pub fn encode_summary_with_updated_layout(
+    summary: libuasset.package.summary.PackageSummary, byte_swapped: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        libuasset.package.summary.write_summary(mut writer, summary)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Rejects optional sections, packed offset tables and trailers the canonical
+/// writer cannot relocate without dropping interpreted bytes.
+priv fn validate_canonical_supported(package: libuasset.package.Package,
+    allow_empty_trailer: bool) -> () fails { libuasset.core.error.Error } {
+    let summary = package.summary.clone()
+    if summary.legacy_unpacked.offset_table_offset != 0 || summary.legacy_unpacked.had_packed_offset {
+        fail unsupported_error("Canonical writer does not relocate packed offset tables")
+    }
+    if allow_empty_trailer {
+        if summary.versions.ue5 < MIN_UE5_VERSION_WITH_TRAILER {
+            fail unsupported_error("Package version predates PayloadTocOffset")
+        }
+        if package.has_trailer {
+            let trailer = package.trailer
+            if trailer.version != EMPTY_TRAILER_VERSION || trailer.num_payloads != 0 ||
+                trailer.payloads_data_length != 0 ||
+                trailer.header_length.to_u64() != EMPTY_TRAILER_HEADER_SIZE ||
+                trailer.trailer_length != EMPTY_TRAILER_LENGTH {
+                fail unsupported_error(
+                    "Canonical writer preserves only empty version-2 package trailers")
+            }
+            if summary.payload_toc_offset <= 0 ||
+                summary.payload_toc_offset.to_u64() != trailer.offset {
+                fail preservation_error("Summary PayloadTocOffset disagrees with trailer offset",
+                    trailer.offset)
+            }
+        } else if summary.payload_toc_offset > 0 {
+            fail unsupported_error("Canonical writer refuses an unparsed package trailer")
+        }
+    } else if summary.payload_toc_offset > 0 {
+        fail unsupported_error("Canonical writer does not relocate package trailers")
+    }
+    if summary.data_resource_offset >= 0 {
+        fail unsupported_error("Canonical writer does not support cooked data resources")
+    }
+    let has_optional_section =
+        summary.soft_object_paths_count != 0 || summary.soft_object_paths_offset != 0 ||
+        summary.gatherable_text_data_count != 0 || summary.gatherable_text_data_offset != 0 ||
+        summary.cell_export_count != 0 || summary.cell_export_offset != 0 ||
+        summary.cell_import_count != 0 || summary.cell_import_offset != 0 ||
+        summary.metadata_offset != 0 || summary.depends_offset != 0 ||
+        summary.soft_package_references_count != 0 ||
+        summary.soft_package_references_offset != 0 ||
+        summary.searchable_names_offset != 0 || summary.thumbnail_table_offset != 0 ||
+        summary.import_type_hierarchies_count != 0 ||
+        summary.import_type_hierarchies_offset != 0 ||
+        summary.asset_registry_data_offset != 0 ||
+        summary.world_tile_info_data_offset != 0 ||
+        summary.preload_dependency_count > 0
+    if has_optional_section {
+        fail unsupported_error(
+            "Canonical writer refuses packages with optional header sections it cannot relocate")
+    }
+    ()
+}
+
+/// Rejects nonzero bytes in [start, end) of the original package buffer.
+priv fn require_zero_region(original: [u8], start: u64, end: u64, label: str)
+    -> () fails { libuasset.core.error.Error } {
+    for position in start..end {
+        if original[position] != ZERO_BYTE {
+            fail preservation_error("Uninterpreted nonzero bytes in ${label}", position)
+        }
+    }
+    ()
+}
+
+/// Adds a present section range to the known-range list, validating header bounds.
+priv fn add_known_range(mut ranges: Vec<ByteRange>, start: u64, end: u64, header_size: u64,
+    field: str) -> () fails { libuasset.core.error.Error } {
+    if end < start {
+        fail preservation_error("${field} range is inverted", start)
+    }
+    if end > header_size {
+        fail preservation_error("${field} range exceeds TotalHeaderSize", start)
+    }
+    if end > start {
+        ranges.push(ByteRange { start, end })
+    }
+    ()
+}
+
+/// Sorts ranges by start then end and returns the untouched gap ranges between
+/// them within [lower_bound, upper_bound).
+priv fn collect_gaps(ranges: Vec<ByteRange>, lower_bound: u64, upper_bound: u64,
+    label: str, original: [u8]) -> () fails { libuasset.core.error.Error } {
+    let sorted: Vec<ByteRange> = []
+    for range in ranges {
+        sorted.push(range)
+    }
+    sorted.sort_by { (left_range: ByteRange, right_range: ByteRange) -> Ordering =>
+        if left_range.start != right_range.start {
+            left_range.start.cmp(right_range.start)
+        } else {
+            left_range.end.cmp(right_range.end)
+        } }
+    let cursor = lower_bound
+    for range in sorted {
+        if range.start > cursor {
+            require_zero_region(original, cursor, range.start, label)?
+        }
+        if range.end > cursor {
+            cursor = range.end
+        }
+    }
+    if cursor < upper_bound {
+        require_zero_region(original, cursor, upper_bound, label)?
+    }
+    ()
+}
+
+/// Rejects unknown nonzero bytes in the original header gaps or tail gaps.
+priv fn check_unknown_gaps(package: libuasset.package.Package)
+    -> () fails { libuasset.core.error.Error } {
+    let original = package.original_bytes.view_of()
+    if package.summary.total_header_size < 0 {
+        fail preservation_error("TotalHeaderSize is negative", 0)
+    }
+    let header_size = package.summary.total_header_size.to_u64()
+    if header_size > package.file_size || package.file_size > original.len() {
+        fail preservation_error("Header bounds exceed the loaded package buffer", 0)
+    }
+    if package.summary_end_offset > header_size {
+        fail preservation_error("Summary end exceeds TotalHeaderSize", package.summary_end_offset)
+    }
+    let header_ranges: Vec<ByteRange> = []
+    if package.summary_end_offset > 0 {
+        header_ranges.push(ByteRange { start: 0, end: package.summary_end_offset })
+    }
+    add_known_range(mut header_ranges, package.name_range_start, package.name_range_end,
+        header_size, "name table")?
+    add_known_range(mut header_ranges, package.import_range_start, package.import_range_end,
+        header_size, "import table")?
+    add_known_range(mut header_ranges, package.export_range_start, package.export_range_end,
+        header_size, "export table")?
+    collect_gaps(header_ranges, 0, header_size, "header gap", original)?
+
+    let end_tag_offset = package.end_tag_offset
+    if header_size > end_tag_offset || end_tag_offset > package.file_size {
+        fail preservation_error("Original tail layout is invalid", header_size)
+    }
+    let tail_ranges: Vec<ByteRange> = []
+    for entry in package.exports.entries() {
+        if entry.serial_size <= 0 {
+            continue
+        }
+        if entry.serial_offset < 0 {
+            fail preservation_error("Export serial offset is negative", header_size)
+        }
+        let start = entry.serial_offset.to_u64()
+        let size = entry.serial_size.to_u64()
+        if start < header_size || start > end_tag_offset || size > end_tag_offset - start {
+            fail preservation_error("Export payload is outside the tail region", start)
+        }
+        tail_ranges.push(ByteRange { start, end: start + size })
+    }
+    collect_gaps(tail_ranges, header_size, end_tag_offset, "tail gap", original)?
+    ()
+}
+
+/// Serializes the name table with the target writer byte order.
+priv fn encode_names(package: libuasset.package.Package, byte_swapped: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        libuasset.package.tables.write_name_table(mut writer, package.names.entries(),
+            package.summary.versions.ue4)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Serializes the import table with the target writer byte order.
+priv fn encode_imports(package: libuasset.package.Package, byte_swapped: bool)
+    -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+    libuasset.package.tables.write_import_table(mut writer, package.imports.entries(),
+        package.summary.versions.ue4, package.summary.versions.ue5)
+    writer.take_bytes().into_vec()
+}
+
+/// Serializes the export table entries with the target writer byte order.
+priv fn encode_exports(entries: [libuasset.package.tables.ExportEntry], ue4_version: i32,
+    ue5_version: i32, byte_swapped: bool) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        libuasset.package.tables.write_export_table(mut writer, entries, ue4_version,
+            ue5_version)?
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Serializes a loaded package into a fresh canonical layout.
+pub fn write_package_canonical(package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    write_canonical_layout(package, options, false, false)
+}
+
+/// Serializes a simple canonical package with an empty version-2 trailer
+/// appended after the end tag. Existing empty version-2 trailers are re-emitted;
+/// nonempty trailers are refused rather than silently dropped.
+pub fn write_package_canonical_with_empty_trailer(package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    write_canonical_layout(package, options, true, false)
+}
+
+/// Serializes a simple stock UE 5.9 canonical package with a primary SPOT
+/// offset table placed at align4(summary end), before the name table. The
+/// table offset is packed into LegacyFileVersion; existing offset tables and
+/// package trailers are refused.
+pub fn write_package_canonical_with_primary_offset_table(package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    write_canonical_layout(package, options, false, true)
+}
+
+/// Validates that the source package can have a canonical primary offset table
+/// authored: stock UE 5.9 versions, no existing table, no trailer, no cooked
+/// or unversioned flags (mirrors validate_primary_spot_authoring).
+priv fn validate_primary_offset_table_source(package: libuasset.package.Package)
+    -> () fails { libuasset.core.error.Error } {
+    let summary = package.summary.clone()
+    if package.has_trailer || summary.payload_toc_offset > 0 {
+        fail preservation_error("Primary offset table requires a package without a trailer", 0)
+    }
+    if summary.versions.legacy_file_version != libuasset.core.versioning.CURRENT_LEGACY ||
+        summary.versions.ue4 != libuasset.core.versioning.CURRENT_UE4 ||
+        summary.versions.ue5 != PRIMARY_OFFSET_TABLE_UE5 ||
+        summary.versions.licensee != libuasset.core.versioning.CURRENT_LICENSEE {
+        fail unsupported_error("Primary offset table requires stock UE5.9 package versions")
+    }
+    if summary.package_flags != 0 {
+        fail unsupported_error(
+            "Primary offset table requires a package without cooked, filtered or unversioned flags")
+    }
+    if package.has_offset_table || summary.legacy_unpacked.offset_table_offset != 0 ||
+        summary.legacy_unpacked.had_packed_offset {
+        fail preservation_error("Primary offset table cannot replace an existing offset table", 0)
+    }
+    ()
+}
+
+/// Adds one nonempty primary offset table row, rejecting 40-bit overflow and
+/// spans outside the containing region.
+priv fn add_offset_table_row(mut rows: Vec<libuasset.package.trailer.OffsetTableRow>,
+    fourcc: [u8; 4], offset: u64, size: u64, limit: u64, label: str)
+    -> () fails { libuasset.core.error.Error } {
+    if size == 0 {
+        return
+    }
+    if offset > limit || size > limit - offset ||
+        offset > OFFSET_TABLE_ROW_LIMIT || size > OFFSET_TABLE_ROW_LIMIT {
+        fail preservation_error("Primary offset table ${label} span is out of bounds", offset)
+    }
+    rows.push(libuasset.package.trailer.OffsetTableRow {
+        fourcc,
+        reserved: 0,
+        offset,
+        size,
+        wire_offset: 0,
+    })
+}
+
+/// Shared canonical layout builder, optionally appending an empty v2 trailer
+/// and/or emitting a primary offset table.
+priv fn write_canonical_layout(package: libuasset.package.Package,
+    options: libuasset.package.WriteOptions, emit_empty_trailer: bool,
+    emit_primary_offset_table: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if !package.loaded_from_source {
+            fail preservation_error("Canonical serialization requires a loaded package", 0)
+        }
+        if package.original_bytes.len() != package.file_size {
+            fail preservation_error("Loaded package buffer length does not match its file size", 0)
+        }
+        if emit_primary_offset_table {
+            validate_primary_offset_table_source(package)?
+        }
+        validate_canonical_supported(package, emit_empty_trailer)?
+        check_unknown_gaps(package)?
+
+        let byte_swapped = package.byte_swapped
+        let summary = package.summary.clone()
+        let ue4_version = summary.versions.ue4
+        let ue5_version = summary.versions.ue5
+
+        let summary_placeholder = encode_summary_with_updated_layout(summary, byte_swapped)?
+        let summary_length = summary_placeholder.len()
+
+        let table_offset = if emit_primary_offset_table {
+            if summary_length > MAX_I64_AS_U64 - OFFSET_TABLE_ALIGNMENT_MASK {
+                fail preservation_error("Cannot align the primary offset table location", 0)
+            }
+            (summary_length + OFFSET_TABLE_ALIGNMENT_MASK) & ~OFFSET_TABLE_ALIGNMENT_MASK
+        } else {
+            summary_length
+        }
+        if emit_primary_offset_table && table_offset >= PACKED_OFFSET_TABLE_MAX {
+            fail preservation_error("Primary offset table location exceeds packed bounds", table_offset)
+        }
+        let names_blob = encode_names(package, byte_swapped)?
+        let imports_blob = encode_imports(package, byte_swapped)
+        let placeholder_exports = encode_exports(package.exports.entries(), ue4_version, ue5_version,
+            byte_swapped)?
+        let exports_length = placeholder_exports.len()
+
+        let has_export_payload = false
+        for entry in package.exports.entries() {
+            if entry.serial_size > 0 {
+                has_export_payload = true
+            }
+        }
+        let table_row_count: u64 = 0
+        if names_blob.len() > 0 {
+            table_row_count += 1
+        }
+        if imports_blob.len() > 0 {
+            table_row_count += 1
+        }
+        if exports_length > 0 {
+            table_row_count += 1
+        }
+        if has_export_payload {
+            table_row_count += 1
+        }
+        let table_size = if emit_primary_offset_table {
+            let table_slots = checked_add(table_row_count, OFFSET_TABLE_HEADER_SLOTS,
+                "offset table slots")?
+            if table_slots > std.u64.MAX / OFFSET_TABLE_ENTRY_SIZE {
+                fail preservation_error("Primary offset table size overflows", table_offset)
+            }
+            table_slots * OFFSET_TABLE_ENTRY_SIZE
+        } else {
+            0
+        }
+        if emit_primary_offset_table &&
+            table_offset > std.u64.MAX - table_size {
+            fail preservation_error("Primary offset table end overflows", table_offset)
+        }
+        let name_offset = checked_add(
+            if emit_primary_offset_table { table_offset } else { summary_length },
+            table_size, "NameOffset")?
+        let import_offset = checked_add(name_offset, names_blob.len(), "ImportOffset")?
+        let export_offset = checked_add(import_offset, imports_blob.len(), "ExportOffset")?
+        let header_size = checked_add(export_offset, exports_length, "TotalHeaderSize")?
+        let name_offset_i32 = checked_i32(name_offset, "NameOffset")?
+        let import_offset_i32 = checked_i32(import_offset, "ImportOffset")?
+        let export_offset_i32 = checked_i32(export_offset, "ExportOffset")?
+        let header_size_i32 = checked_i32(header_size, "TotalHeaderSize")?
+        let name_count_i32 = checked_i32(package.names.len(), "NameCount")?
+        let import_count_i32 = checked_i32(package.imports.len(), "ImportCount")?
+        let export_count_i32 = checked_i32(package.exports.len(), "ExportCount")?
+
+        // Serialize export payloads sequentially immediately after the header.
+        let original = package.original_bytes.view_of()
+        let payload_sources: Vec<ByteRange> = []
+        let updated_exports: Vec<libuasset.package.tables.ExportEntry> = []
+        let payload_cursor = header_size
+        for entry in package.exports.entries() {
+            if entry.serial_size < 0 || entry.serial_offset < 0 {
+                fail preservation_error("Export serial size or offset is negative", 0)
+            }
+            let source_start = entry.serial_offset.to_u64()
+            let payload_size = entry.serial_size.to_u64()
+            if source_start > original.len() ||
+                payload_size > original.len() - source_start {
+                fail preservation_error("Export payload source range exceeds the package buffer",
+                    source_start)
+            }
+            if payload_cursor > MAX_I64_AS_U64 || payload_size > MAX_I64_AS_U64 - payload_cursor {
+                fail libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.InvalidArgument,
+                        "Export serial offsets exceed int64 maximum"), ERROR_SECTION)
+            }
+            let source_end = checked_add(source_start, payload_size, "export payload")?
+            let updated_entry = entry.clone()
+            updated_entry.serial_offset = payload_cursor.to_i64()
+            updated_entry.serial_size = payload_size.to_i64()
+            payload_sources.push(ByteRange { start: source_start, end: source_end })
+            updated_exports.push(move updated_entry)
+            payload_cursor = checked_add(payload_cursor, payload_size, "export payload")?
+        }
+        let exports_end = payload_cursor
+
+        let exports_blob = encode_exports(updated_exports, ue4_version, ue5_version, byte_swapped)?
+        if exports_blob.len() != exports_length {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Export table length changed between layout passes"), ERROR_SECTION)
+        }
+
+        let updated_summary = summary.clone()
+        updated_summary.name_count = name_count_i32
+        updated_summary.name_offset = name_offset_i32
+        updated_summary.import_count = import_count_i32
+        updated_summary.import_offset = import_offset_i32
+        updated_summary.export_count = export_count_i32
+        updated_summary.export_offset = export_offset_i32
+        updated_summary.total_header_size = header_size_i32
+        if updated_summary.bulk_data_start_offset != 0 {
+            updated_summary.bulk_data_start_offset = exports_end.to_i64()
+        }
+        if updated_summary.has_saved_hash {
+            updated_summary.saved_hash = [0; 20]
+        }
+        let table_rows: Vec<libuasset.package.trailer.OffsetTableRow> = []
+        if emit_primary_offset_table {
+            add_offset_table_row(mut table_rows, ['n', 'm', 'a', 'p'], name_offset,
+                names_blob.len(), header_size, "name table")?
+            add_offset_table_row(mut table_rows, ['i', 'm', 'a', 'p'], import_offset,
+                imports_blob.len(), header_size, "import table")?
+            add_offset_table_row(mut table_rows, ['e', 'm', 'a', 'p'], export_offset,
+                exports_blob.len(), header_size, "export table")?
+            add_offset_table_row(mut table_rows, ['u', 'e', 'x', 'p'], header_size,
+                exports_end - header_size, exports_end, "export payload")?
+            if updated_summary.bulk_data_start_offset > 0 {
+                let bulk_start = updated_summary.bulk_data_start_offset.to_u64()
+                if bulk_start < exports_end {
+                    fail preservation_error("Bulk region does not follow export payloads",
+                        bulk_start)
+                }
+                add_offset_table_row(mut table_rows, ['b', 'u', 'l', 'k'], bulk_start,
+                    exports_end - bulk_start, exports_end, "bulk region")?
+            }
+            updated_summary.legacy_unpacked.offset_table_offset = table_offset.to_i64()
+            updated_summary.legacy_unpacked.had_packed_offset = true
+        }
+        let table_bytes = if emit_primary_offset_table {
+            libuasset.package.trailer.encode_offset_table(table_rows.view_of(), 0, byte_swapped)?
+        } else {
+            let none: Vec<u8> = []
+            none
+        }
+        let trailer_start = checked_add(exports_end, PACKAGE_END_TAG_SIZE, "PayloadTocOffset")?
+        if emit_empty_trailer {
+            if trailer_start > MAX_I64_AS_U64 {
+                fail libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.InvalidArgument,
+                        "PayloadTocOffset exceeds int64 maximum"), ERROR_SECTION)
+            }
+            updated_summary.payload_toc_offset = trailer_start.to_i64()
+        }
+        let summary_blob = encode_summary_with_updated_layout(updated_summary, byte_swapped)?
+        if summary_blob.len() != summary_length {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Summary header length changed between layout passes"), ERROR_SECTION)
+        }
+
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+        writer.write_bytes(summary_blob)
+        if emit_primary_offset_table {
+            for _padding_index in 0..(table_offset - summary_length) {
+                writer.write_u8(ZERO_BYTE)
+            }
+            if writer.len() != table_offset {
+                fail libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.Internal,
+                        "Primary offset table does not start at its aligned offset"),
+                    ERROR_SECTION)
+            }
+            writer.write_bytes(table_bytes)
+            if writer.len() != name_offset {
+                fail libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.Internal,
+                        "Primary offset table size disagrees with the name table offset"),
+                    ERROR_SECTION)
+            }
+        }
+        writer.write_bytes(names_blob)
+        writer.write_bytes(imports_blob)
+        writer.write_bytes(exports_blob)
+        if writer.len() != header_size {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Header assembly size does not match TotalHeaderSize"), ERROR_SECTION)
+        }
+        for source_range in payload_sources {
+            writer.write_bytes(original[source_range.start..source_range.end])
+        }
+        if writer.len() != exports_end {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Export payload assembly size does not match export table"), ERROR_SECTION)
+        }
+        writer.write_u32(libuasset.core.versioning.FILE_TAG)
+        if writer.len() != trailer_start {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Package body does not end at PayloadTocOffset"), ERROR_SECTION)
+        }
+        let trailer_bytes = if emit_empty_trailer {
+            // shortcut: swapped-trailer self-verification awaits core's LE-only end-tag check.
+            let entries: Vec<libuasset.package.trailer.TrailerLookupEntry> = []
+            let payload: Vec<u8> = []
+            libuasset.package.trailer.encode_package_trailer(EMPTY_TRAILER_VERSION,
+                entries.view_of(), payload.view_of(), byte_swapped)?
+        } else {
+            let none: Vec<u8> = []
+            none
+        }
+        writer.write_bytes(trailer_bytes)
+        let coverage_end = if emit_empty_trailer { trailer_start } else { writer.len() }
+        let expected_output_size = checked_add(coverage_end, trailer_bytes.len(),
+            "canonical output")?
+        let output = writer.take_bytes().into_vec()
+        if output.len() != expected_output_size {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.Internal,
+                    "Canonical package output size is inconsistent"), ERROR_SECTION)
+        }
+
+        if summary.has_saved_hash {
+            let hash_offset = summary.saved_hash_offset
+            if hash_offset > coverage_end || SAVED_HASH_SIZE > coverage_end - hash_offset {
+                fail libuasset.core.error.Error.with_section(
+                    libuasset.core.error.Error.new(.Internal,
+                        "SavedHash field lies outside the canonical output"), ERROR_SECTION)
+            }
+            let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
+                output.view_of(), hash_offset, coverage_end)
+            for position in 0..SAVED_HASH_SIZE {
+                output[hash_offset + position] = digest[position]
+            }
+        }
+
+        if options.verify_after_write {
+            if byte_swapped && !emit_empty_trailer {
+                // shortcut: core reads the final end tag little-endian; verify the
+                // swapped summary and offset table codecs directly until then.
+                let reader = libuasset.format.binary.Reader.from_vec(output.clone())
+                let parsed = libuasset.package.summary.read_summary(mut reader)?
+                if emit_primary_offset_table {
+                    let table = libuasset.package.trailer.read_offset_table(
+                        output.view_of(),
+                        parsed.legacy_unpacked.offset_table_offset.to_u64(),
+                        parsed.total_header_size.to_u64(),
+                        libuasset.core.parse_limits.ParseLimits.new(), 0,
+                        parsed.summary_end_offset, byte_swapped)?
+                    let regions: Vec<(str, u64, u64)> = [
+                        ("name table", name_offset, import_offset),
+                        ("import table", import_offset, export_offset),
+                        ("export table", export_offset, header_size),
+                        ("export payload", header_size, exports_end),
+                    ]
+                    libuasset.package.trailer.validate_offset_table_physical_ranges(
+                        table, libuasset.package.trailer.OffsetTableBounds {
+                            file_size: output.len(),
+                            end_tag_offset: exports_end,
+                            trailer_start: 0,
+                            summary_end: summary_length,
+                        }, regions.view_of())?
+                    if table.rows.len() != table_rows.len() {
+                        fail libuasset.core.error.Error.with_section(
+                            libuasset.core.error.Error.new(.Internal,
+                                "Canonical offset table row count changed during self-verification"),
+                            ERROR_SECTION)
+                    }
+                }
+            } else {
+                let reopened = match libuasset.package.open_package_memory(output.clone(),
+                    libuasset.package.OpenOptions {
+                        verify_saved_hash: options.verify_saved_hash,
+                        validation_mode: package.validation_mode,
+                        source_name: package.source_name.clone(),
+                    }) {
+                    .Ok(reopened_package) => reopened_package
+                    .Err(error) => fail libuasset.core.error.Error.with_section(
+                        libuasset.core.error.Error.new(.Internal,
+                            "Canonical package failed self-validation: ${error.message}"),
+                        ERROR_SECTION)
+                }
+                if reopened.file_size != output.len() {
+                    fail libuasset.core.error.Error.with_section(
+                        libuasset.core.error.Error.new(.Internal,
+                            "Canonical package size changed during self-verification"),
+                        ERROR_SECTION)
+                }
+                if emit_primary_offset_table &&
+                    (!reopened.has_offset_table ||
+                     reopened.summary.legacy_unpacked.offset_table_offset !=
+                        table_offset.to_i64()) {
+                    fail libuasset.core.error.Error.with_section(
+                        libuasset.core.error.Error.new(.Internal,
+                            "Canonical package did not reopen with its primary offset table"),
+                        ERROR_SECTION)
+                }
+            }
+        }
+        .Ok(output)
+    } catch {
+        error => .Err(error)
+    }
+}

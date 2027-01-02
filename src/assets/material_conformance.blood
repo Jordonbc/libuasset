@@ -1,0 +1,1052 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Blood mirror of the package-independent UMaterial native conformance codecs in
+// src/assets/material_conformance.cpp, src/format/expression_input_wire.cpp and
+// the C header include/libuasset/advanced/assets/material_asset_readers.h
+// (Specifications/21-Asset-Types/Data-Assets-Materials-And-Metadata.md 2.2,
+// 13-Struct-Types/Native-Serializers.md FExpressionInput).
+//
+// Wire scope: version-gated material flags, FExpressionInput plus typed
+// constant tail, inline shared shader-map container framing, per-resource
+// bCooked/bValid prefix, legacy MI base-property block, static parameter
+// records and the UMaterial post-Super native tail order. Packed shader-map
+// bytes and unparsed tails stay opaque; nothing here interprets shader code.
+
+namespace libuasset.assets.material_conformance
+
+const MAX_LIST_ENTRIES: u64 = 1 << 20
+const EXPRESSION_INPUT_MASK_COUNT: u64 = 5
+const DEFAULT_MAX_INPUT_NAME_CHARACTERS: u64 = 1 << 20
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const MIN_NON_NEGATIVE_COUNT: i32 = 0
+const MAX_NON_NEGATIVE_COUNT: i32 = 0x7fffffff
+const ZERO_BYTE: u8 = 0
+const ONE_BYTE: u8 = 1
+
+// Custom-version thresholds for the numeric UMaterial gates (Specifications
+// 21.2 section 2.2 markers; ordinals verified in src/core/versioning.h).
+pub const CORE_MATERIAL_INPUT_NATIVE_SERIALIZE: i32 = 1
+pub const FRAMEWORK_PINS_STORE_FNAME: i32 = 31
+pub const FORTNITE_MAIN_MATERIAL_INPUT_USES_LINEAR_COLOR: i32 = 171
+pub const RENDERING_MATERIAL_ATTRIBUTE_LAYER_PARAMETERS: i32 = 21
+pub const RENDERING_NANITE_FORCE_MATERIAL_USAGE: i32 = 47
+pub const RELEASE_MATERIAL_LAYERS_PARAMETER_SERIALIZATION_REFACTOR: i32 = 11
+pub const UE5_MAIN_MATERIAL_SAVED_CACHED_DATA: i32 = 36
+pub const UE5_MAIN_MATERIAL_INSTANCE_BASE_PROPERTY_OVERRIDES_THIN_SURFACE: i32 = 99
+pub const UE5_RELEASE_MATERIAL_INTERFACE_SAVED_CACHED_DATA: i32 = 14
+
+const SECTION: str = "material-conformance"
+
+/// Version-derived material native gates from specification 21.1.
+@derive(Copy, Eq, Show)
+pub struct MaterialNativeGates {
+    pub core_material_input_native: bool = true
+    pub framework_pins_store_fname: bool = true
+    pub fortnite_linear_color: bool = true
+    pub rendering_material_attribute_layer_parameters: bool = true
+    pub ue5main_material_saved_cached_data: bool = true
+    pub ue5release_material_interface_saved_cached_data: bool = true
+    pub ue5main_base_property_overrides_thin_surface: bool = true
+    pub release_material_layers_refactor: bool = true
+    pub rendering_nanite_force_usage: bool = true
+    pub legacy_material_compile_outputs: bool = false
+    pub legacy_interface_cached_data_window: bool = false
+    pub legacy_instance_base_property_overrides: bool = false
+    pub legacy_instance_base_property_phase2: bool = false
+    pub legacy_instance_dithered_lod: bool = false
+}
+
+/// Derives the numeric custom-version gates; caller sets unpinned UE4 gates.
+pub fn material_native_gates_from_versions(
+    versions: libuasset.core.versioning.VersionView) -> MaterialNativeGates {
+    let gates = MaterialNativeGates {}
+    gates.core_material_input_native =
+        versions.core_at_least(CORE_MATERIAL_INPUT_NATIVE_SERIALIZE)
+    gates.framework_pins_store_fname = versions.custom_at_least(
+        libuasset.core.versioning.FRAMEWORK_OBJECT_VERSION_KEY, FRAMEWORK_PINS_STORE_FNAME)
+    gates.fortnite_linear_color = versions.fortnite_main_at_least(
+        FORTNITE_MAIN_MATERIAL_INPUT_USES_LINEAR_COLOR)
+    gates.rendering_material_attribute_layer_parameters = versions.custom_at_least(
+        libuasset.core.versioning.RENDERING_OBJECT_VERSION_KEY,
+        RENDERING_MATERIAL_ATTRIBUTE_LAYER_PARAMETERS)
+    gates.ue5main_material_saved_cached_data = versions.custom_at_least(
+        libuasset.core.versioning.UE5_MAIN_STREAM_OBJECT_VERSION_KEY,
+        UE5_MAIN_MATERIAL_SAVED_CACHED_DATA)
+    gates.ue5release_material_interface_saved_cached_data = versions.custom_at_least(
+        libuasset.core.versioning.UE5_RELEASE_STREAM_OBJECT_VERSION_KEY,
+        UE5_RELEASE_MATERIAL_INTERFACE_SAVED_CACHED_DATA)
+    gates.ue5main_base_property_overrides_thin_surface = versions.custom_at_least(
+        libuasset.core.versioning.UE5_MAIN_STREAM_OBJECT_VERSION_KEY,
+        UE5_MAIN_MATERIAL_INSTANCE_BASE_PROPERTY_OVERRIDES_THIN_SURFACE)
+    gates.release_material_layers_refactor = versions.release_at_least(
+        RELEASE_MATERIAL_LAYERS_PARAMETER_SERIALIZATION_REFACTOR)
+    gates.rendering_nanite_force_usage = versions.custom_at_least(
+        libuasset.core.versioning.RENDERING_OBJECT_VERSION_KEY,
+        RENDERING_NANITE_FORCE_MATERIAL_USAGE)
+    gates
+}
+
+/// Material expression-input constant layout kinds.
+@derive(Copy, Eq, Show)
+pub enum MaterialInputKind {
+    ExpressionOnly
+    Color
+    Scalar
+    ShadingModel
+    Substrate
+    Vector
+    Vector2
+}
+
+/// Decoded FExpressionInput and typed material-input constant tail.
+pub struct MaterialExpressionInput {
+    pub expression_ref: i32 = 0
+    pub output_index: i32 = 0
+    pub has_input_name_fname: bool = false
+    pub input_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub legacy_input_name_utf8: str = ""
+    pub masks: Vec<i32> = Vec.new<i32>()
+    pub kind: MaterialInputKind = .ExpressionOnly
+    pub has_use_constant: bool = false
+    pub use_constant: bool = false
+    pub has_constant: bool = false
+    pub linear_color: bool = true
+    pub word_value: u32 = 0
+    pub float_values: Vec<f32> = Vec.new<f32>()
+    pub opaque_tail_offset: u64 = 0
+    pub consumed: u64 = 0
+}
+
+/// Description of an FExpressionInput and constant tail to encode.
+pub struct MaterialExpressionInputWrite {
+    pub expression_ref: i32 = 0
+    pub output_index: i32 = 0
+    pub pins_store_fname: bool = true
+    pub input_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub legacy_input_name_utf8: str = ""
+    pub masks: Vec<i32> = Vec.new<i32>()
+    pub kind: MaterialInputKind = .ExpressionOnly
+    pub use_constant: bool = false
+    pub linear_color: bool = true
+    pub word_value: u32 = 0
+    pub float_values: Vec<f32> = Vec.new<f32>()
+}
+
+/// One FMaterialResourceLocOnDisk descriptor (7 wire bytes).
+@derive(Copy, Eq, Show)
+pub struct MaterialResourceLocation {
+    pub offset: u32 = 0
+    pub feature_level: u8 = 0
+    pub quality_level: u8 = 0
+    pub reserved: u8 = 0
+}
+
+/// Decoded inline shared shader-map container framing.
+pub struct MaterialShaderMapContainer {
+    pub resource_count: u32 = 0
+    pub names: Vec<str> = Vec.new<str>()
+    pub locations: Vec<MaterialResourceLocation> = Vec.new<MaterialResourceLocation>()
+    pub bytes_offset: u64 = 0
+    pub bytes_size: u64 = 0
+    pub resources: Vec<Vec<u8>> = Vec.new<Vec<u8>>()
+    pub consumed: u64 = 0
+}
+
+/// Decoded per-resource bCooked/bValid prefix.
+@derive(Copy, Eq, Show)
+pub struct MaterialShaderMapResourcePrefix {
+    pub has_b_cooked: bool = false
+    pub b_cooked: bool = false
+    pub has_b_valid: bool = false
+    pub b_valid: bool = false
+    pub opaque_tail_offset: u64 = 0
+    pub consumed: u64 = 0
+}
+
+/// Decoded legacy UMaterialInstance base-property native block.
+@derive(Copy, Eq, Show)
+pub struct MaterialLegacyBasePropertyOverrides {
+    pub override_base_properties_deprecated: bool = false
+    pub has_property_overrides: bool = false
+    pub override_opacity_mask_clip: bool = false
+    pub opacity_mask_clip: f32 = 0.0
+    pub override_blend_mode: bool = false
+    pub blend_mode: u8 = 0
+    pub override_shading_model: bool = false
+    pub shading_model: u8 = 0
+    pub override_two_sided: bool = false
+    pub two_sided: bool = false
+    pub override_thin_surface: bool = false
+    pub thin_surface: bool = false
+    pub override_dithered_lod: bool = false
+    pub dithered_lod: bool = false
+    pub consumed: u64 = 0
+}
+
+/// FMaterialParameterInfo native layout: FName, uint8 association, int32 index.
+@derive(Copy, Eq, Show)
+pub struct MaterialParameterInfo {
+    pub name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub association: u8 = 0
+    pub index: i32 = 0
+}
+
+/// Decoded FStaticSwitchParameter.
+@derive(Copy, Eq, Show)
+pub struct StaticSwitchParameter {
+    pub parameter_info: MaterialParameterInfo = MaterialParameterInfo {}
+    pub has_legacy_name: bool = false
+    pub legacy_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub value: bool = false
+    pub override_value: bool = false
+    pub expression_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub consumed: u64 = 0
+}
+
+/// Decoded FStaticComponentMaskParameter.
+@derive(Copy, Eq, Show)
+pub struct StaticComponentMaskParameter {
+    pub parameter_info: MaterialParameterInfo = MaterialParameterInfo {}
+    pub has_legacy_name: bool = false
+    pub legacy_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub r: bool = false
+    pub g: bool = false
+    pub b: bool = false
+    pub a: bool = false
+    pub override_value: bool = false
+    pub expression_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub consumed: u64 = 0
+}
+
+/// Decoded FStaticTerrainLayerWeightParameter.
+@derive(Copy, Eq, Show)
+pub struct StaticTerrainLayerWeightParameter {
+    pub has_parameter_info: bool = false
+    pub parameter_info: MaterialParameterInfo = MaterialParameterInfo {}
+    pub has_legacy_name: bool = false
+    pub legacy_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub has_dummy_blend_bool: bool = false
+    pub dummy_blend_bool: bool = false
+    pub weightmap_index: i32 = 0
+    pub has_legacy_override: bool = false
+    pub override_value_deprecated: bool = false
+    pub dummy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub consumed: u64 = 0
+}
+
+/// Decoded FStaticMaterialLayersParameter prefix (value tail remains opaque).
+@derive(Copy, Eq, Show)
+pub struct StaticMaterialLayersParameter {
+    pub parameter_info: MaterialParameterInfo = MaterialParameterInfo {}
+    pub override_value: bool = false
+    pub expression_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub has_legacy_value: bool = false
+    pub legacy_value_offset: u64 = 0
+    pub consumed: u64 = 0
+}
+
+/// Decoded UMaterial post-Super native tail fields and gate order.
+pub struct MaterialNativeTailDecode {
+    pub has_shader_maps: bool = false
+    pub shader_maps: MaterialShaderMapContainer = MaterialShaderMapContainer {}
+    pub has_legacy_cached_bool: bool = false
+    pub legacy_cached_bool: bool = false
+    pub has_legacy_cached_payload: bool = false
+    pub legacy_cached_payload_offset: u64 = 0
+    pub has_force_nanite_usage: bool = false
+    pub force_nanite_usage: bool = false
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub consumed: u64 = 0
+}
+
+priv fn material_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    material_error(.MalformedStructure, message)
+}
+
+priv fn invalid(message: str) -> libuasset.core.error.Error {
+    material_error(.InvalidArgument, message)
+}
+
+priv fn unsupported(message: str) -> libuasset.core.error.Error {
+    material_error(.UnsupportedOperation, message)
+}
+
+priv fn make_reader(swapped: bool, data: [u8]) -> libuasset.format.binary.Reader {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+    reader
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader, message: str) -> bool
+    fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail malformed(message)
+    }
+    raw == BOOL32_TRUE
+}
+
+priv fn write_bool32(mut writer: libuasset.format.binary.Writer, value: bool) {
+    writer.write_u32(if value { BOOL32_TRUE } else { BOOL32_FALSE })
+}
+
+priv fn read_u8_bool(mut reader: libuasset.format.binary.Reader, message: str) -> bool
+    fails { libuasset.core.error.Error } {
+    let raw = reader.read_u8()?
+    if raw > ONE_BYTE {
+        fail malformed(message)
+    }
+    raw == ONE_BYTE
+}
+
+priv fn write_u8_bool(mut writer: libuasset.format.binary.Writer, value: bool) {
+    writer.write_u8(if value { ONE_BYTE } else { ZERO_BYTE })
+}
+
+priv fn read_parameter_info(mut reader: libuasset.format.binary.Reader) -> MaterialParameterInfo
+    fails { libuasset.core.error.Error } {
+    let name = reader.read_fname()?
+    let association = reader.read_u8()?
+    let index = reader.read_i32()?
+    MaterialParameterInfo { name, association, index }
+}
+
+priv fn write_parameter_info(mut writer: libuasset.format.binary.Writer, info: MaterialParameterInfo) {
+    writer.write_fname(info.name)
+    writer.write_u8(info.association)
+    writer.write_i32(info.index)
+}
+
+priv fn tail_words(kind: MaterialInputKind, linear_color: bool) -> u64 {
+    match kind {
+        .ExpressionOnly => 0
+        .Color => if linear_color { 4 } else { 1 }
+        .Scalar => 1
+        .ShadingModel => 1
+        .Substrate => 1
+        .Vector => 3
+        .Vector2 => 2
+    }
+}
+
+priv fn tail_is_float(kind: MaterialInputKind, linear_color: bool) -> bool {
+    match kind {
+        .Color => linear_color
+        .Scalar => true
+        .Vector => true
+        .Vector2 => true
+        .ExpressionOnly => false
+        .ShadingModel => false
+        .Substrate => false
+    }
+}
+
+/// Decodes FExpressionInput plus typed constant tail (DESGAP-016).
+pub fn decode_material_expression_input(swapped: bool, data: [u8], gates: MaterialNativeGates,
+    kind: MaterialInputKind) -> MaterialExpressionInput fails { libuasset.core.error.Error } {
+    if !gates.core_material_input_native {
+        fail unsupported("FExpressionInput native serialization requires CoreObjectVersion MaterialInputNativeSerialize")
+    }
+    let reader = make_reader(swapped, data)
+    let expression_ref = reader.read_i32()?
+    let output_index = reader.read_i32()?
+    let has_input_name_fname = gates.framework_pins_store_fname
+    let input_name = if has_input_name_fname {
+        reader.read_fname()?
+    } else {
+        libuasset.format.binary.NameRef {}
+    }
+    // shortcut: legacy InputName FStrings are decoded as UTF-8 text only; re-encode from that text.
+    let legacy_input_name_utf8 = if has_input_name_fname {
+        ""
+    } else {
+        let legacy = libuasset.property.fstring.read_fstring(mut reader,
+            DEFAULT_MAX_INPUT_NAME_CHARACTERS)?
+        legacy.text
+    }
+    let masks = Vec.with_capacity<i32>(EXPRESSION_INPUT_MASK_COUNT)
+    for _mask_index in 0..EXPRESSION_INPUT_MASK_COUNT {
+        masks.push(reader.read_i32()?)
+    }
+    let has_use_constant = kind != .ExpressionOnly
+    let use_constant = if has_use_constant {
+        let raw_bool = reader.read_u32()?
+        raw_bool != 0
+    } else {
+        false
+    }
+    let words = tail_words(kind, gates.fortnite_linear_color)
+    let is_float = tail_is_float(kind, gates.fortnite_linear_color)
+    let float_values = Vec.with_capacity<f32>(words)
+    let word_value = if is_float {
+        for _word_index in 0..words {
+            let bits = reader.read_u32()?
+            float_values.push(std.f32.from_bits(bits))
+        }
+        0
+    } else if words == 0 {
+        0
+    } else {
+        reader.read_u32()?
+    }
+    MaterialExpressionInput {
+        expression_ref,
+        output_index,
+        has_input_name_fname,
+        input_name,
+        legacy_input_name_utf8,
+        masks,
+        kind,
+        has_use_constant,
+        use_constant,
+        has_constant: has_use_constant && use_constant,
+        linear_color: gates.fortnite_linear_color,
+        word_value,
+        float_values,
+        opaque_tail_offset: reader.position(),
+        consumed: reader.position(),
+    }
+}
+
+/// Encodes FExpressionInput plus typed constant tail.
+pub fn encode_material_expression_input(swapped: bool, input: MaterialExpressionInputWrite,
+    gates: MaterialNativeGates) -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !gates.core_material_input_native {
+        fail unsupported("FExpressionInput native serialization requires CoreObjectVersion MaterialInputNativeSerialize")
+    }
+    if input.kind == .ExpressionOnly && input.use_constant {
+        fail invalid("Expression-only material input forbids UseConstant")
+    }
+    if !gates.framework_pins_store_fname && input.pins_store_fname {
+        fail invalid("PinsStoreFName gate is clear; legacy FString InputName is required")
+    }
+    // shortcut: legacy InputName is UTF-8/ANSI; UTF-16 legacy FStrings fall back to ANSI bytes.
+    let legacy_name_bytes = Vec.new<u8>()
+    if !gates.framework_pins_store_fname {
+        for byte_index in 0..input.legacy_input_name_utf8.len() {
+            legacy_name_bytes.push(input.legacy_input_name_utf8.byte(byte_index))
+        }
+        std.bytes.validate_utf8(legacy_name_bytes.view_of()) catch {
+            std.Malformed { .. } => fail invalid("Material legacy InputName is not valid UTF-8")
+        }
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_i32(input.expression_ref)
+    writer.write_i32(input.output_index)
+    if gates.framework_pins_store_fname {
+        writer.write_fname(input.input_name)
+    } else if legacy_name_bytes.len() == 0 {
+        let legacy = libuasset.property.fstring.FStringWire {
+            encoding: .Zero,
+            ansi_bytes: Vec.new<u8>(),
+            utf16_units: Vec.new<u16>(),
+            text: "",
+        }
+        libuasset.property.fstring.write_fstring(mut writer, legacy)?
+    } else {
+        let legacy = libuasset.property.fstring.FStringWire {
+            encoding: .Ansi,
+            ansi_bytes: legacy_name_bytes,
+            utf16_units: Vec.new<u16>(),
+            text: input.legacy_input_name_utf8.clone(),
+        }
+        libuasset.property.fstring.write_fstring(mut writer, legacy)?
+    }
+    for mask_index in 0..EXPRESSION_INPUT_MASK_COUNT {
+        let mask = if mask_index < input.masks.len() { input.masks[mask_index] } else { 0 }
+        writer.write_i32(mask)
+    }
+    if input.kind != .ExpressionOnly {
+        write_bool32(mut writer, input.use_constant)
+    }
+    let words = tail_words(input.kind, gates.fortnite_linear_color)
+    let is_float = tail_is_float(input.kind, gates.fortnite_linear_color)
+    for word_index in 0..words {
+        let bits = if is_float {
+            let lane = if word_index < input.float_values.len() {
+                input.float_values[word_index]
+            } else {
+                0.0
+            }
+            std.f32.to_bits(lane)
+        } else {
+            input.word_value
+        }
+        writer.write_u32(bits)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Reads one FMaterialResourceLocOnDisk descriptor with the caller's byte order.
+pub fn decode_material_resource_location(swapped: bool, data: [u8]) -> MaterialResourceLocation
+    fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    read_resource_location(mut reader)?
+}
+
+priv fn read_resource_location(mut reader: libuasset.format.binary.Reader)
+    -> MaterialResourceLocation fails { libuasset.core.error.Error } {
+    let offset = reader.read_u32()?
+    let feature_level = reader.read_u8()?
+    let quality_level = reader.read_u8()?
+    let reserved = reader.read_u8()?
+    MaterialResourceLocation { offset, feature_level, quality_level, reserved }
+}
+
+priv fn read_location_list(mut reader: libuasset.format.binary.Reader, location_count: i32,
+    max_entries: u64) -> Result<Vec<MaterialResourceLocation>, libuasset.core.error.Error> {
+    if location_count < MIN_NON_NEGATIVE_COUNT || location_count.to_u64() > max_entries {
+        return .Err(malformed("Shader map location count is invalid"))
+    }
+    let locations = Vec.with_capacity<MaterialResourceLocation>(location_count.to_u64())
+    let previous_offset = 0
+    let ordinal = 0
+    while ordinal < location_count {
+        let location = read_resource_location(mut reader) catch {
+            error => return .Err(error)
+        }
+        if ordinal != 0 && location.offset < previous_offset.to_u32() {
+            return .Err(malformed("Shader map resource location offsets are not monotonic"))
+        }
+        previous_offset = location.offset.to_i32()
+        locations.push(location)
+        ordinal += 1
+    }
+    .Ok(locations)
+}
+
+priv fn validated_location_offsets(locations: Vec<MaterialResourceLocation>, packed_size: u64)
+    -> Result<Vec<u64>, libuasset.core.error.Error> {
+    let offsets = Vec.with_capacity<u64>(locations.len())
+    let previous = 0
+    let index = 0
+    while index < locations.len() {
+        let offset = locations[index].offset.to_u64()
+        if index != 0 && offset < previous {
+            return .Err(invalid("Shader map resource location offsets are not monotonic"))
+        }
+        let end = if index + 1 < locations.len() {
+            locations[index + 1].offset.to_u64()
+        } else {
+            packed_size
+        }
+        if offset > packed_size || end < offset || end > packed_size {
+            return .Err(invalid("Shader map resource location lies outside packed bytes"))
+        }
+        offsets.push(offset)
+        previous = offset
+        index += 1
+    }
+    .Ok(offsets)
+}
+
+/// Decodes NumResourcesToSave and one shared packed FMaterialResourceMemoryWriter block.
+pub fn decode_material_shader_map_container(swapped: bool, data: [u8],
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> MaterialShaderMapContainer fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let max_entries = libuasset.core.parse_limits.effective_max_entries_with_cap(
+        limits, MAX_LIST_ENTRIES)
+    let count = reader.read_i32()?
+    if count < MIN_NON_NEGATIVE_COUNT || count.to_u64() > max_entries {
+        fail malformed("Shader map resource count is invalid")
+    }
+    let result = MaterialShaderMapContainer { resource_count: count.to_u32() }
+    if count == 0 {
+        result.consumed = reader.position()
+        return result
+    }
+    let name_count = reader.read_i32()?
+    if name_count < MIN_NON_NEGATIVE_COUNT || name_count.to_u64() > max_entries {
+        fail malformed("Shader map container NumNames is invalid")
+    }
+    let names = Vec.with_capacity<str>(name_count.to_u64())
+    for _name_index in 0..name_count {
+        let name = libuasset.property.fstring.read_fstring(mut reader,
+            limits.max_name_characters)?
+        names.push(name.text)
+    }
+    let location_count = reader.read_i32()?
+    if location_count < MIN_NON_NEGATIVE_COUNT || location_count.to_u64() > max_entries {
+        fail malformed("Shader map location count is invalid")
+    }
+    if location_count != count {
+        fail malformed("Shader map location count disagrees with resource count")
+    }
+    let locations = read_location_list(mut reader, location_count, max_entries)?
+    let byte_count = reader.read_i32()?
+    if byte_count < MIN_NON_NEGATIVE_COUNT {
+        fail malformed("Shader map container byte count is invalid")
+    }
+    let bytes_size = byte_count.to_u64()
+    if bytes_size > reader.remaining() {
+        fail malformed("Shader map container packed bytes are truncated")
+    }
+    let bytes_offset = reader.position()
+    let packed = reader.read_bytes(bytes_size)?
+    // Location/byte relationships are integer byte arithmetic, so byte order does not matter.
+    let offsets = validated_location_offsets(locations, bytes_size) catch {
+        _error => fail malformed("Shader map resource location lies outside packed bytes")
+    }
+    let resources = Vec.with_capacity<Vec<u8>>(locations.len())
+    let index = 0
+    while index < locations.len() {
+        let start = offsets[index]
+        let end = if index + 1 < locations.len() { offsets[index + 1] } else { bytes_size }
+        let piece = Vec.with_capacity<u8>(end - start)
+        for byte_index in start..end {
+            piece.push(packed[byte_index])
+        }
+        resources.push(piece)
+        index += 1
+    }
+    MaterialShaderMapContainer {
+        resource_count: count.to_u32(),
+        names,
+        locations,
+        bytes_offset,
+        bytes_size,
+        resources,
+        consumed: reader.position(),
+    }
+}
+
+/// Encodes the shared packed shader-map container framing.
+pub fn encode_material_shader_map_container(swapped: bool, names: Vec<str>,
+    locations: Vec<MaterialResourceLocation>, packed_bytes: [u8],
+    limits: libuasset.core.parse_limits.ParseLimits)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let max_entries = libuasset.core.parse_limits.effective_max_entries_with_cap(
+        limits, MAX_LIST_ENTRIES)
+    if names.len() > max_entries || locations.len() > max_entries {
+        fail invalid("Shader map container entries exceed configured limits")
+    }
+    let packed_size = packed_bytes.len()
+    if packed_size > MAX_NON_NEGATIVE_COUNT.to_u64() ||
+        locations.len() > MAX_NON_NEGATIVE_COUNT.to_u64() {
+        fail invalid("Shader map packed bytes exceed int32 range")
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if locations.len() == 0 {
+        if names.len() != 0 || packed_size != 0 {
+            fail invalid("Shader map container with zero resources cannot carry names or bytes")
+        }
+        writer.write_i32(0)
+        return writer.take_bytes().into_vec()
+    }
+    let _validated_offsets = validated_location_offsets(locations, packed_size)?
+    writer.write_i32(locations.len().to_i32())
+    writer.write_i32(names.len().to_i32())
+    for name_index in 0..names.len() {
+        let text = names[name_index]
+        let name_bytes = Vec.new<u8>()
+        for text_index in 0..text.len() {
+            name_bytes.push(text.byte(text_index))
+        }
+        // shortcut: names are written as FString UTF-8 bytes only; UTF-16 stored forms are preserved on decode.
+        std.bytes.validate_utf8(name_bytes.view_of()) catch {
+            std.Malformed { .. } => fail invalid("Shader map container name is not valid UTF-8")
+        }
+        let string = libuasset.property.fstring.FStringWire {
+            encoding: if name_bytes.len() == 0 { .Zero } else { .Ansi },
+            ansi_bytes: name_bytes,
+            utf16_units: Vec.new<u16>(),
+            text: text.clone(),
+        }
+        libuasset.property.fstring.write_fstring(mut writer, string)?
+    }
+    writer.write_i32(locations.len().to_i32())
+    for location_index in 0..locations.len() {
+        let location = locations[location_index]
+        writer.write_u32(location.offset)
+        writer.write_u8(location.feature_level)
+        writer.write_u8(location.quality_level)
+        writer.write_u8(location.reserved)
+    }
+    writer.write_i32(packed_size.to_i32())
+    writer.write_bytes(packed_bytes)
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes one resource's bCooked and optional bValid bool32 prefix.
+pub fn decode_material_shader_map_resource_prefix(swapped: bool, data: [u8])
+    -> MaterialShaderMapResourcePrefix fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let b_cooked = read_bool32(mut reader, "Shader map resource bCooked is invalid")?
+    let has_b_valid = b_cooked
+    let b_valid = if has_b_valid {
+        read_bool32(mut reader, "Shader map resource bValid is invalid")?
+    } else {
+        false
+    }
+    MaterialShaderMapResourcePrefix {
+        has_b_cooked: true,
+        b_cooked,
+        has_b_valid,
+        b_valid,
+        opaque_tail_offset: reader.position(),
+        consumed: reader.position(),
+    }
+}
+
+/// Encodes one resource's bCooked and optional bValid bool32 prefix.
+pub fn encode_material_shader_map_resource_prefix(swapped: bool, b_cooked: bool, b_valid: bool)
+    -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_bool32(mut writer, b_cooked)
+    if b_cooked {
+        write_bool32(mut writer, b_valid)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes the pre-FIX_MATERIAL_PROPERTY_OVERRIDE_SERIALIZE legacy MI block.
+pub fn decode_material_legacy_base_property_overrides(swapped: bool, data: [u8],
+    gates: MaterialNativeGates) -> MaterialLegacyBasePropertyOverrides
+    fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let result = MaterialLegacyBasePropertyOverrides {}
+    result.override_base_properties_deprecated =
+        read_bool32(mut reader, "Legacy base-property override bool is invalid")?
+    result.has_property_overrides =
+        read_bool32(mut reader, "bHasPropertyOverrides bool is invalid")?
+    if result.has_property_overrides {
+        result.override_opacity_mask_clip = read_u8_bool(mut reader,
+            "Legacy base-property opacity override bool is invalid")?
+        result.opacity_mask_clip = std.f32.from_bits(reader.read_u32()?)
+        if gates.legacy_instance_base_property_phase2 {
+            result.override_blend_mode = read_u8_bool(mut reader,
+                "Legacy base-property BlendMode fields are truncated")?
+            result.blend_mode = reader.read_u8()?
+            result.override_shading_model = read_u8_bool(mut reader,
+                "Legacy base-property ShadingModel fields are truncated")?
+            result.shading_model = reader.read_u8()?
+            result.override_two_sided = read_u8_bool(mut reader,
+                "Legacy base-property TwoSided fields are invalid")?
+            result.two_sided = read_u8_bool(mut reader,
+                "Legacy base-property TwoSided fields are invalid")?
+        }
+        if gates.ue5main_base_property_overrides_thin_surface {
+            result.override_thin_surface = read_u8_bool(mut reader,
+                "Legacy base-property ThinSurface fields are invalid")?
+            result.thin_surface = read_u8_bool(mut reader,
+                "Legacy base-property ThinSurface fields are invalid")?
+        }
+        if gates.legacy_instance_dithered_lod {
+            result.override_dithered_lod = read_u8_bool(mut reader,
+                "Legacy base-property DitheredLOD fields are invalid")?
+            result.dithered_lod = read_u8_bool(mut reader,
+                "Legacy base-property DitheredLOD fields are invalid")?
+        }
+    }
+    result.consumed = reader.position()
+    result
+}
+
+/// Encodes the legacy MI base-property native block.
+pub fn encode_material_legacy_base_property_overrides(swapped: bool,
+    overrides: MaterialLegacyBasePropertyOverrides, gates: MaterialNativeGates)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !overrides.has_property_overrides &&
+        (overrides.override_opacity_mask_clip || overrides.override_blend_mode ||
+            overrides.override_shading_model || overrides.override_two_sided ||
+            overrides.override_thin_surface || overrides.override_dithered_lod) {
+        fail invalid("Legacy base-property override payload requires bHasPropertyOverrides")
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_bool32(mut writer, overrides.override_base_properties_deprecated)
+    write_bool32(mut writer, overrides.has_property_overrides)
+    if overrides.has_property_overrides {
+        write_u8_bool(mut writer, overrides.override_opacity_mask_clip)
+        writer.write_u32(std.f32.to_bits(overrides.opacity_mask_clip))
+        if gates.legacy_instance_base_property_phase2 {
+            write_u8_bool(mut writer, overrides.override_blend_mode)
+            writer.write_u8(overrides.blend_mode)
+            write_u8_bool(mut writer, overrides.override_shading_model)
+            writer.write_u8(overrides.shading_model)
+            write_u8_bool(mut writer, overrides.override_two_sided)
+            write_u8_bool(mut writer, overrides.two_sided)
+        }
+        if gates.ue5main_base_property_overrides_thin_surface {
+            write_u8_bool(mut writer, overrides.override_thin_surface)
+            write_u8_bool(mut writer, overrides.thin_surface)
+        }
+        if gates.legacy_instance_dithered_lod {
+            write_u8_bool(mut writer, overrides.override_dithered_lod)
+            write_u8_bool(mut writer, overrides.dithered_lod)
+        }
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes FStaticSwitchParameter (FName below Rendering 21, else ParameterInfo).
+pub fn decode_material_static_switch_parameter(swapped: bool, data: [u8],
+    has_parameter_info_gate: bool) -> StaticSwitchParameter fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let result = StaticSwitchParameter {}
+    if has_parameter_info_gate {
+        result.parameter_info = read_parameter_info(mut reader)?
+    } else {
+        result.has_legacy_name = true
+        result.legacy_name = reader.read_fname()?
+    }
+    result.value = read_bool32(mut reader, "Static switch Value bool is invalid")?
+    result.override_value = read_bool32(mut reader, "Static switch bOverride bool is invalid")?
+    result.expression_guid = reader.read_guid()?
+    result.consumed = reader.position()
+    result
+}
+
+/// Encodes FStaticSwitchParameter.
+pub fn encode_material_static_switch_parameter(swapped: bool, parameter: StaticSwitchParameter,
+    has_parameter_info_gate: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if has_parameter_info_gate {
+        write_parameter_info(mut writer, parameter.parameter_info)
+    } else {
+        if !parameter.has_legacy_name &&
+            (parameter.parameter_info.name.index != 0 ||
+                parameter.parameter_info.name.number != 0) {
+            fail invalid("Legacy static switch parameter requires a legacy parameter name")
+        }
+        writer.write_fname(if parameter.has_legacy_name {
+            parameter.legacy_name
+        } else {
+            parameter.parameter_info.name
+        })
+    }
+    write_bool32(mut writer, parameter.value)
+    write_bool32(mut writer, parameter.override_value)
+    writer.write_guid(parameter.expression_guid)
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes FStaticComponentMaskParameter.
+pub fn decode_material_static_component_mask_parameter(swapped: bool, data: [u8],
+    has_parameter_info_gate: bool) -> StaticComponentMaskParameter
+    fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let result = StaticComponentMaskParameter {}
+    if has_parameter_info_gate {
+        result.parameter_info = read_parameter_info(mut reader)?
+    } else {
+        result.has_legacy_name = true
+        result.legacy_name = reader.read_fname()?
+    }
+    result.r = read_bool32(mut reader, "Static component mask component bool is invalid")?
+    result.g = read_bool32(mut reader, "Static component mask component bool is invalid")?
+    result.b = read_bool32(mut reader, "Static component mask component bool is invalid")?
+    result.a = read_bool32(mut reader, "Static component mask component bool is invalid")?
+    result.override_value =
+        read_bool32(mut reader, "Static component mask bOverride bool is invalid")?
+    result.expression_guid = reader.read_guid()?
+    result.consumed = reader.position()
+    result
+}
+
+/// Encodes FStaticComponentMaskParameter.
+pub fn encode_material_static_component_mask_parameter(swapped: bool,
+    parameter: StaticComponentMaskParameter, has_parameter_info_gate: bool)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if has_parameter_info_gate {
+        write_parameter_info(mut writer, parameter.parameter_info)
+    } else {
+        if !parameter.has_legacy_name &&
+            (parameter.parameter_info.name.index != 0 ||
+                parameter.parameter_info.name.number != 0) {
+            fail invalid("Legacy component mask parameter requires a legacy parameter name")
+        }
+        writer.write_fname(if parameter.has_legacy_name {
+            parameter.legacy_name
+        } else {
+            parameter.parameter_info.name
+        })
+    }
+    write_bool32(mut writer, parameter.r)
+    write_bool32(mut writer, parameter.g)
+    write_bool32(mut writer, parameter.b)
+    write_bool32(mut writer, parameter.a)
+    write_bool32(mut writer, parameter.override_value)
+    writer.write_guid(parameter.expression_guid)
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes FStaticTerrainLayerWeightParameter with Rendering/Fortnite gates.
+pub fn decode_material_static_terrain_layer_weight_parameter(swapped: bool, data: [u8],
+    rendering_has_parameter_info_gate: bool, fortnite_terrain_weights_are_parameters_gate: bool,
+    fortnite_has_blend_type_gate: bool, editor_only: bool) -> StaticTerrainLayerWeightParameter
+    fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let result = StaticTerrainLayerWeightParameter {}
+    if !rendering_has_parameter_info_gate {
+        result.has_legacy_name = true
+        result.legacy_name = reader.read_fname()?
+    } else if !fortnite_terrain_weights_are_parameters_gate {
+        result.has_parameter_info = true
+        result.parameter_info = read_parameter_info(mut reader)?
+    } else {
+        result.has_legacy_name = true
+        result.legacy_name = reader.read_fname()?
+    }
+    if fortnite_has_blend_type_gate {
+        result.has_dummy_blend_bool = true
+        result.dummy_blend_bool =
+            read_bool32(mut reader, "Terrain layer weight dummy blend bool is invalid")?
+    }
+    result.weightmap_index = reader.read_i32()?
+    if editor_only && !fortnite_terrain_weights_are_parameters_gate {
+        result.has_legacy_override = true
+        result.override_value_deprecated =
+            read_bool32(mut reader, "Terrain layer weight legacy override bool is invalid")?
+        result.dummy_guid = reader.read_guid()?
+    }
+    result.consumed = reader.position()
+    result
+}
+
+/// Encodes FStaticTerrainLayerWeightParameter.
+pub fn encode_material_static_terrain_layer_weight_parameter(swapped: bool,
+    parameter: StaticTerrainLayerWeightParameter, rendering_has_parameter_info_gate: bool,
+    fortnite_terrain_weights_are_parameters_gate: bool, fortnite_has_blend_type_gate: bool,
+    editor_only: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if !rendering_has_parameter_info_gate || fortnite_terrain_weights_are_parameters_gate {
+        let name = if parameter.has_legacy_name {
+            parameter.legacy_name
+        } else {
+            parameter.parameter_info.name
+        }
+        writer.write_fname(name)
+    } else {
+        if !parameter.has_parameter_info {
+            fail invalid("Terrain layer weight expects ParameterInfo for this version")
+        }
+        write_parameter_info(mut writer, parameter.parameter_info)
+    }
+    if fortnite_has_blend_type_gate {
+        write_bool32(mut writer, parameter.dummy_blend_bool)
+    }
+    writer.write_i32(parameter.weightmap_index)
+    if editor_only && !fortnite_terrain_weights_are_parameters_gate {
+        write_bool32(mut writer, parameter.override_value_deprecated)
+        writer.write_guid(parameter.dummy_guid)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes FStaticMaterialLayersParameter prefix and legacy value offset.
+pub fn decode_material_static_material_layers_parameter(swapped: bool, data: [u8],
+    release_has_refactored_value_gate: bool) -> StaticMaterialLayersParameter
+    fails { libuasset.core.error.Error } {
+    let reader = make_reader(swapped, data)
+    let result = StaticMaterialLayersParameter {}
+    result.parameter_info = read_parameter_info(mut reader)?
+    result.override_value =
+        read_bool32(mut reader, "Static material layers bOverride bool is invalid")?
+    result.expression_guid = reader.read_guid()?
+    result.consumed = reader.position()
+    if release_has_refactored_value_gate {
+        result.has_legacy_value = true
+        result.legacy_value_offset = result.consumed
+    }
+    result
+}
+
+/// Encodes FStaticMaterialLayersParameter with optional opaque legacy value tail.
+pub fn encode_material_static_material_layers_parameter(swapped: bool,
+    parameter: StaticMaterialLayersParameter, legacy_value: [u8],
+    release_has_refactored_value_gate: bool) -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !release_has_refactored_value_gate && legacy_value.len() != 0 {
+        fail invalid("Legacy material layers value supplied while refactor gate is clear")
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_parameter_info(mut writer, parameter.parameter_info)
+    write_bool32(mut writer, parameter.override_value)
+    writer.write_guid(parameter.expression_guid)
+    if release_has_refactored_value_gate {
+        writer.write_bytes(legacy_value)
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes the documented UMaterial post-Super native field order.
+pub fn decode_material_native_tail(swapped: bool, data: [u8], gates: MaterialNativeGates,
+    limits: libuasset.core.parse_limits.ParseLimits) -> MaterialNativeTailDecode
+    fails { libuasset.core.error.Error } {
+    let result = MaterialNativeTailDecode {}
+    if gates.legacy_material_compile_outputs {
+        result.opaque_tail_offset = 0
+        result.opaque_tail_size = data.len()
+        return result
+    }
+    let maps = decode_material_shader_map_container(swapped, data, limits)?
+    result.has_shader_maps = true
+    result.shader_maps = maps
+    let position = result.shader_maps.consumed
+    if gates.legacy_interface_cached_data_window {
+        let reader = make_reader(swapped, data[position..data.len()])
+        let legacy = read_bool32(mut reader, "Legacy local cached-expression bool is invalid")?
+        result.has_legacy_cached_bool = true
+        result.legacy_cached_bool = legacy
+        position = position + reader.position()
+        if legacy {
+            result.has_legacy_cached_payload = true
+            result.legacy_cached_payload_offset = position
+            result.consumed = position
+            result.opaque_tail_offset = position
+            result.opaque_tail_size = data.len() - position
+            return result
+        }
+    }
+    if gates.rendering_nanite_force_usage {
+        let reader = make_reader(swapped, data[position..data.len()])
+        result.force_nanite_usage =
+            read_bool32(mut reader, "bForceNaniteUsage bool is truncated or invalid")?
+        result.has_force_nanite_usage = true
+        position = position + reader.position()
+    }
+    result.consumed = position
+    result.opaque_tail_offset = position
+    result.opaque_tail_size = data.len() - position
+    result
+}
+
+/// Encodes the documented UMaterial post-Super native field order.
+pub fn encode_material_native_tail(swapped: bool, tail: MaterialNativeTailDecode,
+    gates: MaterialNativeGates, limits: libuasset.core.parse_limits.ParseLimits)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if gates.legacy_material_compile_outputs {
+        return Vec.new<u8>()
+    }
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    if !tail.has_shader_maps {
+        writer.write_i32(0)
+    } else {
+        let packed = Vec.new<u8>()
+        for resource_index in 0..tail.shader_maps.resources.len() {
+            let resource = tail.shader_maps.resources[resource_index]
+            packed.push_bytes(resource.view_of())
+        }
+        let encoded = encode_material_shader_map_container(swapped, tail.shader_maps.names,
+            tail.shader_maps.locations, packed.view_of(), limits)?
+        writer.write_bytes(encoded.view_of())
+    }
+    if gates.legacy_interface_cached_data_window {
+        if tail.legacy_cached_bool {
+            fail invalid("Legacy cached-expression payload encoding is not supported")
+        }
+        write_bool32(mut writer, false)
+    }
+    if gates.rendering_nanite_force_usage {
+        write_bool32(mut writer, tail.force_nanite_usage)
+    }
+    writer.take_bytes().into_vec()
+}

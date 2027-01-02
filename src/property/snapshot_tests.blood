@@ -1,0 +1,657 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.snapshot
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const NAME_PREFIX_BYTES: u64 = 16
+const NAME_INDEX_NONE: u32 = 0
+const INT32_SIZE: u64 = 4
+const INT64_SIZE: u64 = 8
+const TEST_INT32_VALUE: i32 = 42
+const TEST_INT64_OLD: i64 = -2
+const TEST_INT64_NEW: i64 = 0x0102030405060708
+const TEST_UINT64_OLD: u64 = 1
+const TEST_UINT64_NEW: u64 = 0x1122334455667788
+const TEST_DOUBLE_TWO_BITS: u64 = 0x4000000000000000
+const TEST_DOUBLE_THREE_HALF_BITS: u64 = 0x400C000000000000
+const TEST_DOUBLE_THREE_HALF: f64 = 3.5
+const TEST_STRING_TEXT: str = "Hi"
+const TEST_ARRAY_INDEX_SECOND: i32 = 2
+const TEST_ARRAY_INDEX_ABSENT: i32 = 9
+const OUT_OF_RANGE_ORDINAL: u32 = 99
+const OUT_OF_RANGE_NODE_INDEX: u64 = 7
+
+const INT32_42_BYTES: [u8; 4] = b"\x2A\x00\x00\x00"
+const INT64_NEG2_BYTES: [u8; 8] = b"\xFE\xFF\xFF\xFF\xFF\xFF\xFF\xFF"
+const INT64_NEW_BYTES: [u8; 8] = b"\x08\x07\x06\x05\x04\x03\x02\x01"
+const UINT64_ONE_BYTES: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const UINT64_NEW_BYTES: [u8; 8] = b"\x88\x77\x66\x55\x44\x33\x22\x11"
+const DOUBLE_TWO_BYTES: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x40"
+const DOUBLE_THREE_HALF_BYTES: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x0C\x40"
+const STRING_HI_BYTES: [u8; 7] = b"\x03\x00\x00\x00\x48\x69\x00"
+const NAME_COUNT_REF_BYTES: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const SHORT_REPLACEMENT: [u8; 3] = b"\x01\x02\x03"
+
+const INT8_ONE_BYTES: [u8; 1] = b"\x01"
+const INT8_NEW_BYTES: [u8; 1] = b"\xFF"
+const INT16_ONE_BYTES: [u8; 2] = b"\x01\x00"
+const INT16_NEW_BYTES: [u8; 2] = b"\x22\x11"
+const UINT16_ONE_BYTES: [u8; 2] = b"\x01\x00"
+const UINT16_NEW_BYTES: [u8; 2] = b"\x34\x12"
+const UINT32_ONE_BYTES: [u8; 4] = b"\x01\x00\x00\x00"
+const UINT32_NEW_BYTES: [u8; 4] = b"\x78\x56\x34\x12"
+const FLOAT32_TWO_BITS: u32 = 0x40000000
+const FLOAT32_THREE_HALF_BITS: u32 = 0x40600000
+const FLOAT32_TWO_BYTES: [u8; 4] = b"\x00\x00\x00\x40"
+const FLOAT32_THREE_HALF_BYTES: [u8; 4] = b"\x00\x00\x60\x40"
+const SWAPPED_INT16_ONE_BYTES: [u8; 2] = b"\x00\x01"
+const SWAPPED_INT16_NEW_BYTES: [u8; 2] = b"\x11\x22"
+const SWAPPED_UINT32_ONE_BYTES: [u8; 4] = b"\x00\x00\x00\x01"
+const SWAPPED_UINT32_NEW_BYTES: [u8; 4] = b"\x12\x34\x56\x78"
+const SWAPPED_FLOAT32_NEW_BYTES: [u8; 4] = b"\x40\x60\x00\x00"
+const SWAPPED_FLOAT32_TWO_BYTES: [u8; 4] = b"\x40\x00\x00\x00"
+const NAME_SECOND_REF_BYTES: [u8; 8] = b"\x02\x00\x00\x00\x00\x00\x00\x00"
+const NAME_SECOND_INDEX: u32 = 2
+const NAME_OUT_OF_RANGE_INDEX: u32 = 99
+const REFERENCE_INDEX_ONE: i32 = 1
+const TEST_REFERENCE_INDEX_NULL: i32 = 0
+const REFERENCE_ZERO_BYTES: [u8; 4] = b"\x00\x00\x00\x00"
+const REFERENCE_NEW_BYTES: [u8; 4] = b"\x01\x00\x00\x00"
+const OUT_OF_RANGE_INT8: i64 = 128
+const OUT_OF_RANGE_INT16: i64 = 32_768
+const OUT_OF_RANGE_INT32: i64 = 2_147_483_648
+const OUT_OF_RANGE_UINT16: u64 = 65_536
+const OUT_OF_RANGE_UINT32: u64 = 4_294_967_296
+const TEST_INT8_OLD: i64 = 1
+const TEST_INT8_NEW: i64 = -1
+const TEST_INT16_OLD: i64 = 1
+const TEST_INT16_NEW: i64 = 4_386
+const TEST_UINT16_NEW: u64 = 4_660
+const TEST_UINT32_NEW: u64 = 305_419_896
+const TEST_INLINE_FLOAT32_VALUE: f64 = 3.5
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("Count"))
+        entries.push(name_entry("Big"))
+        entries.push(name_entry("Total"))
+        entries.push(name_entry("Score"))
+        entries.push(name_entry("Label"))
+        entries.push(name_entry("Target"))
+        entries.push(name_entry("bFlag"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("Int64Property"))
+        entries.push(name_entry("UInt64Property"))
+        entries.push(name_entry("DoubleProperty"))
+        entries.push(name_entry("StrProperty"))
+        entries.push(name_entry("NameProperty"))
+        entries.push(name_entry("BoolProperty"))
+        entries.push(name_entry("Int8Property"))
+        entries.push(name_entry("Int16Property"))
+        entries.push(name_entry("UInt16Property"))
+        entries.push(name_entry("UInt32Property"))
+        entries.push(name_entry("FloatProperty"))
+        entries.push(name_entry("ObjectProperty"))
+        entries.push(name_entry("LazyObjectProperty"))
+        entries.push(name_entry("Receiver"))
+        entries.push(name_entry("Byte"))
+        entries.push(name_entry("Small"))
+        entries.push(name_entry("Half"))
+        entries.push(name_entry("Word"))
+        entries.push(name_entry("Ratio"))
+        entries.push(name_entry("Owner"))
+
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn name_ref_for(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn write_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, prop_name: str, type_name: str,
+    array_index: Option<i32>, value: [u8]) {
+    writer.write_fname(name_ref_for(names, prop_name))
+    writer.write_fname(name_ref_for(names, type_name))
+    writer.write_i32(0)
+    writer.write_i32(value.len().to_i32())
+    let flags: u8 = if array_index.is_some() {
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX
+    } else {
+        0
+    }
+    writer.write_u8(flags)
+    if array_index is .Some(index) { writer.write_i32(index) }
+    writer.write_bytes(value)
+}
+
+priv fn write_bool_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, prop_name: str, bool_true: bool) {
+    writer.write_fname(name_ref_for(names, prop_name))
+    writer.write_fname(name_ref_for(names, "BoolProperty"))
+    writer.write_i32(0)
+    writer.write_i32(0)
+    let flags: u8 = if bool_true { libuasset.property.tags.TAG_FLAG_BOOL_TRUE } else { 0 }
+    writer.write_u8(flags)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(libuasset.format.binary.NameRef { index: NAME_INDEX_NONE, number: 0 })
+}
+
+priv fn current_versions() -> libuasset.core.versioning.PackageFileVersion {
+    libuasset.core.versioning.PackageFileVersion {}
+}
+
+priv fn decode_limits() -> libuasset.property.values.ValueDecodeLimits {
+    libuasset.property.values.ValueDecodeLimits.new()
+}
+
+priv fn swapped_decode_limits() -> libuasset.property.values.ValueDecodeLimits {
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    limits.byte_swapped = true
+    limits
+}
+
+priv fn snapshot_error_code(result: Result<PropertySnapshot, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn value_tree_error_code(
+    result: Result<libuasset.property.values.ValueTree, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn value_node_error_code(
+    result: Result<libuasset.property.values.ValueNode, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn payload_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn patch_bytes(source: [u8], offset: u64, replacement: [u8]) -> Vec<u8> {
+    let output: Vec<u8> = []
+    for byte_value in source { output.push(byte_value) }
+    for byte_index in 0..replacement.len() {
+        output[offset + byte_index] = replacement[byte_index]
+    }
+    output
+}
+
+test "parses scalar, string, name and bool stream retaining exact bytes" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    write_tag(mut writer, names, "Label", "StrProperty", .None, STRING_HI_BYTES)
+    write_tag(mut writer, names, "Target", "NameProperty", .None, NAME_COUNT_REF_BYTES)
+    write_bool_tag(mut writer, names, "bFlag", true)
+    let expected_terminator = writer.len()
+    write_terminator(mut writer)
+    let expected_length = writer.len()
+    let payload = writer.take_bytes().into_vec()
+
+    let snapshot = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    assert snapshot.frame.stream_offset == 0
+    assert snapshot.frame.stream_length == expected_length
+    assert snapshot.frame.terminator_offset == expected_terminator
+    assert snapshot.frame.raw_bytes == payload.view_of()
+    assert snapshot.frame.parsed.raw == payload.view_of()
+    assert !snapshot.frame.parsed.has_root_class_control
+    assert snapshot_matches_payload(snapshot, payload.view_of())
+    assert snapshot.entries.len() == 4
+
+    assert snapshot.entries[0].name_text == "Count"
+    assert snapshot.entries[0].root_type_text == "IntProperty"
+    assert snapshot.entries[0].size == INT32_SIZE.to_i32()
+    assert snapshot.entries[0].value_size == INT32_SIZE
+    assert !snapshot.entries[0].has_array_index
+    assert snapshot.entries[1].name_text == "Label"
+    assert snapshot.entries[1].root_type_text == "StrProperty"
+    assert snapshot.entries[2].name_text == "Target"
+    assert snapshot.entries[2].root_type_text == "NameProperty"
+    assert snapshot.entries[3].name_text == "bFlag"
+    assert snapshot.entries[3].root_type_text == "BoolProperty"
+    assert snapshot.entries[3].value_size == 0
+
+    let tree = decode_property(snapshot, 0, names, current_versions(), decode_limits())?
+    assert value_tree_node_count(tree) == 1
+    let root = value_tree_node(tree, 0)?
+    assert root.category == .Integer
+    assert root.signed_value == TEST_INT32_VALUE.to_i64()
+    assert root.property_name == "Count"
+    assert root.type_name == "IntProperty"
+
+    let string_tree = decode_property(snapshot, 1, names, current_versions(), decode_limits())?
+    let string_root = value_tree_node(string_tree, 0)?
+    assert string_root.category == .String
+    assert string_root.text == TEST_STRING_TEXT
+
+    let name_tree = decode_property(snapshot, 2, names, current_versions(), decode_limits())?
+    let name_root = value_tree_node(name_tree, 0)?
+    assert name_root.category == .Name
+    assert name_root.text == "Count"
+
+    let bool_tree = decode_property(snapshot, 3, names, current_versions(), decode_limits())?
+    let bool_root = value_tree_node(bool_tree, 0)?
+    assert bool_root.category == .Bool
+    assert bool_root.bool_value
+    assert value_node_error_code(value_tree_node(tree, OUT_OF_RANGE_NODE_INDEX)) == .InvalidArgument
+}
+
+test "parses class stream with root class-control prefix" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(0)
+    write_tag(mut writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+
+    let snapshot = read_property_snapshot(payload.view_of(), true, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    assert snapshot.frame.class_stream
+    assert snapshot.frame.parsed.has_root_class_control
+    assert snapshot.frame.stream_length == payload.len()
+    assert snapshot.entries.len() == 1
+    let tree = decode_property(snapshot, 0, names, current_versions(), decode_limits())?
+    let root = value_tree_node(tree, 0)?
+    assert root.signed_value == TEST_INT32_VALUE.to_i64()
+}
+
+test "rejects missing terminator and trailing bytes" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    let unterminated = writer.take_bytes().into_vec()
+    assert snapshot_error_code(read_property_snapshot(unterminated.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())) == .MalformedProperty
+
+    let trailing_writer = libuasset.format.binary.Writer.new()
+    write_tag(mut trailing_writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    write_terminator(mut trailing_writer)
+    trailing_writer.write_u8(0)
+    let trailing = trailing_writer.take_bytes().into_vec()
+    assert snapshot_error_code(read_property_snapshot(trailing.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())) == .MalformedProperty
+}
+
+test "finds properties by exact name and optional array index" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    write_tag(mut writer, names, "Count", "IntProperty",
+        .Some(TEST_ARRAY_INDEX_SECOND), INT32_42_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let snapshot = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+
+    assert !snapshot.entries[0].has_array_index
+    assert snapshot.entries[0].array_index == 0
+    assert snapshot.entries[1].has_array_index
+    assert snapshot.entries[1].array_index == TEST_ARRAY_INDEX_SECOND
+
+    let ambiguous = find_property(snapshot, "Count", .None)
+    assert ambiguous.state == .Ambiguous
+    assert ambiguous.ordinal == 0
+    assert ambiguous.match_count == 2
+
+    let indexed = find_property(snapshot, "Count", .Some(TEST_ARRAY_INDEX_SECOND))
+    assert indexed.state == .Found
+    assert indexed.ordinal == 1
+    assert indexed.match_count == 1
+
+    let first = find_property(snapshot, "Count", .Some(0))
+    assert first.state == .Found
+    assert first.ordinal == 0
+
+    let absent_index = find_property(snapshot, "Count", .Some(TEST_ARRAY_INDEX_ABSENT))
+    assert absent_index.state == .Absent
+    assert absent_index.match_count == 0
+
+    let absent_name = find_property(snapshot, "Missing", .None)
+    assert absent_name.state == .Absent
+    assert absent_name.match_count == 0
+}
+
+test "numeric edit patches only value bytes and preserves the rest" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Big", "Int64Property", .None, INT64_NEG2_BYTES)
+    write_tag(mut writer, names, "Total", "UInt64Property", .None, UINT64_ONE_BYTES)
+    write_tag(mut writer, names, "Score", "DoubleProperty", .None, DOUBLE_TWO_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let snapshot = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+
+    let big_offset = snapshot.entries[0].value_offset
+    let signed_edit = apply_property_edit_numeric(snapshot, payload.view_of(), 0,
+        .Int64(TEST_INT64_NEW))?
+    assert signed_edit.len() == payload.len()
+    assert signed_edit == patch_bytes(payload.view_of(), big_offset, INT64_NEW_BYTES)
+    assert signed_edit.view_of()[0..big_offset] == payload.view_of()[0..big_offset]
+    assert signed_edit.view_of()[big_offset + INT64_SIZE..payload.len()] ==
+        payload.view_of()[big_offset + INT64_SIZE..payload.len()]
+    let signed_snapshot = read_property_snapshot(signed_edit.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    let signed_tree = decode_property(signed_snapshot, 0, names, current_versions(),
+        decode_limits())?
+    let signed_root = value_tree_node(signed_tree, 0)?
+    assert signed_root.signed_value == TEST_INT64_NEW
+
+    let unsigned_edit = apply_property_edit_numeric(snapshot, payload.view_of(), 1,
+        .UInt64(TEST_UINT64_NEW))?
+    assert unsigned_edit == patch_bytes(payload.view_of(),
+        snapshot.entries[1].value_offset, UINT64_NEW_BYTES)
+    let unsigned_snapshot = read_property_snapshot(unsigned_edit.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    let unsigned_tree = decode_property(unsigned_snapshot, 1, names, current_versions(),
+        decode_limits())?
+    let unsigned_root = value_tree_node(unsigned_tree, 0)?
+    assert unsigned_root.unsigned_value == TEST_UINT64_NEW
+
+    let double_edit = apply_property_edit_numeric(snapshot, payload.view_of(), 2,
+        .Float64Bits(TEST_DOUBLE_THREE_HALF_BITS))?
+    assert double_edit == patch_bytes(payload.view_of(),
+        snapshot.entries[2].value_offset, DOUBLE_THREE_HALF_BYTES)
+    let double_snapshot = read_property_snapshot(double_edit.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    let double_tree = decode_property(double_snapshot, 2, names, current_versions(),
+        decode_limits())?
+    let double_root = value_tree_node(double_tree, 0)?
+    assert double_root.float_value == TEST_DOUBLE_THREE_HALF
+
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 0,
+        .UInt64(TEST_UINT64_NEW))) == .UnsupportedOperation
+    assert payload_error_code(replace_property_value_bytes(snapshot, payload.view_of(), 0,
+        SHORT_REPLACEMENT)) == .Preservation
+}
+
+test "detects stale payload and rejects out-of-range ordinals" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Big", "Int64Property", .None, INT64_NEG2_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let snapshot = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+
+    let changed = patch_bytes(payload.view_of(), snapshot.entries[0].value_offset,
+        UINT64_ONE_BYTES)
+    assert !snapshot_matches_payload(snapshot, changed.view_of())
+    assert payload_error_code(apply_property_edit_numeric(snapshot, changed.view_of(), 0,
+        .Int64(TEST_INT64_NEW))) == .Preservation
+    assert payload_error_code(replace_property_value_bytes(snapshot, changed.view_of(), 0,
+        INT64_NEW_BYTES)) == .Preservation
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(),
+        OUT_OF_RANGE_ORDINAL, .Int64(TEST_INT64_NEW))) == .InvalidArgument
+    assert payload_error_code(replace_property_value_bytes(snapshot, payload.view_of(),
+        OUT_OF_RANGE_ORDINAL, INT64_NEW_BYTES)) == .InvalidArgument
+    assert value_tree_error_code(decode_property(snapshot, OUT_OF_RANGE_ORDINAL, names,
+        current_versions(), decode_limits())) == .InvalidArgument
+}
+
+test "encodes fixed-width numeric values in their native width and byte order" {
+    assert (encode_numeric_value(.Int64(TEST_INT64_OLD), false)?) == INT64_NEG2_BYTES
+    assert (encode_numeric_value(.UInt64(TEST_UINT64_OLD), false)?) == UINT64_ONE_BYTES
+    assert (encode_numeric_value(.Float64Bits(TEST_DOUBLE_TWO_BITS), false)?) == DOUBLE_TWO_BYTES
+    assert (encode_numeric_value(.Int64(TEST_INT64_NEW), false)?) == INT64_NEW_BYTES
+    assert (encode_numeric_value(.UInt64(TEST_UINT64_NEW), false)?) == UINT64_NEW_BYTES
+    assert (encode_numeric_value(.Float64Bits(TEST_DOUBLE_THREE_HALF_BITS), false)?) ==
+        DOUBLE_THREE_HALF_BYTES
+
+    assert (encode_numeric_value(.Int8(TEST_INT8_OLD), false)?) == INT8_ONE_BYTES
+    assert (encode_numeric_value(.Int8(TEST_INT8_NEW), false)?) == INT8_NEW_BYTES
+    assert (encode_numeric_value(.Int16(TEST_INT16_OLD), false)?) == INT16_ONE_BYTES
+    assert (encode_numeric_value(.Int16(TEST_INT16_NEW), false)?) == INT16_NEW_BYTES
+    assert (encode_numeric_value(.UInt16(TEST_UINT16_NEW), false)?) == UINT16_NEW_BYTES
+    assert (encode_numeric_value(.UInt32(TEST_UINT32_NEW), false)?) == UINT32_NEW_BYTES
+    assert (encode_numeric_value(.Int32(TEST_INT32_VALUE.to_i64()), false)?) ==
+        INT32_42_BYTES
+    assert (encode_numeric_value(.Float32Bits(FLOAT32_TWO_BITS), false)?) == FLOAT32_TWO_BYTES
+    assert (encode_numeric_value(.Float32Bits(FLOAT32_THREE_HALF_BITS), false)?) ==
+        FLOAT32_THREE_HALF_BYTES
+
+    assert (encode_numeric_value(.Int16(TEST_INT16_OLD), true)?) == SWAPPED_INT16_ONE_BYTES
+    assert (encode_numeric_value(.Int16(TEST_INT16_NEW), true)?) == SWAPPED_INT16_NEW_BYTES
+    assert (encode_numeric_value(.UInt32(TEST_UINT32_NEW), true)?) == SWAPPED_UINT32_NEW_BYTES
+    assert (encode_numeric_value(.Float32Bits(FLOAT32_THREE_HALF_BITS), true)?) ==
+        SWAPPED_FLOAT32_NEW_BYTES
+}
+
+test "edits each narrow numeric width in little endian and byte-swapped streams" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Byte", "Int8Property", .None, INT8_ONE_BYTES)
+    write_tag(mut writer, names, "Small", "Int16Property", .None, INT16_ONE_BYTES)
+    write_tag(mut writer, names, "Half", "UInt16Property", .None, UINT16_ONE_BYTES)
+    write_tag(mut writer, names, "Word", "UInt32Property", .None, UINT32_ONE_BYTES)
+    write_tag(mut writer, names, "Ratio", "FloatProperty", .None, FLOAT32_TWO_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let snapshot = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+
+    assert snapshot.entries[0].value_size == 1
+    assert snapshot.entries[1].value_size == 2
+    assert snapshot.entries[2].value_size == 2
+    assert snapshot.entries[3].value_size == 4
+    assert snapshot.entries[4].value_size == 4
+
+    let cases: Vec<(u32, NumericValue, [u8])> = [
+        (0, .Int8(TEST_INT8_NEW), INT8_NEW_BYTES),
+        (1, .Int16(TEST_INT16_NEW), INT16_NEW_BYTES),
+        (2, .UInt16(TEST_UINT16_NEW), UINT16_NEW_BYTES),
+        (3, .UInt32(TEST_UINT32_NEW), UINT32_NEW_BYTES),
+        (4, .Float32Bits(FLOAT32_THREE_HALF_BITS), FLOAT32_THREE_HALF_BYTES),
+    ]
+    for expected in cases {
+        let (ordinal, value, replacement) = expected
+        let edited = apply_property_edit_numeric(snapshot, payload.view_of(), ordinal, value)?
+        assert edited == patch_bytes(payload.view_of(), snapshot.entries[ordinal].value_offset,
+            replacement)
+        assert edited.len() == payload.len()
+        let reparsed = read_property_snapshot(edited.view_of(), false, names,
+            UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+        let tree = decode_property(reparsed, ordinal, names, current_versions(),
+            decode_limits())?
+        let root = value_tree_node(tree, 0)?
+        assert root.value_size == snapshot.entries[ordinal].value_size
+        match value {
+            .Int8(signed) => { assert root.signed_value == signed }
+            .Int16(signed) => { assert root.signed_value == signed }
+            .UInt16(unsigned) => { assert root.unsigned_value == unsigned }
+            .UInt32(unsigned) => { assert root.unsigned_value == unsigned }
+            .Float32Bits(_) => { assert root.float_value == TEST_INLINE_FLOAT32_VALUE }
+            .Int32(_) => {}
+            .Int64(_) => {}
+            .UInt64(_) => {}
+            .Float64Bits(_) => {}
+        }
+    }
+
+    let swap_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+    write_tag(mut swap_writer, names, "Small", "Int16Property", .None,
+        SWAPPED_INT16_ONE_BYTES)
+    write_tag(mut swap_writer, names, "Word", "UInt32Property", .None,
+        SWAPPED_UINT32_ONE_BYTES)
+    write_tag(mut swap_writer, names, "Ratio", "FloatProperty", .None,
+        SWAPPED_FLOAT32_TWO_BYTES)
+    write_terminator(mut swap_writer)
+    let swapped_payload = swap_writer.take_bytes().into_vec()
+    let swapped_snapshot = read_property_snapshot(swapped_payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, true, decode_limits())?
+    assert swapped_snapshot.frame.byte_swapped
+
+    let swapped_small = apply_property_edit_numeric(swapped_snapshot,
+        swapped_payload.view_of(), 0, .Int16(TEST_INT16_NEW))?
+    assert swapped_small == patch_bytes(swapped_payload.view_of(),
+        swapped_snapshot.entries[0].value_offset, SWAPPED_INT16_NEW_BYTES)
+    let swapped_small_snapshot = read_property_snapshot(swapped_small.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, true, decode_limits())?
+    let swapped_small_root = value_tree_node(
+        decode_property(swapped_small_snapshot, 0, names, current_versions(),
+            swapped_decode_limits())?, 0)?
+    assert swapped_small_root.signed_value == TEST_INT16_NEW
+
+    let swapped_word = apply_property_edit_numeric(swapped_snapshot,
+        swapped_payload.view_of(), 1, .UInt32(TEST_UINT32_NEW))?
+    assert swapped_word == patch_bytes(swapped_payload.view_of(),
+        swapped_snapshot.entries[1].value_offset, SWAPPED_UINT32_NEW_BYTES)
+
+    let swapped_ratio = apply_property_edit_numeric(swapped_snapshot,
+        swapped_payload.view_of(), 2, .Float32Bits(FLOAT32_THREE_HALF_BITS))?
+    assert swapped_ratio == patch_bytes(swapped_payload.view_of(),
+        swapped_snapshot.entries[2].value_offset, SWAPPED_FLOAT32_NEW_BYTES)
+    let swapped_ratio_snapshot = read_property_snapshot(swapped_ratio.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, true, decode_limits())?
+    let swapped_ratio_root = value_tree_node(
+        decode_property(swapped_ratio_snapshot, 2, names, current_versions(),
+            swapped_decode_limits())?, 0)?
+    assert swapped_ratio_root.float_value == TEST_INLINE_FLOAT32_VALUE
+}
+
+test "rejects out-of-range values and mismatched numeric widths" {
+    assert payload_error_code(encode_numeric_value(.Int8(OUT_OF_RANGE_INT8), false)) ==
+        .InvalidArgument
+    assert payload_error_code(encode_numeric_value(.Int16(OUT_OF_RANGE_INT16), false)) ==
+        .InvalidArgument
+    assert payload_error_code(encode_numeric_value(.Int32(OUT_OF_RANGE_INT32), false)) ==
+        .InvalidArgument
+    assert payload_error_code(encode_numeric_value(.UInt16(OUT_OF_RANGE_UINT16), false)) ==
+        .InvalidArgument
+    assert payload_error_code(encode_numeric_value(.UInt32(OUT_OF_RANGE_UINT32), false)) ==
+        .InvalidArgument
+    assert (encode_numeric_value(.UInt16(UNSIGNED16_MAX), false)?) == b"\xFF\xFF"
+    assert (encode_numeric_value(.Int8(SIGNED8_MIN), false)?) == b"\x80"
+    assert (encode_numeric_value(.Int8(SIGNED8_MAX), false)?) == b"\x7F"
+
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Count", "IntProperty", .None, INT32_42_BYTES)
+    write_tag(mut writer, names, "Small", "Int16Property", .None, INT16_ONE_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let range_result = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())
+    assert range_result.is_ok()
+    let snapshot = range_result?
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 0,
+        .Int64(TEST_INT64_NEW))) == .UnsupportedOperation
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 1,
+        .Int32(TEST_INT32_VALUE.to_i64()))) == .UnsupportedOperation
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 1,
+        .UInt16(TEST_UINT16_NEW))) == .UnsupportedOperation
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 1,
+        .Int16(OUT_OF_RANGE_INT16))) == .InvalidArgument
+    assert payload_error_code(apply_property_edit_numeric(snapshot, payload.view_of(), 1,
+        .Int16(SIGNED16_MIN - 1))) == .InvalidArgument
+}
+
+test "edits Name and object reference values at the same size" {
+    let names = sample_names()?
+    let writer = libuasset.format.binary.Writer.new()
+    write_tag(mut writer, names, "Target", "NameProperty", .None, NAME_COUNT_REF_BYTES)
+    write_tag(mut writer, names, "Owner", "ObjectProperty", .None, UINT32_ONE_BYTES)
+    write_tag(mut writer, names, "Receiver", "LazyObjectProperty", .None, REFERENCE_ZERO_BYTES)
+    write_tag(mut writer, names, "Small", "Int16Property", .None, INT16_ONE_BYTES)
+    write_terminator(mut writer)
+    let payload = writer.take_bytes().into_vec()
+    let name_test_result = read_property_snapshot(payload.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())
+    assert name_test_result.is_ok()
+    let snapshot = name_test_result?
+
+
+    let name_edit = apply_property_edit_value(snapshot, payload.view_of(), 0,
+        .Name(libuasset.format.binary.NameRef { index: NAME_SECOND_INDEX, number: 0 }),
+        names)?
+    assert name_edit == patch_bytes(payload.view_of(), snapshot.entries[0].value_offset,
+        NAME_SECOND_REF_BYTES)
+    let name_snapshot = read_property_snapshot(name_edit.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    let name_root = value_tree_node(decode_property(name_snapshot, 0, names,
+        current_versions(), decode_limits())?, 0)?
+    assert name_root.category == .Name
+    assert name_root.name_ref.index == NAME_SECOND_INDEX
+    assert name_root.text == "Big"
+
+    let reference_edit = apply_property_edit_value(snapshot, payload.view_of(), 1,
+        .Reference(REFERENCE_INDEX_ONE), names)?
+    assert reference_edit == patch_bytes(payload.view_of(), snapshot.entries[1].value_offset,
+        REFERENCE_NEW_BYTES)
+    let reference_snapshot = read_property_snapshot(reference_edit.view_of(), false, names,
+        UE4_CURRENT, UE5_CURRENT, false, decode_limits())?
+    let reference_root = value_tree_node(decode_property(reference_snapshot, 1, names,
+        current_versions(), decode_limits())?, 0)?
+    assert reference_root.category == .Reference
+    assert reference_root.package_index == REFERENCE_INDEX_ONE
+
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(), 0,
+        .Name(libuasset.format.binary.NameRef { index: NAME_OUT_OF_RANGE_INDEX, number: 0 }),
+        names)) == .InvalidArgument
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(), 0,
+        .Reference(REFERENCE_INDEX_ONE), names)) == .UnsupportedOperation
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(), 1,
+        .Name(libuasset.format.binary.NameRef { index: NAME_SECOND_INDEX, number: 0 }),
+        names)) == .UnsupportedOperation
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(), 2,
+        .Reference(REFERENCE_INDEX_ONE), names)) == .UnsupportedOperation
+    let lazy_null = apply_property_edit_value(snapshot, payload.view_of(), 2,
+        .Reference(TEST_REFERENCE_INDEX_NULL), names)?
+    assert lazy_null == payload
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(), 3,
+        .Reference(REFERENCE_INDEX_ONE), names)) == .UnsupportedOperation
+    let stale = patch_bytes(payload.view_of(), snapshot.entries[0].value_offset,
+        NAME_SECOND_REF_BYTES)
+    assert payload_error_code(apply_property_edit_value(snapshot, stale.view_of(), 0,
+        .Name(libuasset.format.binary.NameRef { index: NAME_SECOND_INDEX, number: 0 }),
+        names)) == .Preservation
+    assert payload_error_code(apply_property_edit_value(snapshot, payload.view_of(),
+        OUT_OF_RANGE_ORDINAL,
+        .Reference(REFERENCE_INDEX_ONE), names)) == .InvalidArgument
+}

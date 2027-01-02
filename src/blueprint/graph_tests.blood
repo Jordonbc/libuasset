@@ -1,0 +1,645 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.graph
+
+const TEST_UE4: i32 = 522
+const TEST_UE5: i32 = 1018
+const TEST_LEGACY: i32 = -9
+const TEST_LEGACY_UE3: i32 = 864
+const TEST_LICENSEE: i32 = 0
+const TEST_CUSTOM_CORE_VERSION: i32 = 4
+const PRELOAD_ABSENT: i32 = -1
+const PAYLOAD_TOC_ABSENT: i64 = -1
+const DATA_RESOURCE_ABSENT: i32 = -1
+const PACKAGE_NAME: str = "/Game/BlueprintGraphFixture"
+
+const NAME_NONE: u32 = 0
+const NAME_CORE: u32 = 1
+const NAME_ENGINE: u32 = 2
+const NAME_PACKAGE: u32 = 3
+const NAME_CLASS: u32 = 4
+const NAME_ED_GRAPH: u32 = 5
+const NAME_ED_GRAPH_NODE: u32 = 6
+const NAME_ED_GRAPH_SCHEMA: u32 = 7
+const NAME_GRAPH_ASSET: u32 = 8
+const NAME_NODE_A: u32 = 9
+const NAME_NODE_B: u32 = 10
+const NAME_NODE_C: u32 = 11
+const NAME_SCHEMA: u32 = 12
+const NAME_EDITABLE: u32 = 13
+const NAME_ALLOW_DELETION: u32 = 14
+const NAME_ALLOW_RENAMING: u32 = 15
+const NAME_GRAPH_GUID: u32 = 16
+const NAME_INTERFACE_GUID: u32 = 17
+const NAME_SUBGRAPHS: u32 = 18
+const NAME_NODES: u32 = 19
+const NAME_NODE_GUID: u32 = 20
+const NAME_STRUCT_PROPERTY: u32 = 21
+const NAME_GUID: u32 = 22
+const NAME_OBJECT_PROPERTY: u32 = 23
+const NAME_BOOL_PROPERTY: u32 = 24
+const NAME_ARRAY_PROPERTY: u32 = 25
+const NAME_INT_PROPERTY: u32 = 26
+
+const CORE_TOP_REF: i32 = -1
+const ENGINE_TOP_REF: i32 = -2
+const CLASS_ED_GRAPH_REF: i32 = -3
+const CLASS_ED_GRAPH_NODE_REF: i32 = -4
+const OBJECT_SCHEMA_REF: i32 = -5
+
+const EXPORT_GRAPH_RAW_REF: i32 = 1
+const EXPORT_NODE_RAW_REF: i32 = 2
+const EXPORT_NODE_TWO_RAW_REF: i32 = 3
+const EXPORT_NODE_THREE_RAW_REF: i32 = 4
+const INVALID_NODE_RAW_REF: i32 = 99
+const EXPORT_GRAPH_INDEX: u64 = 0
+const EXPORT_NODE_INDEX: u64 = 1
+const EXPORT_NODE_TWO_INDEX: u64 = 2
+const EXPORT_NODE_THREE_INDEX: u64 = 3
+const MISSING_EXPORT_INDEX: u64 = 9
+const EMPTY_ARRAY_COUNT: i32 = 0
+
+const GRAPH_GUID_A: u32 = 0x55
+const GRAPH_GUID_B: u32 = 0x66
+const GRAPH_GUID_C: u32 = 0x77
+const GRAPH_GUID_D: u32 = 0x88
+const INTERFACE_GUID_A: u32 = 0x99
+const INTERFACE_GUID_B: u32 = 0xAA
+const INTERFACE_GUID_C: u32 = 0xBB
+const INTERFACE_GUID_D: u32 = 0xCC
+const NODE_GUID_A: u32 = 0xDEAD
+const NODE_GUID_B: u32 = 0xBEEF
+const NODE_GUID_C: u32 = 0xCAFE
+const NODE_GUID_D: u32 = 0xBABE
+
+const ROOT_CONTROL_EMPTY: u8 = 0
+const NO_FLAGS: u8 = 0
+const FLAG_BOOL_TRUE: u8 = libuasset.property.tags.TAG_FLAG_BOOL_TRUE
+const FLAG_BINARY: u8 = libuasset.property.tags.TAG_FLAG_HAS_BINARY_OR_NATIVE_SERIALIZE
+const NAME_HASH: u16 = 0
+const NODE_PAYLOAD_DROP_BYTES: u64 = 1
+const TYPE_TREE_ONE_CHILD: i32 = 1
+const TYPE_TREE_NO_CHILDREN: i32 = 0
+
+const TEST_BLUEPRINTS_VERSION: i32 = libuasset.blueprint.format.ADVANCED_CONTAINER_SUPPORT
+const TEST_FRAMEWORK_VERSION: i32 = libuasset.blueprint.format.EDGRAPH_PIN_CONTAINER_TYPE
+const TEST_RELEASE_VERSION: i32 = libuasset.blueprint.format.PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG
+const TEST_UE5_MAIN: i32 = libuasset.blueprint.format.EDGRAPH_PIN_SOURCE_INDEX
+const TEST_UE5_RELEASE: i32 = libuasset.blueprint.format.SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION
+const NO_EXPORT_DEPENDENCY: i32 = -1
+
+priv struct ExportSpec {
+    pub class_index: i32 = 0
+    pub object_name: u32 = 0
+    pub payload: Vec<u8> = []
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: NAME_HASH, case_hash: NAME_HASH }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("EdGraph"))
+    entries.push(name_entry("EdGraphNode"))
+    entries.push(name_entry("EdGraphSchema"))
+    entries.push(name_entry("GraphAsset"))
+    entries.push(name_entry("NodeA"))
+    entries.push(name_entry("NodeB"))
+    entries.push(name_entry("NodeC"))
+    entries.push(name_entry("Schema"))
+    entries.push(name_entry("bEditable"))
+    entries.push(name_entry("bAllowDeletion"))
+    entries.push(name_entry("bAllowRenaming"))
+    entries.push(name_entry("GraphGuid"))
+    entries.push(name_entry("InterfaceGuid"))
+    entries.push(name_entry("SubGraphs"))
+    entries.push(name_entry("Nodes"))
+    entries.push(name_entry("NodeGuid"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("Guid"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("IntProperty"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_CORE), package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_ENGINE), package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: ENGINE_TOP_REF, object_name: name_ref(NAME_ED_GRAPH),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: ENGINE_TOP_REF, object_name: name_ref(NAME_ED_GRAPH_NODE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: ENGINE_TOP_REF, object_name: name_ref(NAME_ED_GRAPH_SCHEMA),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries
+}
+
+priv fn graph_guid() -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid {
+        a: GRAPH_GUID_A, b: GRAPH_GUID_B, c: GRAPH_GUID_C, d: GRAPH_GUID_D,
+    }
+}
+
+priv fn interface_guid() -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid {
+        a: INTERFACE_GUID_A, b: INTERFACE_GUID_B, c: INTERFACE_GUID_C, d: INTERFACE_GUID_D,
+    }
+}
+
+priv fn node_guid() -> libuasset.format.binary.Guid {
+    libuasset.format.binary.Guid {
+        a: NODE_GUID_A, b: NODE_GUID_B, c: NODE_GUID_C, d: NODE_GUID_D,
+    }
+}
+
+priv fn test_format() -> libuasset.blueprint.format.BlueprintFormat {
+    libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4: TEST_UE4,
+        blueprints_object_version: TEST_BLUEPRINTS_VERSION,
+        framework_object_version: TEST_FRAMEWORK_VERSION,
+        release_object_version: TEST_RELEASE_VERSION,
+        ue5_main_stream_version: TEST_UE5_MAIN,
+        ue5_release_stream_version: TEST_UE5_RELEASE,
+        has_editor_only_data: true,
+    }
+}
+
+priv fn write_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    type_names: [u32], type_counts: [i32], flags: u8, value: [u8]) {
+    writer.write_fname(name_ref(property_name))
+    for position in 0..type_names.len() {
+        writer.write_fname(name_ref(type_names[position]))
+        writer.write_i32(type_counts[position])
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value)
+}
+
+priv fn write_scalar_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    type_name: u32, flags: u8, value: [u8]) {
+    let type_names: Vec<u32> = [type_name]
+    let type_counts: Vec<i32> = [TYPE_TREE_NO_CHILDREN]
+    write_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(), flags, value)
+}
+
+priv fn write_guid_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    guid: libuasset.format.binary.Guid) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_guid(guid)
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_STRUCT_PROPERTY, NAME_GUID]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        FLAG_BINARY, value.view_of())
+}
+
+priv fn write_object_ref_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    package_ref: i32) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(package_ref)
+    let value = value_writer.take_bytes()
+    write_scalar_tag(mut writer, property_name, NAME_OBJECT_PROPERTY, NO_FLAGS, value.view_of())
+}
+
+priv fn write_bool_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    value: bool) {
+    let flags = if value { FLAG_BOOL_TRUE } else { NO_FLAGS }
+    write_scalar_tag(mut writer, property_name, NAME_BOOL_PROPERTY, flags, b"")
+}
+
+priv fn write_object_array_tag(mut writer: libuasset.format.binary.Writer, property_name: u32,
+    refs: [i32]) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(refs.len().to_i32())
+    for package_ref in refs {
+        value_writer.write_i32(package_ref)
+    }
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_ARRAY_PROPERTY, NAME_OBJECT_PROPERTY]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        NO_FLAGS, value.view_of())
+}
+
+priv fn write_non_object_array_tag(mut writer: libuasset.format.binary.Writer,
+    property_name: u32) {
+    let value_writer = libuasset.format.binary.Writer.new()
+    value_writer.write_i32(EMPTY_ARRAY_COUNT)
+    let value = value_writer.take_bytes()
+    let type_names: Vec<u32> = [NAME_ARRAY_PROPERTY, NAME_INT_PROPERTY]
+    let type_counts: Vec<i32> = [TYPE_TREE_ONE_CHILD, TYPE_TREE_NO_CHILDREN]
+    write_tag(mut writer, property_name, type_names.view_of(), type_counts.view_of(),
+        NO_FLAGS, value.view_of())
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+priv fn write_common_graph_tags(mut writer: libuasset.format.binary.Writer) {
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_object_ref_tag(mut writer, NAME_SCHEMA, OBJECT_SCHEMA_REF)
+    write_bool_tag(mut writer, NAME_EDITABLE, true)
+    write_bool_tag(mut writer, NAME_ALLOW_DELETION, false)
+    write_bool_tag(mut writer, NAME_ALLOW_RENAMING, true)
+    write_guid_tag(mut writer, NAME_GRAPH_GUID, graph_guid())
+    write_guid_tag(mut writer, NAME_INTERFACE_GUID, interface_guid())
+    let subgraph_refs: Vec<i32> = [EXPORT_GRAPH_RAW_REF]
+    write_object_array_tag(mut writer, NAME_SUBGRAPHS, subgraph_refs.view_of())
+}
+
+priv fn graph_payload_with_nodes(node_refs: [i32], nodes_wrong_type: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    write_common_graph_tags(mut writer)
+    if nodes_wrong_type {
+        write_non_object_array_tag(mut writer, NAME_NODES)
+    } else {
+        write_object_array_tag(mut writer, NAME_NODES, node_refs)
+    }
+    write_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn graph_payload_without_nodes() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    write_common_graph_tags(mut writer)
+    write_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn node_payload(include_guid: bool, truncated: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    if include_guid {
+        write_guid_tag(mut writer, NAME_NODE_GUID, node_guid())
+    }
+    write_terminator(mut writer)
+    let bytes = writer.take_bytes().into_vec()
+    if !truncated { return bytes }
+    let truncated_bytes: Vec<u8> = []
+    for position in 0..bytes.len() - NODE_PAYLOAD_DROP_BYTES {
+        truncated_bytes.push(bytes[position])
+    }
+    truncated_bytes
+}
+
+priv fn make_export_entry(class_index: i32, object_name: u32, serial_size: i64,
+    serial_offset: i64) -> libuasset.package.tables.ExportEntry {
+    libuasset.package.tables.ExportEntry {
+        class_index,
+        object_name: name_ref(object_name),
+        serial_size,
+        serial_offset,
+        first_export_dependency: NO_EXPORT_DEPENDENCY,
+    }
+}
+
+priv fn make_summary(name_count: u64, import_count: u64, export_count: u64,
+    name_offset: i32, import_offset: i32, export_offset: i32, total_header_size: i32,
+    bulk_data_start_offset: i64) -> libuasset.package.summary.PackageSummary {
+    let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
+    custom_versions.add(libuasset.core.versioning.CustomVersionEntry.new(
+        libuasset.core.versioning.CORE_OBJECT_VERSION_KEY, TEST_CUSTOM_CORE_VERSION))
+    let generations: Vec<libuasset.package.summary.GenerationInfo> = []
+    generations.push(libuasset.package.summary.GenerationInfo {
+        export_count: export_count.to_i32(), name_count: name_count.to_i32() })
+    let empty_version = libuasset.core.versioning.EngineVersion.new(0, 0, 0, 0, "")
+    libuasset.package.summary.PackageSummary {
+        versions: libuasset.core.versioning.PackageFileVersion {
+            legacy_file_version: TEST_LEGACY,
+            legacy_ue3_version: TEST_LEGACY_UE3,
+            ue4: TEST_UE4,
+            ue5: TEST_UE5,
+            licensee: TEST_LICENSEE,
+        },
+        custom_versions,
+        package_name: PACKAGE_NAME,
+        name_count: name_count.to_i32(),
+        name_offset,
+        export_count: export_count.to_i32(),
+        export_offset,
+        import_count: import_count.to_i32(),
+        import_offset,
+        generations,
+        saved_by_engine_version: empty_version.clone(),
+        compatible_with_engine_version: empty_version,
+        preload_dependency_count: PRELOAD_ABSENT,
+        payload_toc_offset: PAYLOAD_TOC_ABSENT,
+        data_resource_offset: DATA_RESOURCE_ABSENT,
+        total_header_size,
+        bulk_data_start_offset,
+    }
+}
+
+/// Builds a minimal UE 5.9 package with the fixture names/imports and exports.
+priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
+    libuasset.core.error.Error> {
+    try {
+    let names_entries = fixture_names()
+    let name_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
+        TEST_UE4)?
+    let names_blob = name_writer.take_bytes().into_vec()
+
+    let import_entries = fixture_imports()
+    let import_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
+        TEST_UE4, TEST_UE5)
+    let imports_blob = import_writer.take_bytes().into_vec()
+
+    let template_summary = make_summary(names_entries.len(), import_entries.len(),
+        exports.len(), 0, 0, 0, 0, 0)
+    let measure_summary = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+    let summary_length = measure_summary.len()
+
+    let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
+    for spec in exports.view_of() {
+        measure_exports.push(make_export_entry(spec.class_index, spec.object_name, 0, 0))
+    }
+    let measure_export_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut measure_export_writer,
+        measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+    let exports_length = measure_export_writer.len()
+
+    let name_offset = summary_length
+    let import_offset = name_offset + names_blob.len()
+    let export_offset = import_offset + imports_blob.len()
+    let header_size = export_offset + exports_length
+    let payload_offset = header_size
+    let export_entries: Vec<libuasset.package.tables.ExportEntry> = []
+    for spec in exports.view_of() {
+        export_entries.push(make_export_entry(spec.class_index, spec.object_name,
+            spec.payload.len().to_i64(), payload_offset.to_i64()))
+        payload_offset += spec.payload.len()
+    }
+    let end_tag_offset = payload_offset
+
+    let export_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
+        TEST_UE4, TEST_UE5)?
+    assert export_writer.len() == exports_length
+    let exports_blob = export_writer.take_bytes().into_vec()
+
+    let final_summary = make_summary(names_entries.len(), import_entries.len(),
+        exports.len(), name_offset.to_i32(), import_offset.to_i32(),
+        export_offset.to_i32(), header_size.to_i32(), end_tag_offset.to_i64())
+    let summary_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+    assert summary_writer.len() == summary_length
+    let summary_blob = summary_writer.take_bytes().into_vec()
+
+    let out = libuasset.format.binary.Writer.new()
+    out.write_bytes(summary_blob.view_of())
+    out.write_bytes(names_blob.view_of())
+    out.write_bytes(imports_blob.view_of())
+    out.write_bytes(exports_blob.view_of())
+    for spec in exports.view_of() {
+        out.write_bytes(spec.payload.view_of())
+    }
+    out.write_u32(libuasset.core.versioning.FILE_TAG)
+    .Ok(out.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn decode_error_code(result: Result<GraphMetadata, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn truncate_last_byte(bytes: Vec<u8>) -> Vec<u8> {
+    let truncated: Vec<u8> = []
+    for position in 0..bytes.len() - NODE_PAYLOAD_DROP_BYTES {
+        truncated.push(bytes[position])
+    }
+    truncated
+}
+
+test "decode graph metadata extracts reflected fields and node metadata" {
+    let node_refs: Vec<i32> = [EXPORT_NODE_RAW_REF, EMPTY_PACKAGE_REF]
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), false)
+    let node_payload_bytes = node_payload(true, false)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_A,
+        payload: node_payload_bytes })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let format = test_format()
+
+    assert export_class_path(package, EXPORT_GRAPH_INDEX)? ==
+        libuasset.blueprint.format.EDGRAPH_PATH
+    assert classify_export_object_kind(package, EXPORT_NODE_INDEX)? == .EdGraphNode
+    assert export_payload_slice(package, EXPORT_GRAPH_INDEX)?.len() > 0
+
+    let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, format)?
+    assert metadata.export_index == EXPORT_GRAPH_INDEX
+    assert metadata.class_path == libuasset.blueprint.format.EDGRAPH_PATH
+    assert metadata.tag_count > 0
+    assert metadata.has_schema && metadata.schema_ref == OBJECT_SCHEMA_REF
+    assert metadata.has_editable && metadata.editable
+    assert metadata.has_allow_deletion && !metadata.allow_deletion
+    assert metadata.has_allow_renaming && metadata.allow_renaming
+    assert metadata.has_graph_guid
+    assert metadata.graph_guid.a == GRAPH_GUID_A
+    assert metadata.graph_guid.b == GRAPH_GUID_B
+    assert metadata.graph_guid.c == GRAPH_GUID_C
+    assert metadata.graph_guid.d == GRAPH_GUID_D
+    assert metadata.has_interface_guid
+    assert metadata.interface_guid.a == INTERFACE_GUID_A
+    assert metadata.interface_guid.b == INTERFACE_GUID_B
+    assert metadata.interface_guid.c == INTERFACE_GUID_C
+    assert metadata.interface_guid.d == INTERFACE_GUID_D
+    assert metadata.has_subgraphs_property
+    assert metadata.subgraph_ref_count() == 1
+    assert metadata.subgraph_refs[0] == EXPORT_GRAPH_RAW_REF
+    assert metadata.has_nodes_property
+    assert metadata.node_ref_count() == 2
+    assert metadata.node_refs[0] == EXPORT_NODE_RAW_REF
+    assert metadata.node_refs[1] == EMPTY_PACKAGE_REF
+    assert metadata.node_count() == 2
+    assert metadata.decoded_node_count() == 1
+
+    let first_node = metadata.nodes[0]
+    assert first_node.state == .Decoded
+    assert first_node.export_index == EXPORT_NODE_INDEX
+    assert first_node.class_path == libuasset.blueprint.format.EDGRAPH_NODE_PATH
+    assert first_node.has_node_guid
+    assert first_node.node_guid.a == NODE_GUID_A
+    assert first_node.node_guid.b == NODE_GUID_B
+    assert first_node.node_guid.c == NODE_GUID_C
+    assert first_node.node_guid.d == NODE_GUID_D
+
+    let second_node = metadata.nodes[1]
+    assert second_node.state == .Malformed
+    assert second_node.export_index == 0
+    assert !second_node.has_node_guid
+}
+
+test "absent Nodes tag yields empty node list" {
+    let graph_payload = graph_payload_without_nodes()
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
+    assert !metadata.has_nodes_property
+    assert metadata.node_ref_count() == 0
+    assert metadata.node_count() == 0
+    assert metadata.has_schema
+    assert metadata.has_graph_guid
+}
+
+test "present empty Nodes array yields zero references" {
+    let node_refs: Vec<i32> = []
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), false)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
+    assert metadata.has_nodes_property
+    assert metadata.node_ref_count() == 0
+    assert metadata.node_count() == 0
+}
+
+test "wrong graph root class is unsupported" {
+    let node_refs: Vec<i32> = []
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), false)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: OBJECT_SCHEMA_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let result = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())
+    assert decode_error_code(result) == .UnsupportedOperation
+}
+
+test "wrong Nodes array type is unsupported" {
+    let node_refs: Vec<i32> = []
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), true)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let result = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())
+    assert decode_error_code(result) == .UnsupportedOperation
+}
+
+test "node states distinguish unsupported class, malformed payload and invalid ref" {
+    let node_refs: Vec<i32> = [
+        EXPORT_NODE_RAW_REF,
+        EXPORT_NODE_TWO_RAW_REF,
+        INVALID_NODE_RAW_REF,
+        EXPORT_NODE_THREE_RAW_REF,
+    ]
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), false)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET, payload: graph_payload })
+    exports.push(ExportSpec {
+        class_index: OBJECT_SCHEMA_REF, object_name: NAME_NODE_A,
+        payload: node_payload(true, false) })
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_B,
+        payload: node_payload(false, true) })
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_NODE_REF, object_name: NAME_NODE_C,
+        payload: node_payload(false, false) })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let metadata = decode_graph_metadata(package, EXPORT_GRAPH_INDEX, test_format())?
+    assert metadata.node_count() == 4
+
+    let unsupported_node = metadata.nodes[0]
+    assert unsupported_node.state == .UnsupportedClass
+    assert unsupported_node.export_index == EXPORT_NODE_INDEX
+    assert unsupported_node.class_path == "/Script/Engine.EdGraphSchema"
+
+    let malformed_payload_node = metadata.nodes[1]
+    assert malformed_payload_node.state == .Malformed
+    assert malformed_payload_node.export_index == EXPORT_NODE_TWO_INDEX
+
+    let invalid_ref_node = metadata.nodes[2]
+    assert invalid_ref_node.state == .Malformed
+    assert invalid_ref_node.export_index == 0
+
+    let decoded_without_guid = metadata.nodes[3]
+    assert decoded_without_guid.state == .Decoded
+    assert decoded_without_guid.export_index == EXPORT_NODE_THREE_INDEX
+    assert !decoded_without_guid.has_node_guid
+    assert metadata.decoded_node_count() == 1
+}
+
+test "invalid export index and truncated graph payload are errors" {
+    let node_refs: Vec<i32> = []
+    let graph_payload = graph_payload_with_nodes(node_refs.view_of(), false)
+    let exports: Vec<ExportSpec> = []
+    exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET,
+        payload: graph_payload.clone() })
+    let bytes = build_package(exports)?
+    let package = libuasset.package.open_package_memory(bytes.clone(),
+        libuasset.package.OpenOptions.new())?
+    let invalid = decode_graph_metadata(package, MISSING_EXPORT_INDEX, test_format())
+    assert decode_error_code(invalid) == .InvalidArgument
+
+    let truncated_exports: Vec<ExportSpec> = []
+    truncated_exports.push(ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF, object_name: NAME_GRAPH_ASSET,
+        payload: truncate_last_byte(graph_payload) })
+    let truncated_bytes = build_package(truncated_exports)?
+    let truncated_package = libuasset.package.open_package_memory(truncated_bytes,
+        libuasset.package.OpenOptions.new())?
+    let truncated = decode_graph_metadata(truncated_package, EXPORT_GRAPH_INDEX, test_format())
+    let truncated_code = decode_error_code(truncated)
+    assert truncated_code == .MalformedProperty || truncated_code == .MalformedStructure
+}

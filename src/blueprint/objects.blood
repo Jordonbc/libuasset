@@ -1,0 +1,929 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.objects
+
+const SECTION: str = "blueprint"
+const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const SCRIPT_SERIALIZATION_OFFSETS_GATE: i32 = 1010
+const SCRIPT_OFFSETS_NONE: i64 = 0
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const GUID_WIRE_BYTES: u64 = 16
+const MAX_BYTE_VALUE: u64 = 255
+
+const LEGACY_AUTHORITATIVE_GATE: i32 = 35
+const LEGACY_SKELETON_VERSION_LIMIT: i32 = 240
+const LEGACY_TEMPORARY_TRANSIENT_VERSION: i32 = 221
+const SPARSE_STRUCT_SERIALIZATION_VERSION: i32 = 33
+const USER_STRUCT_DEFAULT_INSTANCE_FRAMEWORK_VERSION: i32 = 32
+
+/// Caller-supplied native-tail and status gates mirroring C++ ObjectGateContext.
+@derive(Copy, Eq)
+pub struct ObjectDecodeContext {
+    pub legacy_regenerating_on_load: bool = false
+    pub sparse_class_data_serializable: bool = false
+    pub sparse_class_data_cooked: bool = false
+    pub sparse_class_data_skipped: bool = false
+    pub sparse_class_data_overrides_archetype: bool = false
+    pub sparse_class_data_struct_unavailable: bool = false
+    pub user_defined_struct_status_up_to_date: bool = false
+    pub user_defined_struct_cdo_or_duplicate: bool = false
+}
+
+/// One decoded boolean metadata field from the reflected stream.
+@derive(Copy, Eq)
+pub struct BoolFieldValue {
+    pub field: libuasset.blueprint.reflected.ReflectedField = .Unknown
+    pub present: bool = false
+    pub value: bool = false
+}
+
+/// Decoded Blueprint-family object metadata and preserved reflected stream.
+pub struct BlueprintObject {
+    pub kind: libuasset.blueprint.format.BlueprintObjectKind = .Unknown
+    pub export_index: u64 = 0
+    pub class_path: str = ""
+
+    pub stream_offset: u64 = 0
+    pub stream_length: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub is_class_default_object: bool = false
+    pub has_lazy_guid_marker: bool = false
+    pub has_lazy_guid: bool = false
+    pub lazy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+
+    pub entries: Vec<libuasset.blueprint.reflected.ReflectedTagEntry> = []
+    pub tag_count: u64 = 0
+    pub unknown_field_count: u64 = 0
+    pub opaque_value_count: u64 = 0
+    pub trailing_bytes: Vec<u8> = []
+
+    pub has_blueprint_guid: bool = false
+    pub blueprint_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub blueprint_guid_is_zero: bool = false
+
+    pub has_parent_class: bool = false
+    pub parent_class_ref: i32 = 0
+    pub has_generated_class: bool = false
+    pub generated_class_ref: i32 = 0
+    pub has_skeleton_generated_class: bool = false
+    pub skeleton_generated_class_ref: i32 = 0
+
+    pub has_blueprint_type: bool = false
+    pub blueprint_type: u8 = 0
+    pub has_compile_mode: bool = false
+    pub compile_mode: u8 = 0
+
+    pub has_blueprint_system_version: bool = false
+    pub blueprint_system_version: i32 = 0
+    pub has_num_replicated_properties: bool = false
+    pub num_replicated_properties: i32 = 0
+
+    pub has_b_recompile_on_load: bool = false
+    pub b_recompile_on_load: bool = false
+    pub has_b_deprecate: bool = false
+    pub b_deprecate: bool = false
+    pub has_should_cook_property_guids: bool = false
+    pub should_cook_property_guids: bool = false
+    pub has_b_has_been_regenerated: bool = false
+    pub b_has_been_regenerated: bool = false
+    pub has_b_is_regenerating_on_load: bool = false
+    pub b_is_regenerating_on_load: bool = false
+    pub has_b_being_compiled: bool = false
+    pub b_being_compiled: bool = false
+    pub has_b_queued_for_compilation: bool = false
+    pub b_queued_for_compilation: bool = false
+    pub bool_fields: Vec<BoolFieldValue> = []
+
+    pub has_status: bool = false
+    pub status: str = ""
+    pub has_blueprint_display_name: bool = false
+    pub blueprint_display_name: str = ""
+    pub has_blueprint_description: bool = false
+    pub blueprint_description: str = ""
+    pub has_blueprint_namespace: bool = false
+    pub blueprint_namespace: str = ""
+    pub has_blueprint_category: bool = false
+    pub blueprint_category: str = ""
+    pub has_palette_category: bool = false
+    pub palette_category: str = ""
+    pub has_node_comment: bool = false
+    pub node_comment: str = ""
+    pub has_error_msg: bool = false
+    pub error_msg: str = ""
+
+    pub has_new_variables: bool = false
+    pub new_variables_bytes: Vec<u8> = []
+    pub new_variable_entries: Vec<libuasset.blueprint.variables.BlueprintVariable> = []
+    pub has_generated_variables: bool = false
+    pub generated_variables_bytes: Vec<u8> = []
+    pub generated_variable_entries: Vec<libuasset.blueprint.variables.BlueprintVariable> = []
+    pub has_property_guids_map: bool = false
+    pub property_guid_count: u64 = 0
+    pub has_cooked_property_guids_map: bool = false
+    pub cooked_property_guid_count: u64 = 0
+
+    pub native_tail_consumed: u64 = 0
+    pub has_legacy_discarded_bool: bool = false
+    pub legacy_discarded_bool: bool = false
+    pub has_legacy_skeleton_generated_class: bool = false
+    pub legacy_skeleton_generated_class_ref: i32 = 0
+    pub has_legacy_generated_class: bool = false
+    pub legacy_generated_class_ref: i32 = 0
+    pub has_sparse_class_struct_ref: bool = false
+    pub sparse_class_struct_ref: i32 = 0
+    pub has_sparse_class_data: bool = false
+    pub sparse_class_data_skipped: bool = false
+    pub sparse_class_data_struct_unavailable: bool = false
+    pub sparse_class_data_offset: u64 = 0
+    pub sparse_class_data_size: u64 = 0
+
+    pub has_user_struct_data: bool = false
+    pub user_struct_data_gate_satisfied: bool = false
+    pub user_struct_data_skipped: bool = false
+    pub user_struct_data_decoded: bool = false
+    pub user_struct_data_offset: u64 = 0
+    pub user_struct_data_size: u64 = 0
+}
+
+/// Internal frame derived from the export script range and lazy GUID marker.
+@derive(Copy, Eq)
+priv struct ObjectFrame {
+    pub stream_offset: u64 = 0
+    pub stream_length: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub is_class_default_object: bool = false
+    pub has_lazy_guid_marker: bool = false
+    pub has_lazy_guid: bool = false
+    pub lazy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+}
+
+priv fn blueprint_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn blueprint_error_at(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+/// Copies one validated byte range from a borrowed slice.
+priv fn copy_range(bytes: [u8], start: u64, length: u64) -> Vec<u8> {
+    let copied = Vec.with_capacity<u8>(length)
+    for offset in 0..length {
+        copied.push(bytes[start + offset])
+    }
+    copied
+}
+
+/// Returns the exact export payload bytes for a validated export index.
+pub fn export_payload_bytes(package: libuasset.package.Package, export_index: u64)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail blueprint_error(.InvalidArgument, "Export index is out of range")
+        }
+        let entry = package.exports.entries()[export_index]
+        if entry.serial_size < 0 || entry.serial_offset < 0 {
+            fail blueprint_error(.MalformedStructure, "Export serial size/offset is negative")
+        }
+        let start = entry.serial_offset.to_u64()
+        let length = entry.serial_size.to_u64()
+        let bytes = package.original_bytes.view_of()
+        if start > bytes.len() || length > bytes.len() - start {
+            fail blueprint_error(.MalformedStructure, "Export payload exceeds package bounds")
+        }
+        .Ok(copy_range(bytes, start, length))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Resolves the exact export class path by package index.
+pub fn export_class_path(package: libuasset.package.Package, export_index: u64)
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail blueprint_error(.InvalidArgument, "Export index is out of range")
+        }
+        let entry = package.exports.entries()[export_index]
+        if entry.class_index == 0 {
+            return .Ok("")
+        }
+        .Ok(libuasset.package.paths.resolve_object_path(package.names, package.imports,
+            package.exports, package.summary.package_name, entry.class_index)?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Derives the script stream, lazy GUID marker and native tail boundary.
+priv fn derive_object_frame(package: libuasset.package.Package,
+    export_index: u64, payload_bytes: [u8])
+    -> Result<ObjectFrame, libuasset.core.error.Error> {
+    try {
+        let entry = package.exports.entries()[export_index]
+        let payload_size = payload_bytes.len()
+        let stores_offsets =
+            package.summary.versions.ue5 >= SCRIPT_SERIALIZATION_OFFSETS_GATE
+        if !stores_offsets {
+            fail blueprint_error(.UnsupportedOperation,
+                "Package has no authoritative export script offsets")
+        }
+        let start = entry.script_serialization_start_offset
+        let end = entry.script_serialization_end_offset
+        if start == SCRIPT_OFFSETS_NONE && end == SCRIPT_OFFSETS_NONE {
+            fail blueprint_error(.UnsupportedOperation,
+                "Export has no authoritative tagged script range")
+        }
+        if start < 0 || end <= start || end.to_u64() > payload_size {
+            fail blueprint_error(.MalformedProperty,
+                "Export script bounds do not define a nonempty payload range")
+        }
+        let frame = ObjectFrame {
+            stream_offset: start.to_u64(),
+            stream_length: (end - start).to_u64(),
+            native_tail_offset: end.to_u64(),
+            is_class_default_object: (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0,
+        }
+        if frame.is_class_default_object {
+            return .Ok(frame)
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(payload_bytes)
+        reader.set_byte_swapped(package.byte_swapped)
+        reader.seek(frame.native_tail_offset) catch {
+            _ => fail blueprint_error_at(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", frame.native_tail_offset)
+        }
+        let marker = reader.read_u32() catch {
+            _ => fail blueprint_error_at(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", frame.native_tail_offset)
+        }
+        if marker != BOOL32_FALSE && marker != BOOL32_TRUE {
+            fail blueprint_error_at(.MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker", frame.native_tail_offset)
+        }
+        frame.has_lazy_guid_marker = true
+        if marker == BOOL32_TRUE {
+            let guid = reader.read_guid() catch {
+                _ => fail blueprint_error_at(.MalformedProperty,
+                    "Truncated UObject lazy GUID annotation", frame.native_tail_offset)
+            }
+            if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+                fail blueprint_error_at(.MalformedProperty,
+                    "UObject lazy GUID annotation is zero", frame.native_tail_offset)
+            }
+            frame.has_lazy_guid = true
+            frame.lazy_guid = guid
+        }
+        frame.native_tail_offset = reader.position()
+        .Ok(frame)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one emitted 16-byte GUID using the package byte order.
+priv fn guid_from_bytes(bytes: [u8], byte_swapped: bool)
+    -> Result<libuasset.format.binary.Guid, libuasset.core.error.Error> {
+    try {
+        if bytes.len() != GUID_WIRE_BYTES {
+            fail blueprint_error(.MalformedProperty, "GUID value is not sixteen bytes")
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        reader.set_byte_swapped(byte_swapped)
+        .Ok(libuasset.format.binary.Guid {
+            a: reader.read_u32()?,
+            b: reader.read_u32()?,
+            c: reader.read_u32()?,
+            d: reader.read_u32()?,
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn guid_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry,
+    byte_swapped: bool) -> Option<libuasset.format.binary.Guid> {
+    if entry.tag.root_type_name == libuasset.property.tags.STRUCT_PROPERTY &&
+        entry.tag.value.len() == GUID_WIRE_BYTES {
+        match guid_from_bytes(entry.tag.value.view_of(), byte_swapped) {
+            .Ok(guid) => return .Some(guid)
+            .Err(_) => ()
+        }
+    }
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category == .Struct &&
+                tree.nodes[0].value_size == GUID_WIRE_BYTES {
+                let start = tree.nodes[0].value_offset
+                if start <= tree.value_bytes.len() &&
+                    GUID_WIRE_BYTES <= tree.value_bytes.len() - start {
+                    let bytes = tree.value_bytes.view_of()[start..start + GUID_WIRE_BYTES]
+                    match guid_from_bytes(bytes, byte_swapped) {
+                        .Ok(guid) => return .Some(guid)
+                        .Err(_) => ()
+                    }
+                }
+            }
+        }
+        .None => ()
+    }
+    .None
+}
+
+priv fn decoded_root(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
+    -> Option<libuasset.property.values.ValueTree> {
+    if entry.state != .Decoded { return .None }
+    let value = entry.value.clone()
+    match value {
+        .Some(tree) => {
+            if tree.nodes.len() == 0 { return .None }
+            .Some(tree)
+        }
+        .None => .None
+    }
+}
+
+priv fn reference_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
+    -> Option<i32> {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .Reference || !tree.nodes[0].has_package_index {
+                return .None
+            }
+            .Some(tree.nodes[0].package_index)
+        }
+        .None => .None
+    }
+}
+
+priv fn signed_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
+    -> Option<i64> {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .Integer { return .None }
+            .Some(tree.nodes[0].signed_value)
+        }
+        .None => .None
+    }
+}
+
+priv fn unsigned_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry)
+    -> Option<u64> {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .Unsigned { return .None }
+            .Some(tree.nodes[0].unsigned_value)
+        }
+        .None => .None
+    }
+}
+
+priv fn bool_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> Option<bool> {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .Bool { return .None }
+            .Some(tree.nodes[0].bool_value)
+        }
+        .None => .None
+    }
+}
+
+priv fn string_from_entry(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> Option<str> {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .String { return .None }
+            .Some(tree.nodes[0].text.clone())
+        }
+        .None => .None
+    }
+}
+
+priv fn map_entry_count(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> u64 {
+    match decoded_root(entry) {
+        .Some(tree) => {
+            if tree.nodes[0].category != .Map { return 0 }
+            tree.nodes[0].element_count
+        }
+        .None => 0
+    }
+}
+
+priv fn copy_entry_value(entry: libuasset.blueprint.reflected.ReflectedTagEntry) -> Vec<u8> {
+    let bytes = entry.tag.value.view_of()
+    copy_range(bytes, 0, bytes.len())
+}
+
+priv fn is_boolean_field(field: libuasset.blueprint.reflected.ReflectedField) -> bool {
+    match field {
+        .BRecompileOnLoad => true
+        .BDeprecate => true
+        .ShouldCookPropertyGuids => true
+        .BHasBeenRegenerated => true
+        .BIsRegeneratingOnLoad => true
+        .BBeingCompiled => true
+        .BQueuedForCompilation => true
+        .BHasCookedComponentInstancingData => true
+        .BSupportsDynamicInstancedReference => true
+        .BIsSparseClassDataSerializable => true
+        .BIsInternalClass => true
+        .BIsNativePropertyInitFastPathDisabled => true
+        .BIsTemplate => true
+        .BUseMultithreadedAnimationUpdate => true
+        .BWarnAboutBlueprintUsage => true
+        .BEnableLinkedAnimLayerInstanceSharing => true
+        .BCanCallInitializedWithoutPlayerContext => true
+        .BEditable => true
+        .BAllowDeletion => true
+        .BAllowRenaming => true
+        _ => false
+    }
+}
+
+priv fn entry_index(entries: [libuasset.blueprint.reflected.ReflectedTagEntry],
+    field: libuasset.blueprint.reflected.ReflectedField) -> Option<u64> {
+    for index in 0..entries.len() {
+        if entries[index].field == field { return .Some(index) }
+    }
+    .None
+}
+
+priv fn extract_metadata(mut object: BlueprintObject, byte_swapped: bool) {
+    for index in 0..object.entries.len() {
+        let entry = object.entries[index].clone()
+        let field = entry.field
+        if field == .BlueprintGuid && !object.has_blueprint_guid {
+            if guid_from_entry(entry, byte_swapped) is .Some(guid) {
+                object.has_blueprint_guid = true
+                object.blueprint_guid = guid
+                object.blueprint_guid_is_zero =
+                    guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0
+            }
+        }
+        if field == .ParentClass && !object.has_parent_class {
+            if reference_from_entry(entry) is .Some(reference) {
+                object.has_parent_class = true
+                object.parent_class_ref = reference
+            }
+        }
+        if field == .GeneratedClass && !object.has_generated_class {
+            if reference_from_entry(entry) is .Some(reference) {
+                object.has_generated_class = true
+                object.generated_class_ref = reference
+            }
+        }
+        if field == .SkeletonGeneratedClass && !object.has_skeleton_generated_class {
+            if reference_from_entry(entry) is .Some(reference) {
+                object.has_skeleton_generated_class = true
+                object.skeleton_generated_class_ref = reference
+            }
+        }
+        if field == .BlueprintType && !object.has_blueprint_type {
+            if unsigned_from_entry(entry) is .Some(value) {
+                if value <= MAX_BYTE_VALUE {
+                    object.has_blueprint_type = true
+                    object.blueprint_type = value.to_u8()
+                }
+            }
+        }
+        if field == .CompileMode && !object.has_compile_mode {
+            if unsigned_from_entry(entry) is .Some(value) {
+                if value <= MAX_BYTE_VALUE {
+                    object.has_compile_mode = true
+                    object.compile_mode = value.to_u8()
+                }
+            }
+        }
+        if field == .BlueprintSystemVersion && !object.has_blueprint_system_version {
+            if signed_from_entry(entry) is .Some(value) {
+                object.has_blueprint_system_version = true
+                object.blueprint_system_version = value.to_i32()
+            }
+        }
+        if field == .NumReplicatedProperties && !object.has_num_replicated_properties {
+            if signed_from_entry(entry) is .Some(value) {
+                object.has_num_replicated_properties = true
+                object.num_replicated_properties = value.to_i32()
+            }
+        }
+        if field == .BRecompileOnLoad && !object.has_b_recompile_on_load {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_recompile_on_load = true
+                object.b_recompile_on_load = value
+            }
+        }
+        if field == .BDeprecate && !object.has_b_deprecate {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_deprecate = true
+                object.b_deprecate = value
+            }
+        }
+        if field == .ShouldCookPropertyGuids && !object.has_should_cook_property_guids {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_should_cook_property_guids = true
+                object.should_cook_property_guids = value
+            }
+        }
+        if field == .BHasBeenRegenerated && !object.has_b_has_been_regenerated {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_has_been_regenerated = true
+                object.b_has_been_regenerated = value
+            }
+        }
+        if field == .BIsRegeneratingOnLoad && !object.has_b_is_regenerating_on_load {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_is_regenerating_on_load = true
+                object.b_is_regenerating_on_load = value
+            }
+        }
+        if field == .BBeingCompiled && !object.has_b_being_compiled {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_being_compiled = true
+                object.b_being_compiled = value
+            }
+        }
+        if field == .BQueuedForCompilation && !object.has_b_queued_for_compilation {
+            if bool_from_entry(entry) is .Some(value) {
+                object.has_b_queued_for_compilation = true
+                object.b_queued_for_compilation = value
+            }
+        }
+        if is_boolean_field(field) {
+            let value = bool_from_entry(entry)
+            object.bool_fields.push(BoolFieldValue {
+                field,
+                present: value is .Some(_),
+                value: value ?? false,
+            })
+        }
+        if field == .BlueprintStatus && !object.has_status {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_status = true
+                object.status = value
+            }
+        }
+        if field == .BlueprintDisplayName && !object.has_blueprint_display_name {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_blueprint_display_name = true
+                object.blueprint_display_name = value
+            }
+        }
+        if field == .BlueprintDescription && !object.has_blueprint_description {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_blueprint_description = true
+                object.blueprint_description = value
+            }
+        }
+        if field == .BlueprintNamespace && !object.has_blueprint_namespace {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_blueprint_namespace = true
+                object.blueprint_namespace = value
+            }
+        }
+        if field == .BlueprintCategory && !object.has_blueprint_category {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_blueprint_category = true
+                object.blueprint_category = value
+            }
+        }
+        if field == .PaletteCategory && !object.has_palette_category {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_palette_category = true
+                object.palette_category = value
+            }
+        }
+        if field == .NodeComment && !object.has_node_comment {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_node_comment = true
+                object.node_comment = value
+            }
+        }
+        if field == .ErrorMsg && !object.has_error_msg {
+            if string_from_entry(entry) is .Some(value) {
+                object.has_error_msg = true
+                object.error_msg = value
+            }
+        }
+        if field == .NewVariables && !object.has_new_variables {
+            object.has_new_variables = true
+            object.new_variables_bytes = copy_entry_value(entry)
+        }
+        if field == .GeneratedVariables && !object.has_generated_variables {
+            object.has_generated_variables = true
+            object.generated_variables_bytes = copy_entry_value(entry)
+        }
+        if field == .PropertyGuids {
+            object.has_property_guids_map = true
+            object.property_guid_count = map_entry_count(entry)
+        }
+        if field == .CookedPropertyGuids {
+            object.has_cooked_property_guids_map = true
+            object.cooked_property_guid_count = map_entry_count(entry)
+        }
+    }
+}
+
+/// Decodes one present variable collection and returns its entries in wire order.
+priv fn decode_variable_collection(value_bytes: [u8], package: libuasset.package.Package,
+    format: libuasset.blueprint.format.BlueprintFormat)
+    -> Result<Vec<libuasset.blueprint.variables.BlueprintVariable>,
+        libuasset.core.error.Error> {
+    let versions = libuasset.core.versioning.PackageFileVersion {
+        ue4: package.summary.versions.ue4,
+        ue5: package.summary.versions.ue5,
+    }
+    let decoded = libuasset.blueprint.variables.decode_variable_array(value_bytes,
+        package.names, format, versions, package.byte_swapped,
+        libuasset.core.parse_limits.ParseLimits.new())
+    match decoded {
+        .Ok(array) => .Ok(array.entries)
+        .Err(error) => .Err(error)
+    }
+}
+
+/// Decodes NewVariables and GeneratedVariables entries from their raw tag values.
+priv fn decode_variable_collections(mut object: BlueprintObject,
+    package: libuasset.package.Package, format: libuasset.blueprint.format.BlueprintFormat)
+    -> Result<(), libuasset.core.error.Error> {
+    if object.has_new_variables {
+        let value_bytes = object.new_variables_bytes.view_of()
+        match decode_variable_collection(value_bytes, package, format) {
+            .Ok(entries) => object.new_variable_entries = entries
+            .Err(error) => return .Err(error)
+        }
+    }
+    if object.has_generated_variables {
+        let value_bytes = object.generated_variables_bytes.view_of()
+        match decode_variable_collection(value_bytes, package, format) {
+            .Ok(entries) => object.generated_variable_entries = entries
+            .Err(error) => return .Err(error)
+        }
+    }
+    .Ok(())
+}
+
+priv fn kind_has_core_native_tail(kind: libuasset.blueprint.format.BlueprintObjectKind)
+    -> bool {
+    if kind == .Blueprint || kind == .BlueprintCore || kind == .AnimBlueprint ||
+        kind == .WidgetBlueprint || kind == .InterfaceBlueprint || kind == .FunctionLibrary {
+        return true
+    }
+    false
+}
+
+priv fn kind_is_generated_class(kind: libuasset.blueprint.format.BlueprintObjectKind)
+    -> bool {
+    if kind == .BlueprintGeneratedClass || kind == .AnimBlueprintGeneratedClass ||
+        kind == .WidgetBlueprintGeneratedClass {
+        return true
+    }
+    false
+}
+
+/// Validates one native-tail package reference against the package tables.
+priv fn reference_is_valid(package: libuasset.package.Package, raw_index: i32) -> bool {
+    libuasset.package.paths.classify_reference(raw_index,
+        package.exports.len().to_i64(), package.imports.len().to_i64()).valid
+}
+
+/// Reads a strict 32-bit generic bool from a native tail reader.
+priv fn read_tail_bool(mut reader: libuasset.format.binary.Reader, offset: u64)
+    -> Result<bool, libuasset.core.error.Error> {
+    try {
+        let raw = reader.read_u32() catch {
+            _ => fail blueprint_error_at(.MalformedProperty,
+                "Legacy Blueprint native bool is truncated or invalid", offset)
+        }
+        if raw != BOOL32_FALSE && raw != BOOL32_TRUE {
+            fail blueprint_error_at(.MalformedProperty,
+                "Legacy Blueprint native bool is truncated or invalid", offset)
+        }
+        .Ok(raw == BOOL32_TRUE)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads and validates one signed package reference from a native tail reader.
+priv fn read_tail_reference(package: libuasset.package.Package,
+    mut reader: libuasset.format.binary.Reader, offset: u64, field: str)
+    -> Result<i32, libuasset.core.error.Error> {
+    try {
+        let value = reader.read_i32() catch {
+            _ => fail blueprint_error_at(.MalformedProperty, "${field} is truncated", offset)
+        }
+        if !reference_is_valid(package, value) {
+            fail blueprint_error_at(.MalformedProperty,
+                "${field} package index is out of range", offset)
+        }
+        .Ok(value)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn apply_legacy_core_tail(mut object: BlueprintObject,
+    package: libuasset.package.Package, format: libuasset.blueprint.format.BlueprintFormat,
+    context: ObjectDecodeContext) -> Result<(), libuasset.core.error.Error> {
+    if !kind_has_core_native_tail(object.kind) || object.is_class_default_object {
+        return .Ok(())
+    }
+    let base = object.native_tail_offset
+    let reader = libuasset.format.binary.Reader.from_bytes(object.trailing_bytes.view_of())
+    reader.set_byte_swapped(package.byte_swapped)
+    if format.framework_object_version < LEGACY_AUTHORITATIVE_GATE {
+        let offset = base + reader.position()
+        let discarded = read_tail_bool(mut reader, offset)?
+        object.has_legacy_discarded_bool = true
+        object.legacy_discarded_bool = discarded
+    }
+    if format.file_version_ue4 < LEGACY_SKELETON_VERSION_LIMIT &&
+        format.file_version_ue4 != LEGACY_TEMPORARY_TRANSIENT_VERSION {
+        let skeleton_offset = base + reader.position()
+        let skeleton_ref = read_tail_reference(package, mut reader, skeleton_offset,
+            "Legacy SkeletonGeneratedClass")?
+        object.has_legacy_skeleton_generated_class = true
+        object.legacy_skeleton_generated_class_ref = skeleton_ref
+        if skeleton_ref != 0 && !context.legacy_regenerating_on_load {
+            let generated_offset = base + reader.position()
+            let generated_ref = read_tail_reference(package, mut reader, generated_offset,
+                "Legacy GeneratedClass")?
+            object.has_legacy_generated_class = true
+            object.legacy_generated_class_ref = generated_ref
+        }
+    }
+    object.native_tail_consumed = reader.position()
+    .Ok(())
+}
+
+priv fn apply_bgc_sparse_tail(mut object: BlueprintObject,
+    package: libuasset.package.Package, format: libuasset.blueprint.format.BlueprintFormat,
+    context: ObjectDecodeContext) -> Result<(), libuasset.core.error.Error> {
+    if !kind_is_generated_class(object.kind) || !object.is_class_default_object {
+        return .Ok(())
+    }
+    let base = object.native_tail_offset
+    if context.sparse_class_data_skipped {
+        object.sparse_class_data_skipped = true
+        return .Ok(())
+    }
+    if format.ue5_main_stream_version >= SPARSE_STRUCT_SERIALIZATION_VERSION {
+        if object.trailing_bytes.len() == 0 {
+            if context.sparse_class_data_struct_unavailable {
+                object.sparse_class_data_struct_unavailable = true
+                object.sparse_class_data_skipped = true
+            }
+            return .Ok(())
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(
+            object.trailing_bytes.view_of())
+        reader.set_byte_swapped(package.byte_swapped)
+        let struct_ref = read_tail_reference(package, mut reader, base,
+            "SparseClassDataStruct")?
+        object.has_sparse_class_struct_ref = true
+        object.sparse_class_struct_ref = struct_ref
+        object.native_tail_consumed = reader.position()
+        if context.sparse_class_data_struct_unavailable {
+            object.sparse_class_data_struct_unavailable = true
+            object.sparse_class_data_skipped = true
+            return .Ok(())
+        }
+        if struct_ref == 0 {
+            object.sparse_class_data_skipped = true
+            return .Ok(())
+        }
+        let block_condition = context.sparse_class_data_serializable ||
+            context.sparse_class_data_cooked
+        if block_condition && reader.remaining() != 0 {
+            object.has_sparse_class_data = true
+            object.sparse_class_data_offset = base + object.native_tail_consumed
+            object.sparse_class_data_size = reader.remaining()
+            object.native_tail_consumed += reader.remaining()
+        }
+        return .Ok(())
+    }
+    if context.sparse_class_data_struct_unavailable {
+        object.sparse_class_data_struct_unavailable = true
+        object.sparse_class_data_skipped = true
+        return .Ok(())
+    }
+    let block_condition = context.sparse_class_data_serializable ||
+        context.sparse_class_data_cooked
+    if block_condition && object.trailing_bytes.len() != 0 {
+        object.has_sparse_class_data = true
+        object.sparse_class_data_offset = base
+        object.sparse_class_data_size = object.trailing_bytes.len()
+        object.native_tail_consumed = object.trailing_bytes.len()
+    }
+    .Ok(())
+}
+
+priv fn apply_user_struct_data_gate(mut object: BlueprintObject,
+    format: libuasset.blueprint.format.BlueprintFormat, context: ObjectDecodeContext)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        if object.kind != .UserDefinedStruct { return .Ok(()) }
+        let index = match entry_index(object.entries.view_of(), .UserStructData) {
+            .Some(found) => found
+            .None => return .Ok(())
+        }
+        let entry = object.entries[index].clone()
+        object.has_user_struct_data = true
+        object.user_struct_data_offset = object.stream_offset + entry.tag.value_offset
+        object.user_struct_data_size = entry.tag.value_size
+        let gate = format.framework_object_version >= USER_STRUCT_DEFAULT_INSTANCE_FRAMEWORK_VERSION &&
+            context.user_defined_struct_status_up_to_date &&
+            !context.user_defined_struct_cdo_or_duplicate
+        object.user_struct_data_gate_satisfied = gate
+        object.user_struct_data_skipped = !gate
+        if !gate {
+            object.entries[index].state = .Skipped
+            object.entries[index].value = .None
+            return .Ok(())
+        }
+        if entry.tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY {
+            fail blueprint_error_at(.MalformedProperty,
+                "UUserDefinedStruct Data default-instance field is not StructProperty",
+                object.user_struct_data_offset)
+        }
+        if entry.state == .Decoded {
+            if entry.value is .Some(tree) {
+                object.user_struct_data_decoded =
+                    tree.nodes.len() > 0 && tree.nodes[0].category != .Unknown
+            }
+        }
+        .Ok(())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn infer_variant(mut object: BlueprintObject, package: libuasset.package.Package) {
+    if !object.has_parent_class { return }
+    let parent_path = match libuasset.package.resolve_object_path(package,
+        object.parent_class_ref) {
+        .Ok(path) => path
+        .Err(_) => return
+    }
+    object.kind = libuasset.blueprint.format.infer_blueprint_variant(object.kind, parent_path)
+}
+
+/// Decodes one Blueprint-family export's reflected stream and metadata.
+pub fn decode_blueprint_object(package: libuasset.package.Package, export_index: u64,
+    format: libuasset.blueprint.format.BlueprintFormat, context: ObjectDecodeContext)
+    -> Result<BlueprintObject, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail blueprint_error(.InvalidArgument, "Export index is out of range")
+        }
+        let class_path = export_class_path(package, export_index)?
+        let base_kind = libuasset.blueprint.format.classify_object_path(class_path)
+        if base_kind == .Unknown {
+            fail blueprint_error(.UnsupportedOperation,
+                "Export class path is not a supported Blueprint-family object")
+        }
+        let payload = export_payload_bytes(package, export_index)?
+        let frame = derive_object_frame(package, export_index, payload.view_of())?
+        let stream_start = frame.stream_offset
+        let stream_end = frame.stream_offset + frame.stream_length
+        let stream_bytes = payload.view_of()[stream_start..stream_end]
+        let parsed = libuasset.blueprint.reflected.parse_reflected_object(stream_bytes, true,
+            package.names, package.summary.versions.ue4, package.summary.versions.ue5,
+            package.byte_swapped, libuasset.core.parse_limits.ParseLimits.new())?
+        let trailing = copy_range(payload.view_of(), frame.native_tail_offset,
+            payload.len() - frame.native_tail_offset)
+        let object = BlueprintObject {
+            kind: base_kind,
+            export_index,
+            class_path,
+            stream_offset: frame.stream_offset,
+            stream_length: frame.stream_length,
+            native_tail_offset: frame.native_tail_offset,
+            is_class_default_object: frame.is_class_default_object,
+            has_lazy_guid_marker: frame.has_lazy_guid_marker,
+            has_lazy_guid: frame.has_lazy_guid,
+            lazy_guid: frame.lazy_guid,
+            entries: parsed.entries,
+            trailing_bytes: trailing,
+        }
+        extract_metadata(mut object, package.byte_swapped)
+        apply_legacy_core_tail(mut object, package, format, context)?
+        apply_bgc_sparse_tail(mut object, package, format, context)?
+        apply_user_struct_data_gate(mut object, format, context)?
+        decode_variable_collections(mut object, package, format)?
+        infer_variant(mut object, package)
+        object.tag_count = object.entries.len()
+        for entry in object.entries {
+            if entry.field == .Unknown { object.unknown_field_count += 1 }
+            if entry.state == .OpaqueUnsupported { object.opaque_value_count += 1 }
+        }
+        .Ok(object)
+    } catch {
+        error => .Err(error)
+    }
+}

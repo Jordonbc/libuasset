@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for package-level UWorldComposition Tiles decoding,
+// mirroring tests/unit/world/world_composition_package_tests.cpp.
+
+namespace libuasset.world.composition_package
+
+const UE4_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE4
+const UE5_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE5
+const OLD_UNSUPPORTED_UE4: i32 = UE4_CURRENT - 1
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/CompositionTest"
+const WORLD_CLASS_INDEX: i32 = -1
+const WORLD_COMPOSITION_CLASS_INDEX: i32 = -2
+const IMPORT_ENTRY_COUNT: i32 = 2
+
+const NAME_NONE: u32 = 0
+const NAME_COREUOBJECT: u32 = 1
+const NAME_CLASS: u32 = 2
+const NAME_ENGINE: u32 = 3
+const NAME_WORLD_COMPOSITION: u32 = 4
+const NAME_WORLD: u32 = 5
+const NAME_TILES: u32 = 6
+const NAME_ARRAY_PROPERTY: u32 = 7
+const NAME_STRUCT_PROPERTY: u32 = 8
+const NAME_TILE_STRUCT: u32 = 9
+const NAME_OTHER_PROP: u32 = 10
+const NAME_INT_PROPERTY: u32 = 11
+const NAME_TILE_PKG_A: u32 = 12
+const NAME_TILE_PKG_B: u32 = 13
+const NAME_TILE_PKG_C: u32 = 14
+const NAME_LOD_PKG: u32 = 15
+const NAME_FIRST_EXPORT: u32 = 16
+const NAME_WORLD_COMPOSITION_EXPORT: u32 = 17
+const NAME_SECOND_EXPORT: u32 = 18
+const NAME_TABLE_COUNT: u64 = 19
+
+const ROOT_CONTROL_NONE: u8 = 0
+const TAG_FLAGS_NONE: u8 = 0
+const LEAF_TYPE_INNER_COUNT: i32 = 0
+const TILES_TYPE_INNER_COUNT: i32 = 1
+const STRUCT_STYLE_INNER_COUNT: i32 = 1
+const LAZY_MARKER_FALSE: u32 = 0
+const EXTRA_TRAILING_BYTE: u8 = 0xAA
+const OTHER_PROPERTY_VALUE: i32 = 0x11223344
+const TILE_COUNT: u64 = 3
+const TRUNCATED_VALUE_BYTES: u64 = 12
+const BOUND_COUNT: u64 = libuasset.world.composition.BOUNDS_COUNT
+const FIRST_TILE_X: i32 = 1
+const FIRST_TILE_Y: i32 = 2
+const FIRST_TILE_Z: i32 = 3
+const FIRST_TILE_BOUND_BASE: f32 = 1.0
+const FIRST_TILE_RESERVED0: i32 = 5
+const FIRST_TILE_RESERVED1_X: i32 = 6
+const FIRST_TILE_RESERVED1_Y: i32 = 7
+const FIRST_TILE_STREAMING_DISTANCE: i32 = 8
+const FIRST_TILE_Z_ORDER: i32 = 9
+const SECOND_TILE_X: i32 = -4
+const SECOND_TILE_Y: i32 = -2
+const SECOND_TILE_Z: i32 = 7
+const SECOND_TILE_BOUND_BASE: f32 = 7.0
+const SECOND_TILE_RESERVED0: i32 = 14
+const SECOND_TILE_RESERVED1_X: i32 = 15
+const SECOND_TILE_RESERVED1_Y: i32 = 16
+const SECOND_TILE_STREAMING_DISTANCE: i32 = 17
+const SECOND_TILE_Z_ORDER: i32 = -3
+const THIRD_TILE_X: i32 = 100
+const THIRD_TILE_Y: i32 = -200
+const THIRD_TILE_Z: i32 = 300
+const THIRD_TILE_BOUND_BASE: f32 = 11.0
+const THIRD_TILE_Z_ORDER: i32 = 42
+const LOD_RELATIVE_STREAMING_DISTANCE: i32 = 11
+const LOD_RESERVED0: f32 = 0.25
+const LOD_RESERVED1: f32 = -0.5
+const LOD_RESERVED2: i32 = 12
+const LOD_RESERVED3: i32 = 13
+const LOD_PACKAGE_NUMBER: u32 = 2
+const LOD_ENTRY_COUNT: i32 = 1
+const LAYER_A: str = "LayerA"
+const LAYER_B: str = "LayerB"
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+/// Name table containing the class import path, field names and tile names.
+priv fn name_entries() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("WorldComposition"))
+    entries.push(name_entry("World"))
+    entries.push(name_entry("Tiles"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("WorldCompositionTile"))
+    entries.push(name_entry("OtherProp"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("TilePkgA"))
+    entries.push(name_entry("TilePkgB"))
+    entries.push(name_entry("TilePkgC"))
+    entries.push(name_entry("LodPkg"))
+    entries.push(name_entry("FirstExport"))
+    entries.push(name_entry("WorldCompositionExport"))
+    entries.push(name_entry("SecondExport"))
+    entries
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn named_ref(index: u32, number: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number }
+}
+
+priv fn build_bounds(base: f32) -> [f32; 6] {
+    let bounds: [f32; 6] = [base; 6]
+    for bound_index in 0..libuasset.world.composition.BOUNDS_COUNT {
+        bounds[bound_index] = base + bound_index.to_f32()
+    }
+    bounds
+}
+
+priv fn build_tiles() -> Vec<libuasset.world.composition.WorldCompositionTile> {
+    let tiles: Vec<libuasset.world.composition.WorldCompositionTile> = []
+
+    let first = libuasset.world.composition.WorldCompositionTile {}
+    first.package_name = name_ref(NAME_TILE_PKG_A)
+    let first_info = libuasset.world.composition.WorldTileInfo {}
+    first_info.position_x = FIRST_TILE_X
+    first_info.position_y = FIRST_TILE_Y
+    first_info.position_z = FIRST_TILE_Z
+    first_info.bounds = build_bounds(FIRST_TILE_BOUND_BASE)
+    first_info.layer_name = LAYER_A
+    first_info.layer_reserved0 = FIRST_TILE_RESERVED0
+    first_info.layer_reserved1_x = FIRST_TILE_RESERVED1_X
+    first_info.layer_reserved1_y = FIRST_TILE_RESERVED1_Y
+    first_info.layer_streaming_distance = FIRST_TILE_STREAMING_DISTANCE
+    first_info.layer_distance_streaming_enabled = true
+    first_info.hide_in_tile_view = true
+    first_info.parent_name = "/Game/ParentTile"
+    first_info.lod_count = LOD_ENTRY_COUNT
+    first_info.lod_words.push(LOD_RELATIVE_STREAMING_DISTANCE.to_u32())
+    first_info.lod_words.push(LOD_RESERVED0.to_bits())
+    first_info.lod_words.push(LOD_RESERVED1.to_bits())
+    first_info.lod_words.push(LOD_RESERVED2.to_u32())
+    first_info.lod_words.push(LOD_RESERVED3.to_u32())
+    first_info.z_order = FIRST_TILE_Z_ORDER
+    first_info.lod_names.push(name_ref(NAME_LOD_PKG))
+    first_info.lod_names.push(named_ref(NAME_LOD_PKG, LOD_PACKAGE_NUMBER))
+    first_info.has_3d_position = true
+    first.tile_info = first_info
+    tiles.push(first)
+
+    let second = libuasset.world.composition.WorldCompositionTile {}
+    second.package_name = name_ref(NAME_TILE_PKG_B)
+    let second_info = libuasset.world.composition.WorldTileInfo {}
+    second_info.position_x = SECOND_TILE_X
+    second_info.position_y = SECOND_TILE_Y
+    second_info.position_z = SECOND_TILE_Z
+    second_info.bounds = build_bounds(SECOND_TILE_BOUND_BASE)
+    second_info.layer_name = LAYER_B
+    second_info.layer_reserved0 = SECOND_TILE_RESERVED0
+    second_info.layer_reserved1_x = SECOND_TILE_RESERVED1_X
+    second_info.layer_reserved1_y = SECOND_TILE_RESERVED1_Y
+    second_info.layer_streaming_distance = SECOND_TILE_STREAMING_DISTANCE
+    second_info.z_order = SECOND_TILE_Z_ORDER
+    second_info.has_3d_position = true
+    second.tile_info = second_info
+    tiles.push(second)
+
+    let third = libuasset.world.composition.WorldCompositionTile {}
+    third.package_name = name_ref(NAME_TILE_PKG_C)
+    let third_info = libuasset.world.composition.WorldTileInfo {}
+    third_info.position_x = THIRD_TILE_X
+    third_info.position_y = THIRD_TILE_Y
+    third_info.position_z = THIRD_TILE_Z
+    third_info.bounds = build_bounds(THIRD_TILE_BOUND_BASE)
+    third_info.z_order = THIRD_TILE_Z_ORDER
+    third_info.has_3d_position = true
+    third.tile_info = third_info
+    tiles.push(third)
+
+    tiles
+}
+
+priv fn write_property_tag(mut writer: libuasset.format.binary.Writer,
+    name_index: u32, type_tree: [libuasset.property.tags.TypeNode],
+    value_bytes: [u8], flags: u8) -> () {
+    writer.write_fname(name_ref(name_index))
+    libuasset.property.tags.write_type_name_tree(mut writer, type_tree)
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    writer.write_bytes(value_bytes)
+}
+
+priv fn write_tiles_tag(mut writer: libuasset.format.binary.Writer,
+    type_name: u32, value_bytes: [u8], flags: u8) -> () {
+    let type_tree = [
+        libuasset.property.tags.TypeNode { name: name_ref(type_name),
+            inner_count: TILES_TYPE_INNER_COUNT },
+        libuasset.property.tags.TypeNode { name: name_ref(NAME_STRUCT_PROPERTY),
+            inner_count: STRUCT_STYLE_INNER_COUNT },
+        libuasset.property.tags.TypeNode { name: name_ref(NAME_TILE_STRUCT),
+            inner_count: STRUCT_STYLE_INNER_COUNT },
+        libuasset.property.tags.TypeNode { name: name_ref(NAME_ENGINE),
+            inner_count: LEAF_TYPE_INNER_COUNT },
+    ]
+    write_property_tag(mut writer, NAME_TILES, type_tree, value_bytes, flags)
+}
+
+priv fn write_none_tag(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+priv fn build_stream(swapped: bool, tiles_value: [u8], tiles_type: u32,
+    tiles_flags: u8, include_tiles: bool, duplicate_tiles: bool,
+    include_other: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u8(ROOT_CONTROL_NONE)
+    if include_other {
+        let type_tree = [
+            libuasset.property.tags.TypeNode { name: name_ref(NAME_INT_PROPERTY),
+                inner_count: LEAF_TYPE_INNER_COUNT },
+        ]
+        let other_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        other_writer.write_i32(OTHER_PROPERTY_VALUE)
+        let other_bytes = other_writer.take_bytes().into_vec()
+        write_property_tag(mut writer, NAME_OTHER_PROP, type_tree,
+            other_bytes.view_of(), TAG_FLAGS_NONE)
+    }
+    if include_tiles {
+        write_tiles_tag(mut writer, tiles_type, tiles_value, tiles_flags)
+    }
+    if duplicate_tiles {
+        write_tiles_tag(mut writer, tiles_type, tiles_value, tiles_flags)
+    }
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+@derive(Copy, Eq)
+enum ExportLayout {
+    Unique
+    NoWorldComposition
+    DuplicateWorldComposition
+}
+
+priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
+    layout: ExportLayout) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let names = name_entries()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), ue4_version)?
+        let names_size = names_probe.len()
+
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary {
+                package_name: PACKAGE_NAME,
+                versions: libuasset.core.versioning.PackageFileVersion {
+                    ue4: ue4_version, ..libuasset.core.versioning.PackageFileVersion {}
+                },
+            })?
+        let summary_size = summary_probe.len()
+
+        let import_size = libuasset.package.tables.import_entry_minimum_size(ue4_version,
+            UE5_CURRENT) * IMPORT_ENTRY_COUNT.to_u64()
+        let export_size = libuasset.package.tables.export_entry_minimum_size(
+            ue4_version, UE5_CURRENT)
+        let target_count: u64 = if layout is .NoWorldComposition { 0 } else {
+            if layout is .DuplicateWorldComposition { 2 } else { 1 }
+        }
+        let export_count: i32 = (1 + target_count).to_i32()
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size * export_count.to_u64()
+
+        let composition_payload = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        composition_payload.write_bytes(stream)
+        composition_payload.write_u32(LAZY_MARKER_FALSE)
+        let composition_payload_size = composition_payload.len()
+        let neighbor_payload = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        neighbor_payload.write_u32(OTHER_PROPERTY_VALUE.to_u32())
+        let neighbor_payload_size = neighbor_payload.len()
+
+        let first_export = libuasset.package.tables.ExportEntry {
+            class_index: WORLD_CLASS_INDEX,
+            object_name: name_ref(NAME_FIRST_EXPORT),
+            serial_size: neighbor_payload_size.to_i64(),
+            serial_offset: header_limit.to_i64(),
+        }
+        let second_export = libuasset.package.tables.ExportEntry {
+            class_index: WORLD_COMPOSITION_CLASS_INDEX,
+            object_name: name_ref(NAME_WORLD_COMPOSITION_EXPORT),
+            serial_size: composition_payload_size.to_i64(),
+            serial_offset: (header_limit + neighbor_payload_size).to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: stream.len().to_i64(),
+        }
+        let third_export = libuasset.package.tables.ExportEntry {
+            class_index: WORLD_COMPOSITION_CLASS_INDEX,
+            object_name: name_ref(NAME_SECOND_EXPORT),
+            serial_size: composition_payload_size.to_i64(),
+            serial_offset: (header_limit + neighbor_payload_size + composition_payload_size).to_i64(),
+            script_serialization_start_offset: 0,
+            script_serialization_end_offset: stream.len().to_i64(),
+        }
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            versions: libuasset.core.versioning.PackageFileVersion {
+                ue4: ue4_version, ..libuasset.core.versioning.PackageFileVersion {}
+            },
+            name_count: NAME_TABLE_COUNT.to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count,
+            export_offset: export_offset.to_i32(),
+            import_count: IMPORT_ENTRY_COUNT,
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: NAME_TABLE_COUNT.to_i32(),
+        }
+
+        let out = libuasset.format.binary.Writer.new()
+        let summary_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.summary.write_summary(mut summary_writer, summary)?
+        out.write_bytes(summary_writer.view())
+        let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), ue4_version)?
+        out.write_bytes(names_writer.view())
+        let world_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_COREUOBJECT),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: 0,
+            object_name: name_ref(NAME_WORLD),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let composition_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_COREUOBJECT),
+            class_name: name_ref(NAME_CLASS),
+            outer_index: 0,
+            object_name: name_ref(NAME_WORLD_COMPOSITION),
+            package_name: name_ref(NAME_ENGINE),
+            import_optional: false,
+        }
+        let import_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_import_entry(mut import_writer, world_import,
+            ue4_version, UE5_CURRENT)
+        libuasset.package.tables.write_import_entry(mut import_writer, composition_import,
+            ue4_version, UE5_CURRENT)
+        out.write_bytes(import_writer.view())
+        let first_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_export_entry(mut first_writer, first_export,
+            ue4_version, UE5_CURRENT)?
+        out.write_bytes(first_writer.view())
+        if target_count > 0 {
+            let second_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+            libuasset.package.tables.write_export_entry(mut second_writer, second_export,
+                ue4_version, UE5_CURRENT)?
+            out.write_bytes(second_writer.view())
+        }
+        if layout is .DuplicateWorldComposition {
+            let third_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+            libuasset.package.tables.write_export_entry(mut third_writer, third_export,
+                ue4_version, UE5_CURRENT)?
+            out.write_bytes(third_writer.view())
+        }
+        out.write_bytes(neighbor_payload.view())
+        if target_count > 0 {
+            out.write_bytes(composition_payload.view())
+        }
+        if layout is .DuplicateWorldComposition {
+            out.write_bytes(composition_payload.view())
+        }
+        out.write_u32(if swapped { libuasset.core.versioning.FILE_TAG_SWAPPED } else {
+            PACKAGE_FILE_TAG
+        })
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn error_code<T>(result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn expect_error(stream: [u8], swapped: bool, layout: ExportLayout,
+    expected: libuasset.core.error.ErrorCode)
+    -> () fails { libuasset.core.error.Error } {
+    let package = build_package(stream, swapped, UE4_CURRENT, layout)?
+    let before = package.original_bytes.clone()
+    let actual = error_code(decode_world_composition_tiles(package))
+    assert actual == expected
+    assert package.original_bytes == before
+}
+
+priv fn assert_tiles_equal(actual: [libuasset.world.composition.WorldCompositionTile],
+    expected: [libuasset.world.composition.WorldCompositionTile]) {
+    assert actual.len() == expected.len()
+    for index in 0..actual.len() {
+        assert actual[index].package_name == expected[index].package_name
+        let decoded = actual[index].tile_info
+        let wanted = expected[index].tile_info
+        assert decoded.position_x == wanted.position_x
+        assert decoded.position_y == wanted.position_y
+        assert decoded.position_z == wanted.position_z
+        assert decoded.bounds == wanted.bounds
+        assert decoded.layer_name == wanted.layer_name
+        assert decoded.layer_reserved0 == wanted.layer_reserved0
+        assert decoded.layer_reserved1_x == wanted.layer_reserved1_x
+        assert decoded.layer_reserved1_y == wanted.layer_reserved1_y
+        assert decoded.layer_streaming_distance == wanted.layer_streaming_distance
+        assert decoded.layer_distance_streaming_enabled == wanted.layer_distance_streaming_enabled
+        assert decoded.hide_in_tile_view == wanted.hide_in_tile_view
+        assert decoded.parent_name == wanted.parent_name
+        assert decoded.lod_count == wanted.lod_count
+        assert decoded.lod_words == wanted.lod_words
+        assert decoded.z_order == wanted.z_order
+        assert decoded.lod_names == wanted.lod_names
+        assert decoded.has_3d_position == wanted.has_3d_position
+    }
+}
+
+test "decodes unique UWorldComposition Tiles for LE and BE without mutation" {
+    for swapped in [false, true] {
+        let expected = build_tiles()
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let value = libuasset.world.composition.encode_tiles(expected.view_of(), swapped,
+            CURRENT_TILE_FLAGS, limits)?
+        let stream = build_stream(swapped, value.view_of(), NAME_ARRAY_PROPERTY,
+            TAG_FLAGS_NONE, true, false, true)
+        let package = build_package(stream.view_of(), swapped, UE4_CURRENT, .Unique)?
+        let before = package.original_bytes.clone()
+        let decoded = decode_world_composition_tiles(package)?
+        assert_tiles_equal(decoded.view_of(), expected.view_of())
+        assert package.original_bytes == before
+
+        let reencoded = libuasset.world.composition.encode_tiles(decoded.view_of(), swapped,
+            CURRENT_TILE_FLAGS, limits)?
+        assert reencoded == value
+    }
+}
+
+test "missing Tiles tag decodes as empty and skipped Tiles is malformed" {
+    for swapped in [false, true] {
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let empty_tiles: Vec<libuasset.world.composition.WorldCompositionTile> = []
+        let empty = libuasset.world.composition.encode_tiles(empty_tiles.view_of(), swapped,
+            CURRENT_TILE_FLAGS, limits)?
+        let missing = build_stream(swapped, empty.view_of(), NAME_ARRAY_PROPERTY,
+            TAG_FLAGS_NONE, false, false, true)
+        let package = build_package(missing.view_of(), swapped, UE4_CURRENT, .Unique)?
+        assert decode_world_composition_tiles(package)?.len() == 0
+
+        let skipped = build_stream(swapped, empty.view_of(), NAME_ARRAY_PROPERTY,
+            libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE, true, false, false)
+        expect_error(skipped.view_of(), swapped, .Unique, .MalformedProperty)?
+    }
+}
+
+test "rejects unsupported gates layouts and malformed Tiles payloads" {
+    for swapped in [false, true] {
+        let expected = build_tiles()
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let value = libuasset.world.composition.encode_tiles(expected.view_of(), swapped,
+            CURRENT_TILE_FLAGS, limits)?
+        let normal = build_stream(swapped, value.view_of(), NAME_ARRAY_PROPERTY,
+            TAG_FLAGS_NONE, true, false, false)
+
+        expect_error(normal.view_of(), swapped, .NoWorldComposition,
+            .UnsupportedOperation)?
+        expect_error(normal.view_of(), swapped, .DuplicateWorldComposition,
+            .UnsupportedOperation)?
+
+        let old_package = build_package(normal.view_of(), swapped, OLD_UNSUPPORTED_UE4,
+            .Unique)?
+        assert error_code(decode_world_composition_tiles(old_package)) == .UnsupportedOperation
+
+        let wrong_type = build_stream(swapped, value.view_of(), NAME_STRUCT_PROPERTY,
+            TAG_FLAGS_NONE, true, false, false)
+        expect_error(wrong_type.view_of(), swapped, .Unique, .UnsupportedOperation)?
+
+        let duplicate = build_stream(swapped, value.view_of(), NAME_ARRAY_PROPERTY,
+            TAG_FLAGS_NONE, true, true, false)
+        expect_error(duplicate.view_of(), swapped, .Unique, .MalformedProperty)?
+
+        let truncated = build_stream(swapped, value.view_of()[0..TRUNCATED_VALUE_BYTES],
+            NAME_ARRAY_PROPERTY, TAG_FLAGS_NONE, true, false, false)
+        expect_error(truncated.view_of(), swapped, .Unique, .MalformedStructure)?
+
+        let tailed = value.clone()
+        tailed.push(EXTRA_TRAILING_BYTE)
+        let trailing = build_stream(swapped, tailed.view_of(), NAME_ARRAY_PROPERTY,
+            TAG_FLAGS_NONE, true, false, false)
+        expect_error(trailing.view_of(), swapped, .Unique, .MalformedProperty)?
+    }
+}

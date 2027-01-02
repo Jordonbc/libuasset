@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.blueprint.format
+
+/// FBlueprintsObjectVersion::AdvancedContainerSupport.
+pub const ADVANCED_CONTAINER_SUPPORT: i32 = 6
+/// FBlueprintsObjectVersion::EdGraphPinOptimized.
+pub const EDGRAPH_PIN_OPTIMIZED: i32 = 4
+/// FFrameworkObjectVersion::EdGraphPinContainerType.
+pub const EDGRAPH_PIN_CONTAINER_TYPE: i32 = 26
+/// FFrameworkObjectVersion::PinsStoreFName.
+pub const PINS_STORE_FNAME: i32 = 31
+/// FReleaseObjectVersion::PinTypeIncludesUObjectWrapperFlag.
+pub const PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG: i32 = 32
+/// FUE5MainStreamObjectVersion::EdGraphPinSourceIndex.
+pub const EDGRAPH_PIN_SOURCE_INDEX: i32 = 50
+/// FUE5ReleaseStreamObjectVersion::BlueprintPinsUseRealNumbers.
+pub const BLUEPRINT_PINS_USE_REAL_NUMBERS: i32 = 29
+/// FUE5ReleaseStreamObjectVersion::SerializeFloatPinDefaultValuesAsSinglePrecision.
+pub const SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION: i32 = 36
+/// FileVersionUE4::EDGRAPHPINTYPE_SERIALIZATION: older pin layouts are unspecified.
+pub const MIN_SUPPORTED_UE4_VERSION: i32 = 324
+/// Exact native class paths classified by classify_object_path.
+pub const BLUEPRINT_PATH: str = "/Script/Engine.Blueprint"
+pub const BLUEPRINT_CORE_PATH: str = "/Script/Engine.BlueprintCore"
+pub const BLUEPRINT_GENERATED_CLASS_PATH: str = "/Script/Engine.BlueprintGeneratedClass"
+pub const ANIM_BLUEPRINT_PATH: str = "/Script/Engine.AnimBlueprint"
+pub const ANIM_BLUEPRINT_GENERATED_CLASS_PATH: str = "/Script/Engine.AnimBlueprintGeneratedClass"
+pub const WIDGET_BLUEPRINT_PATH: str = "/Script/UMG.WidgetBlueprint"
+pub const WIDGET_BLUEPRINT_GENERATED_CLASS_PATH: str = "/Script/UMG.WidgetBlueprintGeneratedClass"
+pub const USER_DEFINED_ENUM_PATH: str = "/Script/Engine.UserDefinedEnum"
+pub const USER_DEFINED_STRUCT_PATH: str = "/Script/Engine.UserDefinedStruct"
+pub const BLUEPRINT_EXTENSION_PATH: str = "/Script/Engine.BlueprintExtension"
+pub const EDGRAPH_PATH: str = "/Script/Engine.EdGraph"
+pub const EDGRAPH_NODE_PATH: str = "/Script/Engine.EdGraphNode"
+
+/// ParentClass paths used to infer Blueprint variants from reflected tags.
+pub const INTERFACE_PARENT_CLASS_PATH: str = "/Script/CoreUObject.Interface"
+pub const FUNCTION_LIBRARY_PARENT_CLASS_PATH: str = "/Script/Engine.BlueprintFunctionLibrary"
+
+/// Blueprint-family object kinds; order matches uasset_blueprint_object_kind.
+@derive(Copy, Eq, Show)
+pub enum BlueprintObjectKind {
+    Unknown
+    Blueprint
+    BlueprintCore
+    BlueprintGeneratedClass
+    AnimBlueprint
+    WidgetBlueprint
+    InterfaceBlueprint
+    FunctionLibrary
+    UserDefinedEnum
+    UserDefinedStruct
+    BlueprintExtension
+    EdGraph
+    EdGraphNode
+    AnimBlueprintGeneratedClass
+    WidgetBlueprintGeneratedClass
+}
+
+/// Shared Blueprint wire format snapshot mirroring src/blueprint/blueprint_format.h.
+@derive(Copy, Eq)
+pub struct BlueprintFormat {
+    pub byte_swapped: bool = false
+    pub file_version_ue4: i32 = 0
+    pub blueprints_object_version: i32 = 0
+    pub framework_object_version: i32 = 0
+    pub release_object_version: i32 = 0
+    pub ue5_main_stream_version: i32 = 0
+    pub ue5_release_stream_version: i32 = 0
+    pub has_editor_only_data: bool = false
+}
+
+/// Version inputs and presence flags required by the Blueprint wire decoder.
+@derive(Copy, Eq)
+pub struct BlueprintFormatContext {
+    pub byte_swapped: bool = false
+    pub has_file_version_ue4: bool = false
+    pub file_version_ue4: i32 = 0
+    pub has_blueprints_object_version: bool = false
+    pub blueprints_object_version: i32 = 0
+    pub has_framework_object_version: bool = false
+    pub framework_object_version: i32 = 0
+    pub has_release_object_version: bool = false
+    pub release_object_version: i32 = 0
+    pub has_ue5_main_stream_version: bool = false
+    pub ue5_main_stream_version: i32 = 0
+    pub has_ue5_release_stream_version: bool = false
+    pub ue5_release_stream_version: i32 = 0
+    pub has_editor_only_data: bool = false
+}
+
+/// First required stream missing from the context, in fixed decode order.
+pub fn BlueprintFormatContext.first_missing_stream(context: BlueprintFormatContext) -> Option<str> {
+    if !context.has_file_version_ue4 { return .Some("file_version_ue4") }
+    if !context.has_blueprints_object_version { return .Some("blueprints_object_version") }
+    if !context.has_framework_object_version { return .Some("framework_object_version") }
+    if !context.has_release_object_version { return .Some("release_object_version") }
+    if !context.has_ue5_main_stream_version { return .Some("ue5_main_stream_version") }
+    if !context.has_ue5_release_stream_version { return .Some("ue5_release_stream_version") }
+    .None
+}
+
+/// True when every stream required by the Blueprint wire decoder is present.
+pub fn BlueprintFormatContext.has_required_streams(context: BlueprintFormatContext) -> bool {
+    context.first_missing_stream() is .None
+}
+
+pub fn pins_optimized(format: BlueprintFormat) -> bool {
+    format.blueprints_object_version >= EDGRAPH_PIN_OPTIMIZED
+}
+
+pub fn advanced_container_support(format: BlueprintFormat) -> bool {
+    format.blueprints_object_version >= ADVANCED_CONTAINER_SUPPORT
+}
+
+pub fn pin_container_type(format: BlueprintFormat) -> bool {
+    format.framework_object_version >= EDGRAPH_PIN_CONTAINER_TYPE
+}
+
+pub fn pins_store_fname(format: BlueprintFormat) -> bool {
+    format.framework_object_version >= PINS_STORE_FNAME
+}
+
+pub fn pin_type_includes_uobject_wrapper(format: BlueprintFormat) -> bool {
+    format.release_object_version >= PIN_TYPE_INCLUDES_UOBJECT_WRAPPER_FLAG
+}
+
+pub fn edgraph_pin_source_index(format: BlueprintFormat) -> bool {
+    format.ue5_main_stream_version >= EDGRAPH_PIN_SOURCE_INDEX
+}
+
+pub fn blueprint_pins_use_real_numbers(format: BlueprintFormat) -> bool {
+    format.ue5_release_stream_version >= BLUEPRINT_PINS_USE_REAL_NUMBERS
+}
+
+pub fn serialize_float_pin_default_values_as_single_precision(format: BlueprintFormat) -> bool {
+    format.ue5_release_stream_version >= SERIALIZE_FLOAT_PIN_DEFAULT_VALUES_AS_SINGLE_PRECISION
+}
+
+pub fn pin_has_editor_only_data(format: BlueprintFormat) -> bool {
+    format.has_editor_only_data
+}
+
+const ASCII_CASE_OFFSET: u8 = 32
+
+priv fn fold_ascii_upper(value: u8) -> u8 {
+    if value >= 'A' && value <= 'Z' { value + ASCII_CASE_OFFSET } else { value }
+}
+
+/// ASCII case-insensitive equality matching package_ascii_name_equal.
+pub fn class_path_equals(found: str, expected: str) -> bool {
+    if found.len() != expected.len() { return false }
+    let found_bytes = std.bytes.of_str(found)
+    let expected_bytes = std.bytes.of_str(expected)
+    for byte_index in 0..found.len() {
+        if fold_ascii_upper(found_bytes[byte_index]) !=
+            fold_ascii_upper(expected_bytes[byte_index]) {
+            return false
+        }
+    }
+    true
+}
+
+/// Exact native export class path classification; unverified or foreign paths are Unknown.
+pub fn classify_object_path(class_path: str) -> BlueprintObjectKind {
+    if class_path_equals(class_path, BLUEPRINT_PATH) { return .Blueprint }
+    if class_path_equals(class_path, BLUEPRINT_CORE_PATH) { return .BlueprintCore }
+    if class_path_equals(class_path, BLUEPRINT_GENERATED_CLASS_PATH) {
+        return .BlueprintGeneratedClass
+    }
+    if class_path_equals(class_path, ANIM_BLUEPRINT_PATH) { return .AnimBlueprint }
+    if class_path_equals(class_path, ANIM_BLUEPRINT_GENERATED_CLASS_PATH) {
+        return .AnimBlueprintGeneratedClass
+    }
+    if class_path_equals(class_path, WIDGET_BLUEPRINT_PATH) { return .WidgetBlueprint }
+    if class_path_equals(class_path, WIDGET_BLUEPRINT_GENERATED_CLASS_PATH) {
+        return .WidgetBlueprintGeneratedClass
+    }
+    if class_path_equals(class_path, USER_DEFINED_ENUM_PATH) { return .UserDefinedEnum }
+    if class_path_equals(class_path, USER_DEFINED_STRUCT_PATH) { return .UserDefinedStruct }
+    if class_path_equals(class_path, BLUEPRINT_EXTENSION_PATH) { return .BlueprintExtension }
+    if class_path_equals(class_path, EDGRAPH_PATH) { return .EdGraph }
+    if class_path_equals(class_path, EDGRAPH_NODE_PATH) { return .EdGraphNode }
+    .Unknown
+}
+
+/// Infers InterfaceBlueprint or FunctionLibrary from a Blueprint ParentClass path.
+pub fn infer_blueprint_variant(base_kind: BlueprintObjectKind, parent_class_path: str)
+    -> BlueprintObjectKind {
+    if base_kind != .Blueprint && base_kind != .BlueprintCore { return base_kind }
+    if parent_class_path == INTERFACE_PARENT_CLASS_PATH { return .InterfaceBlueprint }
+    if parent_class_path == FUNCTION_LIBRARY_PARENT_CLASS_PATH { return .FunctionLibrary }
+    base_kind
+}
+
+/// Rejects Blueprint file versions whose pin layout is unspecified.
+pub fn validate_blueprint_format(format: BlueprintFormat)
+    -> Result<(), libuasset.core.error.Error> {
+    if format.file_version_ue4 < MIN_SUPPORTED_UE4_VERSION {
+        return .Err(libuasset.core.error.Error.new(.UnsupportedVersion,
+            "Blueprint pin layout requires a supported FileVersionUE4").with_section("blueprint"))
+    }
+    .Ok(())
+}
+
+/// Builds a Blueprint format, failing closed on any missing required stream.
+pub fn build_blueprint_format(context: BlueprintFormatContext)
+    -> Result<BlueprintFormat, libuasset.core.error.Error> {
+    if context.first_missing_stream() is .Some(missing_field) {
+        return .Err(libuasset.core.error.Error.new(.SchemaUnresolved,
+            "Blueprint format stream is missing: $missing_field").with_section("blueprint"))
+    }
+    let format = BlueprintFormat {
+        byte_swapped: context.byte_swapped,
+        file_version_ue4: context.file_version_ue4,
+        blueprints_object_version: context.blueprints_object_version,
+        framework_object_version: context.framework_object_version,
+        release_object_version: context.release_object_version,
+        ue5_main_stream_version: context.ue5_main_stream_version,
+        ue5_release_stream_version: context.ue5_release_stream_version,
+        has_editor_only_data: context.has_editor_only_data,
+    }
+    match validate_blueprint_format(format) {
+        .Ok(_) => .Ok(format)
+        .Err(error) => .Err(error)
+    }
+}

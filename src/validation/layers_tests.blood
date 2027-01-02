@@ -1,0 +1,527 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Tests for layered validation report orchestration using the F1 minimal UE 5.9
+// package fixture (Specifications 29.1, 664 bytes) with in-memory bytes only.
+
+namespace libuasset.validation.layers
+
+const F1_FILE_SIZE: u64 = 664
+const F1_TOTAL_HEADER_SIZE: i32 = 647
+const F1_NAME_COUNT: i32 = 6
+const F1_NAME_OFFSET: i32 = 308
+const F1_SOFT_PATHS_OFFSET: i32 = 407
+const F1_IMPORT_COUNT: i32 = 2
+const F1_IMPORT_OFFSET: i32 = 415
+const F1_EXPORT_COUNT: i32 = 1
+const F1_EXPORT_OFFSET: i32 = 495
+const F1_METADATA_OFFSET: i32 = 407
+const F1_DEPENDS_OFFSET: i32 = 607
+const F1_SOFT_REF_OFFSET: i32 = 611
+const F1_SEARCHABLE_OFFSET: i32 = 611
+const F1_IMPORT_HIERARCHY_OFFSET: i32 = 615
+const F1_BULK_START: i64 = 660
+const F1_CUSTOM_VERSION_COUNT: i32 = 2
+const F1_GENERATION_EXPORTS: i32 = 1
+const F1_GENERATION_NAMES: i32 = 6
+const F1_NAMES_REFERENCED: i32 = 1
+const F1_EXPORT_SERIAL_SIZE: i64 = 13
+const F1_EXPORT_SERIAL_OFFSET: i64 = 647
+const F1_EXPORT_SCRIPT_END: i64 = 9
+const F1_PRELOAD_SENTINEL: i32 = -1
+const F1_DATA_RESOURCE_SENTINEL: i32 = -1
+const F1_PAYLOAD_TOC_SENTINEL: i64 = -1
+const F1_LEGACY_VERSION: i32 = -9
+const F1_LEGACY_UE3: i32 = 864
+const F1_UE4: i32 = 522
+const F1_UE5: i32 = 1018
+const F1_LICENSEE: i32 = 0
+const F1_CUSTOM_CORE_VERSION: i32 = 4
+const F1_CUSTOM_EDITOR_VERSION: i32 = 3
+const F1_CHUNK_COUNT: i32 = 0
+const F1_PACKAGE_SOURCE: u32 = 0
+const F1_PACKAGE_FLAGS_COOKED: u32 = 0x00000200
+const F1_SUMMARY_SAVED_HASH_OFFSET: u64 = 24
+const F1_CORE_VERSION_KEY_A: u32 = 0x375EC13C
+const F1_CORE_VERSION_KEY_B: u32 = 0x06E448FB
+const F1_CORE_VERSION_KEY_C: u32 = 0xB50084F0
+const F1_CORE_VERSION_KEY_D: u32 = 0x262A717E
+const F1_EDITOR_VERSION_KEY_A: u32 = 0xE4B068ED
+const F1_EDITOR_VERSION_KEY_B: u32 = 0xF49442E9
+const F1_EDITOR_VERSION_KEY_C: u32 = 0xA231DA0B
+const F1_EDITOR_VERSION_KEY_D: u32 = 0x2E46BB41
+const F1_SAVED_HASH_LENGTH: u64 = 20
+const F1_NUMERIC_ZERO: u32 = 0
+const ZERO_U8: u8 = 0
+const F1_EXPORT_CLASS_INDEX: i32 = -2
+const F1_EXPORT_OUTER_INDEX: i32 = 0
+const F1_EXPORT_FIRST_DEPENDENCY: i32 = -1
+const F1_NAME_HASH: u16 = 0
+const F1_SECOND_IMPORT_OUTER: i32 = -1
+const F1_IMPORT_CLASS_PACKAGE_REF: u32 = 1
+const F1_IMPORT_CLASS_NAME_PACKAGE: u32 = 4
+const F1_IMPORT_CLASS_NAME_CLASS: u32 = 2
+const F1_IMPORT_OBJECT_NAME_OBJECT: u32 = 3
+const F1_IMPORT_NONE_REF: u32 = 0
+const F1_EXPORT_OBJECT_NAME_REF: u32 = 5
+const F1_END_TAG_OFFSET: u64 = 660
+const F1_SUMMARY_END: u64 = 308
+const F1_NAME_TABLE_END: u64 = 407
+const F1_SHORT_IMAGE_BYTES: u64 = 500
+const F1_SHORT_DATA_END: u64 = 650
+const F1_REGISTRY_DEP_OFFSET: u64 = 631
+const F1_REGISTRY_DEP_WORD: i32 = 3
+const F1_GUID_MARKER_BYTES: u64 = 16
+const F1_ENGINE_VERSION_EMPTY_BYTES: u64 = 14
+const F1_GENERATION_ENTRY_COUNT: u64 = 1
+
+const TEST_ZERO_ENTRIES: u64 = 0
+const TEST_ONE_ENTRY: u64 = 1
+const TEST_MAX_DIAGNOSTICS: u64 = 2
+const TEST_OVERFLOW_COUNT: u64 = 1
+const TEST_UNSUPPORTED_UE4_LOW: i32 = 213
+const TEST_DATA_RESOURCE_PRESENT: i32 = 0
+const TEST_INVALID_HASH_OFFSET: u64 = F1_FILE_SIZE + 1
+const TEST_SUMMARY_END_OFFSET: u64 = 308
+const TEST_INT32_SIZE: u64 = 4
+
+/// Builds the F1 minimal package bytes (664 bytes, UE5 1018, one export TV01)
+/// with a computed Blake3 SavedHash at offset 24.
+priv fn f1_package_bytes() -> Vec<u8> fails { libuasset.core.error.Error } {
+    let out = libuasset.format.binary.Writer.new()
+    write_f1_summary(mut out)?
+    write_f1_names(mut out)?
+    write_f1_metadata(mut out)
+    write_f1_imports(mut out)
+    write_f1_export(mut out)?
+    write_f1_tail(mut out)
+    write_f1_asset_registry(mut out)
+    write_f1_payload(mut out)
+    out.write_u32(libuasset.core.versioning.FILE_TAG)
+    let bytes = out.take_bytes()
+    assert bytes.len() == F1_FILE_SIZE
+    let owned = bytes.into_vec()
+    let digest = libuasset.format.saved_hash.compute_saved_hash_digest(
+        owned.view_of(), F1_SUMMARY_SAVED_HASH_OFFSET, F1_FILE_SIZE)
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        owned[F1_SUMMARY_SAVED_HASH_OFFSET + position] = digest[position]
+    }
+    owned
+}
+
+priv fn write_f1_summary(mut out: libuasset.format.binary.Writer)
+    -> () fails { libuasset.core.error.Error } {
+    out.write_u32(libuasset.core.versioning.FILE_TAG)
+    out.write_i32(F1_LEGACY_VERSION)
+    out.write_i32(F1_LEGACY_UE3)
+    out.write_i32(F1_UE4)
+    out.write_i32(F1_UE5)
+    out.write_i32(F1_LICENSEE)
+    for _byte in 0..F1_SAVED_HASH_LENGTH {
+        out.write_u8(ZERO_U8)
+    }
+    out.write_i32(F1_TOTAL_HEADER_SIZE)
+    out.write_i32(F1_CUSTOM_VERSION_COUNT)
+    out.write_guid(libuasset.format.binary.Guid {
+        a: F1_CORE_VERSION_KEY_A, b: F1_CORE_VERSION_KEY_B,
+        c: F1_CORE_VERSION_KEY_C, d: F1_CORE_VERSION_KEY_D })
+    out.write_i32(F1_CUSTOM_CORE_VERSION)
+    out.write_guid(libuasset.format.binary.Guid {
+        a: F1_EDITOR_VERSION_KEY_A, b: F1_EDITOR_VERSION_KEY_B,
+        c: F1_EDITOR_VERSION_KEY_C, d: F1_EDITOR_VERSION_KEY_D })
+    out.write_i32(F1_CUSTOM_EDITOR_VERSION)
+    out.write_fstring("")?
+    out.write_u32(F1_NUMERIC_ZERO)
+    out.write_i32(F1_NAME_COUNT)
+    out.write_i32(F1_NAME_OFFSET)
+    out.write_i32(0)
+    out.write_i32(F1_SOFT_PATHS_OFFSET)
+    out.write_fstring("")?
+    out.write_i32(0)
+    out.write_i32(F1_SOFT_PATHS_OFFSET)
+    out.write_i32(F1_EXPORT_COUNT)
+    out.write_i32(F1_EXPORT_OFFSET)
+    out.write_i32(F1_IMPORT_COUNT)
+    out.write_i32(F1_IMPORT_OFFSET)
+    out.write_i32(0)
+    out.write_i32(F1_DEPENDS_OFFSET)
+    out.write_i32(0)
+    out.write_i32(F1_DEPENDS_OFFSET)
+    out.write_i32(F1_METADATA_OFFSET)
+    out.write_i32(F1_DEPENDS_OFFSET)
+    out.write_i32(0)
+    out.write_i32(F1_SOFT_REF_OFFSET)
+    out.write_i32(F1_SEARCHABLE_OFFSET)
+    out.write_i32(0)
+    out.write_i32(0)
+    out.write_i32(F1_IMPORT_HIERARCHY_OFFSET)
+    for _byte in 0..F1_GUID_MARKER_BYTES {
+        out.write_u8(ZERO_U8)
+    }
+    out.write_i32(F1_GENERATION_ENTRY_COUNT.to_i32())
+    out.write_i32(F1_GENERATION_EXPORTS)
+    out.write_i32(F1_GENERATION_NAMES)
+    for _byte in 0..F1_ENGINE_VERSION_EMPTY_BYTES {
+        out.write_u8(ZERO_U8)
+    }
+    for _byte in 0..F1_ENGINE_VERSION_EMPTY_BYTES {
+        out.write_u8(ZERO_U8)
+    }
+    out.write_u32(F1_NUMERIC_ZERO)
+    out.write_i32(F1_CHUNK_COUNT)
+    out.write_u32(F1_PACKAGE_SOURCE)
+    out.write_i32(0)
+    out.write_i32(0)
+    out.write_i64(F1_BULK_START)
+    out.write_i32(0)
+    out.write_i32(0)
+    out.write_i32(F1_PRELOAD_SENTINEL)
+    out.write_i32(F1_TOTAL_HEADER_SIZE)
+    out.write_i32(F1_NAMES_REFERENCED)
+    out.write_i64(F1_PAYLOAD_TOC_SENTINEL)
+    out.write_i32(F1_DATA_RESOURCE_SENTINEL)
+    assert out.len() == F1_SUMMARY_END
+}
+
+priv fn write_f1_names(mut out: libuasset.format.binary.Writer)
+    -> () fails { libuasset.core.error.Error } {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "None", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "/Script/CoreUObject", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "Class", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "Object", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "Package", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    entries.push(libuasset.package.tables.NameEntry {
+        name: "TV01", non_case_hash: F1_NAME_HASH, case_hash: F1_NAME_HASH })
+    libuasset.package.tables.write_name_table(mut out, entries.view_of(), F1_UE4)?
+}
+
+priv fn write_f1_metadata(mut out: libuasset.format.binary.Writer) {
+    out.write_i32(0)
+    out.write_i32(0)
+}
+
+priv fn write_f1_imports(mut out: libuasset.format.binary.Writer) {
+    let none_ref = libuasset.format.binary.NameRef { index: F1_IMPORT_NONE_REF, number: 0 }
+    let core_ref = libuasset.format.binary.NameRef { index: F1_IMPORT_CLASS_PACKAGE_REF, number: 0 }
+    let package_ref = libuasset.format.binary.NameRef { index: F1_IMPORT_CLASS_NAME_PACKAGE, number: 0 }
+    let class_ref = libuasset.format.binary.NameRef { index: F1_IMPORT_CLASS_NAME_CLASS, number: 0 }
+    let object_ref = libuasset.format.binary.NameRef { index: F1_IMPORT_OBJECT_NAME_OBJECT, number: 0 }
+    let first = libuasset.package.tables.ImportEntry {
+        class_package: core_ref, class_name: package_ref, outer_index: 0,
+        object_name: core_ref, package_name: none_ref, import_optional: false,
+    }
+    let second = libuasset.package.tables.ImportEntry {
+        class_package: core_ref, class_name: class_ref, outer_index: F1_SECOND_IMPORT_OUTER,
+        object_name: object_ref, package_name: none_ref, import_optional: false,
+    }
+    libuasset.package.tables.write_import_entry(mut out, first, F1_UE4, F1_UE5)
+    libuasset.package.tables.write_import_entry(mut out, second, F1_UE4, F1_UE5)
+}
+
+priv fn write_f1_export(mut out: libuasset.format.binary.Writer)
+    -> () fails { libuasset.core.error.Error } {
+    let entry = libuasset.package.tables.ExportEntry {
+        class_index: F1_EXPORT_CLASS_INDEX,
+        super_index: F1_EXPORT_OUTER_INDEX,
+        template_index: F1_EXPORT_OUTER_INDEX,
+        outer_index: F1_EXPORT_OUTER_INDEX,
+        object_name: libuasset.format.binary.NameRef { index: F1_EXPORT_OBJECT_NAME_REF, number: 0 },
+        object_flags: F1_NUMERIC_ZERO,
+        serial_size: F1_EXPORT_SERIAL_SIZE,
+        serial_offset: F1_EXPORT_SERIAL_OFFSET,
+        forced_export: false,
+        not_for_client: false,
+        not_for_server: false,
+        package_guid: libuasset.format.binary.Guid {},
+        is_inherited_instance: false,
+        package_flags: F1_NUMERIC_ZERO,
+        not_always_loaded_for_editor_game: false,
+        is_asset: false,
+        generate_public_hash: false,
+        first_export_dependency: F1_EXPORT_FIRST_DEPENDENCY,
+        serialization_before_serialization_dependencies: 0,
+        create_before_serialization_dependencies: 0,
+        serialization_before_create_dependencies: 0,
+        create_before_create_dependencies: 0,
+        script_serialization_start_offset: 0,
+        script_serialization_end_offset: F1_EXPORT_SCRIPT_END,
+    }
+    libuasset.package.tables.write_export_entry(mut out, entry, F1_UE4, F1_UE5)?
+}
+
+priv fn write_f1_tail(mut out: libuasset.format.binary.Writer) {
+    out.write_i32(0)
+    out.write_i32(0)
+    out.write_i32(0)
+}
+
+priv fn write_f1_asset_registry(mut out: libuasset.format.binary.Writer) {
+    out.write_i64(F1_REGISTRY_DEP_OFFSET.to_i64())
+    out.write_i32(0)
+    out.write_i32(F1_IMPORT_COUNT)
+    out.write_i32(F1_REGISTRY_DEP_WORD)
+    out.write_i32(0)
+    out.write_i32(0)
+}
+
+priv fn write_f1_payload(mut out: libuasset.format.binary.Writer) {
+    out.write_u8(ZERO_U8)
+    out.write_i32(0)
+    out.write_i32(0)
+    out.write_i32(0)
+    assert out.len() == F1_END_TAG_OFFSET
+}
+
+priv fn open_f1() -> libuasset.package.Package fails { libuasset.core.error.Error } {
+    let package = libuasset.package.open_package_memory(f1_package_bytes()?,
+        libuasset.package.OpenOptions.new())?
+    package
+}
+
+test "valid package yields pass report with structural and compatibility executed" {
+    let package = open_f1()?
+    let report = validate_package_layers(package,
+        libuasset.validation.report.ReportOptions.new())
+    assert report.count() == TEST_ZERO_ENTRIES
+    assert !report.has_errors()
+    assert !report.has_warnings()
+    let structural = report.layer_info(.Structural)
+    assert structural.executed
+    assert !structural.is_skipped()
+    assert structural.outcome == .Pass
+    let semantic = report.layer_info(.SemanticSchema)
+    assert !semantic.executed
+    assert semantic.is_skipped()
+    assert semantic.outcome == .Pass
+    let compatibility = report.layer_info(.CompatibilityScope)
+    assert compatibility.executed
+    assert compatibility.outcome == .Pass
+    assert report.saved_hash.state == .Unverified
+    assert report.saved_hash.coverage_size == F1_FILE_SIZE
+}
+
+test "structural validation failure is reported as one structural error entry" {
+    let package = open_f1()?
+    package.file_size = F1_SHORT_IMAGE_BYTES
+    let report = validate_package_layers(package,
+        libuasset.validation.report.ReportOptions.new())
+    assert report.count() == TEST_ONE_ENTRY
+    assert report.has_errors()
+    let entry = report.entries[0]
+    assert entry.layer == .Structural
+    assert entry.severity == .Error
+    assert entry.category == .MalformedStructure
+    assert entry.section == "package-bounds"
+    assert report.layer_info(.Structural).outcome == .Error
+    assert report.layer_info(.Structural).finding_count == TEST_ONE_ENTRY
+}
+
+test "export bounds failure is reported in the structural layer" {
+    let package = open_f1()?
+    package.end_tag_offset = F1_SHORT_DATA_END
+    package.summary.bulk_data_start_offset = 0
+    let report = validate_package_layers(package,
+        libuasset.validation.report.ReportOptions.new())
+    assert report.count() == TEST_ONE_ENTRY
+    let entry = report.entries[0]
+    assert entry.layer == .Structural
+    assert entry.category == .MalformedStructure
+    assert entry.section == "export-table"
+    assert entry.message.contains("exceeds package bounds")
+}
+
+test "saved hash verified when requested and unverified by default" {
+    let byte_count = F1_FILE_SIZE
+    let verified_package = open_f1()?
+    let verified_report = validate_package_layers_with_mode(verified_package, .Lenient, true)
+    assert verified_report.saved_hash.state == .Verified
+    assert verified_report.saved_hash.field_offset == F1_SUMMARY_SAVED_HASH_OFFSET
+    assert verified_report.saved_hash.coverage_offset == 0
+    assert verified_report.saved_hash.coverage_size == byte_count
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        assert verified_report.saved_hash.computed_hash[position] ==
+            verified_report.saved_hash.stored_hash[position]
+    }
+    assert verified_report.count() == 0
+
+    let default_package = open_f1()?
+    let default_report = validate_package_layers(default_package,
+        libuasset.validation.report.ReportOptions.new())
+    assert default_report.saved_hash.state == .Unverified
+    assert default_report.saved_hash.coverage_size == byte_count
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        assert default_report.saved_hash.computed_hash[position] == ZERO_U8
+    }
+    assert default_report.count() == 0
+}
+
+test "saved hash mismatch adds structural hash-mismatch finding only when verified" {
+    let package = open_f1()?
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        package.summary.saved_hash[position] = ZERO_U8
+    }
+    let unverified = validate_package_layers(package,
+        libuasset.validation.report.ReportOptions.new())
+    assert unverified.saved_hash.state == .Unverified
+    assert unverified.count() == 0
+
+    let verified = validate_package_layers_with_mode(package, .Lenient, true)
+    assert verified.saved_hash.state == .Mismatch
+    assert verified.count() == TEST_ONE_ENTRY
+    let entry = verified.entries[0]
+    assert entry.layer == .Structural
+    assert entry.severity == .Error
+    assert entry.category == .HashMismatch
+    assert entry.section == "saved-hash"
+    assert entry.has_offset
+    assert entry.offset == F1_SUMMARY_SAVED_HASH_OFFSET
+    assert entry.path == "summary.SavedHash"
+    assert entry.limit == "blake3-20-match"
+    assert entry.no_output
+    assert verified.layer_info(.Structural).outcome == .Error
+}
+
+test "absent and unsupported saved hash states add no findings" {
+    let absent_package = open_f1()?
+    absent_package.summary.has_saved_hash = false
+    for position in 0..F1_SAVED_HASH_LENGTH {
+        absent_package.summary.saved_hash[position] = ZERO_U8
+    }
+    let absent_report = validate_package_layers_with_mode(absent_package, .Lenient, true)
+    assert absent_report.saved_hash.state == .Absent
+    assert absent_report.saved_hash.field_offset == 0
+    assert absent_report.count() == 0
+
+    let unsupported_package = open_f1()?
+    unsupported_package.loaded_from_source = false
+    let unsupported_report = validate_package_layers_with_mode(
+        unsupported_package, .Lenient, true)
+    assert unsupported_report.saved_hash.state == .Unsupported
+    assert unsupported_report.saved_hash.coverage_size == 0
+    assert unsupported_report.count() == 0
+}
+
+test "invalid saved hash coverage adds structural malformed finding" {
+    let package = open_f1()?
+    package.summary.saved_hash_offset = TEST_INVALID_HASH_OFFSET
+    let report = validate_package_layers_with_mode(package, .Lenient, true)
+    assert report.saved_hash.state == .Invalid
+    assert report.saved_hash.field_offset == TEST_INVALID_HASH_OFFSET
+    assert report.saved_hash.coverage_size == 0
+    assert report.count() == TEST_ONE_ENTRY
+    let entry = report.entries[0]
+    assert entry.layer == .Structural
+    assert entry.severity == .Error
+    assert entry.category == .MalformedStructure
+    assert entry.section == "saved-hash"
+    assert entry.has_offset
+    assert entry.offset == TEST_INVALID_HASH_OFFSET
+    assert entry.path == "summary.SavedHash"
+    assert entry.limit == "coverage=[0,PayloadTocOffset)|[0,fileSize)"
+}
+
+test "compatibility layer classifies versions, flags and data resource" {
+    let cooked_package = open_f1()?
+    cooked_package.summary.package_flags = F1_PACKAGE_FLAGS_COOKED
+    let cooked_report = validate_package_layers(cooked_package,
+        libuasset.validation.report.ReportOptions.new())
+    assert cooked_report.count() == TEST_ONE_ENTRY
+    let cooked_entry = cooked_report.entries[0]
+    assert cooked_entry.layer == .CompatibilityScope
+    assert cooked_entry.category == .UnsupportedCooked
+    assert cooked_entry.section == "validation.compatibility"
+    assert cooked_entry.path == "summary.PackageFlags"
+    assert cooked_entry.limit == "cooked-or-filtered-unsupported"
+    assert cooked_report.layer_info(.CompatibilityScope).outcome == .Error
+
+    let version_package = open_f1()?
+    version_package.summary.versions.ue4 = TEST_UNSUPPORTED_UE4_LOW
+    let version_report = validate_package_layers(version_package,
+        libuasset.validation.report.ReportOptions.new())
+    assert version_report.count() == TEST_ONE_ENTRY
+    let version_entry = version_report.entries[0]
+    assert version_entry.layer == .CompatibilityScope
+    assert version_entry.category == .UnsupportedVersion
+    assert version_entry.path == "summary.FileVersionUE4"
+
+    let data_package = open_f1()?
+    data_package.summary.data_resource_offset = TEST_DATA_RESOURCE_PRESENT
+    data_package.summary.summary_end_offset = TEST_SUMMARY_END_OFFSET
+    let data_report = validate_package_layers(data_package,
+        libuasset.validation.report.ReportOptions.new())
+    assert data_report.count() == TEST_ONE_ENTRY
+    let data_entry = data_report.entries[0]
+    assert data_entry.layer == .CompatibilityScope
+    assert data_entry.category == .UnsupportedCooked
+    assert data_entry.section == "summary"
+    assert data_entry.path == "summary.DataResourceOffset"
+    assert data_entry.limit == "absent-sentinel=-1"
+    assert data_entry.has_offset
+    assert data_entry.offset == TEST_SUMMARY_END_OFFSET - TEST_INT32_SIZE
+}
+
+test "lenient, strict and suppress policies apply to semantic warnings" {
+    let warning = libuasset.package.Diagnostic.new(.Warning,
+        "Duplicate map key preserved in property 'Map'", "property-values")
+
+    let lenient_package = open_f1()?
+    lenient_package.diagnostics.push(warning.clone())
+    let lenient = validate_package_layers_with_mode(lenient_package, .Lenient, false)
+    assert lenient.count() == TEST_ONE_ENTRY
+    assert lenient.warning_count() == TEST_ONE_ENTRY
+    let lenient_entry = lenient.entries[0]
+    assert lenient_entry.layer == .SemanticSchema
+    assert lenient_entry.severity == .Warning
+    assert lenient_entry.category == .MalformedProperty
+    assert !lenient_entry.no_output
+    assert lenient.layer_info(.SemanticSchema).outcome == .Warning
+    assert lenient.layer_info(.SemanticSchema).is_skipped()
+
+    let strict_package = open_f1()?
+    strict_package.diagnostics.push(warning.clone())
+    let strict = validate_package_layers_with_mode(strict_package, .Strict, false)
+    assert strict.count() == TEST_ONE_ENTRY
+    let strict_entry = strict.entries[0]
+    assert strict_entry.layer == .SemanticSchema
+    assert strict_entry.severity == .Error
+    assert strict_entry.no_output
+    assert strict_entry.limit == "strict-semantic"
+    assert strict_entry.path == "property-values"
+    assert strict.layer_info(.SemanticSchema).outcome == .Error
+
+    let suppress_package = open_f1()?
+    suppress_package.diagnostics.push(warning.clone())
+    let suppress = validate_package_layers_with_mode(suppress_package, .SuppressWarnings, false)
+    assert suppress.count() == 0
+    assert suppress.layer_info(.SemanticSchema).outcome == .Pass
+}
+
+test "max diagnostics truncates entries and counts overflow" {
+    let package = open_f1()?
+    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "first", "summary"))
+    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "second", "summary"))
+    package.diagnostics.push(libuasset.package.Diagnostic.new(.Warning, "third", "summary"))
+    let options = libuasset.validation.report.ReportOptions {
+        max_diagnostics: TEST_MAX_DIAGNOSTICS }
+    let report = validate_package_layers(package, options)
+    assert report.count() == TEST_MAX_DIAGNOSTICS
+    assert report.overflow_count == TEST_OVERFLOW_COUNT
+    assert report.entries[0].message == "first"
+    assert report.entries[1].message == "second"
+    assert report.layer_info(.Structural).finding_count == TEST_MAX_DIAGNOSTICS
+    assert report.layer_info(.Structural).outcome == .Warning
+}
+
+test "fixture exposes expected ranges used by layer tests" {
+    let package = open_f1()?
+    assert package.file_size == F1_FILE_SIZE
+    assert package.end_tag_offset == F1_END_TAG_OFFSET
+    assert package.header_limit == F1_TOTAL_HEADER_SIZE.to_u64()
+    assert package.name_range_end == F1_NAME_TABLE_END
+    assert package.summary_end_offset == F1_SUMMARY_END
+}

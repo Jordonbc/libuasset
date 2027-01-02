@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-independent UWorldPartition native prefix codec, mirroring
+// src/world/world_prefix_layout.h (transfer_world_partition_prefix),
+// src/world/world_partition_native_decode.cpp,
+// src/world/world_serialization_internal.cpp and
+// src/api/advanced/world/c_api_world_partition_native.cpp, plus export-tail
+// framing from src/property/object_property_frame.cpp.
+
+namespace libuasset.world.partition_native
+
+/// Error section matching the C++ world partition native readers.
+pub const SECTION: str = "wp-native"
+
+/// Canonical UWorldPartition engine class path.
+pub const WORLD_PARTITION_CLASS_PATH: str = "/Script/Engine.WorldPartition"
+
+/// Explicit archive branch selected by the caller.
+pub const ARCHIVE_MODE_NORMAL: u32 = 0
+pub const ARCHIVE_MODE_PIE_DUPLICATE: u32 = 1
+
+/// FUE5MainStreamObjectVersion ordinal gating StreamingPolicy on cook
+/// (WorldPartitionSerializeStreamingPolicyOnCook).
+pub const FUE5_MAIN_WORLD_PARTITION_SERIALIZE_STREAMING_POLICY_ON_COOK: i32 = 74
+
+/// UE5 script serialization offset gate for authoritative script bounds.
+pub const UE5_SCRIPT_SERIALIZATION_OFFSET: i32 = 1010
+
+/// UObject flag marking a class default object (no lazy GUID annotation).
+pub const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+
+/// Wire field widths and bounds.
+pub const U32_BYTES: u64 = 4
+pub const GUID_BYTES: u64 = 16
+pub const MIN_FSTRING_WIRE_BYTES: u64 = 4
+pub const BOOL32_TRUE: u32 = 1
+pub const BOOL32_FALSE: u32 = 0
+pub const MAX_GENERATED_NAMES: u64 = 1 << 20
+pub const MAX_I32_AS_U64: u64 = 2147483647
+
+/// Explicit package table counts, byte order and parse limits for wire validation.
+@derive(Copy, Eq)
+pub struct PackageWireContext {
+    pub byte_swapped: bool = false
+    pub export_count: i64 = 0
+    pub import_count: i64 = 0
+    pub limits: NativeLimits = NativeLimits {}
+}
+
+/// Explicit generated-name and string limits configured by the caller.
+@derive(Copy, Eq)
+pub struct NativeLimits {
+    pub max_entries: u64 = MAX_GENERATED_NAMES
+    pub max_string_characters: u64 = libuasset.core.parse_limits.DEFAULT_MAX_STRING_CHARACTERS
+}
+
+/// Default bounded limits mirroring libuasset.core.parse_limits.ParseLimits defaults.
+pub const DEFAULT_NATIVE_LIMITS: NativeLimits = NativeLimits {}
+
+/// Decoded UWorldPartition native prefix fields mirroring uasset_wp_native_info.
+@derive(Eq)
+pub struct WorldPartitionNativeInfo {
+    pub archive_mode: u32 = 0
+    pub has_external_data_layer_manager: bool = false
+    pub has_streaming_policy: bool = false
+    pub has_generated_package_names: bool = false
+    pub has_is_pie: bool = false
+    pub is_pie: bool = false
+    pub has_cooked: bool = false
+    pub is_cooked: bool = false
+    pub has_cooked_streaming_policy: bool = false
+    pub external_data_layer_manager_ref: i32 = 0
+    pub streaming_policy_ref: i32 = 0
+    pub generated_package_name_count: u64 = 0
+    pub generated_package_names: Vec<str> = []
+    pub native_end_offset: u64 = 0
+}
+
+/// Decoded native prefix and the remaining opaque export bytes.
+pub struct WorldPartitionNativeDecoded {
+    pub info: WorldPartitionNativeInfo = WorldPartitionNativeInfo {}
+    pub consumed: u64 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub opaque_tail: Vec<u8> = []
+}
+
+/// Export-relative native prefix boundaries mirroring uasset_wp_native_export_info.
+pub struct WorldPartitionNativeExportDecoded {
+    pub export_index: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub native_tail_size: u64 = 0
+    pub consumed_size: u64 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub decoded: WorldPartitionNativeDecoded = WorldPartitionNativeDecoded {}
+}
+
+priv fn section_error(code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), SECTION)
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    section_error(.MalformedStructure, message)
+}
+
+priv fn invalid_argument(message: str) -> libuasset.core.error.Error {
+    section_error(.InvalidArgument, message)
+}
+
+priv fn unsupported_operation(message: str) -> libuasset.core.error.Error {
+    section_error(.UnsupportedOperation, message)
+}
+
+priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let copied = Vec.with_capacity<u8>(bytes.len())
+    for byte_value in bytes {
+        copied.push(byte_value)
+    }
+    copied
+}
+
+/// Validates one raw package index against explicit export and import counts.
+pub fn validate_reference(reference: i32, context: PackageWireContext, label: str)
+    -> () fails { libuasset.core.error.Error } {
+    let classified = libuasset.package.paths.classify_reference(
+        reference, context.export_count, context.import_count)
+    if !classified.valid {
+        fail malformed("$label package index $reference is out of range")
+    }
+}
+
+priv fn read_bool32(mut reader: libuasset.format.binary.Reader, label: str)
+    -> bool fails { libuasset.core.error.Error } {
+    if reader.remaining() < U32_BYTES {
+        fail malformed("$label is truncated")
+    }
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail malformed("Generic 32-bit boolean has invalid value $raw")
+    }
+    raw == BOOL32_TRUE
+}
+
+priv fn read_reference(mut reader: libuasset.format.binary.Reader, context: PackageWireContext,
+    label: str) -> i32 fails { libuasset.core.error.Error } {
+    if reader.remaining() < U32_BYTES {
+        fail malformed("$label reference is truncated")
+    }
+    let reference = reader.read_i32()?
+    validate_reference(reference, context, label)?
+    reference
+}
+
+priv fn max_generated_names(limits: NativeLimits) -> u64 {
+    let capped = if limits.max_entries < MAX_GENERATED_NAMES {
+        limits.max_entries
+    } else {
+        MAX_GENERATED_NAMES
+    }
+    capped
+}
+
+/// Decodes a UWorldPartition native prefix from caller-supplied wire bytes.
+///
+/// Normal mode reads bCooked and, when cooked and the cook gate is set, a
+/// StreamingPolicy object reference. PIE-duplicate mode reads
+/// ExternalDataLayerManager, StreamingPolicy, GeneratedLevelStreamingPackageNames
+/// (TArray<FString>) and bIsPIE. Bytes after the native prefix are preserved
+/// opaque; UTF-16/invalid-UTF-8 FStrings follow libuasset.property.fstring.
+pub fn decode_world_partition_native(bytes: [u8], archive_mode: u32,
+    context: PackageWireContext, include_streaming_policy_on_cook_gate: bool)
+    -> Result<WorldPartitionNativeDecoded, libuasset.core.error.Error> {
+    try {
+        if archive_mode != ARCHIVE_MODE_NORMAL && archive_mode != ARCHIVE_MODE_PIE_DUPLICATE {
+            fail invalid_argument("WorldPartition archive mode is invalid")
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+        reader.set_byte_swapped(context.byte_swapped)
+        let info = WorldPartitionNativeInfo { archive_mode }
+        if archive_mode == ARCHIVE_MODE_NORMAL {
+            info.has_cooked = true
+            info.is_cooked = read_bool32(mut reader, "bCooked")?
+            if info.is_cooked && include_streaming_policy_on_cook_gate {
+                info.has_streaming_policy = true
+                info.has_cooked_streaming_policy = true
+                info.streaming_policy_ref = read_reference(mut reader, context,
+                    "WorldPartition StreamingPolicy")?
+            }
+        } else {
+            info.has_external_data_layer_manager = true
+            info.external_data_layer_manager_ref = read_reference(mut reader, context,
+                "WorldPartition ExternalDataLayerManager")?
+            info.has_streaming_policy = true
+            info.streaming_policy_ref = read_reference(mut reader, context,
+                "WorldPartition StreamingPolicy")?
+            info.has_generated_package_names = true
+            if reader.remaining() < U32_BYTES {
+                fail malformed("GeneratedLevelStreamingPackageNames count is truncated")
+            }
+            let count = reader.read_i32()?
+            let maximum = max_generated_names(context.limits)
+            if count < 0 || count.to_u64() > maximum {
+                fail malformed(
+                    "GeneratedLevelStreamingPackageNames count is invalid (path=generated_package_names, maximum=$maximum)")
+            }
+            let count_u64 = count.to_u64()
+            if count_u64 * MIN_FSTRING_WIRE_BYTES > reader.remaining() {
+                fail malformed("GeneratedLevelStreamingPackageNames array is truncated")
+            }
+            for _name_index in 0..count_u64 {
+                let parsed = libuasset.property.fstring.read_fstring(mut reader,
+                    context.limits.max_string_characters)?
+                info.generated_package_names.push(parsed.text)
+            }
+            info.generated_package_name_count = info.generated_package_names.len()
+            info.has_is_pie = true
+            info.is_pie = read_bool32(mut reader, "bIsPIE")?
+        }
+        let consumed = reader.position()
+        info.native_end_offset = consumed
+        .Ok(WorldPartitionNativeDecoded {
+            info,
+            consumed,
+            opaque_tail_offset: consumed,
+            opaque_tail_size: bytes.len() - consumed,
+            opaque_tail: copy_bytes(bytes[consumed..bytes.len()]),
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Encodes the UWorldPartition native prefix only, from decoded info.
+///
+/// Validates mode, presence flags, cook gate, generated-name count/lengths and
+/// package references before emitting any bytes. Tagged properties and package
+/// framing stay caller responsibilities.
+pub fn encode_world_partition_native(info: WorldPartitionNativeInfo,
+    context: PackageWireContext, include_streaming_policy_on_cook_gate: bool)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        if info.archive_mode != ARCHIVE_MODE_NORMAL && info.archive_mode != ARCHIVE_MODE_PIE_DUPLICATE {
+            fail invalid_argument("WorldPartition archive mode value is invalid")
+        }
+        if info.generated_package_name_count != info.generated_package_names.len() {
+            fail invalid_argument("Generated package name count does not match name list")
+        }
+        let maximum = max_generated_names(context.limits)
+        if info.generated_package_name_count > maximum ||
+            info.generated_package_name_count > MAX_I32_AS_U64 {
+            fail invalid_argument(
+                "World partition generated package name count exceeds limit (path=WorldPartition.GeneratedNames, maximum=$maximum)")
+        }
+        for name in info.generated_package_names {
+            if name.len() > context.limits.max_string_characters {
+                fail invalid_argument("Generated package name exceeds string limit")
+            }
+        }
+        let writer = libuasset.format.binary.Writer.with_byte_swapped(context.byte_swapped)
+        if info.archive_mode == ARCHIVE_MODE_NORMAL {
+            if !info.has_cooked {
+                fail invalid_argument("Normal mode requires bCooked")
+            }
+            if info.has_generated_package_names || info.generated_package_name_count != 0 ||
+                info.has_is_pie || info.is_pie || info.has_external_data_layer_manager ||
+                info.external_data_layer_manager_ref != 0 {
+                fail invalid_argument("UWorldPartition normal mode cannot carry PIE-only fields")
+            }
+            let policy_present = info.has_cooked_streaming_policy
+            if policy_present != (info.is_cooked && include_streaming_policy_on_cook_gate) {
+                fail invalid_argument("Cooked StreamingPolicy gate/presence mismatch")
+            }
+            if info.has_streaming_policy != policy_present {
+                fail invalid_argument("StreamingPolicy presence flag mismatch")
+            }
+            writer.write_u32(if info.is_cooked { BOOL32_TRUE } else { BOOL32_FALSE })
+            if policy_present {
+                validate_reference(info.streaming_policy_ref, context,
+                    "WorldPartition StreamingPolicy")?
+                writer.write_i32(info.streaming_policy_ref)
+            } else if info.streaming_policy_ref != 0 {
+                fail invalid_argument("StreamingPolicy reference requires cooked policy gate")
+            }
+        } else {
+            if !info.has_external_data_layer_manager || !info.has_streaming_policy ||
+                !info.has_generated_package_names || !info.has_is_pie {
+                fail invalid_argument("PIE-duplicate mode requires complete presence metadata")
+            }
+            if info.has_cooked || info.is_cooked || info.has_cooked_streaming_policy {
+                fail invalid_argument("PIE-duplicate mode cannot carry normal-mode cooked fields")
+            }
+            validate_reference(info.external_data_layer_manager_ref, context,
+                "WorldPartition ExternalDataLayerManager")?
+            validate_reference(info.streaming_policy_ref, context,
+                "WorldPartition StreamingPolicy")?
+            writer.write_i32(info.external_data_layer_manager_ref)
+            writer.write_i32(info.streaming_policy_ref)
+            writer.write_i32(info.generated_package_name_count.to_i32())
+            for name in info.generated_package_names {
+                writer.write_fstring(name)?
+            }
+            writer.write_u32(if info.is_pie { BOOL32_TRUE } else { BOOL32_FALSE })
+        }
+        .Ok(writer.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads the lazy GUID annotation following a tagged property stream.
+priv fn read_lazy_guid_annotation(mut reader: libuasset.format.binary.Reader)
+    -> u64 fails { libuasset.core.error.Error } {
+    let present = read_bool32(mut reader, "UObject lazy GUID marker")?
+    if present {
+        if reader.remaining() < GUID_BYTES {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.MalformedProperty,
+                    "Truncated UObject lazy GUID annotation"),
+                "object-properties")
+        }
+        let guid = reader.read_guid()?
+        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.MalformedProperty,
+                    "UObject lazy GUID annotation is zero"),
+                "object-properties")
+        }
+    }
+    reader.position()
+}
+
+priv struct LocatedNativeTail {
+    pub offset: u64 = 0
+    pub payload: Vec<u8> = []
+}
+
+/// Locates one export's native tail with its payload, after the tagged stream
+/// and lazy GUID annotation.
+priv fn locate_native_tail(package: libuasset.package.Package, export_index: u64)
+    -> Result<LocatedNativeTail, libuasset.core.error.Error> {
+    try {
+        require_world_partition_export(package, export_index)?
+        let has_script_offsets = package.summary.versions.ue5_at_least(
+            UE5_SCRIPT_SERIALIZATION_OFFSET)
+        if !has_script_offsets {
+            // shortcut: C++ legacy frame discovery only accepts exact CoreUObject
+            // UObject exports; WorldPartition exports fail the same way.
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.UnsupportedOperation,
+                    "No authoritative bounds or provable legacy native UObject frame"),
+                "object-properties")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let entry = package.exports.entries()[export_index]
+        let start = entry.script_serialization_start_offset
+        let end = entry.script_serialization_end_offset
+        if start < 0 || end <= start || end.to_u64() > accessor.payload.len() {
+            fail libuasset.core.error.Error.with_section(
+                libuasset.core.error.Error.new(.MalformedProperty,
+                    "Export script bounds do not define a nonempty payload range"),
+                "object-properties")
+        }
+        let end_offset = end.to_u64()
+        let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
+        let tail_reader = libuasset.format.binary.Reader.from_bytes(accessor.payload.view_of())
+        tail_reader.set_byte_swapped(package.byte_swapped)
+        let tail_offset = if is_cdo {
+            end_offset
+        } else {
+            tail_reader.seek(end_offset)?
+            read_lazy_guid_annotation(mut tail_reader)?
+        }
+        if tail_offset > accessor.payload.len() {
+            fail malformed("WorldPartition native tail offset exceeds export payload")
+        }
+        .Ok(LocatedNativeTail { offset: tail_offset, payload: accessor.payload })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Returns export-relative native tail boundaries for one WorldPartition export.
+pub fn export_native_tail_offset(package: libuasset.package.Package, export_index: u64)
+    -> Result<WorldPartitionNativeExportDecoded, libuasset.core.error.Error> {
+    let located = locate_native_tail(package, export_index)?
+    .Ok(WorldPartitionNativeExportDecoded {
+        export_index,
+        native_tail_offset: located.offset,
+        native_tail_size: located.payload.len() - located.offset,
+    })
+}
+
+/// Validates that one export resolves to /Script/Engine.WorldPartition.
+pub fn require_world_partition_export(package: libuasset.package.Package, export_index: u64)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail invalid_argument("WorldPartition export index is out of range")
+        }
+        let entry = package.exports.entries()[export_index]
+        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+        if !libuasset.package.paths.object_paths_equal(class_path, WORLD_PARTITION_CLASS_PATH) {
+            fail unsupported_operation("Export is not a documented UWorldPartition")
+        }
+        .Ok(())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one export's UWorldPartition native tail using package table counts.
+pub fn decode_world_partition_native_export(package: libuasset.package.Package,
+    export_index: u64, archive_mode: u32, include_streaming_policy_on_cook_gate: bool)
+    -> Result<WorldPartitionNativeExportDecoded, libuasset.core.error.Error> {
+    let located = locate_native_tail(package, export_index)?
+    let tail_bytes = located.payload[located.offset..located.payload.len()]
+    let context = PackageWireContext {
+        byte_swapped: package.byte_swapped,
+        export_count: package.exports.len().to_i64(),
+        import_count: package.imports.len().to_i64(),
+        limits: NativeLimits {
+            max_entries: MAX_GENERATED_NAMES,
+            max_string_characters: libuasset.core.parse_limits.DEFAULT_MAX_STRING_CHARACTERS,
+        },
+    }
+    let decoded = decode_world_partition_native(tail_bytes, archive_mode, context,
+        include_streaming_policy_on_cook_gate)?
+    .Ok(WorldPartitionNativeExportDecoded {
+        export_index,
+        native_tail_offset: located.offset,
+        native_tail_size: tail_bytes.len(),
+        consumed_size: decoded.consumed,
+        opaque_tail_offset: located.offset + decoded.consumed,
+        opaque_tail_size: decoded.opaque_tail_size,
+        decoded,
+    })
+}

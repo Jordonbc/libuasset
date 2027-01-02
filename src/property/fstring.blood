@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Byte-level FString codec mirroring src/format/binary_io.cpp (read_fstring,
+// write_fstring) plus the compact Utf8Str/AnsiStr value helpers
+// (read_compact_bytes/write_compact_bytes, compact_string_property_codec.cpp).
+
+namespace libuasset.property.fstring
+
+/// Default FString payload character limit (mirrors ParseLimits::max_string_characters).
+pub const DEFAULT_MAX_STRING_CHARACTERS: u64 = 4 << 20
+pub const UTF16_UNIT_BYTES: u64 = 2
+pub const FSTRING_TERMINATOR_BYTES: u64 = 1
+pub const INT32_MAX_VALUE: u64 = 0x7fffffff
+pub const INT32_MIN_VALUE: i32 = -2147483648
+pub const LEGACY_EMPTY_ANSI_LENGTH: i32 = 1
+pub const LEGACY_EMPTY_UTF16_LENGTH: i32 = -1
+
+/// Compact Utf8StrProperty / AnsiStrProperty encoding selectors.
+pub const COMPACT_STRING_UTF8: u32 = 1
+pub const COMPACT_STRING_ANSI: u32 = 2
+
+const SECTION: str = "fstring"
+
+// UTF-8 transcoding constants for UTF-16 FString decoding.
+const UTF8_REPLACEMENT: u32 = 0xFFFD
+const UTF16_SURROGATE_MIN: u32 = 0xD800
+const UTF16_SURROGATE_MAX: u32 = 0xDFFF
+const UTF16_HIGH_MIN: u32 = 0xD800
+const UTF16_HIGH_MAX: u32 = 0xDBFF
+const UTF16_LOW_MIN: u32 = 0xDC00
+const UTF16_LOW_MAX: u32 = 0xDFFF
+const UTF16_SUPPLEMENTARY_BASE: u32 = 0x10000
+const UTF16_UNIT_SHIFT: u32 = 10
+const UTF8_TWO_BYTE_MAX: u32 = 0x7F
+const UTF8_THREE_BYTE_MAX: u32 = 0x7FF
+const UTF8_FOUR_BYTE_MAX: u32 = 0xFFFF
+const UTF8_CONTINUATION_BITS: u32 = 6
+const UTF8_CONTINUATION_TAG: u32 = 0x80
+const UTF8_CONTINUATION_MASK: u32 = 0x3F
+const UTF8_THREE_BYTE_TAG: u32 = 0xC0
+const UTF8_FOUR_BYTE_TAG: u32 = 0xE0
+const UTF8_FIVE_BYTE_TAG: u32 = 0xF0
+const UTF8_THREE_BYTE_SHIFT: u32 = 12
+const UTF8_FOUR_BYTE_SHIFT: u32 = 18
+const UTF8_THREE_MID_SHIFT: u32 = 6
+const UTF8_FOUR_MID_SHIFT: u32 = 12
+const UTF8_FOUR_MID2_SHIFT: u32 = 6
+
+/// Exact serialized form of one FString.
+@derive(Copy, Eq, Show)
+pub enum FStringEncoding {
+    Zero
+    LegacyEmptyAnsi
+    LegacyEmptyUtf16
+    Ansi
+    Utf16
+}
+
+/// Parsed FString preserving its wire form: ANSI bytes or UTF-16 code units
+/// (without terminator); `text` is the decoded value (UTF-8 for Ansi, UTF-8
+/// transcoding for Utf16, lossy substitute for lone surrogates).
+pub struct FStringWire {
+    pub encoding: FStringEncoding = .Zero
+    pub ansi_bytes: Vec<u8> = Vec.new<u8>()
+    pub utf16_units: Vec<u16> = Vec.new<u16>()
+    pub text: str = ""
+}
+
+/// Decoded compact Utf8StrProperty / AnsiStrProperty value.
+pub struct CompactStringValue {
+    pub encoding: u32 = COMPACT_STRING_UTF8
+    pub bytes: Vec<u8> = Vec.new<u8>()
+}
+
+priv fn malformed(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.MalformedStructure, message).with_section(SECTION)
+}
+
+/// Reads one FString from the reader, consuming exactly its wire bytes.
+pub fn read_fstring(mut reader: libuasset.format.binary.Reader, max_characters: u64)
+    -> FStringWire fails { libuasset.core.error.Error } {
+    let limit = if max_characters == 0 { DEFAULT_MAX_STRING_CHARACTERS } else { max_characters }
+    let length = reader.read_i32()?
+    if length == 0 {
+        return FStringWire {}
+    }
+    if length == INT32_MIN_VALUE {
+        fail malformed("FString length INT32_MIN cannot be negated")
+    }
+    if length > 0 {
+        let count = length.to_u64()
+        if count - FSTRING_TERMINATOR_BYTES > limit {
+            fail malformed("FString ANSI length exceeds limit")
+        }
+        let raw = reader.read_bytes(count)?
+        if raw[count - 1] != 0 {
+            fail malformed("FString ANSI payload is missing NUL terminator")
+        }
+        let bytes = Vec.with_capacity<u8>(count - 1)
+        for byte_index in 0..count - 1 {
+            bytes.push(raw[byte_index])
+        }
+        if count == FSTRING_TERMINATOR_BYTES {
+            return FStringWire {
+                encoding: .LegacyEmptyAnsi, ansi_bytes: bytes, utf16_units: Vec.new<u16>(), text: ""
+            }
+        }
+        let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+        return FStringWire {
+            encoding: .Ansi, ansi_bytes: bytes, utf16_units: Vec.new<u16>(), text
+        }
+    }
+    let units = (0 - length.to_i64()).to_u64()
+    if units - FSTRING_TERMINATOR_BYTES > limit {
+        fail malformed("FString UTF-16 length exceeds limit")
+    }
+    if units > reader.remaining() / UTF16_UNIT_BYTES {
+        fail malformed("Truncated FString UTF-16 payload")
+    }
+    let decoded = Vec.with_capacity<u16>(units)
+    for unit_index in 0..units {
+        decoded.push(reader.read_u16()?)
+    }
+    if decoded[units - 1] != 0 {
+        fail malformed("FString UTF-16 payload is missing NUL terminator")
+    }
+    let code_units = Vec.with_capacity<u16>(units - 1)
+    for unit_index in 0..units - 1 {
+        code_units.push(decoded[unit_index])
+    }
+    let bytes_out = std.bytes.Bytes.new()
+    let text = encode_utf16_to_utf8(code_units.view_of(), mut bytes_out)
+    if units == FSTRING_TERMINATOR_BYTES {
+        return FStringWire {
+            encoding: .LegacyEmptyUtf16, ansi_bytes: Vec.new<u8>(), utf16_units: code_units, text
+        }
+    }
+    FStringWire { encoding: .Utf16, ansi_bytes: Vec.new<u8>(), utf16_units: code_units, text }
+}
+
+/// Transcodes UTF-16 code units to UTF-8; lone surrogates become U+FFFD.
+priv fn encode_utf16_to_utf8(units: [u16], mut out: std.bytes.Bytes) -> str {
+    let index: u64 = 0
+    while index < units.len() {
+        let code_point = units[index].to_u32()
+        if code_point >= UTF16_HIGH_MIN && code_point <= UTF16_HIGH_MAX &&
+            index + 1 < units.len() {
+            let low = units[index + 1].to_u32()
+            if low >= UTF16_LOW_MIN && low <= UTF16_LOW_MAX {
+                code_point = UTF16_SUPPLEMENTARY_BASE +
+                    ((code_point - UTF16_SURROGATE_MIN) << UTF16_UNIT_SHIFT) +
+                    (low - UTF16_LOW_MIN)
+                index += 1
+            }
+        }
+        let resolved = if code_point >= UTF16_SURROGATE_MIN &&
+            code_point <= UTF16_SURROGATE_MAX { UTF8_REPLACEMENT } else { code_point }
+        if resolved <= UTF8_TWO_BYTE_MAX {
+            out.push_byte(resolved.to_u8())
+        } else if resolved <= UTF8_THREE_BYTE_MAX {
+            out.push_byte((UTF8_THREE_BYTE_TAG |
+                (resolved >> UTF8_CONTINUATION_BITS)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                (resolved & UTF8_CONTINUATION_MASK)).to_u8())
+        } else if resolved <= UTF8_FOUR_BYTE_MAX {
+            out.push_byte((UTF8_FOUR_BYTE_TAG |
+                (resolved >> UTF8_THREE_BYTE_SHIFT)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                ((resolved >> UTF8_THREE_MID_SHIFT) & UTF8_CONTINUATION_MASK)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                (resolved & UTF8_CONTINUATION_MASK)).to_u8())
+        } else {
+            out.push_byte((UTF8_FIVE_BYTE_TAG |
+                (resolved >> UTF8_FOUR_BYTE_SHIFT)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                ((resolved >> UTF8_FOUR_MID_SHIFT) & UTF8_CONTINUATION_MASK)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                ((resolved >> UTF8_FOUR_MID2_SHIFT) & UTF8_CONTINUATION_MASK)).to_u8())
+            out.push_byte((UTF8_CONTINUATION_TAG |
+                (resolved & UTF8_CONTINUATION_MASK)).to_u8())
+        }
+        index += 1
+    }
+    let view = out.view_of()
+    std.text.from_utf8_slice(view) ?? ""
+}
+
+/// Encodes an FString in its exact stored form into the writer.
+pub fn write_fstring(mut writer: libuasset.format.binary.Writer, value: FStringWire)
+    -> () fails { libuasset.core.error.Error } {
+    match value.encoding {
+        .Zero => writer.write_i32(0)
+        .LegacyEmptyAnsi => {
+            writer.write_i32(LEGACY_EMPTY_ANSI_LENGTH)
+            writer.write_u8(0)
+        }
+        .LegacyEmptyUtf16 => {
+            writer.write_i32(LEGACY_EMPTY_UTF16_LENGTH)
+            writer.write_u16(0)
+        }
+        .Ansi => {
+            if value.ansi_bytes.len() > INT32_MAX_VALUE - FSTRING_TERMINATOR_BYTES {
+                fail libuasset.core.error.Error.new(.InvalidArgument,
+                    "FString ANSI is too long for int32 length")
+            }
+            writer.write_i32((value.ansi_bytes.len() + FSTRING_TERMINATOR_BYTES).to_i32())
+            writer.write_bytes(value.ansi_bytes.view_of())
+            writer.write_u8(0)
+        }
+        .Utf16 => {
+            if value.utf16_units.len() > INT32_MAX_VALUE - FSTRING_TERMINATOR_BYTES {
+                fail libuasset.core.error.Error.new(.InvalidArgument,
+                    "FString UTF-16 is too long for int32 length")
+            }
+            let units = value.utf16_units.len() + FSTRING_TERMINATOR_BYTES
+            writer.write_i32((0 - units.to_i64()).to_i32())
+            for unit in value.utf16_units.view_of() {
+                writer.write_u16(unit)
+            }
+            writer.write_u16(0)
+        }
+    }
+}
+
+/// Parses one FString from a byte slice and rejects trailing bytes.
+pub fn parse_fstring_exact(bytes: [u8], max_characters: u64)
+    -> FStringWire fails { libuasset.core.error.Error } {
+    let reader = libuasset.format.binary.Reader.from_bytes(bytes)
+    let parsed = read_fstring(mut reader, max_characters)?
+    if reader.remaining() != 0 {
+        fail malformed("FString wire value has trailing bytes")
+    }
+    parsed
+}
+
+/// Builds the exact wire bytes for an FString value.
+pub fn encode_fstring(value: FStringWire)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    write_fstring(mut writer, value)?
+    writer.take_bytes().into_vec()
+}
+
+/// Reads a compact UTF-8/ANSI string property value (int32 length + bytes, no NUL).
+pub fn read_compact_string(mut reader: libuasset.format.binary.Reader, encoding: u32,
+    max_characters: u64) -> CompactStringValue fails { libuasset.core.error.Error } {
+    if encoding != COMPACT_STRING_UTF8 && encoding != COMPACT_STRING_ANSI {
+        fail libuasset.core.error.Error.new(.InvalidArgument, "unknown compact string encoding")
+    }
+    let limit = if max_characters == 0 { DEFAULT_MAX_STRING_CHARACTERS } else { max_characters }
+    let length = reader.read_i32()?
+    if length < 0 {
+        fail libuasset.core.error.Error.new(.MalformedStructure,
+            "Compact string length is negative").with_section(SECTION)
+    }
+    let count = length.to_u64()
+    if count > limit {
+        fail libuasset.core.error.Error.new(.MalformedStructure,
+            "Compact string length exceeds configured limit").with_section(SECTION)
+    }
+    let bytes = reader.read_bytes(count)?
+    if encoding == COMPACT_STRING_UTF8 {
+        std.bytes.validate_utf8(bytes.view_of()) catch {
+            std.Malformed { .. } => fail libuasset.core.error.Error.new(.MalformedStructure,
+                "Compact UTF-8 string is not valid UTF-8").with_section(SECTION)
+        }
+    }
+    CompactStringValue { encoding, bytes }
+}
+
+/// Writes a compact UTF-8/ANSI string property value (no NUL terminator).
+pub fn write_compact_string(mut writer: libuasset.format.binary.Writer, value: CompactStringValue)
+    -> () fails { libuasset.core.error.Error } {
+    if value.encoding != COMPACT_STRING_UTF8 && value.encoding != COMPACT_STRING_ANSI {
+        fail libuasset.core.error.Error.new(.InvalidArgument, "unknown compact string encoding")
+    }
+    if value.bytes.len() > INT32_MAX_VALUE {
+        fail libuasset.core.error.Error.new(.InvalidArgument,
+            "Compact string is too long for int32 length")
+    }
+    if value.encoding == COMPACT_STRING_UTF8 {
+        std.bytes.validate_utf8(value.bytes.view_of()) catch {
+            std.Malformed { .. } => fail libuasset.core.error.Error.new(.InvalidArgument,
+                "Compact UTF-8 string is not valid UTF-8")
+        }
+    }
+    writer.write_i32(value.bytes.len().to_i32())
+    writer.write_bytes(value.bytes.view_of())
+}

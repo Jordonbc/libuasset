@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for World Partition gate-version validation and pure
+// class-chain predicate helpers.
+
+namespace libuasset.world.partition_validation
+
+const NEGATIVE_ONE: i32 = -1
+const ZERO_REF: i32 = 0
+const BASE_REF: i32 = 1
+const MIDDLE_REF: i32 = 2
+const OTHER_REF: i32 = 3
+const ABSENT_REF: i32 = 4
+const SELF_CYCLE_REF: i32 = 5
+const CYCLE_LINK_REF: i32 = 6
+const UNSET_REF: i32 = 99
+const SAMPLE_GATE: i32 = 6
+const NEGATIVE_GATE: i32 = -5
+
+const BASE_PATH: str = "/Script/Engine.Actor"
+const MIDDLE_PATH: str = "/Script/Engine.SceneComponent"
+const OTHER_PATH: str = "/Script/Engine.ActorComponent"
+const BASE_PATH_LOWER: str = "/script/engine.actor"
+
+fn complete_versions() -> WorldPartitionVersions {
+    WorldPartitionVersions {
+        fortnite_main: FORTNITE_MAIN_LATEST,
+        fortnite_season: SAMPLE_GATE,
+        ue5_release: UE5_RELEASE_LATEST,
+        ue5_main: UE5_MAIN_LATEST,
+        has_fortnite_main: true,
+        has_fortnite_season: true,
+        has_ue5_release: true,
+        has_ue5_main: true,
+    }
+}
+
+fn fixture_path(reference: i32) -> Option<str> {
+    match reference {
+        1 => .Some(BASE_PATH)
+        2 => .Some(MIDDLE_PATH)
+        3 => .Some(OTHER_PATH)
+        6 => .Some(OTHER_PATH)
+        _ => .None
+    }
+}
+
+fn fixture_super(reference: i32) -> Option<i32> {
+    match reference {
+        2 => .Some(BASE_REF)
+        3 => .Some(MIDDLE_REF)
+        5 => .Some(SELF_CYCLE_REF)
+        6 => .Some(CYCLE_LINK_REF)
+        _ => .None
+    }
+}
+
+fn deep_super(reference: i32) -> Option<i32> {
+    .Some(reference + 1)
+}
+
+fn deep_path(reference: i32) -> Option<str> {
+    if reference > MAX_CLASS_CHAIN_DEPTH.to_i32() { .Some(BASE_PATH) } else { .None }
+}
+
+test "descriptor gate streams require all four descriptor streams" {
+    let defaults = WorldPartitionVersions.new()
+    assert !has_descriptor_gate_streams(defaults)
+    assert !defaults.has_fortnite_main && !defaults.has_world_setting
+    assert validate_world_partition_gate_versions(defaults, false).is_ok()
+    assert validate_world_partition_gate_versions(defaults, true).is_err()
+
+    let complete = complete_versions()
+    assert has_descriptor_gate_streams(complete)
+    assert validate_world_partition_gate_versions(complete, true).is_ok()
+
+    let missing_main = complete_versions()
+    missing_main.has_fortnite_main = false
+    missing_main.fortnite_main = 0
+    assert !has_descriptor_gate_streams(missing_main)
+    assert validate_world_partition_gate_versions(missing_main, true).is_err()
+    assert validate_world_partition_gate_versions(missing_main, false).is_ok()
+
+    let missing_season = complete_versions()
+    missing_season.has_fortnite_season = false
+    assert !has_descriptor_gate_streams(missing_season)
+    assert validate_world_partition_gate_versions(missing_season, true).is_err()
+
+    let missing_release = complete_versions()
+    missing_release.has_ue5_release = false
+    assert !has_descriptor_gate_streams(missing_release)
+    assert validate_world_partition_gate_versions(missing_release, true).is_err()
+
+    let missing_ue5_main = complete_versions()
+    missing_ue5_main.has_ue5_main = false
+    assert !has_descriptor_gate_streams(missing_ue5_main)
+    assert validate_world_partition_gate_versions(missing_ue5_main, true).is_err()
+
+    let optional_streams = complete_versions()
+    optional_streams.has_ue5_special = true
+    optional_streams.has_world_setting = true
+    optional_streams.world_setting = WORLD_SETTING_LATEST
+    assert has_descriptor_gate_streams(optional_streams)
+    assert validate_world_partition_gate_versions(optional_streams, true).is_ok()
+}
+
+test "gate validation rejects values above documented descriptor maxima" {
+    let at_max = complete_versions()
+    at_max.fortnite_main = FORTNITE_MAIN_LATEST
+    at_max.fortnite_season = FORTNITE_SEASON_LATEST
+    at_max.ue5_release = UE5_RELEASE_LATEST
+    at_max.ue5_main = UE5_MAIN_LATEST
+    assert validate_world_partition_gate_versions(at_max, true).is_ok()
+
+    let above_main = complete_versions()
+    above_main.fortnite_main = FORTNITE_MAIN_LATEST + 1
+    assert validate_world_partition_gate_versions(above_main, true).is_err()
+
+    let above_season = complete_versions()
+    above_season.fortnite_season = FORTNITE_SEASON_LATEST + 1
+    assert validate_world_partition_gate_versions(above_season, true).is_err()
+
+    let above_release = complete_versions()
+    above_release.ue5_release = UE5_RELEASE_LATEST + 1
+    assert validate_world_partition_gate_versions(above_release, true).is_err()
+
+    let above_ue5_main = complete_versions()
+    above_ue5_main.ue5_main = UE5_MAIN_LATEST + 1
+    assert validate_world_partition_gate_versions(above_ue5_main, true).is_err()
+
+    let optional_above_maximum = complete_versions()
+    optional_above_maximum.has_ue5_special = true
+    optional_above_maximum.ue5_special = UE5_SPECIAL_PROJECT_LATEST + 1
+    assert validate_world_partition_gate_versions(optional_above_maximum, true).is_ok()
+}
+
+test "gate validation always rejects negative stored values" {
+    let negative_descriptor = complete_versions()
+    negative_descriptor.ue5_main = NEGATIVE_ONE
+    assert validate_world_partition_gate_versions(negative_descriptor, true).is_err()
+
+    let optional_negative = complete_versions()
+    optional_negative.has_editor = true
+    optional_negative.editor = NEGATIVE_GATE
+    assert validate_world_partition_gate_versions(optional_negative, true).is_err()
+    assert validate_world_partition_gate_versions(optional_negative, false).is_err()
+
+    let optional_zero = complete_versions()
+    optional_zero.has_core = true
+    optional_zero.core = 0
+    assert validate_world_partition_gate_versions(optional_zero, false).is_ok()
+
+    let optional_above_considered = complete_versions()
+    optional_above_considered.has_fortnite_release = true
+    optional_above_considered.fortnite_release = FORTNITE_RELEASE_LATEST + 1
+    assert validate_world_partition_gate_versions(optional_above_considered, false).is_ok()
+}
+
+test "gate validation errors match C++ category section and messages" {
+    let missing = complete_versions()
+    missing.has_ue5_release = false
+    let missing_result = validate_world_partition_gate_versions(missing, true)
+    assert missing_result.is_err()
+    let missing_error = missing_result.err().unwrap_or(libuasset.core.error.Error {})
+    assert missing_error.code == .UnsupportedVersion
+    assert missing_error.section == SECTION
+    assert missing_error.message.contains("FUE5ReleaseStreamObjectVersion")
+
+    let negative = complete_versions()
+    negative.has_editor = true
+    negative.editor = NEGATIVE_GATE
+    let negative_error = (validate_world_partition_gate_versions(negative, false).err())
+        .unwrap_or(libuasset.core.error.Error {})
+    assert negative_error.message.contains("FEditorObjectVersion")
+    assert negative_error.message.contains("negative stored value")
+
+    let too_new = complete_versions()
+    too_new.fortnite_season = FORTNITE_SEASON_LATEST + 1
+    let too_new_error = (validate_world_partition_gate_versions(too_new, true).err())
+        .unwrap_or(libuasset.core.error.Error {})
+    assert too_new_error.message.contains("FFortniteSeasonBranchObjectVersion")
+    assert too_new_error.message.contains("highest documented gate")
+}
+
+test "class chain follows supers and matches base path case-insensitively" {
+    assert class_ref_is_or_derives(BASE_REF, BASE_PATH, fixture_path, fixture_super)
+    assert class_ref_is_or_derives(MIDDLE_REF, BASE_PATH, fixture_path, fixture_super)
+    assert class_ref_is_or_derives(OTHER_REF, BASE_PATH, fixture_path, fixture_super)
+    assert class_ref_is_or_derives(OTHER_REF, OTHER_PATH, fixture_path, fixture_super)
+    assert class_ref_is_or_derives(OTHER_REF, MIDDLE_PATH, fixture_path, fixture_super)
+    assert !class_ref_is_or_derives(MIDDLE_REF, OTHER_PATH, fixture_path, fixture_super)
+    assert class_ref_is_or_derives(MIDDLE_REF, BASE_PATH_LOWER, fixture_path, fixture_super)
+}
+
+test "class chain rejects null missing cyclic and unresolved references" {
+    assert !class_ref_is_or_derives(ZERO_REF, BASE_PATH, fixture_path, fixture_super)
+    assert !class_ref_is_or_derives(ABSENT_REF, BASE_PATH, fixture_path, fixture_super)
+    assert !class_ref_is_or_derives(NEGATIVE_ONE, BASE_PATH, fixture_path, fixture_super)
+    assert !class_ref_is_or_derives(SELF_CYCLE_REF, BASE_PATH, fixture_path, fixture_super)
+    assert !class_ref_is_or_derives(CYCLE_LINK_REF, BASE_PATH, fixture_path, fixture_super)
+}
+
+test "export wrapper delegates class refs and rejects unset classes" {
+    assert export_class_is_or_derives(OTHER_REF, BASE_PATH, fixture_path, fixture_super)
+    assert !export_class_is_or_derives(ZERO_REF, BASE_PATH, fixture_path, fixture_super)
+    assert !export_class_is_or_derives(UNSET_REF, BASE_PATH, fixture_path, fixture_super)
+}
+
+test "class chain stops at maximum depth boundary" {
+    assert !class_ref_is_or_derives(1, BASE_PATH, deep_path, deep_super)
+    assert class_ref_is_or_derives(MAX_CLASS_CHAIN_DEPTH.to_i32() + 1, BASE_PATH,
+        deep_path, deep_super)
+}
+
+test "loading tag helpers remain reachable through ofpa" {
+    let defaults = libuasset.world.ofpa.loading_tags_allow_external(
+        [libuasset.world.ofpa.DONT_LOAD_EXTERNAL_OBJECTS_TAG])
+    assert !defaults.allow_external_objects && defaults.allow_external_folders
+    assert libuasset.world.ofpa.should_level_keep_ref_if_external(
+        libuasset.world.ofpa.KEEP_REF_CLASS_PATH)
+    assert !libuasset.world.ofpa.should_level_keep_ref_if_external(BASE_PATH)
+}

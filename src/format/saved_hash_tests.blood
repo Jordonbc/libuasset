@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.format.saved_hash
+
+const EMPTY_BLAKE3_20: [u8; 20] =
+    b"\xaf\x13\x49\xb9\xf5\xf9\xa1\xa6\xa0\x40\x4d\xea\x36\xdc\xc9\x49\x9b\xcb\x25\xc9"
+
+const NO_PAYLOAD_TOC_OFFSET: i64 = -1
+const SAMPLE_HASH_FIELD_OFFSET: u64 = 24
+const SAMPLE_TRAILER_OFFSET: u64 = 100
+const SAMPLE_FILE_SIZE: u64 = 200
+const SAMPLE_NEAR_END_OFFSET: u64 = 190
+const SAMPLE_PAST_END_OFFSET: u64 = 300
+const SAMPLE_COVERAGE_END: u64 = 21
+const SAMPLE_SHORT_COVERAGE_END: u64 = 19
+const SAMPLE_INVALID_FIELD_OFFSET: u64 = 11
+const SAMPLE_MIDDLE_FIELD_OFFSET: u64 = 2
+const SAMPLE_MIDDLE_COVERAGE_END: u64 = 26
+const SAMPLE_MIDDLE_SUFFIX_OFFSET: u64 = 22
+const SAMPLE_TRAILER_BODY_LENGTH: u64 = 26
+const SAMPLE_TRAILER_TAIL_LENGTH: u64 = 10
+const SAMPLE_TRAILER_TOTAL_LENGTH: u64 = 36
+const SAMPLE_TRAILER_TAIL_FILL: u8 = 0xAA
+const SAMPLE_TRAILER_MUTATION_MASK: u8 = 1
+
+test "empty input hashes to the BLAKE3 empty prefix" {
+    let digest = std.hash.blake3(b"")
+    for byte_index in 0..SAVED_HASH_SIZE {
+        assert digest[byte_index] == EMPTY_BLAKE3_20[byte_index]
+    }
+}
+
+test "stored hash field is zeroed while hashing" {
+    // 20 zero bytes at offset 0 plus a payload byte; hashing zeros then "A".
+    let bytes = b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00A"
+    let digest = compute_saved_hash_digest(bytes, 0, SAMPLE_COVERAGE_END)
+    let expected = std.hash.blake3(bytes)
+    for byte_index in 0..SAVED_HASH_SIZE {
+        assert digest[byte_index] == expected[byte_index]
+    }
+}
+
+test "coverage marks absent, valid and trailer-bounded cases" {
+    let absent = compute_saved_hash_coverage(false, SAMPLE_HASH_FIELD_OFFSET,
+        SAMPLE_TRAILER_OFFSET.to_i64(), SAMPLE_FILE_SIZE)
+    assert !absent.present && !absent.valid
+    let full = compute_saved_hash_coverage(true, SAMPLE_HASH_FIELD_OFFSET,
+        NO_PAYLOAD_TOC_OFFSET, SAMPLE_FILE_SIZE)
+    assert full.present && full.valid && full.field_offset == SAMPLE_HASH_FIELD_OFFSET &&
+        full.coverage_end == SAMPLE_FILE_SIZE
+    let trailer = compute_saved_hash_coverage(true, SAMPLE_HASH_FIELD_OFFSET,
+        SAMPLE_TRAILER_OFFSET.to_i64(), SAMPLE_FILE_SIZE)
+    assert trailer.valid && trailer.coverage_end == SAMPLE_TRAILER_OFFSET
+    let too_small = compute_saved_hash_coverage(true, SAMPLE_NEAR_END_OFFSET,
+        NO_PAYLOAD_TOC_OFFSET, SAMPLE_FILE_SIZE)
+    assert too_small.present && !too_small.valid
+    let past_end = compute_saved_hash_coverage(true, SAMPLE_HASH_FIELD_OFFSET,
+        SAMPLE_PAST_END_OFFSET.to_i64(), SAMPLE_FILE_SIZE)
+    assert !past_end.valid
+}
+
+test "invalid digest range returns zeros" {
+    assert compute_saved_hash_digest(b"short", 0, SAMPLE_COVERAGE_END) == [0; 20]
+    assert compute_saved_hash_digest(b"0123456789", 0, SAMPLE_SHORT_COVERAGE_END) == [0; 20]
+    assert compute_saved_hash_digest(b"0123456789", SAMPLE_INVALID_FIELD_OFFSET,
+        SAVED_HASH_SIZE) == [0; 20]
+}
+
+test "check verifies, detects mismatch, and reports absent and invalid range" {
+    let bytes = b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00A"
+    let digest = compute_saved_hash_digest(bytes, 0, SAMPLE_COVERAGE_END)
+    let ok = check_saved_hash(true, 0, NO_PAYLOAD_TOC_OFFSET, digest, bytes)
+    assert ok.status == .Verified && ok.computed == digest && ok.coverage.valid
+    let wrong = check_saved_hash(true, 0, NO_PAYLOAD_TOC_OFFSET, [0; 20], bytes)
+    assert wrong.status == .Mismatch
+    let absent = check_saved_hash(false, 0, NO_PAYLOAD_TOC_OFFSET, digest, bytes)
+    assert absent.status == .Absent && absent.computed == [0; 20]
+    let invalid = check_saved_hash(true, SAMPLE_NEAR_END_OFFSET,
+        NO_PAYLOAD_TOC_OFFSET, digest, bytes)
+    assert invalid.status == .InvalidRange && invalid.computed == [0; 20]
+}
+
+test "middle field is zeroed while hashing prefix and suffix" {
+    let bytes = b"\x01\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x06\x07\x08"
+    let digest = compute_saved_hash_digest(bytes, SAMPLE_MIDDLE_FIELD_OFFSET,
+        SAMPLE_MIDDLE_COVERAGE_END)
+    let direct = std.hash.blake3(bytes)
+    let hasher = std.hash.Blake3.new()
+    hasher.update(bytes[0..SAMPLE_MIDDLE_FIELD_OFFSET])
+    let zeros: [u8; 20] = [0; 20]
+    hasher.update(zeros)
+    hasher.update(bytes[SAMPLE_MIDDLE_SUFFIX_OFFSET..SAMPLE_MIDDLE_COVERAGE_END])
+    let expected = hasher.finish()
+    for byte_index in 0..SAVED_HASH_SIZE {
+        assert digest[byte_index] == direct[byte_index]
+        assert digest[byte_index] == expected[byte_index]
+    }
+}
+
+test "trailer bytes outside coverage can change without breaking SavedHash" {
+    let bytes = b"\x01\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x06\x07\x08"
+    let digest = compute_saved_hash_digest(bytes, SAMPLE_MIDDLE_FIELD_OFFSET,
+        SAMPLE_MIDDLE_COVERAGE_END)
+    let with_trailer: Vec<u8> = []
+    for position in 0..SAMPLE_TRAILER_BODY_LENGTH {
+        with_trailer.push(bytes[position])
+    }
+    for _tail_index in 0..SAMPLE_TRAILER_TAIL_LENGTH {
+        with_trailer.push(SAMPLE_TRAILER_TAIL_FILL)
+    }
+    assert with_trailer.len() == SAMPLE_TRAILER_TOTAL_LENGTH
+    let ok = check_saved_hash(true, SAMPLE_MIDDLE_FIELD_OFFSET,
+        SAMPLE_MIDDLE_COVERAGE_END.to_i64(), digest, with_trailer.view_of())
+    assert ok.status == .Verified && ok.coverage.coverage_end == SAMPLE_MIDDLE_COVERAGE_END
+    with_trailer[SAMPLE_TRAILER_BODY_LENGTH] = SAMPLE_TRAILER_TAIL_FILL ^
+        SAMPLE_TRAILER_MUTATION_MASK
+    let still_ok = check_saved_hash(true, SAMPLE_MIDDLE_FIELD_OFFSET,
+        SAMPLE_MIDDLE_COVERAGE_END.to_i64(), digest, with_trailer.view_of())
+    assert still_ok.status == .Verified
+    let body_byte_index = SAMPLE_MIDDLE_FIELD_OFFSET + SAVED_HASH_SIZE
+    with_trailer[body_byte_index] = with_trailer[body_byte_index] ^
+        SAMPLE_TRAILER_MUTATION_MASK
+    let mismatch = check_saved_hash(true, SAMPLE_MIDDLE_FIELD_OFFSET,
+        SAMPLE_MIDDLE_COVERAGE_END.to_i64(), digest, with_trailer.view_of())
+    assert mismatch.status == .Mismatch
+}

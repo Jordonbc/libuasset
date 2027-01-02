@@ -1,0 +1,1001 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package dependency derivation over an in-memory Package, mirroring
+// src/package/package_dependencies.cpp, package_references.cpp,
+// package_sections_soft_paths.cpp and package_soft_path.cpp, plus
+// Specifications 08 and 09.
+
+namespace libuasset.package.dependencies
+
+/// Aggregated dependency class indices matching uasset_dependency_class.
+pub const CLASS_HARD: u64 = 0
+pub const CLASS_SOFT_PACKAGE: u64 = 1
+pub const CLASS_SOFT_PATH: u64 = 2
+pub const CLASS_REGISTRY_IMPORT: u64 = 3
+pub const CLASS_REGISTRY_SOFT: u64 = 4
+pub const CLASS_REGISTRY_EXTRA: u64 = 5
+pub const CLASS_COUNT: u64 = 6
+
+/// Provenance source kind values matching uasset_dependency_record_source.
+pub const SOURCE_IMPORT_OBJECT: u32 = 1
+pub const SOURCE_IMPORT_CLASS: u32 = 2
+pub const SOURCE_DEPENDS: u32 = 3
+pub const SOURCE_PRELOAD: u32 = 4
+pub const SOURCE_SOFT_PACKAGE: u32 = 5
+pub const SOURCE_SOFT_OBJECT_PATH: u32 = 6
+pub const SOURCE_REGISTRY_IMPORT: u32 = 7
+pub const SOURCE_REGISTRY_SOFT: u32 = 8
+pub const SOURCE_REGISTRY_EXTRA: u32 = 9
+
+const SOURCE_SHIFT_BASE: u32 = 1
+pub const SOURCE_MASK_IMPORT_OBJECT: u32 = 1 << (SOURCE_IMPORT_OBJECT - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_IMPORT_CLASS: u32 = 1 << (SOURCE_IMPORT_CLASS - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_DEPENDS: u32 = 1 << (SOURCE_DEPENDS - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_PRELOAD: u32 = 1 << (SOURCE_PRELOAD - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_SOFT_PACKAGE: u32 = 1 << (SOURCE_SOFT_PACKAGE - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_SOFT_OBJECT_PATH: u32 = 1 << (SOURCE_SOFT_OBJECT_PATH - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_REGISTRY_IMPORT: u32 = 1 << (SOURCE_REGISTRY_IMPORT - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_REGISTRY_SOFT: u32 = 1 << (SOURCE_REGISTRY_SOFT - SOURCE_SHIFT_BASE)
+pub const SOURCE_MASK_REGISTRY_EXTRA: u32 = 1 << (SOURCE_REGISTRY_EXTRA - SOURCE_SHIFT_BASE)
+pub const ALL_SOURCES_MASK: u32 = SOURCE_MASK_IMPORT_OBJECT | SOURCE_MASK_IMPORT_CLASS |
+    SOURCE_MASK_DEPENDS | SOURCE_MASK_PRELOAD | SOURCE_MASK_SOFT_PACKAGE |
+    SOURCE_MASK_SOFT_OBJECT_PATH | SOURCE_MASK_REGISTRY_IMPORT |
+    SOURCE_MASK_REGISTRY_SOFT | SOURCE_MASK_REGISTRY_EXTRA
+
+const IMPORT_INDEX_BIAS: i64 = 1
+const INT32_BYTES: u64 = 4
+const NAME_REF_BYTES: u64 = 8
+const IMPORT_PACKAGE_NAME_GATE: i32 = 520
+const UE4_SOFT_PACKAGE_REFERENCES_GATE: i32 = 384
+const UE5_ADD_SOFT_OBJECT_PATH_LIST_GATE: i32 = 1008
+const PACKAGE_SEPARATOR_BYTE: u8 = '.'
+const SUBPATH_SEPARATOR_BYTE: u8 = ':'
+const NONE_NAME: str = "None"
+const ERROR_SECTION_OBJECT_REFERENCE: str = "object-reference"
+const ERROR_SECTION_DEPENDS_MAP: str = "depends-map"
+const ERROR_SECTION_SOFT_PACKAGES: str = "soft-package-references"
+const ERROR_SECTION_SOFT_PATH_LIST: str = "soft-object-path-list"
+const ERROR_SECTION_NAME_TABLE: str = "name-table"
+const ERROR_SECTION_EXPORT_TABLE: str = "export-table"
+const ERROR_SECTION_PRELOAD: str = "preload-dependencies"
+const ERROR_SECTION_ASSET_REGISTRY: str = "asset-registry"
+const ERROR_SECTION_REGISTRY_DEPENDENCIES: str = "asset-registry-dependencies"
+const UE4_ASSET_REGISTRY_DEPENDENCY_FLAGS_GATE: i32 = 521
+const UE5_ASSET_REGISTRY_PACKAGE_BUILD_DEPENDENCIES_GATE: i32 = 1013
+const REGISTRY_OBJECT_COUNT_BYTES: u64 = 4
+const REGISTRY_DEPENDENCY_OFFSET_BYTES: u64 = 8
+const REGISTRY_MINIMUM_OBJECT_BYTES: u64 = 1
+const REGISTRY_BIT_ARRAY_COUNT_BYTES: u64 = 4
+const REGISTRY_EXTRA_DEPENDENCY_BYTES: u64 = 12
+const REGISTRY_ABSENT_DEPENDENCY_OFFSET: i64 = -1
+const U32_BYTE_BIT_WIDTH: u64 = 32
+const EXPORT_PRELOAD_CATEGORY_COUNT: u64 = 4
+const EXPORT_PRELOAD_CATEGORY_BASE: u64 = 1
+const BIT_CLEAR_MASK: u32 = 0
+const BIT_TEST_MASK: u32 = 1
+const NO_EXPORT_DEPENDENCY: i32 = -1
+
+/// Six ordered classes of unique external package names in C++ class order.
+/// Each list preserves first occurrence under ASCII case-insensitive folding,
+/// excludes the owning package, and mirrors PackageDependencySet.
+pub struct DependencySet {
+    pub hard_packages: Vec<str> = []
+    pub soft_package_declarations: Vec<str> = []
+    pub soft_object_path_packages: Vec<str> = []
+    pub registry_used_import_packages: Vec<str> = []
+    pub registry_used_soft_packages: Vec<str> = []
+    pub registry_extra_packages: Vec<str> = []
+    pub preload_edges: Vec<PackagePreloadDependencyEdge> = []
+}
+
+/// One ordered preload dependency edge resolved from an export range.
+@derive(Eq, Show)
+pub struct PackagePreloadDependencyEdge {
+    pub source_export_index: i32 = 0
+    pub category: i32 = 0
+    pub target_package_index: i32 = 0
+    pub target_package_name: str = ""
+}
+
+/// Ordered hard and soft external dependency names after cross-category dedup.
+pub struct PackageDependencyNames {
+    pub hard: Vec<str> = []
+    pub soft: Vec<str> = []
+}
+
+/// Builds a section-attributed malformed-structure error.
+priv fn malformed_error(message: str, section: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedStructure, message), section), offset)
+}
+
+/// Attaches a section and offset to an error that lacks them.
+priv fn contextualize(error: libuasset.core.error.Error, section: str, offset: u64)
+    -> libuasset.core.error.Error {
+    if !error.section.is_empty() {
+        return error.clone()
+    }
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(error, section), offset)
+}
+
+/// Validates a nonnegative absolute locator against the header limit.
+priv fn validate_offset(offset: i32, header_limit: u64, section: str, field: str)
+    -> Result<u64, libuasset.core.error.Error> {
+    try {
+        if offset < 0 {
+            fail malformed_error("$field is negative ($offset)", section, 0)
+        }
+        let value = offset.to_u64()
+        if value > header_limit {
+            fail malformed_error("$field $value is outside the header limit $header_limit",
+                section, value)
+        }
+        .Ok(value)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Creates a reader bounded by the header region starting at offset.
+priv fn open_section_reader(package: libuasset.package.Package, offset: u64,
+    header_limit: u64, section: str, minimum_size: u64)
+    -> Result<libuasset.format.binary.Reader, libuasset.core.error.Error> {
+    try {
+        let source_size = package.original_bytes.len()
+        if offset >= source_size || offset >= header_limit {
+            fail malformed_error("$section offset $offset is outside the header", section, offset)
+        }
+        let available = header_limit - offset
+        if minimum_size > available {
+            fail malformed_error("$section minimum size exceeds remaining header", section, offset)
+        }
+        if available > source_size - offset {
+            fail malformed_error("$section extends past end of input", section, offset)
+        }
+        let slice = package.original_bytes.view_of()[offset..offset + available]
+        let reader = libuasset.format.binary.Reader.from_bytes(slice)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        .Ok(reader)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Appends an external name unless empty, literal None, self, or already present.
+priv fn add_dependency_name(mut list: Vec<str>, name: str, self_name: str) {
+    if name.is_empty() || name == NONE_NAME {
+        return
+    }
+    if !self_name.is_empty() && libuasset.package.paths.object_paths_equal(name, self_name) {
+        return
+    }
+    for existing in list {
+        if libuasset.package.paths.object_paths_equal(existing, name) {
+            return
+        }
+    }
+    list.push(name.clone())
+}
+
+/// Resolves the containing package for one zero-based import index.
+/// Mirrors C++ resolve_import_containing_package including malformed outer chains.
+priv fn resolve_import_containing_package(package: libuasset.package.Package,
+    import_index: i64) -> Result<str, libuasset.core.error.Error> {
+    try {
+        let import_count = package.imports.len().to_i64()
+        if import_index < 0 || import_index >= import_count {
+            fail malformed_error("Import index is outside import table bounds",
+                ERROR_SECTION_OBJECT_REFERENCE, 0)
+        }
+        let names = package.names
+        let imports = package.imports.entries()
+        let visited: Vec<i64> = []
+        let has_package_field = package.summary.versions.ue4 >= IMPORT_PACKAGE_NAME_GATE
+        let current = -import_index - IMPORT_INDEX_BIAS
+        while current < 0 {
+            let outer_index = -current - IMPORT_INDEX_BIAS
+            if outer_index < 0 || outer_index >= import_count ||
+                outer_index >= imports.len().to_i64() {
+                fail malformed_error("Import outer chain is out of range",
+                    ERROR_SECTION_OBJECT_REFERENCE, 0)
+            }
+            if visited.contains(current) {
+                fail malformed_error("Import outer chain cycles",
+                    ERROR_SECTION_OBJECT_REFERENCE, 0)
+            }
+            visited.push(current)
+            let entry = imports[outer_index.to_u64()]
+            if has_package_field && !names.is_none(entry.package_name) {
+                return names.resolve_name(entry.package_name)
+            }
+            if entry.outer_index == 0 {
+                return names.resolve_name(entry.object_name)
+            }
+            current = entry.outer_index.to_i64()
+        }
+        // An import nested under a local export belongs to this package's object graph.
+        .Ok("")
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Collects hard dependencies from import_object and import_class sources.
+priv fn collect_import_dependencies(package: libuasset.package.Package,
+    mut set: DependencySet) -> () fails { libuasset.core.error.Error } {
+    let self_name = package.summary.package_name.clone()
+    let names = package.names
+    let imports = package.imports.entries()
+    for import_index in 0..imports.len() {
+        let containing = resolve_import_containing_package(package, import_index.to_i64())?
+        add_dependency_name(mut set.hard_packages, containing, self_name)
+
+        let entry = imports[import_index]
+        let has_class_package = !names.is_none(entry.class_package)
+        let has_class_name = !names.is_none(entry.class_name)
+        if !has_class_package && !has_class_name {
+            continue
+        }
+        if has_class_package {
+            let class_package = names.resolve_name(entry.class_package)?
+            if !class_package.is_empty() {
+                add_dependency_name(mut set.hard_packages, class_package, self_name)
+            }
+        }
+    }
+}
+
+/// Validates one raw package index from a dependency array.
+priv fn validate_dependency_index(raw_index: i32, export_count: i64, import_count: i64,
+    offset: u64) -> Result<(), libuasset.core.error.Error> {
+    try {
+        libuasset.package.tables.validate_package_index(raw_index, export_count, import_count,
+            "depends-map entry")?
+        .Ok(())
+    } catch {
+        error => .Err(contextualize(error, ERROR_SECTION_DEPENDS_MAP, offset))
+    }
+}
+
+/// Collects hard dependencies from the per-export DependsMap section.
+priv fn collect_depends_dependencies(package: libuasset.package.Package,
+    mut set: DependencySet) -> () fails { libuasset.core.error.Error } {
+    let offset_i32 = package.summary.depends_offset
+    if offset_i32 == 0 {
+        return
+    }
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    let export_count = package.summary.export_count.to_i64()
+    let import_count = package.summary.import_count.to_i64()
+    let header_limit = package.header_limit
+    if export_count < 0 || export_count > limits.max_section_entries.to_i64() {
+        fail malformed_error("ExportCount exceeds configured limit",
+            ERROR_SECTION_DEPENDS_MAP, 0)
+    }
+    if import_count < 0 || import_count > limits.max_section_entries.to_i64() {
+        fail malformed_error("ImportCount exceeds configured limit",
+            ERROR_SECTION_DEPENDS_MAP, 0)
+    }
+    let offset = validate_offset(offset_i32, header_limit,
+        ERROR_SECTION_DEPENDS_MAP, "DependsOffset")?
+    if export_count == 0 {
+        return
+    }
+    let minimum_size = export_count.to_u64() * INT32_BYTES
+    let reader = match open_section_reader(package, offset, header_limit,
+        ERROR_SECTION_DEPENDS_MAP, minimum_size) {
+        .Ok(section_reader) => section_reader
+        .Err(error) => fail error
+    }
+    let self_name = package.summary.package_name.clone()
+    for _export_index in 0..export_count.to_u64() {
+        let count_offset = reader.position()
+        let dependency_count = try {
+            reader.read_i32()?
+        } catch {
+            error => fail contextualize(error, ERROR_SECTION_DEPENDS_MAP,
+                offset + count_offset)
+        }
+        if dependency_count < 0 {
+            fail malformed_error("Dependency array count is negative",
+                ERROR_SECTION_DEPENDS_MAP, offset + count_offset)
+        }
+        let remaining_bytes = reader.remaining()
+        if dependency_count.to_u64() > limits.max_container_elements ||
+            dependency_count.to_u64() > remaining_bytes / INT32_BYTES {
+            fail malformed_error("Dependency array exceeds remaining input",
+                ERROR_SECTION_DEPENDS_MAP, offset + count_offset)
+        }
+        for _dependency_index in 0..dependency_count.to_u64() {
+            let entry_offset = reader.position()
+            let dependency = try {
+                reader.read_i32()?
+            } catch {
+                error => fail contextualize(error, ERROR_SECTION_DEPENDS_MAP,
+                    offset + entry_offset)
+            }
+            match validate_dependency_index(dependency, export_count, import_count,
+                offset + entry_offset) {
+                .Ok(_) => ()
+                .Err(error) => fail error
+            }
+            if dependency < 0 {
+                let import_index = -(dependency.to_i64()) - IMPORT_INDEX_BIAS
+                let containing = resolve_import_containing_package(package, import_index)?
+                add_dependency_name(mut set.hard_packages, containing, self_name)
+            }
+        }
+    }
+}
+
+/// Validates a stored FName reference against the name table.
+priv fn validate_name_index(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef, section: str, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        fail malformed_error("FName index is outside name table", section, offset)
+    }
+}
+
+/// Collects declared soft package references (UE4 >= 384).
+priv fn collect_soft_package_dependencies(package: libuasset.package.Package,
+    mut set: DependencySet) -> () fails { libuasset.core.error.Error } {
+    let versions = package.summary.versions
+    if !versions.ue4_at_least(UE4_SOFT_PACKAGE_REFERENCES_GATE) {
+        return
+    }
+    let count = package.summary.soft_package_references_count.to_i64()
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    if count < 0 {
+        fail malformed_error("SoftPackageReferencesCount is negative",
+            ERROR_SECTION_SOFT_PACKAGES, 0)
+    }
+    if count > limits.max_section_entries.to_i64() {
+        fail malformed_error("SoftPackageReferencesCount exceeds limit",
+            ERROR_SECTION_SOFT_PACKAGES, 0)
+    }
+    if count == 0 {
+        return
+    }
+    let offset_i32 = package.summary.soft_package_references_offset
+    if offset_i32 <= 0 {
+        fail malformed_error("Nonzero soft package reference count has zero offset",
+            ERROR_SECTION_SOFT_PACKAGES, 0)
+    }
+    let header_limit = package.header_limit
+    let offset = validate_offset(offset_i32, header_limit,
+        ERROR_SECTION_SOFT_PACKAGES, "SoftPackageReferencesOffset")?
+    let reader = match open_section_reader(package, offset, header_limit,
+        ERROR_SECTION_SOFT_PACKAGES, count.to_u64() * NAME_REF_BYTES) {
+        .Ok(section_reader) => section_reader
+        .Err(error) => fail error
+    }
+    let names = package.names
+    let self_name = package.summary.package_name.clone()
+    for _reference_index in 0..count.to_u64() {
+        let entry_offset = reader.position()
+        let reference = try {
+            reader.read_fname()?
+        } catch {
+            error => fail contextualize(error, ERROR_SECTION_SOFT_PACKAGES,
+                offset + entry_offset)
+        }
+        validate_name_index(names, reference, ERROR_SECTION_NAME_TABLE, offset + entry_offset)?
+        if names.is_none(reference) {
+            continue
+        }
+        let name = match names.resolve_name(reference) {
+            .Ok(value) => value
+            .Err(error) => fail contextualize(error, ERROR_SECTION_NAME_TABLE, offset + entry_offset)
+        }
+        add_dependency_name(mut set.soft_package_declarations, name, self_name)
+    }
+}
+
+/// Index of the earliest '.' or ':' separator, or none.
+priv fn package_component_cut(text: str) -> Option<u64> {
+    let bytes = std.bytes.of_str(text)
+    for position in 0..bytes.len() {
+        if bytes[position] == PACKAGE_SEPARATOR_BYTE ||
+            bytes[position] == SUBPATH_SEPARATOR_BYTE {
+            return .Some(position)
+        }
+    }
+    .None
+}
+
+/// Extracts the leading package part of a soft object path.
+/// Mirrors C++ package_extract_soft_path_package.
+priv fn extract_soft_path_package(package: libuasset.package.Package,
+    path: libuasset.property.soft_path.SoftPath)
+    -> str fails { libuasset.core.error.Error } {
+    let names = package.names
+    if path.form == .ModernDirect {
+        if names.is_none(path.package_name) {
+            return ""
+        }
+        return names.resolve_name(path.package_name)?
+    }
+    if path.form == .LegacyFnameFstring {
+        if names.is_none(path.legacy_asset_path) {
+            return ""
+        }
+        let text = names.resolve_name(path.legacy_asset_path)?
+        match package_component_cut(text) {
+            .Some(cut) => text[0..cut].clone()
+            .None => text
+        }
+    } else {
+        match package_component_cut(path.legacy_full_path) {
+            .Some(cut) => path.legacy_full_path[0..cut].clone()
+            .None => path.legacy_full_path.clone()
+        }
+    }
+}
+
+/// Collects packages named by the soft object path table (UE5 >= 1008).
+priv fn collect_soft_path_dependencies(package: libuasset.package.Package,
+    mut set: DependencySet) -> () fails { libuasset.core.error.Error } {
+    let versions = package.summary.versions
+    if !versions.ue5_at_least(UE5_ADD_SOFT_OBJECT_PATH_LIST_GATE) {
+        return
+    }
+    let count = package.summary.soft_object_paths_count.to_i64()
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    if count < 0 {
+        fail malformed_error("SoftObjectPathsCount is negative",
+            ERROR_SECTION_SOFT_PATH_LIST, 0)
+    }
+    if count > limits.max_section_entries.to_i64() {
+        fail malformed_error("SoftObjectPathsCount exceeds configured limit",
+            ERROR_SECTION_SOFT_PATH_LIST, 0)
+    }
+    let offset_i32 = package.summary.soft_object_paths_offset
+    if count == 0 {
+        return
+    }
+    if offset_i32 <= 0 {
+        fail malformed_error("Nonzero SoftObjectPathsCount has zero/negative offset",
+            ERROR_SECTION_SOFT_PATH_LIST, 0)
+    }
+    let header_limit = package.header_limit
+    let offset = validate_offset(offset_i32, header_limit,
+        ERROR_SECTION_SOFT_PATH_LIST, "SoftObjectPathsOffset")?
+    let version_view = libuasset.core.versioning.VersionView.new(
+        versions, package.summary.custom_versions.clone())
+    let minimum_path_size = if version_view.soft_object_path_utf8_subpaths() {
+        2 * NAME_REF_BYTES + INT32_BYTES
+    } else if version_view.ue4_at_least(libuasset.property.soft_path.UE4_ADDED_SOFT_OBJECT_PATH) {
+        NAME_REF_BYTES + INT32_BYTES
+    } else {
+        INT32_BYTES
+    }
+    let reader = match open_section_reader(package, offset, header_limit,
+        ERROR_SECTION_SOFT_PATH_LIST, minimum_path_size) {
+        .Ok(section_reader) => section_reader
+        .Err(error) => fail error
+    }
+    if count.to_u64() > reader.remaining() / minimum_path_size {
+        fail malformed_error("Soft object path count exceeds remaining input",
+            ERROR_SECTION_SOFT_PATH_LIST, offset)
+    }
+    let self_name = package.summary.package_name.clone()
+    let options = libuasset.property.soft_path.SoftPathReadOptions {}
+    for _path_index in 0..count.to_u64() {
+        let entry_offset = reader.position()
+        let soft_path = match libuasset.property.soft_path.read_soft_path(mut reader,
+            package.names, version_view, limits, options) {
+            .Ok(value) => value
+            .Err(error) => fail contextualize(error, ERROR_SECTION_SOFT_PATH_LIST,
+                offset + entry_offset)
+        }
+        let package_part = extract_soft_path_package(package, soft_path) catch {
+            error => fail contextualize(error, ERROR_SECTION_SOFT_PATH_LIST,
+                offset + entry_offset)
+        }
+        add_dependency_name(mut set.soft_object_path_packages, package_part, self_name)
+    }
+}
+
+/// Reads the flat preload dependency array from the header region.
+/// Mirrors load_preload_dependencies in src/package/package_validation.cpp.
+priv fn read_preload_dependencies(package: libuasset.package.Package)
+    -> Result<Vec<i32>, libuasset.core.error.Error> {
+    try {
+        let count = package.summary.preload_dependency_count
+        if count <= 0 {
+            return .Ok([])
+        }
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        if count.to_u64() > limits.max_section_entries {
+            fail malformed_error("PreloadDependencyCount exceeds configured limit",
+                ERROR_SECTION_PRELOAD, 0)
+        }
+        let offset = package.summary.preload_dependency_offset.to_i64()
+        let byte_count = count.to_u64() * INT32_BYTES
+        if offset <= 0 || offset.to_u64() > package.header_limit ||
+            byte_count > package.header_limit - offset.to_u64() {
+            fail malformed_error("Preload dependency array is outside header bounds",
+                ERROR_SECTION_PRELOAD, offset.to_u64())
+        }
+        let header_offset = offset.to_u64()
+        let reader = match open_section_reader(package, header_offset, package.header_limit,
+            ERROR_SECTION_PRELOAD, byte_count) {
+            .Ok(section_reader) => section_reader
+            .Err(error) => fail error
+        }
+        let export_count = package.exports.len().to_i64()
+        let import_count = package.imports.len().to_i64()
+        let dependencies: Vec<i32> = []
+        for _dependency_index in 0..count.to_u64() {
+            let entry_offset = reader.position()
+            let dependency = try {
+                reader.read_i32()?
+            } catch {
+                error => fail contextualize(error, ERROR_SECTION_PRELOAD,
+                    header_offset + entry_offset)
+            }
+            match validate_preload_index(dependency, export_count, import_count,
+                header_offset + entry_offset) {
+                .Ok(_) => ()
+                .Err(error) => fail error
+            }
+            dependencies.push(dependency)
+        }
+        .Ok(dependencies)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Validates one flat preload array entry against the loaded table counts.
+priv fn validate_preload_index(raw_index: i32, export_count: i64, import_count: i64,
+    offset: u64) -> Result<(), libuasset.core.error.Error> {
+    try {
+        libuasset.package.tables.validate_package_index(raw_index, export_count, import_count,
+            "preload dependency")?
+        .Ok(())
+    } catch {
+        error => .Err(contextualize(error, ERROR_SECTION_PRELOAD, offset))
+    }
+}
+
+/// Validates export preload ranges and resolves ordered category edges.
+/// Mirrors collect_dependencies preload traversal and validate_preload_dependencies.
+priv fn collect_preload_edges(package: libuasset.package.Package,
+    preload_dependencies: [i32], mut set: DependencySet)
+    -> () fails { libuasset.core.error.Error } {
+    let preload_size = preload_dependencies.len().to_i64()
+    let exports = package.exports.entries()
+    let ranges: Vec<PreloadRange> = []
+    for export_index in 0..exports.len() {
+        let entry = exports[export_index]
+        if entry.first_export_dependency < NO_EXPORT_DEPENDENCY ||
+            entry.serialization_before_serialization_dependencies < 0 ||
+            entry.create_before_serialization_dependencies < 0 ||
+            entry.serialization_before_create_dependencies < 0 ||
+            entry.create_before_create_dependencies < 0 {
+            fail malformed_error("Export dependency counts contain an invalid negative value",
+                ERROR_SECTION_EXPORT_TABLE, 0)
+        }
+        let counts: Vec<i64> = []
+        counts.push(entry.serialization_before_serialization_dependencies.to_i64())
+        counts.push(entry.create_before_serialization_dependencies.to_i64())
+        counts.push(entry.serialization_before_create_dependencies.to_i64())
+        counts.push(entry.create_before_create_dependencies.to_i64())
+        let total = counts[0] + counts[1] + counts[2] + counts[3]
+        if entry.first_export_dependency == NO_EXPORT_DEPENDENCY {
+            if total != 0 {
+                fail malformed_error(
+                    "Export has FirstExportDependency == -1 but nonzero dependency counts",
+                    ERROR_SECTION_EXPORT_TABLE, 0)
+            }
+            continue
+        }
+        let first = entry.first_export_dependency.to_i64()
+        if first < 0 || first > preload_size || total > preload_size - first {
+            fail malformed_error("Export dependency range exceeds preload dependency array",
+                ERROR_SECTION_EXPORT_TABLE, 0)
+        }
+        if total != 0 {
+            ranges.push(PreloadRange { begin: first, end: first + total,
+                export_index: export_index.to_i32() })
+        }
+        let cursor = first
+        for category_index in 0..EXPORT_PRELOAD_CATEGORY_COUNT {
+            for _item_index in 0..counts[category_index] {
+                let target = preload_dependencies[cursor.to_u64()]
+                if target != 0 {
+                    let target_package_name = if target < 0 {
+                        let import_index = -target.to_i64() - IMPORT_INDEX_BIAS
+                        resolve_import_containing_package(package, import_index)?
+                    } else {
+                        ""
+                    }
+                    set.preload_edges.push(PackagePreloadDependencyEdge {
+                        source_export_index: export_index.to_i32(),
+                        category: (category_index + EXPORT_PRELOAD_CATEGORY_BASE).to_i32(),
+                        target_package_index: target,
+                        target_package_name,
+                    })
+                }
+                cursor += 1
+            }
+        }
+    }
+    ranges.sort_by { (left_range: PreloadRange, right_range: PreloadRange) -> Ordering =>
+        if left_range.begin != right_range.begin {
+            left_range.begin.cmp(right_range.begin)
+        } else {
+            left_range.export_index.cmp(right_range.export_index)
+        } }
+    for range_index in 1..ranges.len() {
+        if ranges[range_index].begin < ranges[range_index - 1].end {
+            fail malformed_error("Preload dependency ranges for export indices overlap",
+                ERROR_SECTION_EXPORT_TABLE, 0)
+        }
+    }
+}
+
+/// One nonempty export preload range used for overlap validation.
+@derive(Copy, Eq)
+priv struct PreloadRange {
+    pub begin: i64 = 0
+    pub end: i64 = 0
+    pub export_index: i32 = 0
+}
+
+/// Reads one registry TBitArray, validating its stored bit count against expected.
+priv fn read_registry_bit_array(mut reader: libuasset.format.binary.Reader,
+    expected_bits: i64, section: str, base_offset: u64)
+    -> Result<Vec<u32>, libuasset.core.error.Error> {
+    try {
+        if expected_bits < 0 {
+            fail malformed_error("$section expected bit count is negative", section,
+                reader.position() + base_offset)
+        }
+        let count_offset = reader.position()
+        let num_bits = try {
+            reader.read_i32()?
+        } catch {
+            error => fail contextualize(error, section, base_offset + count_offset)
+        }
+        if num_bits < 0 {
+            fail malformed_error("$section TBitArray NumBits is negative", section,
+                base_offset + count_offset)
+        }
+        if num_bits.to_i64() != expected_bits {
+            fail malformed_error("$section TBitArray NumBits does not match expected count",
+                section, base_offset + count_offset)
+        }
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        if num_bits.to_u64() > limits.max_container_elements {
+            fail malformed_error("$section bit count exceeds limit", section,
+                base_offset + count_offset)
+        }
+        let word_count = (num_bits.to_u64() + U32_BYTE_BIT_WIDTH - 1) / U32_BYTE_BIT_WIDTH
+        if word_count > limits.max_container_elements {
+            fail malformed_error("$section word count exceeds limit", section,
+                base_offset + count_offset)
+        }
+        let needed_bytes = word_count * INT32_BYTES
+        if needed_bytes > reader.remaining() {
+            fail malformed_error("$section bit array exceeds remaining input", section,
+                reader.position() + base_offset)
+        }
+        let words: Vec<u32> = []
+        for _word_index in 0..word_count {
+            words.push(reader.read_u32()?)
+        }
+        // shortcut: nonzero TBitArray slack bits are accepted without a diagnostic.
+        .Ok(words)
+    } catch {
+        error => .Err(contextualize(error, section, base_offset))
+    }
+}
+
+/// True when the bit-indexed word in a parsed registry bit array is set.
+priv fn registry_bit_is_set(words: [u32], bit: i64) -> bool {
+    let bit_index = bit.to_u64()
+    let word_index = bit_index / U32_BYTE_BIT_WIDTH
+    if word_index >= words.len() {
+        return false
+    }
+    let shift = (bit_index % U32_BYTE_BIT_WIDTH).to_u32()
+    ((words[word_index] >> shift) & BIT_TEST_MASK) != BIT_CLEAR_MASK
+}
+
+/// Reads a registry collection count, rejecting negative, over-limit or oversized counts.
+priv fn read_registry_main_count(mut reader: libuasset.format.binary.Reader,
+    base_offset: u64, minimum_element_bytes: u64, maximum_entries: i64, section: str)
+    -> Result<i32, libuasset.core.error.Error> {
+    try {
+        let count_offset = reader.position()
+        let count = try {
+            reader.read_i32()?
+        } catch {
+            error => fail contextualize(error, section, base_offset + count_offset)
+        }
+        if count < 0 {
+            fail malformed_error("Registry collection count is negative",
+                section, base_offset + count_offset)
+        }
+        if count.to_u64() > maximum_entries.to_u64() ||
+            count.to_u64() * minimum_element_bytes > reader.remaining() {
+            fail malformed_error("Registry collection count exceeds remaining input",
+                section, base_offset + count_offset)
+        }
+        .Ok(count)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads one registry FString attached to the current input position.
+priv fn read_registry_fstring(mut reader: libuasset.format.binary.Reader,
+    limits: libuasset.core.parse_limits.ParseLimits, section: str, entry_offset: u64)
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        .Ok(reader.read_fstring()?)
+    } catch {
+        error => .Err(contextualize(error, section, entry_offset))
+    }
+}
+
+/// Collects asset-registry dependency classes from the embedded registry record.
+/// Mirrors AssetRegistrySection::read and the registry block of collect_dependencies.
+priv fn collect_registry_dependencies(package: libuasset.package.Package,
+    mut set: DependencySet) -> () fails { libuasset.core.error.Error } {
+    let versions = package.summary.versions
+    if !versions.ue4_at_least(UE4_ASSET_REGISTRY_DEPENDENCY_FLAGS_GATE) {
+        return
+    }
+    let section_offset = package.summary.asset_registry_data_offset
+    if section_offset == 0 {
+        return
+    }
+    if section_offset < 0 {
+        fail malformed_error("AssetRegistryDataOffset is negative",
+            ERROR_SECTION_ASSET_REGISTRY, 0)
+    }
+    let header_limit = package.header_limit
+    let main_offset = section_offset.to_u64()
+    let main_reader = match open_section_reader(package, main_offset, header_limit,
+        ERROR_SECTION_ASSET_REGISTRY, REGISTRY_DEPENDENCY_OFFSET_BYTES +
+            REGISTRY_OBJECT_COUNT_BYTES) {
+        .Ok(section_reader) => section_reader
+        .Err(error) => fail error
+    }
+    let dependency_offset_i64 = try {
+        main_reader.read_i64()?
+    } catch {
+        error => fail contextualize(error, ERROR_SECTION_ASSET_REGISTRY, main_offset)
+    }
+    if dependency_offset_i64 < REGISTRY_ABSENT_DEPENDENCY_OFFSET {
+        fail malformed_error("Asset registry DependencyDataOffset is below the -1 absent sentinel",
+            ERROR_SECTION_ASSET_REGISTRY, main_offset)
+    }
+    if dependency_offset_i64 == 0 {
+        fail malformed_error("Asset registry DependencyDataOffset 0 is outside the header/input",
+            ERROR_SECTION_ASSET_REGISTRY, main_offset)
+    }
+
+    // Objects are skipped because dependency collection only uses the tail
+    // fields; the main record must still fit and stay before the dependency record.
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    let object_count = match read_registry_main_count(mut main_reader, main_offset,
+        REGISTRY_MINIMUM_OBJECT_BYTES, limits.max_section_entries.to_i64(),
+        ERROR_SECTION_ASSET_REGISTRY) {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+    for _object_index in 0..object_count.to_u64() {
+        let entry_offset = main_offset + main_reader.position()
+        match read_registry_fstring(mut main_reader, limits, ERROR_SECTION_ASSET_REGISTRY,
+            entry_offset) {
+            .Ok(_) => ()
+            .Err(error) => fail error
+        }
+        match read_registry_fstring(mut main_reader, limits, ERROR_SECTION_ASSET_REGISTRY,
+            main_offset + main_reader.position() - REGISTRY_OBJECT_COUNT_BYTES) {
+            .Ok(_) => ()
+            .Err(error) => fail error
+        }
+        let tag_count = match read_registry_main_count(mut main_reader, main_offset,
+            REGISTRY_MINIMUM_OBJECT_BYTES, limits.max_section_entries.to_i64(),
+            ERROR_SECTION_ASSET_REGISTRY) {
+            .Ok(value) => value
+            .Err(error) => fail error
+        }
+        for _tag_index in 0..tag_count.to_u64() {
+            let tag_offset = main_offset + main_reader.position()
+            match read_registry_fstring(mut main_reader, limits, ERROR_SECTION_ASSET_REGISTRY,
+                tag_offset) {
+                .Ok(_) => ()
+                .Err(error) => fail error
+            }
+            match read_registry_fstring(mut main_reader, limits, ERROR_SECTION_ASSET_REGISTRY,
+                main_offset + main_reader.position() - REGISTRY_OBJECT_COUNT_BYTES) {
+                .Ok(_) => ()
+                .Err(error) => fail error
+            }
+        }
+    }
+    if dependency_offset_i64 < 0 {
+        return
+    }
+    let main_end_offset = main_offset + main_reader.position()
+    if main_end_offset > dependency_offset_i64.to_u64() {
+        fail malformed_error("Asset registry main record crosses its dependency record",
+            ERROR_SECTION_ASSET_REGISTRY, main_offset)
+    }
+
+    let dependency_offset = dependency_offset_i64.to_u64()
+    let dependency_reader = match open_section_reader(package, dependency_offset, header_limit,
+        ERROR_SECTION_REGISTRY_DEPENDENCIES, REGISTRY_BIT_ARRAY_COUNT_BYTES) {
+        .Ok(section_reader) => section_reader
+        .Err(error) => fail error
+    }
+    let import_count = package.imports.len().to_i64()
+    let soft_count = package.summary.soft_package_references_count.to_i64()
+    let import_words = match read_registry_bit_array(mut dependency_reader, import_count,
+        "registry-import-used-in-game", dependency_offset) {
+        .Ok(words) => words
+        .Err(error) => fail error
+    }
+    let soft_words = match read_registry_bit_array(mut dependency_reader, soft_count,
+        "registry-soft-package-used-in-game", dependency_offset) {
+        .Ok(words) => words
+        .Err(error) => fail error
+    }
+    let self_name = package.summary.package_name.clone()
+    for bit in 0..import_count {
+        if !registry_bit_is_set(import_words.view_of(), bit) {
+            continue
+        }
+        let containing = resolve_import_containing_package(package, bit)?
+        add_dependency_name(mut set.registry_used_import_packages, containing, self_name)
+    }
+
+    if soft_count > 0 {
+        let reference_offset = package.summary.soft_package_references_offset
+        if reference_offset <= 0 {
+            fail malformed_error("Nonzero soft package reference count has zero offset",
+                ERROR_SECTION_SOFT_PACKAGES, 0)
+        }
+        let reference_start = validate_offset(reference_offset, header_limit,
+            ERROR_SECTION_SOFT_PACKAGES, "SoftPackageReferencesOffset")?
+        let reference_reader = match open_section_reader(package, reference_start, header_limit,
+            ERROR_SECTION_SOFT_PACKAGES, soft_count.to_u64() * NAME_REF_BYTES) {
+            .Ok(section_reader) => section_reader
+            .Err(error) => fail error
+        }
+        for bit in 0..soft_count {
+            let entry_offset = reference_reader.position()
+            let reference = try {
+                reference_reader.read_fname()?
+            } catch {
+                error => fail contextualize(error, ERROR_SECTION_SOFT_PACKAGES,
+                    reference_start + entry_offset)
+            }
+            if !registry_bit_is_set(soft_words.view_of(), bit) {
+                continue
+            }
+            validate_name_index(package.names, reference, ERROR_SECTION_NAME_TABLE,
+                reference_start + entry_offset)?
+            if !package.names.is_none(reference) {
+                let name = match package.names.resolve_name(reference) {
+                    .Ok(value) => value
+                    .Err(error) => fail contextualize(error, ERROR_SECTION_NAME_TABLE,
+                        reference_start + entry_offset)
+                }
+                add_dependency_name(mut set.registry_used_soft_packages, name, self_name)
+            }
+        }
+    }
+    if versions.ue5_at_least(UE5_ASSET_REGISTRY_PACKAGE_BUILD_DEPENDENCIES_GATE) {
+        let extra_count = match read_registry_main_count(mut dependency_reader, dependency_offset,
+            REGISTRY_EXTRA_DEPENDENCY_BYTES, limits.max_section_entries.to_i64(),
+            ERROR_SECTION_REGISTRY_DEPENDENCIES) {
+            .Ok(value) => value
+            .Err(error) => fail error
+        }
+        for _extra_index in 0..extra_count.to_u64() {
+            let entry_offset = dependency_offset + dependency_reader.position()
+            let reference = try {
+                dependency_reader.read_fname()?
+            } catch {
+                error => fail contextualize(error, ERROR_SECTION_REGISTRY_DEPENDENCIES,
+                    entry_offset)
+            }
+            let _flags = try {
+                dependency_reader.read_u32()?
+            } catch {
+                error => fail contextualize(error, ERROR_SECTION_REGISTRY_DEPENDENCIES,
+                    entry_offset + NAME_REF_BYTES)
+            }
+            validate_name_index(package.names, reference, ERROR_SECTION_REGISTRY_DEPENDENCIES,
+                entry_offset)?
+            if !package.names.is_none(reference) {
+                let name = match package.names.resolve_name(reference) {
+                    .Ok(value) => value
+                    .Err(error) => fail contextualize(error, ERROR_SECTION_REGISTRY_DEPENDENCIES,
+                        entry_offset)
+                }
+                add_dependency_name(mut set.registry_extra_packages, name, self_name)
+            }
+        }
+    }
+}
+
+/// Derives the six aggregated dependency classes and preload edges from one Package.
+pub fn collect_package_dependencies(package: libuasset.package.Package)
+    -> Result<DependencySet, libuasset.core.error.Error> {
+    try {
+        let preload_dependencies = read_preload_dependencies(package)?
+        let set = DependencySet {}
+        collect_import_dependencies(package, mut set)?
+        collect_depends_dependencies(package, mut set)?
+        collect_soft_package_dependencies(package, mut set)?
+        collect_soft_path_dependencies(package, mut set)?
+        collect_registry_dependencies(package, mut set)?
+        collect_preload_edges(package, preload_dependencies.view_of(), mut set)?
+        .Ok(set)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// True when name already occurs in either projection list under ASCII folding.
+priv fn contains_projected_name(hard: [str], soft: [str], name: str) -> bool {
+    for existing in hard {
+        if libuasset.package.paths.object_paths_equal(existing, name) {
+            return true
+        }
+    }
+    for existing in soft {
+        if libuasset.package.paths.object_paths_equal(existing, name) {
+            return true
+        }
+    }
+    false
+}
+
+/// Appends one hard source class, skipping names already projected.
+priv fn append_hard_class(mut names: PackageDependencyNames, source: [str]) {
+    for name in source {
+        if name.is_empty() || contains_projected_name(
+            names.hard.view_of(), names.soft.view_of(), name) {
+            continue
+        }
+        names.hard.push(name.clone())
+    }
+}
+
+/// Appends one soft source class, skipping names already projected.
+priv fn append_soft_class(mut names: PackageDependencyNames, source: [str]) {
+    for name in source {
+        if name.is_empty() || contains_projected_name(
+            names.hard.view_of(), names.soft.view_of(), name) {
+            continue
+        }
+        names.soft.push(name.clone())
+    }
+}
+
+/// Projects aggregated classes into ordered hard and soft name lists.
+/// Hard classes take precedence; soft classes exclude names already in hard
+/// or earlier soft classes under ASCII case-insensitive folding.
+pub fn project_package_dependencies(set: DependencySet) -> PackageDependencyNames {
+    let names = PackageDependencyNames {}
+    append_hard_class(mut names, set.hard_packages.view_of())
+    append_hard_class(mut names, set.registry_used_import_packages.view_of())
+    append_soft_class(mut names, set.soft_package_declarations.view_of())
+    append_soft_class(mut names, set.soft_object_path_packages.view_of())
+    append_soft_class(mut names, set.registry_used_soft_packages.view_of())
+    append_soft_class(mut names, set.registry_extra_packages.view_of())
+    names
+}

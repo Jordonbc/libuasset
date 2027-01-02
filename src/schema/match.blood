@@ -1,0 +1,1088 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Schema-to-tag matching over a decoded schema list and a tagged property
+// stream, mirroring src/schema/schema_match_service.cpp,
+// src/schema/schema_match_struct_map.cpp and src/schema/schema_array_match.h.
+
+namespace libuasset.schema.match
+
+const SECTION: str = "schema-match"
+const MAX_TYPE_TREE_DEPTH: u64 = 64
+const MAX_STRUCT_TYPE_CHILDREN: u64 = 2
+const MAX_STRUCT_MAP_ENTRIES: u64 = 4096
+const NO_NODE_INDEX: u32 = std.u32.MAX
+const NO_SLOT: u64 = std.u64.MAX
+const LAST_INDEX_NONE: u64 = std.u64.MAX
+const SCORE_NAME: u32 = 1
+const SCORE_TYPE: u32 = 2
+const SCORE_ARRAY_INDEX: u32 = 4
+const SCORE_TYPE_TREE: u32 = 8
+const PATH_SEPARATORS: str = ".:"
+
+/// Match criteria bits in TagMatchInfo.matched_flags.
+pub const MATCH_NAME: u32 = 1 << 0
+pub const MATCH_TYPE: u32 = 1 << 1
+pub const MATCH_ARRAY_INDEX: u32 = 1 << 2
+pub const MATCH_TYPE_TREE: u32 = 1 << 3
+pub const MATCH_STRUCT_PATH: u32 = 1 << 4
+pub const MATCH_STRUCT_GUID: u32 = 1 << 5
+pub const MATCH_STRUCT_EXPECTED_GUID: u32 = 1 << 6
+
+/// Caller-supplied version facts needed for matching (legacy type tree shape).
+@derive(Eq)
+pub struct MatchOptions {
+    pub ue4_version: i32 = 0
+    pub ue5_version: i32 = 0
+    pub limits: libuasset.core.parse_limits.ParseLimits = libuasset.core.parse_limits.ParseLimits {}
+}
+
+pub fn MatchOptions.new() -> MatchOptions {
+    MatchOptions {}
+}
+
+/// Kind of one explicit caller-provided struct identity mapping entry.
+@derive(Copy, Eq, Show)
+pub enum StructMapKind {
+    Path
+    ModernGuid
+    LegacyGuid
+    ExpectedGuid
+}
+
+/// One explicit caller-provided struct mapping or expected GUID identity entry.
+pub struct StructMapEntry {
+    pub kind: StructMapKind = .Path
+    pub stored_text: str = ""
+    pub expected_path: str = ""
+    pub stored_legacy_guid: Vec<u8> = []
+    pub expected_modern_guid: str = ""
+    pub expected_legacy_guid: Vec<u8> = []
+}
+
+/// Per-tag identity matching result.
+pub struct TagMatchInfo {
+    pub tag_ordinal: u32 = 0
+    pub schema_node_index: Option<u32> = .None
+    pub matched_flags: u32 = 0
+    pub is_duplicate: bool = false
+    pub is_skipped_serialize: bool = false
+    pub tag_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub tag_name_text: str = ""
+    pub tag_root_type: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub tag_root_type_text: str = ""
+    pub schema_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub tag_struct_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub tag_struct_guid_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub struct_path: str = ""
+    pub struct_guid_name_text: str = ""
+    pub array_index: i32 = 0
+    pub has_array_index: bool = false
+    pub has_property_guid: bool = false
+    pub property_guid: Option<libuasset.format.binary.Guid> = .None
+    pub has_struct_identity: bool = false
+    pub has_struct_guid_name: bool = false
+    pub has_legacy_struct_guid: bool = false
+    pub tag_legacy_struct_guid: Option<libuasset.format.binary.Guid> = .None
+}
+
+/// One top-level schema property with no matching serialized tag.
+@derive(Copy)
+pub struct OmittedInfo {
+    pub schema_node_index: u32 = 0
+    pub property_kind: libuasset.schema.schema_list.PropertyKind = .Unknown
+    pub array_dim: i32 = 0
+    pub name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub type_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+}
+
+/// Counts summarizing one match report.
+@derive(Copy, Eq, Show)
+pub struct MatchCounts {
+    pub tag_count: u64 = 0
+    pub matched_count: u64 = 0
+    pub omitted_count: u64 = 0
+    pub duplicate_count: u64 = 0
+}
+
+/// Owned schema matching report.
+pub struct MatchReport {
+    pub tags: Vec<TagMatchInfo> = []
+    pub omitted: Vec<OmittedInfo> = []
+    pub counts: MatchCounts = MatchCounts {}
+}
+
+/// One node of a complete modern type-name tree (flattened preorder nodes).
+pub struct TypeNameNode {
+    pub name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub name_text: str = ""
+    pub children: Vec<TypeNameNode> = []
+}
+
+/// Stored struct identity extracted from a StructProperty tag.
+struct StoredStructIdentity {
+    present: bool = false
+    name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    leaf: str = ""
+    rendered: str = ""
+    folded_leaf: str = ""
+    folded_rendered: str = ""
+    has_modern_guid: bool = false
+    modern_guid_name: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    modern_guid: str = ""
+    folded_modern_guid: str = ""
+    has_legacy_guid: bool = false
+    legacy_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+}
+
+/// Expected struct identity resolved from a schema StructProperty reference.
+struct ExpectedStructIdentity {
+    present: bool = false
+    path: str = ""
+    leaf: str = ""
+    folded_path: str = ""
+    folded_leaf: str = ""
+}
+
+/// Hash-indexed explicit renamed-struct mappings.
+struct StructMapIndex {
+    path_targets: Map<str, str> = Map.new<str, str>()
+    modern_guid_targets: Map<str, str> = Map.new<str, str>()
+    legacy_guid_targets: Map<str, str> = Map.new<str, str>()
+    expected_modern_guid_targets: Map<str, str> = Map.new<str, str>()
+    expected_legacy_guid_targets: Map<str, str> = Map.new<str, str>()
+}
+
+/// Package path context used to resolve schema object references.
+pub struct PackagePathContext {
+    pub names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable { entries: [], end_offset: 0 }
+    pub imports: libuasset.package.tables.ImportTable = libuasset.package.tables.ImportTable { entries: [], end_offset: 0 }
+    pub exports: libuasset.package.tables.ExportTable = libuasset.package.tables.ExportTable { entries: [], end_offset: 0 }
+    pub package_segment: str = ""
+}
+
+priv fn invalid_argument(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(.InvalidArgument, message), SECTION)
+}
+
+priv fn malformed_property(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedProperty, message), SECTION), offset)
+}
+
+/// Builds the schema ArrayDim out-of-range failure matching schema_array_index_error.
+priv fn array_index_error(tag_offset: u64, dim: i32) -> libuasset.core.error.Error {
+    malformed_property("Property ArrayIndex is outside the resolved schema ArrayDim schema.array_dim[$dim]",
+        tag_offset)
+}
+
+priv fn resolve_name_text(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> str {
+    match names.resolve_name(reference) {
+        .Ok(text) => text
+        .Err(_) => ""
+    }
+}
+
+priv fn guid_bytes_from_guid(guid: libuasset.format.binary.Guid) -> Vec<u8> {
+    let out: Vec<u8> = []
+    push_guid_word(mut out, guid.a)
+    push_guid_word(mut out, guid.b)
+    push_guid_word(mut out, guid.c)
+    push_guid_word(mut out, guid.d)
+    out
+}
+
+priv fn push_guid_word(mut out: Vec<u8>, word: u32) {
+    out.push((word & 0xFF).to_u8())
+    out.push(((word >> 8) & 0xFF).to_u8())
+    out.push(((word >> 16) & 0xFF).to_u8())
+    out.push(((word >> 24) & 0xFF).to_u8())
+}
+
+priv fn guid_bytes_nonzero(bytes: [u8]) -> bool {
+    for byte_value in bytes {
+        if byte_value != 0 { return true }
+    }
+    false
+}
+
+/// Builds one modern type-name subtree and returns it with the next node cursor.
+priv fn build_type_name_tree(nodes: [libuasset.property.tags.TypeNode],
+    names: libuasset.package.tables.NameTable, cursor: u64)
+    -> Result<(TypeNameNode, u64), libuasset.core.error.Error> {
+    try {
+        if cursor >= nodes.len() {
+            fail libuasset.core.error.Error.new(.MalformedProperty,
+                "property type-name tree node index is out of range")
+        }
+        let node = nodes[cursor]
+        let inner = if node.inner_count < 0 { 0 } else { node.inner_count.to_u64() }
+        let tree = TypeNameNode {
+            name: node.name,
+            name_text: resolve_name_text(names, node.name),
+        }
+        let next = cursor + 1
+        for _child_index in 0..inner {
+            let child_result = build_type_name_tree(nodes, names, next)?
+            tree.children.push(child_result.0)
+            next = child_result.1
+        }
+        .Ok((tree, next))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Renders a type tree path node as Name(Outer1,Outer2,...).
+priv fn render_type_path(node: TypeNameNode) -> str {
+    let result = node.name_text.clone()
+    if node.children.len() == 0 { return result }
+    result.push("(")
+    for index in 0..node.children.len() {
+        if index != 0 { result.push(",") }
+        result.push(render_type_path(node.children[index].clone()))
+    }
+    result.push(")")
+    result
+}
+
+priv fn extract_struct_identity_from_node(node: TypeNameNode) -> StoredStructIdentity {
+    let result = StoredStructIdentity {}
+    if node.children.len() == 0 || node.children.len() > MAX_STRUCT_TYPE_CHILDREN {
+        return result
+    }
+    let path_node = node.children[0]
+    result.present = true
+    result.name = path_node.name
+    result.leaf = path_node.name_text.clone()
+    result.rendered = render_type_path(path_node)
+    result.folded_leaf = libuasset.package.paths.ascii_lower_copy(result.leaf)
+    result.folded_rendered = libuasset.package.paths.ascii_lower_copy(result.rendered)
+    if node.children.len() == 2 {
+        let guid_node = node.children[1]
+        result.modern_guid = guid_node.name_text.clone()
+        if !result.modern_guid.is_empty() {
+            result.has_modern_guid = true
+            result.modern_guid_name = guid_node.name
+            result.folded_modern_guid = libuasset.package.paths.ascii_lower_copy(result.modern_guid)
+        }
+    }
+    result
+}
+
+/// Extracts the original stored struct identity from a StructProperty tag.
+priv fn extract_stored_struct_identity(tag: libuasset.property.tags.PropertyTag,
+    names: libuasset.package.tables.NameTable) -> StoredStructIdentity {
+    let result = StoredStructIdentity {}
+    if tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY {
+        return result
+    }
+    if tag.modern {
+        if tag.type_tree.len() == 0 { return result }
+        let tree = match build_type_name_tree(tag.type_tree.view_of(), names, 0) {
+            .Ok(built) => built.0
+            .Err(_) => return result
+        }
+        return extract_struct_identity_from_node(tree)
+    }
+    match tag.legacy_struct_name {
+        .Some(reference) => {
+            result.present = true
+            result.name = reference
+            result.leaf = resolve_name_text(names, reference)
+            result.rendered = result.leaf.clone()
+            result.folded_leaf = libuasset.package.paths.ascii_lower_copy(result.leaf)
+            result.folded_rendered = result.folded_leaf.clone()
+            match tag.legacy_struct_guid {
+                .Some(guid) => {
+                    result.has_legacy_guid = true
+                    result.legacy_guid = guid
+                }
+                .None => ()
+            }
+        }
+        .None => ()
+    }
+    result
+}
+
+/// Returns the index of the last byte matching any character in targets, or LAST_INDEX_NONE.
+priv fn last_of_any(text: str, targets: str) -> u64 {
+    let bytes = std.bytes.of_str(text)
+    let target_bytes = std.bytes.of_str(targets)
+    let found: u64 = LAST_INDEX_NONE
+    for index in 0..bytes.len() {
+        for target_index in 0..target_bytes.len() {
+            if bytes[index] == target_bytes[target_index] {
+                found = index
+            }
+        }
+    }
+    found
+}
+
+priv fn path_leaf(path: str) -> str {
+    let separator = last_of_any(path, PATH_SEPARATORS)
+    if separator == LAST_INDEX_NONE {
+        path.clone()
+    } else {
+        path[separator + 1..path.len()].clone()
+    }
+}
+
+/// Resolves a schema object reference to its canonical path, or empty when unavailable.
+priv fn resolve_schema_object_path(node: libuasset.schema.schema_list.SchemaNode,
+    context: Option<PackagePathContext>) -> str {
+    if !node.has_object_ref || node.object_ref == 0 { return "" }
+    match context {
+        .Some(ctx) => {
+            match libuasset.package.paths.resolve_object_path(ctx.names, ctx.imports, ctx.exports,
+                ctx.package_segment, node.object_ref) {
+                .Ok(path) => path
+                .Err(_) => ""
+            }
+        }
+        .None => ""
+    }
+}
+
+/// Resolves the expected struct identity from one schema StructProperty node.
+priv fn expected_struct_identity(node: libuasset.schema.schema_list.SchemaNode,
+    context: Option<PackagePathContext>) -> ExpectedStructIdentity {
+    let result = ExpectedStructIdentity {}
+    if !node.has_object_ref || node.object_ref == 0 {
+        return result
+    }
+    let path = resolve_schema_object_path(node, context)
+    if path.is_empty() { return result }
+    result.path = path.clone()
+    result.leaf = path_leaf(path)
+    result.present = !result.leaf.is_empty()
+    if !result.present {
+        result.path = ""
+        return result
+    }
+    result.folded_path = libuasset.package.paths.ascii_lower_copy(result.path)
+    result.folded_leaf = libuasset.package.paths.ascii_lower_copy(result.leaf)
+    result
+}
+
+/// Inserts one selector target, rejecting conflicting duplicate selectors.
+priv fn insert_target(mut targets: Map<str, str>, key: str, expected: str) -> bool {
+    match targets.lookup(key) {
+        .Some(existing) => existing == expected
+        .None => {
+            targets.insert(key.clone(), expected.clone())
+            true
+        }
+    }
+}
+
+priv fn folded_target_matches(expected: ExpectedStructIdentity, target: str) -> bool {
+    !target.is_empty() && (target == expected.folded_path || target == expected.folded_leaf)
+}
+
+priv fn mark_expected_mapping(targets: Map<str, str>, key: str, expected: ExpectedStructIdentity,
+    flag: u32) -> u32 {
+    match targets.lookup(key) {
+        .Some(target) => {
+            if folded_target_matches(expected, target) { flag } else { 0 }
+        }
+        .None => 0
+    }
+}
+
+priv fn guid_key(bytes: [u8]) -> str {
+    let out = ""
+    for byte_value in bytes {
+        std.text.push_u64(mut out, byte_value.to_u64())
+        out.push(",")
+    }
+    out
+}
+
+/// Builds a struct map index from validated caller entries.
+priv fn build_struct_map_index(entries: [StructMapEntry], limits: libuasset.core.parse_limits.ParseLimits)
+    -> Result<StructMapIndex, libuasset.core.error.Error> {
+    try {
+        let configured = libuasset.core.parse_limits.effective_max_entries(limits)
+        let bounded = if configured < MAX_STRUCT_MAP_ENTRIES { configured } else { MAX_STRUCT_MAP_ENTRIES }
+        if entries.len() > bounded {
+            fail invalid_argument("Struct map entry count exceeds the supported limit")
+        }
+        let index = StructMapIndex {}
+        for entry in entries {
+            if entry.expected_path.is_empty() {
+                fail invalid_argument("Struct map entry expected_path is required")
+            }
+            let folded_expected = libuasset.package.paths.ascii_lower_copy(entry.expected_path)
+            if entry.kind == .ExpectedGuid {
+                let has_modern = !entry.expected_modern_guid.is_empty()
+                let has_legacy = guid_bytes_nonzero(entry.expected_legacy_guid.view_of())
+                if !has_modern && !has_legacy {
+                    fail invalid_argument("Expected GUID entry requires a modern or legacy GUID")
+                }
+                if has_modern {
+                    let folded = libuasset.package.paths.ascii_lower_copy(entry.expected_modern_guid)
+                    if !insert_target(mut index.expected_modern_guid_targets, folded,
+                        folded_expected) {
+                        fail invalid_argument("Expected GUID entries are ambiguous for one selector")
+                    }
+                }
+                if has_legacy {
+                    let key = guid_key(entry.expected_legacy_guid.view_of())
+                    if !insert_target(mut index.expected_legacy_guid_targets, key,
+                        folded_expected) {
+                        fail invalid_argument("Expected GUID entries are ambiguous for one selector")
+                    }
+                }
+                continue
+            }
+            if entry.kind == .Path || entry.kind == .ModernGuid {
+                if entry.stored_text.is_empty() {
+                    fail invalid_argument("Struct map entry stored_text is required")
+                }
+                let folded = libuasset.package.paths.ascii_lower_copy(entry.stored_text)
+                if entry.kind == .Path {
+                    if !insert_target(mut index.path_targets, folded, folded_expected) {
+                        fail invalid_argument("Struct map entries are ambiguous for one selector")
+                    }
+                } else {
+                    if !insert_target(mut index.modern_guid_targets, folded, folded_expected) {
+                        fail invalid_argument("Struct map entries are ambiguous for one selector")
+                    }
+                }
+                continue
+            }
+            if !guid_bytes_nonzero(entry.stored_legacy_guid.view_of()) {
+                fail invalid_argument("Struct map legacy GUID must be nonzero")
+            }
+            let key = guid_key(entry.stored_legacy_guid.view_of())
+            if !insert_target(mut index.legacy_guid_targets, key, folded_expected) {
+                fail invalid_argument("Struct map entries are ambiguous for one selector")
+            }
+        }
+        .Ok(index)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Returns false when matching selectors name conflicting expected targets.
+priv fn targets_consistent(index: StructMapIndex, stored: StoredStructIdentity) -> bool {
+    if !stored.present { return true }
+    let has_target = false
+    let target = ""
+    match index.path_targets.lookup(stored.folded_leaf) {
+        .Some(candidate) => {
+            if !candidate.is_empty() {
+                if !has_target {
+                    target = candidate.clone()
+                    has_target = true
+                } else if target != candidate {
+                    return false
+                }
+            }
+        }
+        .None => ()
+    }
+    if stored.folded_rendered != stored.folded_leaf {
+        match index.path_targets.lookup(stored.folded_rendered) {
+            .Some(candidate) => {
+                if !candidate.is_empty() {
+                    if !has_target {
+                        target = candidate.clone()
+                        has_target = true
+                    } else if target != candidate {
+                        return false
+                    }
+                }
+            }
+            .None => ()
+        }
+    }
+    if stored.has_modern_guid {
+        match index.modern_guid_targets.lookup(stored.folded_modern_guid) {
+            .Some(candidate) => {
+                if !candidate.is_empty() {
+                    if !has_target {
+                        target = candidate.clone()
+                        has_target = true
+                    } else if target != candidate {
+                        return false
+                    }
+                }
+            }
+            .None => ()
+        }
+        match index.expected_modern_guid_targets.lookup(stored.folded_modern_guid) {
+            .Some(candidate) => {
+                if !candidate.is_empty() {
+                    if !has_target {
+                        target = candidate.clone()
+                        has_target = true
+                    } else if target != candidate {
+                        return false
+                    }
+                }
+            }
+            .None => ()
+        }
+    }
+    if stored.has_legacy_guid {
+        let legacy_bytes = guid_bytes_from_guid(stored.legacy_guid)
+        if guid_bytes_nonzero(legacy_bytes.view_of()) {
+            let key = guid_key(legacy_bytes.view_of())
+            match index.legacy_guid_targets.lookup(key) {
+                .Some(candidate) => {
+                    if !candidate.is_empty() {
+                        if !has_target {
+                            target = candidate.clone()
+                            has_target = true
+                        } else if target != candidate {
+                            return false
+                        }
+                    }
+                }
+                .None => ()
+            }
+            match index.expected_legacy_guid_targets.lookup(key) {
+                .Some(candidate) => {
+                    if !candidate.is_empty() {
+                        if !has_target {
+                            target = candidate.clone()
+                            has_target = true
+                        } else if target != candidate {
+                            return false
+                        }
+                    }
+                }
+                .None => ()
+            }
+        }
+    }
+    true
+}
+
+/// Returns mapping flags whose selectors match stored and expected identities.
+priv fn struct_mapping_flags(index: StructMapIndex, stored: StoredStructIdentity,
+    expected: ExpectedStructIdentity) -> u32 {
+    if !stored.present || !expected.present { return 0 }
+    let flags: u32 = 0
+    flags |= mark_expected_mapping(index.path_targets, stored.folded_leaf, expected,
+        MATCH_STRUCT_PATH)
+    if stored.folded_rendered != stored.folded_leaf {
+        flags |= mark_expected_mapping(index.path_targets, stored.folded_rendered, expected,
+            MATCH_STRUCT_PATH)
+    }
+    if stored.has_modern_guid {
+        flags |= mark_expected_mapping(index.modern_guid_targets, stored.folded_modern_guid,
+            expected, MATCH_STRUCT_GUID)
+        flags |= mark_expected_mapping(index.expected_modern_guid_targets,
+            stored.folded_modern_guid, expected, MATCH_STRUCT_EXPECTED_GUID)
+    }
+    if stored.has_legacy_guid {
+        let legacy_bytes = guid_bytes_from_guid(stored.legacy_guid)
+        if guid_bytes_nonzero(legacy_bytes.view_of()) {
+            let key = guid_key(legacy_bytes.view_of())
+            flags |= mark_expected_mapping(index.legacy_guid_targets, key, expected,
+                MATCH_STRUCT_GUID)
+            flags |= mark_expected_mapping(index.expected_legacy_guid_targets, key, expected,
+                MATCH_STRUCT_EXPECTED_GUID)
+        }
+    }
+    flags
+}
+
+/// Direct child schema field node indices for one field node.
+priv fn schema_children(list: libuasset.schema.schema_list.SchemaList, node_index: u32) -> Vec<u32> {
+    let children: Vec<u32> = []
+    if node_index.to_u64() >= list.nodes.len() { return children }
+    let cursor = list.nodes[node_index.to_u64()].first_child
+    while cursor != NO_NODE_INDEX && cursor.to_u64() < list.nodes.len() {
+        if list.nodes[cursor.to_u64()].kind == .Field {
+            children.push(cursor)
+        }
+        cursor = list.nodes[cursor.to_u64()].next_sibling
+    }
+    children
+}
+
+/// Top-level schema field node indices in schema order.
+priv fn top_level_fields(list: libuasset.schema.schema_list.SchemaList) -> Vec<u32> {
+    let result: Vec<u32> = []
+    if list.nodes.len() == 0 { return result }
+    let cursor = list.nodes[0].first_child
+    while cursor != NO_NODE_INDEX && cursor.to_u64() < list.nodes.len() {
+        result.push(cursor)
+        cursor = list.nodes[cursor.to_u64()].next_sibling
+    }
+    result
+}
+
+priv fn root_type_ref(tag: libuasset.property.tags.PropertyTag)
+    -> libuasset.format.binary.NameRef {
+    if tag.modern && tag.type_tree.len() > 0 {
+        return tag.type_tree[0].name
+    }
+    tag.type_ref
+}
+
+priv fn is_enum_underlying_kind(kind: libuasset.schema.schema_list.PropertyKind) -> bool {
+    match kind {
+        .Byte | .Int8 | .Int16 | .Int32 | .Int64 | .UInt16 | .UInt32 | .UInt64 => true
+        _ => false
+    }
+}
+
+/// Splits the leading path slice into non-empty '/', '.', ':' separated components.
+priv fn split_path_components(path: str, end: u64) -> Vec<str> {
+    let result: Vec<str> = []
+    let current = ""
+    let limit = if end < path.len() { end } else { path.len() }
+    let bytes = std.bytes.of_str(path)
+    for index in 0..limit {
+        let byte = bytes[index]
+        if byte == '/' || byte == '.' || byte == ':' {
+            if !current.is_empty() {
+                result.push(current.clone())
+                current.clear()
+            }
+        } else {
+            current.push(path[index..index + 1].clone())
+        }
+    }
+    if !current.is_empty() { result.push(current) }
+    result
+}
+
+/// Collects stored type-tree path outer names depth-first in serialized order.
+priv fn collect_type_path_outer_names(node: TypeNameNode, mut out: Vec<str>) -> bool {
+    for child in node.children.view_of() {
+        if child.name_text.is_empty() { return false }
+        out.push(child.name_text.clone())
+        if !collect_type_path_outer_names(child, mut out) { return false }
+    }
+    true
+}
+
+/// Compares one stored type-tree path leaf and optional outer names with expected path text.
+priv fn type_path_matches_expected(stored_path: TypeNameNode, expected_path: str,
+    expected_leaf: str, require_outer: bool) -> bool {
+    if stored_path.name_text.is_empty() ||
+        !libuasset.package.paths.object_paths_equal(stored_path.name_text, expected_leaf) {
+        return false
+    }
+    let stored_outer: Vec<str> = []
+    if !collect_type_path_outer_names(stored_path, mut stored_outer) { return false }
+    let separator = last_of_any(expected_path, PATH_SEPARATORS)
+    let expected_components = split_path_components(expected_path,
+        if separator == LAST_INDEX_NONE { 0 } else { separator })
+    if expected_components.len() == 0 {
+        return !require_outer || stored_outer.len() == 0
+    }
+    if stored_outer.len() == 0 { return !require_outer }
+    if stored_outer.len() > expected_components.len() { return false }
+    let offset = expected_components.len() - stored_outer.len()
+    for index in 0..stored_outer.len() {
+        if !libuasset.package.paths.object_paths_equal(stored_outer[index],
+            expected_components[offset + index]) {
+            return false
+        }
+    }
+    true
+}
+
+/// Matches one stored enum type-path node against a schema enum object reference.
+priv fn enum_path_identity_matches(record: libuasset.schema.schema_list.SchemaNode,
+    stored_path: TypeNameNode, context: Option<PackagePathContext>) -> bool {
+    let expected_path = resolve_schema_object_path(record, context)
+    if expected_path.is_empty() { return false }
+    let expected_leaf = path_leaf(expected_path.clone())
+    if expected_leaf.is_empty() { return false }
+    type_path_matches_expected(stored_path, expected_path, expected_leaf, true)
+}
+
+/// Matches one modern nested or root StructProperty type node.
+priv fn struct_node_matches(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    tag_node: TypeNameNode, index: StructMapIndex, context: Option<PackagePathContext>,
+    mut mapping_flags: u32) -> bool {
+    if tag_node.children.len() == 0 || tag_node.children.len() > MAX_STRUCT_TYPE_CHILDREN {
+        return false
+    }
+    let stored = extract_struct_identity_from_node(tag_node)
+    if !stored.present { return false }
+    let expected = expected_struct_identity(list.nodes[node_index.to_u64()], context)
+    if !expected.present { return false }
+    if type_path_matches_expected(tag_node.children[0], expected.path, expected.leaf,
+        false) {
+        return true
+    }
+    let mapping = struct_mapping_flags(index, stored, expected)
+    mapping_flags |= mapping
+    mapping != 0
+}
+
+/// Matches a legacy StructProperty tag against a schema StructProperty node.
+priv fn legacy_struct_matches(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    stored: StoredStructIdentity, index: StructMapIndex, context: Option<PackagePathContext>,
+    mut mapping_flags: u32) -> bool {
+    if !stored.present { return false }
+    let expected = expected_struct_identity(list.nodes[node_index.to_u64()], context)
+    if !expected.present { return false }
+    if libuasset.package.paths.object_paths_equal(expected.leaf, stored.leaf) { return true }
+    let mapping = struct_mapping_flags(index, stored, expected)
+    mapping_flags |= mapping
+    mapping != 0
+}
+
+/// Strictly compares a schema node and modern complete type-tree node recursively.
+priv fn compare_modern_type_node(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    tag_node: TypeNameNode, index: StructMapIndex, context: Option<PackagePathContext>,
+    mut mapping_flags: u32, depth: u64, max_depth: u64) -> bool {
+    if depth > max_depth || node_index.to_u64() >= list.nodes.len() { return false }
+    let record = list.nodes[node_index.to_u64()]
+    let expected = record.type_name_text.clone()
+    let stored = tag_node.name_text.clone()
+    if expected.is_empty() || !libuasset.package.paths.object_paths_equal(expected, stored) {
+        return false
+    }
+    let children = schema_children(list, node_index)
+    if record.property_kind == .Struct {
+        if children.len() != 0 { return false }
+        return struct_node_matches(list, node_index, tag_node, index, context, mut mapping_flags)
+    }
+    if record.property_kind == .Enum {
+        if children.len() != 1 || tag_node.children.len() != 2 { return false }
+        if !enum_path_identity_matches(record, tag_node.children[0].clone(), context) {
+            return false
+        }
+        let underlying = list.nodes[children[0].to_u64()]
+        if !is_enum_underlying_kind(underlying.property_kind) ||
+            schema_children(list, children[0]).len() != 0 {
+            return false
+        }
+        return compare_modern_type_node(list, children[0], tag_node.children[1].clone(), index,
+            context, mut mapping_flags, depth + 1, max_depth)
+    }
+    if record.property_kind == .Byte {
+        if children.len() != 0 { return false }
+        let expected_enum = record.has_object_ref && record.object_ref != 0
+        if !expected_enum { return tag_node.children.len() == 0 }
+        if tag_node.children.len() != 1 { return false }
+        return enum_path_identity_matches(record, tag_node.children[0].clone(), context)
+    }
+    if record.property_kind == .Array || record.property_kind == .Set ||
+        record.property_kind == .Optional || record.property_kind == .VerseString {
+        if children.len() != 1 || tag_node.children.len() != 1 { return false }
+        return compare_modern_type_node(list, children[0], tag_node.children[0].clone(), index,
+            context, mut mapping_flags, depth + 1, max_depth)
+    }
+    if record.property_kind == .Map {
+        if children.len() != 2 || tag_node.children.len() != 2 { return false }
+        let key_ok = compare_modern_type_node(list, children[0], tag_node.children[0].clone(),
+            index, context, mut mapping_flags, depth + 1, max_depth)
+        if !key_ok { return false }
+        return compare_modern_type_node(list, children[1], tag_node.children[1].clone(), index,
+            context, mut mapping_flags, depth + 1, max_depth)
+    }
+    if children.len() != tag_node.children.len() { return false }
+    for child_index in 0..children.len() {
+        if !compare_modern_type_node(list, children[child_index],
+            tag_node.children[child_index].clone(), index, context, mut mapping_flags, depth + 1,
+            max_depth) {
+            return false
+        }
+    }
+    true
+}
+
+/// Compares schema children with legacy shallow tag type information.
+priv fn legacy_type_tree_matches(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    tag: libuasset.property.tags.PropertyTag, names: libuasset.package.tables.NameTable,
+    stored_struct: StoredStructIdentity, index: StructMapIndex, context: Option<PackagePathContext>,
+    mut mapping_flags: u32) -> bool {
+    let record = list.nodes[node_index.to_u64()]
+    let children = schema_children(list, node_index)
+    if record.property_kind == .Struct {
+        if children.len() != 0 { return false }
+        return legacy_struct_matches(list, node_index, stored_struct, index, context, mut mapping_flags)
+    }
+    if record.property_kind == .Enum {
+        if children.len() != 1 { return false }
+        let underlying = list.nodes[children[0].to_u64()]
+        if !is_enum_underlying_kind(underlying.property_kind) ||
+            schema_children(list, children[0]).len() != 0 {
+            return false
+        }
+        match tag.legacy_enum_name {
+            .Some(reference) => {
+                if names.is_none(reference) { return false }
+                let expected_path = resolve_schema_object_path(record, context)
+                if expected_path.is_empty() { return false }
+                let expected_leaf = path_leaf(expected_path)
+                let stored = resolve_name_text(names, reference)
+                return !expected_leaf.is_empty() && !stored.is_empty() &&
+                    libuasset.package.paths.object_paths_equal(stored, expected_leaf)
+            }
+            .None => false
+        }
+    }
+    if record.property_kind == .Byte {
+        if children.len() != 0 { return false }
+        let expected_enum = record.has_object_ref && record.object_ref != 0
+        let stored_enum = match tag.legacy_enum_name {
+            .Some(reference) => !names.is_none(reference)
+            .None => false
+        }
+        if expected_enum != stored_enum { return false }
+        if !expected_enum { return true }
+        let expected_path = resolve_schema_object_path(record, context)
+        if expected_path.is_empty() { return false }
+        let expected_leaf = path_leaf(expected_path)
+        let stored = match tag.legacy_enum_name {
+            .Some(reference) => resolve_name_text(names, reference)
+            .None => ""
+        }
+        return !expected_leaf.is_empty() && !stored.is_empty() &&
+            libuasset.package.paths.object_paths_equal(stored, expected_leaf)
+    }
+    if record.property_kind == .Array || record.property_kind == .Set ||
+        record.property_kind == .Optional || record.property_kind == .VerseString {
+        if children.len() != 1 { return false }
+        match tag.legacy_inner_type {
+            .None => return true
+            .Some(inner_reference) => {
+                let child = list.nodes[children[0].to_u64()]
+                return libuasset.package.paths.object_paths_equal(child.type_name_text,
+                    resolve_name_text(names, inner_reference))
+            }
+        }
+    }
+    if record.property_kind == .Map {
+        if children.len() < 2 { return false }
+        let key_reference = match tag.legacy_inner_type {
+            .Some(reference) => reference
+            .None => return true
+        }
+        let value_reference = match tag.legacy_value_type {
+            .Some(reference) => reference
+            .None => return true
+        }
+        let key_child = list.nodes[children[0].to_u64()]
+        let value_child = list.nodes[children[1].to_u64()]
+        return libuasset.package.paths.object_paths_equal(key_child.type_name_text,
+                   resolve_name_text(names, key_reference)) &&
+            libuasset.package.paths.object_paths_equal(value_child.type_name_text,
+                resolve_name_text(names, value_reference))
+    }
+    if children.len() != 0 { return false }
+    true
+}
+
+/// Compares schema node parameters with the tag type tree or legacy shallow type info.
+priv fn type_tree_matches(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    tag: libuasset.property.tags.PropertyTag, names: libuasset.package.tables.NameTable,
+    stored_struct: StoredStructIdentity, index: StructMapIndex, context: Option<PackagePathContext>,
+    mut mapping_flags: u32, max_depth: u64) -> bool {
+    mapping_flags = 0
+    let _ = mapping_flags
+    if !tag.modern {
+        return legacy_type_tree_matches(list, node_index, tag, names, stored_struct, index,
+            context, mut mapping_flags)
+    }
+    if tag.type_tree.len() == 0 { return false }
+    let tree = match build_type_name_tree(tag.type_tree.view_of(), names, 0) {
+        .Ok(built) => built.0
+        .Err(_) => return false
+    }
+    compare_modern_type_node(list, node_index, tree, index, context, mut mapping_flags, 0, max_depth)
+}
+
+/// Evaluates a tagged property's array index against a schema array dimension.
+priv fn match_array_index(array_dim: i32, has_array_index: bool, array_index: i32)
+    -> (u32, bool) {
+    if array_dim <= 0 { return (0, false) }
+    let index = if has_array_index { array_index } else { 0 }
+    if index >= 0 && index < array_dim { return (MATCH_ARRAY_INDEX, false) }
+    (0, true)
+}
+
+/// Computes match flags for one tag against one schema field candidate.
+priv fn match_flags(list: libuasset.schema.schema_list.SchemaList, node_index: u32,
+    tag: libuasset.property.tags.PropertyTag, names: libuasset.package.tables.NameTable,
+    stored_struct: StoredStructIdentity, index: StructMapIndex, context: Option<PackagePathContext>,
+    max_depth: u64) -> (u32, bool, bool) {
+    let record = list.nodes[node_index.to_u64()]
+    let name_match = record.name.index == tag.name_ref.index &&
+        record.name.number == tag.name_ref.number
+    if !name_match { return (0, false, false) }
+    let flags: u32 = MATCH_NAME
+    let schema_type = record.type_name_text.clone()
+    let tag_type = resolve_name_text(names, root_type_ref(tag))
+    if !schema_type.is_empty() &&
+        libuasset.package.paths.object_paths_equal(schema_type, tag_type) {
+        flags |= MATCH_TYPE
+        let mapping_flags: u32 = 0
+        if type_tree_matches(list, node_index, tag, names, stored_struct, index, context,
+            mut mapping_flags, max_depth) {
+            flags |= MATCH_TYPE_TREE | mapping_flags
+        }
+    }
+    let has_array_index = (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+    let array_result = match_array_index(record.array_dim, has_array_index, tag.array_index)
+    flags |= array_result.0
+    (flags, true, array_result.1)
+}
+
+priv fn count_duplicates(tags: [TagMatchInfo]) -> u64 {
+    let count: u64 = 0
+    for tag in tags {
+        if tag.is_duplicate { count += 1 }
+    }
+    count
+}
+
+/// Matches a parsed tagged stream against a decoded schema list.
+pub fn match_schema_properties(stream: libuasset.property.tags.TaggedPropertyStream,
+    schema: libuasset.schema.schema_list.SchemaList,
+    name_table: libuasset.package.tables.NameTable,
+    options: MatchOptions,
+    struct_map: Option<Vec<StructMapEntry>>,
+    path_context: Option<PackagePathContext>)
+    -> Result<MatchReport, libuasset.core.error.Error> {
+    try {
+        let entries: Vec<StructMapEntry> = match struct_map {
+            .Some(map_entries) => map_entries
+            .None => []
+        }
+        let map_index = match build_struct_map_index(entries.view_of(), options.limits) {
+            .Ok(index) => index
+            .Err(error) => fail error
+        }
+        let report = MatchReport {}
+        let top_level = top_level_fields(schema)
+        let matched: Vec<bool> = []
+        for _slot in 0..top_level.len() { matched.push(false) }
+        let ordinal: u32 = 0
+        let max_depth = libuasset.core.parse_limits.bounded_limit(
+            libuasset.core.parse_limits.effective_max_nesting_depth(options.limits),
+            MAX_TYPE_TREE_DEPTH)
+        for tag in stream.properties.view_of() {
+            if tag.terminator { break }
+            let stored_struct = extract_stored_struct_identity(tag, name_table)
+            if !targets_consistent(map_index, stored_struct) {
+                fail invalid_argument("Struct mappings are ambiguous for one stored identity")
+            }
+            let has_array_index = (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+            if has_array_index && tag.array_index < 0 {
+                fail malformed_property("Property ArrayIndex is negative", tag.tag_offset)
+            }
+            let tag_match = TagMatchInfo {
+                tag_ordinal: ordinal,
+                schema_node_index: .None,
+                matched_flags: 0,
+                tag_name: tag.name_ref,
+                tag_name_text: tag.name_text.clone(),
+                tag_root_type: root_type_ref(tag),
+                tag_root_type_text: resolve_name_text(name_table, root_type_ref(tag)),
+                array_index: if has_array_index { tag.array_index } else { 0 },
+                has_array_index,
+                has_property_guid: tag.has_property_guid,
+                property_guid: tag.property_guid,
+                is_skipped_serialize: tag.skipped_serialize,
+                has_struct_identity: stored_struct.present,
+                tag_struct_name: stored_struct.name,
+                has_struct_guid_name: stored_struct.has_modern_guid,
+                tag_struct_guid_name: stored_struct.modern_guid_name,
+                struct_path: if stored_struct.present { stored_struct.rendered.clone() } else { "" },
+                struct_guid_name_text: if stored_struct.has_modern_guid {
+                    stored_struct.modern_guid.clone()
+                } else {
+                    ""
+                },
+                has_legacy_struct_guid: stored_struct.has_legacy_guid,
+                tag_legacy_struct_guid: if stored_struct.has_legacy_guid {
+                    .Some(stored_struct.legacy_guid)
+                } else {
+                    .None
+                },
+            }
+            let best_node: u32 = NO_NODE_INDEX
+            let best_flags: u32 = 0
+            let best_slot: u64 = NO_SLOT
+            let best_score: u32 = 0
+            for slot in 0..top_level.len() {
+                let node_index = top_level[slot]
+                let result = match_flags(schema, node_index, tag, name_table,
+                    stored_struct, map_index, path_context, max_depth)
+                let flags = result.0
+                let name_match = result.1
+                let array_index_out_of_range = result.2
+                if !name_match { continue }
+                if array_index_out_of_range {
+                    fail array_index_error(tag.tag_offset, schema.nodes[node_index.to_u64()].array_dim)
+                }
+                let score: u32 = 0
+                if (flags & MATCH_NAME) != 0 { score += SCORE_NAME }
+                if (flags & MATCH_TYPE) != 0 { score += SCORE_TYPE }
+                if (flags & MATCH_ARRAY_INDEX) != 0 { score += SCORE_ARRAY_INDEX }
+                if (flags & MATCH_TYPE_TREE) != 0 { score += SCORE_TYPE_TREE }
+                if score > best_score {
+                    best_score = score
+                    best_node = node_index
+                    best_flags = flags
+                    best_slot = slot
+                }
+            }
+            if best_node != NO_NODE_INDEX {
+                let resolved = schema.nodes[best_node.to_u64()]
+                if resolved.array_dim > 0 {
+                    let index = if has_array_index { tag.array_index } else { 0 }
+                    if index < 0 || index >= resolved.array_dim {
+                        fail array_index_error(tag.tag_offset, resolved.array_dim)
+                    }
+                }
+                tag_match.schema_node_index = .Some(best_node)
+                tag_match.matched_flags = best_flags
+                tag_match.schema_name = resolved.name
+                tag_match.is_duplicate = matched[best_slot]
+                matched[best_slot] = true
+            }
+            report.tags.push(tag_match)
+            ordinal += 1
+        }
+        for slot in 0..top_level.len() {
+            if matched[slot] { continue }
+            let record = schema.nodes[top_level[slot].to_u64()]
+            report.omitted.push(OmittedInfo {
+                schema_node_index: top_level[slot],
+                property_kind: record.property_kind,
+                array_dim: record.array_dim,
+                name: record.name,
+                type_name: record.type_name,
+            })
+        }
+        let matched_count: u64 = 0
+        for tag in report.tags.view_of() {
+            if tag.schema_node_index.is_some() { matched_count += 1 }
+        }
+        report.counts = MatchCounts {
+            tag_count: report.tags.len(),
+            matched_count,
+            omitted_count: report.omitted.len(),
+            duplicate_count: count_duplicates(report.tags.view_of()),
+        }
+        .Ok(report)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Number of reported non-terminating tags.
+pub fn MatchReport.tag_count(report: MatchReport) -> u64 { report.tags.len() }
+
+/// Number of top-level schema fields not present in the stream.
+pub fn MatchReport.omitted_count(report: MatchReport) -> u64 { report.omitted.len() }

@@ -1,0 +1,718 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset.package.trailer
+
+const TV14_SIZE: u64 = 48
+const TV14_HEADER_TAG_LAST_BYTE: u8 = 0xD1
+const TV14_FOOTER_TAG_FIRST_BYTE: u8 = 0x76
+const TV14_FOOTER_LENGTH: u64 = 48
+const TV14_PACKAGE_TAG_FIRST_BYTE: u8 = 0xC1
+const TV14_PACKAGE_TAG_LAST_BYTE: u8 = 0x9E
+const HEADER_LENGTH_FIELD_OFFSET: u64 = 12
+const FOOTER_LENGTH_FIELD_OFFSET: u64 = 28 + 8
+const HEADER_VERSION_FIELD_OFFSET: u64 = 8
+const HEADER_NUM_PAYLOADS_FIELD_OFFSET: u64 = 24
+const SINGLE_ENTRY_HEADER_LENGTH: u64 = TRAILER_HEADER_SIZE + TRAILER_ENTRY_SIZE_V2
+const ENTRY_ACCESS_MODE_FIELD_OFFSET: u64 = 28 + 48
+const ENTRY_OFFSET_FIELD_OFFSET: u64 = 28 + 20
+const ENTRY_COMPRESSED_SIZE_FIELD_OFFSET: u64 = 28 + 28
+const RAW_PAYLOAD_BYTES: u64 = 2
+const LOCAL_BUFFER_SIZE: u64 = 66
+const PAYLOAD_FILE_OFFSET: u64 = SINGLE_ENTRY_HEADER_LENGTH
+const PAYLOAD_MAGIC_FIRST_OFFSET: u64 = PAYLOAD_FILE_OFFSET
+const PAYLOAD_TOTAL_COMPRESSED_OFFSET: u64 = PAYLOAD_FILE_OFFSET + 24
+const TRAILER_OFFSET_IN_DATA: u64 = 16
+const PREFIX_FILL: u8 = 0xAA
+const TEST_FILE_LIMIT: u64 = 4096
+const TEST_LIMIT_SECTION_ENTRIES: u64 = 4
+const SMALL_TABLE_BUFFER_SIZE: u64 = 64
+const DIRECT_TABLE_BUFFER_SIZE: u64 = 256
+const TABLE_OFFSET: u64 = 16
+const TABLE_BLOCK_SIZE: u64 = 64
+const OVERFLOW_HEADER_OFFSET: u64 = 160
+const OVERFLOW_HEADER_SIZE: u64 = 32
+const INVALID_VERSION: u8 = 2
+const UNDERSIZED_ENTRY: u8 = 15
+const UNALIGNED_OFFSET: u64 = 17
+const ROW_OFFSET_HIGH_BYTE_INDEX: u64 = 16 + 16 + 6
+const INVALID_HEADER_SIZE_LOW: u32 = 17
+const ROW_COUNT_EXCEEDING_LIMIT_SIZE: u32 = 48
+const TWO_ROW_BLOCK_SIZE: u32 = 48
+const ROW_OFFSET_PAST_END: u64 = 0x100
+const ROW_SIZE_PAST_END: u64 = 1
+const ROW_OFFSET_HIGH_BYTE: u8 = 1
+const PACKAGE_REGION_OFFSET: u64 = 100
+const PACKAGE_REGION_END: u64 = 120
+const TRAILER_START: u64 = 600
+const END_TAG_OFFSET: u64 = 596
+const FILE_SIZE_BOUNDS: u64 = 640
+
+priv fn unwrap<T>(move result: Result<T, libuasset.core.error.Error>) -> T
+    fails { libuasset.core.error.Error } {
+    match result {
+        .Ok(value) => value
+        .Err(error) => fail error
+    }
+}
+
+priv fn error_code_of<T>(move result: Result<T, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => libuasset.core.error.ErrorCode.Internal
+        .Err(error) => error.code
+    }
+}
+
+priv fn patch_bytes(bytes: Vec<u8>, offset: u64, replacement: [u8]) -> Vec<u8> {
+    let copy = Vec.with_capacity<u8>(bytes.len())
+    for byte_index in 0..bytes.len() {
+        if byte_index >= offset && byte_index < offset + replacement.len() {
+            copy.push(replacement[byte_index - offset])
+        } else {
+            copy.push(bytes[byte_index])
+        }
+    }
+    copy
+}
+
+priv fn patch_byte(bytes: Vec<u8>, offset: u64, value: u8) -> Vec<u8> {
+    let replacement: [u8; 1] = [value]
+    patch_bytes(bytes, offset, replacement)
+}
+
+priv fn patch_u32_le(bytes: Vec<u8>, offset: u64, value: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(value)
+    let encoded = writer.take_bytes()
+    patch_bytes(bytes, offset, encoded.view_of())
+}
+
+priv fn patch_u16_order(bytes: Vec<u8>, offset: u64, value: u16, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u16(value)
+    let encoded = writer.take_bytes()
+    patch_bytes(bytes, offset, encoded.view_of())
+}
+
+priv fn patch_u32_order(bytes: Vec<u8>, offset: u64, value: u32, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    writer.write_u32(value)
+    let encoded = writer.take_bytes()
+    patch_bytes(bytes, offset, encoded.view_of())
+}
+
+priv fn patch_u64_le(bytes: Vec<u8>, offset: u64, value: u64) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u64(value)
+    let encoded = writer.take_bytes()
+    patch_bytes(bytes, offset, encoded.view_of())
+}
+
+priv fn trailer_data(move trailer: Vec<u8>) -> Vec<u8> {
+    let data = Vec.with_capacity<u8>(TRAILER_OFFSET_IN_DATA + trailer.len())
+    for _fill_index in 0..TRAILER_OFFSET_IN_DATA {
+        data.push(PREFIX_FILL)
+    }
+    for byte_value in trailer.view_of() {
+        data.push(byte_value)
+    }
+    data
+}
+
+priv fn read_at(trailer_data: [u8], trailer_offset: u64)
+    -> Result<PackageTrailerInfo, libuasset.core.error.Error> {
+    read_package_trailer(trailer_data, trailer_offset, false,
+        libuasset.core.parse_limits.ParseLimits.new())
+}
+
+priv fn tv14_bytes() -> Vec<u8> {
+    let bytes = Vec.with_capacity<u8>(TV14_SIZE)
+    let literal: [u8; 48] = [
+        0x97, 0xF6, 0xA5, 0x80, 0x2E, 0x3B, 0xC4, 0xD1,
+        0x02, 0x00, 0x00, 0x00,
+        0x1C, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x76, 0xDE, 0x38, 0x51, 0x04, 0xCA, 0xBF, 0x29,
+        0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xC1, 0x83, 0x2A, 0x9E,
+    ]
+    for literal_index in 0..TV14_SIZE {
+        bytes.push(literal[literal_index])
+    }
+    bytes
+}
+
+priv fn local_entry(payload_size: u64) -> TrailerLookupEntry {
+    let entry = TrailerLookupEntry {
+        offset_in_file: 0,
+        compressed_size: payload_size,
+        raw_size: RAW_PAYLOAD_BYTES,
+        flags: 0,
+        filter_flags: 1,
+        access_mode: TRAILER_ACCESS_MODE_LOCAL,
+    }
+    for identifier_index in 0..TRAILER_IDENTIFIER_SIZE {
+        entry.identifier[identifier_index] = 0x10 + identifier_index.to_u8()
+    }
+    entry
+}
+
+/// Builds a two-byte Method=None FCompressedBuffer for {'H', 'i'}.
+priv fn local_payload() -> Vec<u8> fails { libuasset.core.error.Error } {
+    let raw = Vec.with_capacity<u8>(RAW_PAYLOAD_BYTES)
+    raw.push('H')
+    raw.push('i')
+    libuasset.format.compressed_buffer.encode_compressed_buffer_none(
+        raw.view_of(), 0, 0, 0)?
+}
+
+priv fn single_local_trailer() -> Vec<u8> fails { libuasset.core.error.Error } {
+    let payload = local_payload()?
+    let entries = Vec.with_capacity<TrailerLookupEntry>(1)
+    entries.push(local_entry(payload.len()))
+    unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(), payload.view_of(),
+        false))?
+}
+
+priv fn write_table_header(move data: Vec<u8>, offset: u64, version: u8, entry_size: u8,
+    overflow_offset: u64, size_low: u32, swapped: bool) -> Vec<u8> {
+    let patched = data
+    patched = patch_byte(patched, offset, 'S')
+    patched = patch_byte(patched, offset + 1, 'P')
+    patched = patch_byte(patched, offset + 2, 'O')
+    patched = patch_byte(patched, offset + 3, 'T')
+    patched = patch_byte(patched, offset + 4, version)
+    patched = patch_byte(patched, offset + 5, entry_size)
+    patched = patch_byte(patched, offset + 6,
+        (overflow_offset >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+    patched = patch_byte(patched, offset + 7, 0)
+    patched = patch_u32_order(patched, offset + 8, overflow_offset.to_u32(), swapped)
+    patch_u32_order(patched, offset + 12, size_low, swapped)
+}
+
+priv fn write_table_row(move data: Vec<u8>, offset: u64, fourcc: [u8; 4], reserved: u16,
+    row_offset: u64, row_size: u64, swapped: bool) -> Vec<u8> {
+    let patched = data
+    for fourcc_index in 0..4 {
+        patched = patch_byte(patched, offset + fourcc_index, fourcc[fourcc_index])
+    }
+    patched = patch_u16_order(patched, offset + 4, reserved, swapped)
+    patched = patch_byte(patched, offset + 6,
+        (row_offset >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+    patched = patch_byte(patched, offset + 7,
+        (row_size >> OFFSET_TABLE_BITS_PER_WORD).to_u8())
+    patched = patch_u32_order(patched, offset + 8, row_offset.to_u32(), swapped)
+    patch_u32_order(patched, offset + 12, row_size.to_u32(), swapped)
+}
+
+priv fn zero_buffer(length: u64) -> Vec<u8> {
+    let data = Vec.with_capacity<u8>(length)
+    for _index in 0..length {
+        data.push(0)
+    }
+    data
+}
+
+priv fn default_limits() -> libuasset.core.parse_limits.ParseLimits {
+    libuasset.core.parse_limits.ParseLimits.new()
+}
+
+priv fn read_table(data: [u8], table_offset: u64, header_limit: u64)
+    -> Result<OffsetTable, libuasset.core.error.Error> {
+    read_offset_table(data, table_offset, header_limit, default_limits(), 0, 0, false)
+}
+
+priv fn read_table_order(data: [u8], table_offset: u64, header_limit: u64, swapped: bool)
+    -> Result<OffsetTable, libuasset.core.error.Error> {
+    read_offset_table(data, table_offset, header_limit, default_limits(), 0, 0, swapped)
+}
+
+test "TV-14 empty v2 trailer exact bytes and roundtrip" {
+    let bytes = tv14_bytes()
+    assert bytes.len() == TV14_SIZE
+    assert encode_empty_trailer_v2() == bytes
+    let data = trailer_data(tv14_bytes())
+    let info = unwrap(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA))?
+    assert info.present
+    assert info.offset == TRAILER_OFFSET_IN_DATA
+    assert info.version == TRAILER_VERSION_TWO
+    assert info.header_length == TRAILER_HEADER_SIZE.to_u32()
+    assert info.payloads_data_length == 0
+    assert info.num_payloads == 0
+    assert info.trailer_length == TV14_SIZE
+    assert info.entries.len() == 0
+    let empty_entries: Vec<TrailerLookupEntry> = []
+    let empty_payload: Vec<u8> = []
+    let reencoded = unwrap(encode_package_trailer(TRAILER_VERSION_TWO,
+        empty_entries.view_of(), empty_payload.view_of(), false))?
+    assert reencoded == bytes
+    let header = unwrap(trailer_header_for(TRAILER_VERSION_TWO, 0))?
+    assert header.header_length == TRAILER_HEADER_SIZE.to_u32()
+    let footer = trailer_footer_for(header.header_length, 0)
+    assert footer.trailer_length == TV14_SIZE
+    assert footer.tag == TRAILER_FOOTER_MAGIC
+    assert footer.package_tag == libuasset.core.versioning.FILE_TAG
+}
+
+test "absent trailer offset 0 yields not present" {
+    let data = zero_buffer(TV14_SIZE)
+    let info = unwrap(read_at(data.view_of(), 0))?
+    assert !info.present
+    assert info.entries.len() == 0
+}
+
+test "single local v2 trailer parses entry and payload" {
+    let trailer = single_local_trailer()?
+    assert trailer.len() == SINGLE_ENTRY_HEADER_LENGTH + LOCAL_BUFFER_SIZE +
+        TRAILER_FOOTER_SIZE
+    let data = trailer_data(trailer)
+    let info = unwrap(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA))?
+    assert info.version == TRAILER_VERSION_TWO
+    assert info.num_payloads == 1
+    assert info.header_length == SINGLE_ENTRY_HEADER_LENGTH.to_u32()
+    assert info.payloads_data_length == LOCAL_BUFFER_SIZE
+    assert info.entries.len() == 1
+    let entry = info.entries[0]
+    assert entry.is_local()
+    assert entry.offset_in_file == 0
+    assert entry.compressed_size == LOCAL_BUFFER_SIZE
+    assert entry.raw_size == RAW_PAYLOAD_BYTES
+    assert entry.flags == 0
+    assert entry.filter_flags == 1
+    assert entry.access_mode == TRAILER_ACCESS_MODE_LOCAL
+    assert entry.identifier[0] == 0x10
+    assert entry.identifier[19] == 0x10 + 19
+}
+
+test "v1 virtualized trailer entry uses sentinels" {
+    let entry = TrailerLookupEntry {
+        offset_in_file: TRAILER_VIRTUALIZED_OFFSET_SENTINEL,
+        compressed_size: TRAILER_VIRTUALIZED_SIZE_SENTINEL,
+        raw_size: 1234,
+        access_mode: TRAILER_ACCESS_MODE_VIRTUALIZED,
+    }
+    let entries = Vec.with_capacity<TrailerLookupEntry>(1)
+    entries.push(entry)
+    let payload: Vec<u8> = []
+    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_ONE, entries.view_of(),
+        payload.view_of(), false))?
+    assert trailer.len() == TRAILER_HEADER_SIZE + TRAILER_ENTRY_SIZE_V1 +
+        TRAILER_FOOTER_SIZE
+    let data = trailer_data(trailer)
+    let info = unwrap(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA))?
+    assert info.version == TRAILER_VERSION_ONE
+    assert info.entries.len() == 1
+    assert info.entries[0].access_mode == TRAILER_ACCESS_MODE_VIRTUALIZED
+    assert info.entries[0].offset_in_file == -1
+    assert info.entries[0].compressed_size == std.u64.MAX
+    assert info.entries[0].raw_size == 1234
+}
+
+test "v0 trailer parses legacy access mode header byte" {
+    let payload = local_payload()?
+    let writer = libuasset.format.binary.Writer.new()
+    let header_length = TRAILER_HEADER_SIZE_V0 + TRAILER_ENTRY_SIZE_V0
+    let trailer_length = header_length + payload.len() + TRAILER_FOOTER_SIZE
+    writer.write_u64(TRAILER_HEADER_MAGIC)
+    writer.write_i32(TRAILER_VERSION_ZERO)
+    writer.write_u32(header_length.to_u32())
+    writer.write_u64(payload.len())
+    writer.write_u8(TRAILER_ACCESS_MODE_LOCAL)
+    writer.write_i32(1)
+    for identifier_index in 0..TRAILER_IDENTIFIER_SIZE {
+        writer.write_u8(0x20 + identifier_index.to_u8())
+    }
+    writer.write_i64(0)
+    writer.write_u64(payload.len())
+    writer.write_u64(RAW_PAYLOAD_BYTES)
+    writer.write_bytes(payload.view_of())
+    writer.write_u64(TRAILER_FOOTER_MAGIC)
+    writer.write_u64(trailer_length)
+    writer.write_u32(libuasset.core.versioning.FILE_TAG)
+    let data = trailer_data(writer.take_bytes().into_vec())
+    let info = unwrap(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA))?
+    assert info.version == TRAILER_VERSION_ZERO
+    assert info.header_length == header_length.to_u32()
+    assert info.entries.len() == 1
+    assert info.entries[0].access_mode == TRAILER_ACCESS_MODE_LOCAL
+    assert info.entries[0].flags == 0
+    assert info.entries[0].filter_flags == 0
+}
+
+test "trailer rejects malformed tags, lengths, versions and truncation" {
+    let valid = trailer_data(single_local_trailer()?)
+    let footer_offset = valid.len() - TRAILER_FOOTER_SIZE
+    let valid_offset = TRAILER_OFFSET_IN_DATA
+    assert error_code_of(read_at(valid.view_of(), valid_offset + valid.len())) ==
+        .MalformedStructure
+    let short = valid.view_of()[0..valid.len() - TRAILER_MIN_SIZE + 1]
+    assert error_code_of(read_at(short, TRAILER_OFFSET_IN_DATA)) == .MalformedStructure
+
+    let bad_footer_tag = patch_u64_le(valid, footer_offset, 0x1122334455667788)
+    assert error_code_of(read_at(bad_footer_tag.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_footer_package = patch_u32_le(valid, footer_offset + 16, 0xDEADBEEF)
+    assert error_code_of(read_at(bad_footer_package.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_footer_length = patch_u64_le(valid, footer_offset + 8, 162)
+    assert error_code_of(read_at(bad_footer_length.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_header_tag = patch_u64_le(valid, valid_offset, 0x0102030405060708)
+    assert error_code_of(read_at(bad_header_tag.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let unsupported = patch_u32_le(valid, valid_offset + HEADER_VERSION_FIELD_OFFSET, 3)
+    assert error_code_of(read_at(unsupported.view_of(), valid_offset)) == .UnsupportedVersion
+    let negative_count = patch_u32_le(valid,
+        valid_offset + HEADER_NUM_PAYLOADS_FIELD_OFFSET, 0xFFFFFFFF)
+    assert error_code_of(read_at(negative_count.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let oversized_count = patch_u32_le(valid,
+        valid_offset + HEADER_NUM_PAYLOADS_FIELD_OFFSET, TEST_LIMIT_SECTION_ENTRIES.to_u32() + 1)
+    let tight = libuasset.core.parse_limits.ParseLimits {
+        max_section_entries: TEST_LIMIT_SECTION_ENTRIES,
+    }
+    assert error_code_of(read_package_trailer(oversized_count.view_of(), valid_offset, false,
+        tight)) == .MalformedStructure
+    let short_header = patch_u32_le(valid,
+        valid_offset + HEADER_LENGTH_FIELD_OFFSET, TRAILER_HEADER_SIZE.to_u32())
+    assert error_code_of(read_at(short_header.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let mismatched_length = patch_u32_le(valid,
+        valid_offset + HEADER_LENGTH_FIELD_OFFSET,
+        SINGLE_ENTRY_HEADER_LENGTH.to_u32() + 1)
+    assert error_code_of(read_at(mismatched_length.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_access_mode = patch_byte(valid,
+        valid_offset + ENTRY_ACCESS_MODE_FIELD_OFFSET, 3)
+    assert error_code_of(read_at(bad_access_mode.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let offset_at_region_end = patch_u64_le(valid,
+        valid_offset + ENTRY_OFFSET_FIELD_OFFSET, LOCAL_BUFFER_SIZE)
+    assert error_code_of(read_at(offset_at_region_end.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let negative_offset = patch_u64_le(valid,
+        valid_offset + ENTRY_OFFSET_FIELD_OFFSET, std.u64.MAX)
+    assert error_code_of(read_at(negative_offset.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let oversized_payload = patch_u64_le(valid,
+        valid_offset + ENTRY_COMPRESSED_SIZE_FIELD_OFFSET, LOCAL_BUFFER_SIZE + 1)
+    assert error_code_of(read_at(oversized_payload.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_payload_magic = patch_u32_le(valid,
+        valid_offset + PAYLOAD_MAGIC_FIRST_OFFSET, 0)
+    assert error_code_of(read_at(bad_payload_magic.view_of(), valid_offset)) ==
+        .MalformedStructure
+    let bad_payload_size = patch_byte(valid,
+        valid_offset + PAYLOAD_TOTAL_COMPRESSED_OFFSET + 7,
+        (LOCAL_BUFFER_SIZE - 1).to_u8())
+    assert error_code_of(read_at(bad_payload_size.view_of(), valid_offset)) ==
+        .MalformedStructure
+}
+
+test "trailer version 0 construction is refused" {
+    let entries: Vec<TrailerLookupEntry> = []
+    let payload: Vec<u8> = []
+    assert error_code_of(encode_package_trailer(TRAILER_VERSION_ZERO, entries.view_of(),
+        payload.view_of(), false)) == .UnsupportedOperation
+    assert error_code_of(encode_package_trailer(3, entries.view_of(), payload.view_of(),
+        false)) == .UnsupportedVersion
+    assert error_code_of(trailer_header_for(TRAILER_VERSION_ZERO, 0)) ==
+        .UnsupportedOperation
+}
+
+test "overlapping local payloads rejected" {
+    let payload = local_payload()?
+    let first = local_entry(payload.len())
+    let second = local_entry(payload.len())
+    second.identifier[0] = 0x80
+    let entries = Vec.with_capacity<TrailerLookupEntry>(2)
+    entries.push(first)
+    entries.push(second)
+    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(),
+        payload.view_of(), false))?
+    let data = trailer_data(trailer)
+    assert error_code_of(read_at(data.view_of(), TRAILER_OFFSET_IN_DATA)) ==
+        .MalformedStructure
+}
+
+test "byte swapped v2 trailer roundtrip" {
+    let payload = local_payload()?
+    let entries = Vec.with_capacity<TrailerLookupEntry>(1)
+    entries.push(local_entry(payload.len()))
+    let trailer = unwrap(encode_package_trailer(TRAILER_VERSION_TWO, entries.view_of(),
+        payload.view_of(), true))?
+    let data = trailer_data(trailer)
+    assert error_code_of(read_package_trailer(data.view_of(), TRAILER_OFFSET_IN_DATA, false,
+        default_limits())) == .MalformedStructure
+    let info = unwrap(read_package_trailer(data.view_of(), TRAILER_OFFSET_IN_DATA, true,
+        default_limits()))?
+    assert info.version == TRAILER_VERSION_TWO
+    assert info.num_payloads == 1
+    assert info.entries.len() == 1
+    assert info.entries[0].compressed_size == LOCAL_BUFFER_SIZE
+    assert info.entries[0].offset_in_file == 0
+    let empty_entries: Vec<TrailerLookupEntry> = []
+    let empty_payload: Vec<u8> = []
+    let swapped_empty = unwrap(encode_package_trailer(TRAILER_VERSION_TWO,
+        empty_entries.view_of(), empty_payload.view_of(), true))?
+    let swapped_data = trailer_data(swapped_empty)
+    assert read_package_trailer(swapped_data.view_of(), TRAILER_OFFSET_IN_DATA, true,
+        default_limits()).is_ok()
+}
+
+test "offset table direct parse and roundtrip" {
+    let data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    data = write_table_header(data, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, TABLE_BLOCK_SIZE.to_u32(), false)
+    data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['n', 'm', 'a', 'p'], 7, 0x80, 0x20, false)
+    data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE + 16,
+        ['e', 'm', 'a', 'p'], 0, 0xC0, 0x40, false)
+    let table = unwrap(read_table(data.view_of(), TABLE_OFFSET, data.len()))?
+    assert table.present
+    assert table.offset == TABLE_OFFSET
+    assert table.version == OFFSET_TABLE_VERSION
+    assert table.entry_size == OFFSET_TABLE_ENTRY_SIZE
+    assert table.overflow_offset == 0
+    assert table.end_offset == TABLE_OFFSET + TABLE_BLOCK_SIZE
+    assert table.table_offsets.len() == 1
+    assert table.table_offsets[0] == TABLE_OFFSET
+    assert table.table_ranges.len() == 1
+    assert table.table_ranges[0].end == TABLE_OFFSET + TABLE_BLOCK_SIZE
+    assert table.rows.len() == 2
+    assert table.rows[0].fourcc == ['n', 'm', 'a', 'p']
+    assert table.rows[0].reserved == 7
+    assert table.rows[0].offset == 0x80
+    assert table.rows[0].size == 0x20
+    assert table.rows[1].fourcc == ['e', 'm', 'a', 'p']
+    assert table.rows[1].offset == 0xC0
+    assert table.rows[1].size == 0x40
+    let rows = Vec.with_capacity<OffsetTableRow>(2)
+    rows.push(OffsetTableRow { fourcc: ['n', 'm', 'a', 'p'], reserved: 7, offset: 0x80,
+        size: 0x20 })
+    rows.push(OffsetTableRow { fourcc: ['e', 'm', 'a', 'p'], reserved: 0, offset: 0xC0,
+        size: 0x40 })
+    let encoded = unwrap(encode_offset_table(rows.view_of(), 0, false))?
+    let two_row_block_size: u64 = 48
+    assert encoded.len() == two_row_block_size
+    let written_data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    for byte_index in 0..two_row_block_size {
+        written_data[TABLE_OFFSET + byte_index] = encoded.view_of()[byte_index]
+    }
+    let decoded = unwrap(read_table(written_data.view_of(), TABLE_OFFSET,
+        written_data.len()))?
+    assert decoded.rows.len() == 2
+    assert decoded.rows[0].fourcc == ['n', 'm', 'a', 'p']
+    assert decoded.rows[0].reserved == 7
+    assert decoded.rows[0].offset == 0x80
+    assert decoded.rows[0].size == 0x20
+    assert decoded.rows[1].fourcc == ['e', 'm', 'a', 'p']
+    assert decoded.rows[1].offset == 0xC0
+    assert decoded.rows[1].size == 0x40
+
+    let empty = unwrap(read_table(data.view_of(), 0, data.len()))?
+    assert !empty.present
+    assert empty.rows.len() == 0
+}
+
+test "byte swapped offset table direct parse and roundtrip" {
+    let data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    data = write_table_header(data, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, OVERFLOW_HEADER_OFFSET, OVERFLOW_HEADER_SIZE.to_u32(),
+        true)
+    data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['n', 'm', 'a', 'p'], 7, 0x80, 0x20, true)
+    data = write_table_header(data, OVERFLOW_HEADER_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, OVERFLOW_HEADER_SIZE.to_u32(), true)
+    data = write_table_row(data, OVERFLOW_HEADER_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['t', 'e', 'x', 't'], 0, 0x40, 0x18, true)
+    assert error_code_of(read_table_order(data.view_of(), TABLE_OFFSET, data.len(),
+        false)) == .MalformedStructure
+    let parsed = unwrap(read_table_order(data.view_of(), TABLE_OFFSET, data.len(), true))?
+    assert parsed.present
+    assert parsed.version == OFFSET_TABLE_VERSION
+    assert parsed.entry_size == OFFSET_TABLE_ENTRY_SIZE
+    assert parsed.overflow_offset == OVERFLOW_HEADER_OFFSET
+    assert parsed.end_offset == TABLE_OFFSET + OVERFLOW_HEADER_SIZE
+    assert parsed.table_offsets.len() == 2
+    assert parsed.table_ranges.len() == 2
+    assert parsed.rows.len() == 2
+    assert parsed.rows[0].fourcc == ['n', 'm', 'a', 'p']
+    assert parsed.rows[0].reserved == 7
+    assert parsed.rows[0].offset == 0x80
+    assert parsed.rows[0].size == 0x20
+    assert parsed.rows[1].fourcc == ['t', 'e', 'x', 't']
+    assert parsed.rows[1].offset == 0x40
+    assert parsed.rows[1].size == 0x18
+
+    let rows = Vec.with_capacity<OffsetTableRow>(1)
+    rows.push(OffsetTableRow { fourcc: ['e', 'm', 'a', 'p'], reserved: 0x1234, offset: 0xC0,
+        size: 0x40 })
+    let encoded = unwrap(encode_offset_table(rows.view_of(), 0, true))?
+    let encoded_block_size = encoded.len()
+    assert encoded_block_size == OFFSET_TABLE_FIXED_HEADER_SIZE + OFFSET_TABLE_ENTRY_SIZE.to_u64()
+    let swapped_data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    for byte_index in 0..encoded_block_size {
+        swapped_data[TABLE_OFFSET + byte_index] = encoded.view_of()[byte_index]
+    }
+    let decoded = unwrap(read_table_order(swapped_data.view_of(), TABLE_OFFSET,
+        swapped_data.len(), true))?
+    assert decoded.rows.len() == 1
+    assert decoded.rows[0].fourcc == ['e', 'm', 'a', 'p']
+    assert decoded.rows[0].reserved == 0x1234
+    assert decoded.rows[0].offset == 0xC0
+    assert decoded.rows[0].size == 0x40
+}
+
+test "offset table overflow chain" {
+    let data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    data = write_table_header(data, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, OVERFLOW_HEADER_OFFSET, OVERFLOW_HEADER_SIZE.to_u32(),
+        false)
+    data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['n', 'm', 'a', 'p'], 0, 0x20, 0x10, false)
+    data = write_table_header(data, OVERFLOW_HEADER_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, OVERFLOW_HEADER_SIZE.to_u32(), false)
+    data = write_table_row(data, OVERFLOW_HEADER_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['t', 'e', 'x', 't'], 0, 0x40, 0x18, false)
+    let table = unwrap(read_table(data.view_of(), TABLE_OFFSET, data.len()))?
+    assert table.present
+    assert table.overflow_offset == OVERFLOW_HEADER_OFFSET
+    assert table.end_offset == TABLE_OFFSET + OVERFLOW_HEADER_SIZE
+    assert table.table_offsets.len() == 2
+    assert table.table_offsets[1] == OVERFLOW_HEADER_OFFSET
+    assert table.table_ranges.len() == 2
+    assert table.table_ranges[1].end == OVERFLOW_HEADER_OFFSET + OVERFLOW_HEADER_SIZE
+    assert table.rows.len() == 2
+    assert table.rows[1].fourcc == ['t', 'e', 'x', 't']
+    assert table.rows[1].offset == 0x40
+    assert table.rows[1].size == 0x18
+}
+
+test "offset table rejections" {
+    assert error_code_of(read_table(zero_buffer(SMALL_TABLE_BUFFER_SIZE).view_of(),
+        SMALL_TABLE_BUFFER_SIZE, SMALL_TABLE_BUFFER_SIZE)) == .MalformedStructure
+
+    let base = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_second = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_third = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_fourth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_fifth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_sixth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_seventh = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_eighth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_ninth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let base_tenth = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    let valid = write_table_row(write_table_header(base, TABLE_OFFSET,
+        OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 0, 32, false),
+        TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE, ['n', 'm', 'a', 'p'], 0, 0x20,
+        0x10, false)
+    let unaligned = write_table_header(base_second, UNALIGNED_OFFSET,
+        OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 0, 16, false)
+    assert error_code_of(read_table(unaligned.view_of(), UNALIGNED_OFFSET,
+        unaligned.len())) == .MalformedStructure
+    let bad_fourcc = patch_byte(valid, TABLE_OFFSET, 'X')
+    assert error_code_of(read_table(bad_fourcc.view_of(), TABLE_OFFSET,
+        bad_fourcc.len())) == .MalformedStructure
+    let bad_version = write_table_header(base_third, TABLE_OFFSET, INVALID_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, 32, false)
+    assert error_code_of(read_table(bad_version.view_of(), TABLE_OFFSET,
+        bad_version.len())) == .UnsupportedVersion
+    let undersized = write_table_header(base_fourth, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        UNDERSIZED_ENTRY, 0, 32, false)
+    assert error_code_of(read_table(undersized.view_of(), TABLE_OFFSET,
+        undersized.len())) == .MalformedStructure
+    let bad_size = write_table_header(base_fifth, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, INVALID_HEADER_SIZE_LOW, false)
+    assert error_code_of(read_table(bad_size.view_of(), TABLE_OFFSET,
+        bad_size.len())) == .MalformedStructure
+    let too_large = write_table_header(base_sixth, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, SMALL_TABLE_BUFFER_SIZE.to_u32(), false)
+    assert error_code_of(read_table(too_large.view_of(), TABLE_OFFSET,
+        SMALL_TABLE_BUFFER_SIZE)) == .MalformedStructure
+    let two_rows = write_table_row(write_table_row(write_table_header(base_seventh,
+        TABLE_OFFSET, OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 0,
+        ROW_COUNT_EXCEEDING_LIMIT_SIZE, false), TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['n', 'm', 'a', 'p'], 0, 0x20, 0x10, false),
+        TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE + 16,
+        ['i', 'm', 'a', 'p'], 0, 0x40, 0x10, false)
+    let tight = libuasset.core.parse_limits.ParseLimits { max_section_entries: 1 }
+    assert error_code_of(read_offset_table(two_rows.view_of(), TABLE_OFFSET,
+        two_rows.len(), tight, 0, 0, false)) == .MalformedStructure
+    let span_past_end = write_table_row(write_table_header(base_eighth, TABLE_OFFSET,
+        OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 0, 32, false),
+        TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE, ['n', 'm', 'a', 'p'], 0,
+        ROW_OFFSET_PAST_END, ROW_SIZE_PAST_END, false)
+    assert error_code_of(read_table(span_past_end.view_of(), TABLE_OFFSET,
+        span_past_end.len())) == .MalformedStructure
+    let high_byte_overflow = patch_byte(valid, ROW_OFFSET_HIGH_BYTE_INDEX,
+        ROW_OFFSET_HIGH_BYTE)
+    assert error_code_of(read_table(high_byte_overflow.view_of(), TABLE_OFFSET,
+        high_byte_overflow.len())) == .MalformedStructure
+    let cyclic = write_table_header(base_ninth, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, TABLE_OFFSET, 32, false)
+    assert error_code_of(read_table(cyclic.view_of(), TABLE_OFFSET,
+        cyclic.len())) == .MalformedStructure
+    let unaligned_overflow = write_table_header(base_tenth, TABLE_OFFSET,
+        OFFSET_TABLE_VERSION, OFFSET_TABLE_ENTRY_SIZE, 161, 32, false)
+    assert error_code_of(read_table(unaligned_overflow.view_of(), TABLE_OFFSET,
+        unaligned_overflow.len())) == .MalformedStructure
+}
+
+test "offset table physical range validation" {
+    let data = zero_buffer(DIRECT_TABLE_BUFFER_SIZE)
+    data = write_table_header(data, TABLE_OFFSET, OFFSET_TABLE_VERSION,
+        OFFSET_TABLE_ENTRY_SIZE, 0, TABLE_BLOCK_SIZE.to_u32(), false)
+    data = write_table_row(data, TABLE_OFFSET + OFFSET_TABLE_FIXED_HEADER_SIZE,
+        ['n', 'm', 'a', 'p'], 7, 0x80, 0x20, false)
+    let table = unwrap(read_table(data.view_of(), TABLE_OFFSET, data.len()))?
+    let bounds = OffsetTableBounds {
+        file_size: FILE_SIZE_BOUNDS,
+        end_tag_offset: END_TAG_OFFSET,
+        trailer_start: TRAILER_START,
+        summary_end: 0,
+    }
+    let regions = Vec.with_capacity<(str, u64, u64)>(1)
+    regions.push(("name table", PACKAGE_REGION_OFFSET, PACKAGE_REGION_END))
+    assert validate_offset_table_physical_ranges(table, bounds,
+        regions.view_of()).is_ok()
+    assert validate_offset_table_physical_ranges(OffsetTable {}, bounds,
+        regions.view_of()).is_ok()
+    let overlapping = Vec.with_capacity<(str, u64, u64)>(1)
+    overlapping.push(("name table", TABLE_OFFSET + 8, TABLE_OFFSET + 24))
+    assert error_code_of(validate_offset_table_physical_ranges(table, bounds,
+        overlapping.view_of())) == .MalformedStructure
+    let summary_overlap = OffsetTableBounds {
+        file_size: FILE_SIZE_BOUNDS,
+        end_tag_offset: END_TAG_OFFSET,
+        trailer_start: TRAILER_START,
+        summary_end: TABLE_OFFSET + 8,
+    }
+    assert error_code_of(validate_offset_table_physical_ranges(table, summary_overlap,
+        regions.view_of())) == .MalformedStructure
+    let trailer_overlap = OffsetTableBounds {
+        file_size: FILE_SIZE_BOUNDS,
+        end_tag_offset: END_TAG_OFFSET,
+        trailer_start: TABLE_OFFSET + 8,
+        summary_end: 0,
+    }
+    assert error_code_of(validate_offset_table_physical_ranges(table,
+        trailer_overlap, regions.view_of())) == .MalformedStructure
+    let end_tag_overlap = OffsetTableBounds {
+        file_size: FILE_SIZE_BOUNDS,
+        end_tag_offset: TABLE_OFFSET + 8,
+        trailer_start: TRAILER_START,
+        summary_end: 0,
+    }
+    assert error_code_of(validate_offset_table_physical_ranges(table,
+        end_tag_overlap, regions.view_of())) == .MalformedStructure
+    let exceeds_bounds = OffsetTableBounds {
+        file_size: TABLE_OFFSET + 8,
+        end_tag_offset: 0,
+        trailer_start: 0,
+        summary_end: 0,
+    }
+    assert error_code_of(validate_offset_table_physical_ranges(table,
+        exceeds_bounds, regions.view_of())) == .MalformedStructure
+}

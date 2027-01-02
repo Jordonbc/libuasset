@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Semantic UAnimSequence compressed-data decoder mirroring
+// decode_anim_compressed_framing in src/assets/asset_animation_decode.cpp and
+// uasset_anim_compressed_data_decode in
+// src/api/advanced/assets/c_api_asset_animation.cpp.
+// Framing header, range and bulk gates come from animation_header; inline
+// compressed stream bytes remain opaque.
+
+namespace libuasset.assets.animation_data
+
+const SECTION: str = "asset-animation"
+const INT32_WIRE_BYTES: u64 = 4
+const FNAME_REF_WIRE_BYTES: u64 = libuasset.assets.animation_header.FNAME_REF_WIRE_BYTES
+const TRACK_MAP_ENTRY_BYTES: u64 = libuasset.assets.animation_header.TRACK_MAP_ENTRY_BYTES
+const FSTRING_MAX_CHARACTERS: u64 = 0
+
+/// One decoded CompressedTrackToSkeletonMap entry.
+@derive(Copy, Eq, Show)
+pub struct TrackSkeletonPair {
+    pub track_index: i32 = 0
+    pub bone_tree_index: i32 = 0
+}
+
+/// Decoded framing plus semantic track pairs and curve names.
+/// curve_strings is populated for DDC FString storage; curve_name_refs is
+/// populated for indexed FName storage (header.curve_name_storage records which).
+pub struct AnimationCompressedData {
+    pub header: libuasset.assets.animation_header.AnimationCompressedHeader =
+        libuasset.assets.animation_header.AnimationCompressedHeader {}
+    pub has_opaque_stream: bool = false
+    pub opaque_stream_offset: u64 = 0
+    pub opaque_stream_size: u64 = 0
+    pub tracks: Vec<TrackSkeletonPair> = []
+    pub curve_strings: Vec<str> = []
+    pub curve_name_refs: Vec<libuasset.format.binary.NameRef> = []
+}
+
+priv fn section_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), SECTION), offset)
+}
+
+priv fn require_slice(data: [u8], offset: u64, length: u64, message: str)
+    -> () fails { libuasset.core.error.Error } {
+    if offset > data.len() || length > data.len() - offset {
+        fail section_error(.MalformedStructure, message, offset)
+    }
+}
+
+priv fn checked_i32(mut reader: libuasset.format.binary.Reader, offset: u64, message: str)
+    -> i32 fails { libuasset.core.error.Error } {
+    if reader.remaining() < INT32_WIRE_BYTES {
+        fail section_error(.MalformedStructure, message, offset)
+    }
+    reader.read_i32()?
+}
+
+priv fn annotate_error(error: libuasset.core.error.Error, offset: u64)
+    -> libuasset.core.error.Error {
+    if error.section == "" {
+        section_error(error.code, error.message, offset)
+    } else {
+        error
+    }
+}
+
+priv struct CurveEntries {
+    strings: Vec<str> = []
+    refs: Vec<libuasset.format.binary.NameRef> = []
+}
+
+priv fn decode_tracks(data: [u8], info: libuasset.assets.animation_header.AnimationCompressedHeader,
+    swapped: bool) -> Result<Vec<TrackSkeletonPair>, libuasset.core.error.Error> {
+    try {
+        require_slice(data, info.track_map_offset, info.track_map_size,
+            "Compressed track map is truncated")?
+        let reader = libuasset.format.binary.Reader.from_bytes(
+            data[info.track_map_offset .. info.track_map_offset + info.track_map_size])
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+        let pairs: Vec<TrackSkeletonPair> = Vec.with_capacity<TrackSkeletonPair>(
+            info.track_map_count.to_u64())
+        for _pair_index in 0..info.track_map_count.to_u64() {
+            let pair_offset = info.track_map_offset + reader.position()
+            let track_index = checked_i32(mut reader, pair_offset,
+                "Compressed track map entry is truncated")?
+            let bone_tree_index = checked_i32(mut reader, pair_offset + INT32_WIRE_BYTES,
+                "Compressed track map entry is truncated")?
+            pairs.push(TrackSkeletonPair { track_index, bone_tree_index })
+        }
+        if !reader.at_end() {
+            fail section_error(.MalformedStructure, "Compressed track map has trailing bytes",
+                info.track_map_offset + reader.position())
+        }
+        .Ok(pairs)
+    } catch {
+        error => .Err(annotate_error(error, info.track_map_offset))
+    }
+}
+
+priv fn decode_curves(data: [u8], info: libuasset.assets.animation_header.AnimationCompressedHeader,
+    swapped: bool) -> Result<CurveEntries, libuasset.core.error.Error> {
+    let entries_offset = info.curve_names_offset + INT32_WIRE_BYTES
+    let entry_bytes_start = entries_offset
+    let entry_bytes_end = info.curve_names_offset + info.curve_names_size
+    try {
+        if entry_bytes_end < entry_bytes_start {
+            fail section_error(.MalformedStructure, "Curve name array size is invalid",
+                info.curve_names_offset)
+        }
+        require_slice(data, entry_bytes_start, entry_bytes_end - entry_bytes_start,
+            "Curve name array is truncated")?
+        let reader = libuasset.format.binary.Reader.from_bytes(
+            data[entry_bytes_start .. entry_bytes_end])
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
+        let strings: Vec<str> = []
+        let refs: Vec<libuasset.format.binary.NameRef> = []
+        match info.curve_name_storage {
+            .DdcFstring => {
+                for _curve_index in 0..info.curve_count.to_u64() {
+                    let curve_offset = entry_bytes_start + reader.position()
+                    let curve = try {
+                        libuasset.property.fstring.read_fstring(mut reader,
+                            FSTRING_MAX_CHARACTERS)?
+                    } catch {
+                        error => fail annotate_error(error, curve_offset)
+                    }
+                    strings.push(curve.text)
+                }
+            }
+            .IndexedFname => {
+                for _curve_index in 0..info.curve_count.to_u64() {
+                    let curve_offset = entry_bytes_start + reader.position()
+                    if reader.remaining() < FNAME_REF_WIRE_BYTES {
+                        fail section_error(.MalformedStructure,
+                            "Curve name FName reference is truncated", curve_offset)
+                    }
+                    refs.push(reader.read_fname()?)
+                }
+            }
+        }
+        if !reader.at_end() {
+            fail section_error(.MalformedStructure, "Curve name array has trailing bytes",
+                entry_bytes_start + reader.position())
+        }
+        .Ok(CurveEntries { strings, refs })
+    } catch {
+        error => .Err(annotate_error(error, entry_bytes_start))
+    }
+}
+
+/// Decodes animation compressed-data framing and its semantic track pairs and
+/// curve names in one pass. Inline compressed bytes and codec payloads stay
+/// opaque; bulk-data records are rejected by the shared header decoder.
+pub fn decode_animation_compressed_data(swapped: bool, data: [u8], ddc_curve_names: bool,
+    has_bulk_flag_gate: bool) -> Result<AnimationCompressedData,
+    libuasset.core.error.Error> {
+    let header = match libuasset.assets.animation_header.decode_animation_compressed_header(
+        swapped, data, ddc_curve_names, has_bulk_flag_gate) {
+        .Ok(value) => value
+        .Err(error) => return .Err(error)
+    }
+    let tracks = match decode_tracks(data, header.info, swapped) {
+        .Ok(value) => value
+        .Err(error) => return .Err(error)
+    }
+    let curves = match decode_curves(data, header.info, swapped) {
+        .Ok(value) => value
+        .Err(error) => return .Err(error)
+    }
+    .Ok(AnimationCompressedData {
+        header: header.info,
+        has_opaque_stream: header.has_opaque_stream,
+        opaque_stream_offset: header.opaque_stream_offset,
+        opaque_stream_size: header.opaque_stream_size,
+        tracks,
+        curve_strings: curves.strings,
+        curve_name_refs: curves.refs
+    })
+}
+
+/// Resolves decoded curve names with a caller-supplied name table. DDC strings
+/// are returned verbatim; indexed FName references are resolved in stored
+/// order and fail if any index is out of range.
+pub fn resolve_animation_curve_names(data: AnimationCompressedData,
+    names: libuasset.package.tables.NameTable) -> Result<Vec<str>,
+    libuasset.core.error.Error> {
+    if data.header.curve_name_storage == .DdcFstring {
+        return .Ok(data.curve_strings.clone())
+    }
+    let resolved: Vec<str> = Vec.with_capacity<str>(data.curve_name_refs.len())
+    for reference in data.curve_name_refs.view_of() {
+        resolved.push(names.resolve_name(reference)?)
+    }
+    .Ok(resolved)
+}

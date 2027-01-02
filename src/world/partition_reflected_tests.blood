@@ -1,0 +1,661 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for the reflected UWorldPartition decode using minimal
+// synthetic packages.
+
+namespace libuasset.world.partition_reflected
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Test"
+
+const NONE_INDEX: u32 = 0
+const COREUOBJECT_INDEX: u32 = 1
+const PACKAGE_CLASS_INDEX: u32 = 2
+const CLASS_CLASS_INDEX: u32 = 3
+const ENGINE_INDEX: u32 = 4
+const WORLD_PARTITION_NAME: u32 = 5
+const RUNTIME_HASH_NAME: u32 = 6
+const ENABLE_STREAMING_NAME: u32 = 7
+const LOGIC_OPERATOR_NAME: u32 = 8
+const HAS_STANDALONE_HLOD_NAME: u32 = 9
+const EXTERNALIZE_HLOD_ASSETS_NAME: u32 = 10
+const IS_STANDALONE_HLOD_WORLD_NAME: u32 = 11
+const DISABLE_CONTENT_BUNDLES_NAME: u32 = 12
+const RUNTIME_CELLS_TRANSFORMER_STACK_NAME: u32 = 13
+const DEFAULT_HLOD_LAYER_NAME: u32 = 14
+const EDITOR_HASH_NAME: u32 = 15
+const UNKNOWN_OPTION_NAME: u32 = 16
+const OBJECT_PROPERTY_INDEX: u32 = 17
+const BOOL_PROPERTY_INDEX: u32 = 18
+const INT_PROPERTY_INDEX: u32 = 19
+const NAME_PROPERTY_INDEX: u32 = 20
+const WEAK_OBJECT_PROPERTY_INDEX: u32 = 21
+const LAZY_OBJECT_PROPERTY_INDEX: u32 = 22
+const FIELD_PATH_PROPERTY_INDEX: u32 = 23
+const DELEGATE_PROPERTY_INDEX: u32 = 24
+const STR_PROPERTY_INDEX: u32 = 25
+const BYTE_PROPERTY_INDEX: u32 = 26
+const ENUM_PROPERTY_INDEX: u32 = 27
+const ENUM_PATH_NAME: u32 = 28
+const ENUM_VALUE_NAME: u32 = 29
+const ENUM_VALUE_B_NAME: u32 = 30
+
+const IMPORT_WORLD_PARTITION: i32 = -2
+const NULL_REF: i32 = 0
+const EXPORT_ONE_REF: i32 = 1
+const BAD_REF: i32 = 99
+const LOGIC_OPERATOR_BYTE_VALUE: u8 = 2
+const LOGIC_OPERATOR_INT_VALUE: i32 = -5
+const UNKNOWN_VALUE_ONE: i32 = 5
+const UNKNOWN_VALUE_TWO: i32 = 6
+const UNKNOWN_VALUE_BYTES: i32 = 4
+const OPAQUE_VALUE_BYTES: i32 = 4
+const EDITOR_HASH_VALUE: i32 = 7
+const SKIPPED_DECLARED_SIZE: i32 = 0
+const SKIPPED_NAME_SIZE: i32 = 0
+const NONZERO_ARRAY_INDEX: i32 = 1
+const NEGATIVE_ARRAY_INDEX: i32 = -1
+const MODERN_ROOT_ZERO: i32 = 0
+const MODERN_INNER_ONE: i32 = 1
+const MODERN_ENUM_CHILDREN: i32 = 2
+const ENUM_VALUE_BYTE_SIZE: i32 = 8
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_DWORD_BYTES: u64 = 4
+const TAG_FLAG_NONE: u8 = 0
+const OUT_OF_RANGE_EXPORT: u64 = 1
+const EXPORT_INDEX_ZERO: u64 = 0
+const EXPORT_INDEX_ONE: u64 = 1
+const LOGIC_OPERATOR_NAME_NUMBER: u32 = 0
+const RUNTIME_WRONG_KIND_CASES: u64 = 8
+const OPERATOR_WRONG_KIND_CASES: u64 = 7
+const ENUM_COUNT_VALUE: i32 = 2
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("WorldPartition"))
+    entries.push(name_entry("RuntimeHash"))
+    entries.push(name_entry("bEnableStreaming"))
+    entries.push(name_entry("DataLayersLogicOperator"))
+    entries.push(name_entry("bHasStandaloneHLOD"))
+    entries.push(name_entry("bExternalizeHLODAssets"))
+    entries.push(name_entry("bIsStandaloneHLODWorld"))
+    entries.push(name_entry("bDisableContentBundles"))
+    entries.push(name_entry("RuntimeCellsTransformerStack"))
+    entries.push(name_entry("DefaultHLODLayer"))
+    entries.push(name_entry("EditorHash"))
+    entries.push(name_entry("UnknownOption"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("BoolProperty"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("NameProperty"))
+    entries.push(name_entry("WeakObjectProperty"))
+    entries.push(name_entry("LazyObjectProperty"))
+    entries.push(name_entry("FieldPathProperty"))
+    entries.push(name_entry("DelegateProperty"))
+    entries.push(name_entry("StrProperty"))
+    entries.push(name_entry("ByteProperty"))
+    entries.push(name_entry("EnumProperty"))
+    entries.push(name_entry("LogicOperatorEnumPath"))
+    entries.push(name_entry("LogicOperatorValue"))
+    entries.push(name_entry("LogicOperatorValueB"))
+    entries.push(name_entry("None"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(NONE_INDEX), class_name: ref(PACKAGE_CLASS_INDEX),
+        outer_index: 0, object_name: ref(COREUOBJECT_INDEX), package_name: ref(NONE_INDEX),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: ref(COREUOBJECT_INDEX), class_name: ref(CLASS_CLASS_INDEX),
+        outer_index: 0, object_name: ref(WORLD_PARTITION_NAME), package_name: ref(ENGINE_INDEX),
+    })
+    entries
+}
+
+priv fn write_leaf_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_bytes: [u8], flags: u8, array_index: i32) {
+    let skipped = (flags & libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE) != 0
+    let has_array_index = (flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(type_index))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    if skipped {
+        writer.write_i32(0)
+    } else {
+        writer.write_i32(value_bytes.len().to_i32())
+    }
+    writer.write_u8(flags)
+    if has_array_index {
+        writer.write_i32(array_index)
+    }
+    if !skipped {
+        writer.write_bytes(value_bytes)
+    }
+}
+
+priv fn object_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, target: i32, flags: u8, array_index: i32) {
+    let value = libuasset.format.binary.Writer.new()
+    value.write_i32(target)
+    write_leaf_tag(mut writer, property_index, type_index, value.view(), flags, array_index)
+}
+
+priv fn bool_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value: bool, flags: u8, array_index: i32) {
+    let has_array_index = (flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(type_index))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    writer.write_i32(0)
+    if value {
+        writer.write_u8(libuasset.property.tags.TAG_FLAG_BOOL_TRUE | flags)
+    } else {
+        writer.write_u8(flags)
+    }
+    if has_array_index {
+        writer.write_i32(array_index)
+    }
+}
+
+priv fn int_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value: i32, flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_i32(value)
+    write_leaf_tag(mut writer, property_index, type_index, bytes.view(), flags, array_index)
+}
+
+priv fn name_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, value_index: u32, flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_fname(ref(value_index))
+    write_leaf_tag(mut writer, property_index, type_index, bytes.view(), flags, array_index)
+}
+
+priv fn byte_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    value: u8, flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_u8(value)
+    write_leaf_tag(mut writer, property_index, BYTE_PROPERTY_INDEX, bytes.view(), flags,
+        array_index)
+}
+
+priv fn enum_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    value_name_index: u32, flags: u8, array_index: i32) {
+    let has_array_index = (flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(ENUM_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ENUM_CHILDREN)
+    writer.write_fname(ref(ENUM_PATH_NAME))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    writer.write_fname(ref(BYTE_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    let value = libuasset.format.binary.Writer.new()
+    value.write_fname(ref(value_name_index))
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(flags)
+    if has_array_index {
+        writer.write_i32(array_index)
+    }
+    writer.write_bytes(value.view())
+}
+
+priv fn field_path_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_i32(0)
+    write_leaf_tag(mut writer, property_index, FIELD_PATH_PROPERTY_INDEX, bytes.view(), flags,
+        array_index)
+}
+
+priv fn delegate_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_i32(0)
+    bytes.write_fname(ref(NONE_INDEX))
+    write_leaf_tag(mut writer, property_index, DELEGATE_PROPERTY_INDEX, bytes.view(), flags,
+        array_index)
+}
+
+priv fn string_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    flags: u8, array_index: i32) {
+    let bytes = libuasset.format.binary.Writer.new()
+    bytes.write_i32(ENUM_COUNT_VALUE)
+    bytes.write_u8(65)
+    bytes.write_u8(0)
+    write_leaf_tag(mut writer, property_index, STR_PROPERTY_INDEX, bytes.view(), flags,
+        array_index)
+}
+
+priv fn skipped_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    type_index: u32, declared_size: i32) {
+    writer.write_fname(ref(property_index))
+    writer.write_fname(ref(type_index))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    writer.write_i32(declared_size)
+    writer.write_u8(libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE)
+}
+
+/// Writes one tag stream with root class-control byte and trailing None.
+priv fn start_stream() -> libuasset.format.binary.Writer {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(0)
+    stream
+}
+
+priv fn finish_stream(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(ref(NONE_INDEX))
+}
+
+priv fn empty_stream_bytes() -> Vec<u8> {
+    let stream = start_stream()
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+/// Kinds of wrong-root-property values used in rejection cases.
+@derive(Copy, Eq)
+enum WrongKind {
+    Boolean
+    Integer
+    Name
+    Object
+    WeakObject
+    LazyObject
+    FieldPath
+    Delegate
+    String
+}
+
+priv fn wrong_kind_tag(mut stream: libuasset.format.binary.Writer, field: u32,
+    kind: WrongKind) {
+    if kind == .Boolean { bool_tag(mut stream, field, BOOL_PROPERTY_INDEX, true, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO) }
+    if kind == .Integer { int_tag(mut stream, field, INT_PROPERTY_INDEX, UNKNOWN_VALUE_ONE,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .Name { name_tag(mut stream, field, NAME_PROPERTY_INDEX, ENUM_VALUE_NAME,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .Object { object_tag(mut stream, field, OBJECT_PROPERTY_INDEX, 0, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO) }
+    if kind == .WeakObject { object_tag(mut stream, field, WEAK_OBJECT_PROPERTY_INDEX, 0,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .LazyObject { object_tag(mut stream, field, LAZY_OBJECT_PROPERTY_INDEX, 0,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .FieldPath { field_path_tag(mut stream, field, TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .Delegate { delegate_tag(mut stream, field, TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+    if kind == .String { string_tag(mut stream, field, TAG_FLAG_NONE, MODERN_ROOT_ZERO) }
+}
+
+struct ExportSpec {
+    class_index: i32 = 0,
+    object_name: u32 = 0,
+    outer_index: i32 = 0,
+    stream: Vec<u8> = [],
+}
+
+priv fn build_package(exports: [ExportSpec]) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names()
+        let import_entries = fixture_imports()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_writer.len()
+
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
+        let summary_size = summary_writer.len()
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for import_entry in import_entries {
+            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+                UE4_CURRENT, UE5_CURRENT)
+        }
+        let import_size = import_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_entry_size * exports.len()
+
+        let payload_offsets: Vec<u64> = []
+        let payload_sizes: Vec<u64> = []
+        let payload_total = libuasset.format.binary.Writer.new()
+        for export in exports {
+            let offset = payload_total.len()
+            payload_total.write_bytes(export.stream.view_of())
+            let marker = libuasset.format.binary.Writer.new()
+            marker.write_u32(LAZY_MARKER_FALSE)
+            payload_total.write_bytes(marker.view())
+            payload_offsets.push(offset)
+            payload_sizes.push(export.stream.len() + LAZY_MARKER_DWORD_BYTES)
+        }
+        let payload_bytes = payload_total.take_bytes().into_vec()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: exports.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        out.write_bytes(import_writer.view())
+        for index in 0..exports.len() {
+            let export = exports[index]
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: export.class_index,
+                super_index: 0,
+                object_name: ref(export.object_name),
+                outer_index: export.outer_index,
+                serial_offset: (header_limit + payload_offsets[index]).to_i64(),
+                serial_size: payload_sizes[index].to_i64(),
+                script_serialization_start_offset: 0,
+                script_serialization_end_offset: export.stream.len().to_i64(),
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_bytes(payload_bytes.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn world_partition_package(move stream: Vec<u8>) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    build_package([
+        ExportSpec { class_index: IMPORT_WORLD_PARTITION, object_name: WORLD_PARTITION_NAME,
+            outer_index: 0, stream },
+    ])
+}
+
+priv fn limits() -> libuasset.property.values.ValueDecodeLimits {
+    libuasset.property.values.ValueDecodeLimits.new()
+}
+
+priv fn expect_malformed(move stream: Vec<u8>, expected_code: libuasset.core.error.ErrorCode)
+    -> () fails { libuasset.core.error.Error } {
+    let package = world_partition_package(stream)?
+    match decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == expected_code
+    }
+}
+
+test "reflected partition empty package opens" {
+    let package = world_partition_package(empty_stream_bytes())?
+    let entry = package.exports.entries()[0]
+    assert entry.class_index == IMPORT_WORLD_PARTITION
+    assert package.imports.len() == 2
+    let path = libuasset.package.resolve_object_path(package, entry.class_index)?
+    assert path == WORLD_PARTITION_CLASS_PATH
+    require_world_partition_export(package, EXPORT_INDEX_ZERO)?
+    let accessor = libuasset.world.property_access.open_export_properties(package,
+        EXPORT_INDEX_ZERO)?
+    assert accessor.parsed.properties.len() == 1
+    assert accessor.parsed.properties[0].terminator
+    let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
+    assert info.unknown_property_count == 0
+}
+
+test "reflected partition single boolean tag decodes" {
+    let stream = start_stream()
+    bool_tag(mut stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, true, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO)
+    finish_stream(mut stream)
+    let package = world_partition_package(stream.take_bytes().into_vec())?
+    let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
+    assert info.has_enable_streaming
+    assert info.enable_streaming
+}
+
+test "reflected partition single skipped boolean tag decodes" {
+    let stream = start_stream()
+    bool_tag(mut stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, false,
+        libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE, MODERN_ROOT_ZERO)
+    finish_stream(mut stream)
+    let package = world_partition_package(stream.take_bytes().into_vec())?
+    let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
+    assert !info.has_enable_streaming
+}
+
+test "reflected partition decodes skipped documented fields and counters" {
+    let stream = start_stream()
+    bool_tag(mut stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, false,
+        libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE, MODERN_ROOT_ZERO)
+    skipped_tag(mut stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX, SKIPPED_DECLARED_SIZE)
+    skipped_tag(mut stream, LOGIC_OPERATOR_NAME, NAME_PROPERTY_INDEX, SKIPPED_NAME_SIZE)
+    skipped_tag(mut stream, HAS_STANDALONE_HLOD_NAME, INT_PROPERTY_INDEX, SKIPPED_DECLARED_SIZE)
+    skipped_tag(mut stream, RUNTIME_CELLS_TRANSFORMER_STACK_NAME, INT_PROPERTY_INDEX,
+        SKIPPED_DECLARED_SIZE)
+    skipped_tag(mut stream, DEFAULT_HLOD_LAYER_NAME, BOOL_PROPERTY_INDEX, 0)
+    int_tag(mut stream, EDITOR_HASH_NAME, INT_PROPERTY_INDEX, EDITOR_HASH_VALUE, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO)
+    bool_tag(mut stream, DISABLE_CONTENT_BUNDLES_NAME, BOOL_PROPERTY_INDEX, true, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO)
+    int_tag(mut stream, UNKNOWN_OPTION_NAME, INT_PROPERTY_INDEX, UNKNOWN_VALUE_ONE,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    int_tag(mut stream, UNKNOWN_OPTION_NAME, INT_PROPERTY_INDEX, UNKNOWN_VALUE_TWO,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut stream)
+    let package = world_partition_package(stream.take_bytes().into_vec())?
+    let info = decode_world_partition_reflected(package, EXPORT_INDEX_ZERO, limits())?
+
+    assert !info.has_enable_streaming && !info.enable_streaming
+    assert !info.has_runtime_hash && info.runtime_hash_ref == 0
+    assert !info.has_data_layers_logic_operator
+    assert !info.has_data_layers_logic_operator_name
+    assert !info.has_data_layers_logic_operator_numeric
+    assert !info.has_has_standalone_hlod && !info.has_standalone_hlod
+    assert !info.has_runtime_cells_transformer_stack
+    assert !info.has_default_hlod_layer
+    assert info.has_editor_hash
+    assert info.has_disable_content_bundles && info.disable_content_bundles
+    assert info.opaque_property_count == 1
+    assert info.opaque_value_size == OPAQUE_VALUE_BYTES.to_u64()
+    assert info.unknown_property_count == 2
+    assert info.unknown_value_size == (UNKNOWN_VALUE_BYTES * 2).to_u64()
+}
+
+test "reflected partition rejects wrong root kinds for reference and operator fields" {
+    let kinds: [WrongKind; 9] = [.Boolean, .Integer, .Name, .Object, .WeakObject,
+        .LazyObject, .FieldPath, .Delegate, .String]
+    let runtime_cases: u64 = 0
+    let operator_cases: u64 = 0
+    for kind in kinds {
+        if kind != .Object {
+            let runtime_stream = start_stream()
+            wrong_kind_tag(mut runtime_stream, RUNTIME_HASH_NAME, kind)
+            finish_stream(mut runtime_stream)
+            expect_malformed(runtime_stream.take_bytes().into_vec(), .MalformedProperty)?
+            runtime_cases += 1
+        }
+        if kind != .Integer && kind != .Name {
+            let operator_stream = start_stream()
+            wrong_kind_tag(mut operator_stream, LOGIC_OPERATOR_NAME, kind)
+            finish_stream(mut operator_stream)
+            expect_malformed(operator_stream.take_bytes().into_vec(), .MalformedProperty)?
+            operator_cases += 1
+        }
+    }
+    assert runtime_cases == RUNTIME_WRONG_KIND_CASES
+    assert operator_cases == OPERATOR_WRONG_KIND_CASES
+}
+
+test "reflected partition decodes operator name enum byte and numeric encodings" {
+    let name_stream = start_stream()
+    name_tag(mut name_stream, LOGIC_OPERATOR_NAME, NAME_PROPERTY_INDEX, ENUM_VALUE_NAME,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut name_stream)
+    let name_package = world_partition_package(name_stream.take_bytes().into_vec())?
+    let named = decode_world_partition_reflected(name_package, EXPORT_INDEX_ZERO, limits())?
+    assert named.has_data_layers_logic_operator
+    assert named.has_data_layers_logic_operator_name
+    assert !named.has_data_layers_logic_operator_numeric
+    assert named.data_layers_logic_operator_name.index == ENUM_VALUE_NAME
+    assert named.data_layers_logic_operator_name.number == LOGIC_OPERATOR_NAME_NUMBER
+
+    let enum_stream = start_stream()
+    enum_tag(mut enum_stream, LOGIC_OPERATOR_NAME, ENUM_VALUE_B_NAME, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO)
+    finish_stream(mut enum_stream)
+    let enum_package = world_partition_package(enum_stream.take_bytes().into_vec())?
+    let enum_info = decode_world_partition_reflected(enum_package, EXPORT_INDEX_ZERO, limits())?
+    assert enum_info.has_data_layers_logic_operator
+    assert enum_info.has_data_layers_logic_operator_name
+    assert enum_info.data_layers_logic_operator_name.index == ENUM_VALUE_B_NAME
+
+    let byte_stream = start_stream()
+    byte_tag(mut byte_stream, LOGIC_OPERATOR_NAME, LOGIC_OPERATOR_BYTE_VALUE, TAG_FLAG_NONE,
+        MODERN_ROOT_ZERO)
+    finish_stream(mut byte_stream)
+    let byte_package = world_partition_package(byte_stream.take_bytes().into_vec())?
+    let byte_info = decode_world_partition_reflected(byte_package, EXPORT_INDEX_ZERO, limits())?
+    assert byte_info.has_data_layers_logic_operator
+    assert !byte_info.has_data_layers_logic_operator_name
+    assert byte_info.has_data_layers_logic_operator_numeric
+    assert byte_info.data_layers_logic_operator_numeric == LOGIC_OPERATOR_BYTE_VALUE.to_i64()
+
+    let int_stream = start_stream()
+    int_tag(mut int_stream, LOGIC_OPERATOR_NAME, INT_PROPERTY_INDEX, LOGIC_OPERATOR_INT_VALUE,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut int_stream)
+    let int_package = world_partition_package(int_stream.take_bytes().into_vec())?
+    let int_info = decode_world_partition_reflected(int_package, EXPORT_INDEX_ZERO, limits())?
+    assert int_info.has_data_layers_logic_operator
+    assert int_info.has_data_layers_logic_operator_numeric
+    assert int_info.data_layers_logic_operator_numeric == LOGIC_OPERATOR_INT_VALUE.to_i64()
+}
+
+test "reflected partition validates array index flags" {
+    let zero_stream = start_stream()
+    bool_tag(mut zero_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, false,
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX, MODERN_ROOT_ZERO)
+    finish_stream(mut zero_stream)
+    let zero_package = world_partition_package(zero_stream.take_bytes().into_vec())?
+    let zero_info = decode_world_partition_reflected(zero_package, EXPORT_INDEX_ZERO, limits())?
+    assert zero_info.has_enable_streaming
+    assert !zero_info.enable_streaming
+
+    let positive_stream = start_stream()
+    bool_tag(mut positive_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, true,
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX, NONZERO_ARRAY_INDEX)
+    finish_stream(mut positive_stream)
+    expect_malformed(positive_stream.take_bytes().into_vec(), .MalformedProperty)?
+
+    let negative_stream = start_stream()
+    bool_tag(mut negative_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, true,
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX, NEGATIVE_ARRAY_INDEX)
+    finish_stream(mut negative_stream)
+    expect_malformed(negative_stream.take_bytes().into_vec(), .MalformedProperty)?
+
+    let opaque_stream = start_stream()
+    int_tag(mut opaque_stream, EDITOR_HASH_NAME, INT_PROPERTY_INDEX, EDITOR_HASH_VALUE,
+        libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX, NONZERO_ARRAY_INDEX)
+    finish_stream(mut opaque_stream)
+    expect_malformed(opaque_stream.take_bytes().into_vec(), .MalformedProperty)?
+}
+
+test "reflected partition validates arguments class and references" {
+    let empty_package = world_partition_package(empty_stream_bytes())?
+    let empty_info = decode_world_partition_reflected(empty_package, EXPORT_INDEX_ZERO, limits())?
+    assert empty_info.unknown_property_count == 0
+    assert empty_info.opaque_property_count == 0
+    assert empty_info.unknown_value_size == 0
+    assert empty_info.opaque_value_size == 0
+
+    match decode_world_partition_reflected(empty_package, OUT_OF_RANGE_EXPORT, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+
+    let other_package = build_package([
+        ExportSpec { class_index: IMPORT_WORLD_PARTITION, object_name: WORLD_PARTITION_NAME,
+            outer_index: 0, stream: empty_stream_bytes() },
+        ExportSpec { class_index: 0, object_name: RUNTIME_HASH_NAME,
+            outer_index: 0, stream: empty_stream_bytes() },
+    ])?
+    match decode_world_partition_reflected(other_package, EXPORT_INDEX_ONE, limits()) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .UnsupportedOperation
+    }
+
+    let bad_ref_stream = start_stream()
+    object_tag(mut bad_ref_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX, BAD_REF,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut bad_ref_stream)
+    expect_malformed(bad_ref_stream.take_bytes().into_vec(), .MalformedProperty)?
+
+    let duplicate_stream = start_stream()
+    bool_tag(mut duplicate_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, true,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    bool_tag(mut duplicate_stream, ENABLE_STREAMING_NAME, BOOL_PROPERTY_INDEX, false,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut duplicate_stream)
+    expect_malformed(duplicate_stream.take_bytes().into_vec(), .MalformedProperty)?
+
+    let runtime_null_stream = start_stream()
+    object_tag(mut runtime_null_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX, NULL_REF,
+        TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut runtime_null_stream)
+    let null_package = world_partition_package(runtime_null_stream.take_bytes().into_vec())?
+    let null_info = decode_world_partition_reflected(null_package, EXPORT_INDEX_ZERO, limits())?
+    assert null_info.has_runtime_hash && null_info.runtime_hash_ref == NULL_REF
+
+    let runtime_import_stream = start_stream()
+    object_tag(mut runtime_import_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX,
+        IMPORT_WORLD_PARTITION, TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut runtime_import_stream)
+    let import_package = world_partition_package(runtime_import_stream.take_bytes().into_vec())?
+    let import_info = decode_world_partition_reflected(import_package, EXPORT_INDEX_ZERO,
+        limits())?
+    assert import_info.has_runtime_hash
+    assert import_info.runtime_hash_ref == IMPORT_WORLD_PARTITION
+
+    let runtime_export_stream = start_stream()
+    object_tag(mut runtime_export_stream, RUNTIME_HASH_NAME, OBJECT_PROPERTY_INDEX,
+        EXPORT_ONE_REF, TAG_FLAG_NONE, MODERN_ROOT_ZERO)
+    finish_stream(mut runtime_export_stream)
+    let export_package = build_package([
+        ExportSpec { class_index: IMPORT_WORLD_PARTITION, object_name: WORLD_PARTITION_NAME,
+            outer_index: 0, stream: runtime_export_stream.take_bytes().into_vec() },
+        ExportSpec { class_index: 0, object_name: RUNTIME_HASH_NAME,
+            outer_index: 0, stream: [] },
+    ])?
+    let export_info = decode_world_partition_reflected(export_package, EXPORT_INDEX_ZERO,
+        limits())?
+    assert export_info.has_runtime_hash
+    assert export_info.runtime_hash_ref == EXPORT_ONE_REF
+}
