@@ -134,7 +134,7 @@ priv fn Walker.read_code_offset(mut walker: Walker, what: str) -> u32 fails { Ki
 }
 
 /// Reads an FFieldPath (int32 count, count archive NameRefs, optional owner).
-priv fn Walker.read_field_path(mut walker: Walker) -> Operand fails { KismetError } {
+priv fn Walker.read_field_path(mut walker: Walker) -> FieldRef fails { KismetError } {
     walker.require(0, FIELD_PATH_SLOT_BYTES, "FieldPath reference slot")?
     walker.script_pos += FIELD_PATH_SLOT_BYTES
     let count = walker.read_archive_u32("FieldPath segment count")?.to_i32()
@@ -161,7 +161,6 @@ priv fn Walker.read_field_path(mut walker: Walker) -> Operand fails { KismetErro
 }
 
 /// Reads a NUL-terminated inline string (uint8 or uint16 code units).
-// shortcut: inline string text is copied into node.string_bytes rather than a view; switch to views if profiles show it.
 priv fn Walker.read_string(mut walker: Walker, node: ExprNode, wide: bool)
     -> () fails { KismetError } {
     let unit_width = if wide { INT16_BYTES } else { BYTE_BYTES }
@@ -169,24 +168,17 @@ priv fn Walker.read_string(mut walker: Walker, node: ExprNode, wide: bool)
     let collected = Vec.new<u8>()
     let terminated = false
     loop {
-        if collected.len() + unit_width > walker.limits.max_string_characters {
-            break
-        }
+        if collected.len() + unit_width > walker.limits.max_string_characters { break }
         walker.require(unit_width, unit_width, what)?
-        let first_unit = walker.read_u8(what)?
+        let start = walker.archive_pos
+        let first_unit = walker.archive[start]
+        let second_unit = if wide { walker.archive[start + BYTE_BYTES] } else { 0 }
+        walker.archive_pos += unit_width
+        walker.script_pos += unit_width
         collected.push(first_unit)
-        if !wide && first_unit == 0 {
-            terminated = true
-            break
-        }
-        if wide {
-            let second_unit = walker.read_u8(what)?
-            collected.push(second_unit)
-            if first_unit == 0 && second_unit == 0 {
-                terminated = true
-                break
-            }
-        }
+        if wide { collected.push(second_unit) }
+        if !wide && first_unit == 0 { terminated = true; break }
+        if wide && first_unit == 0 && second_unit == 0 { terminated = true; break }
     }
     if !terminated {
         fail walker.malformed("Inline string exceeds configured limit")
@@ -204,25 +196,26 @@ priv fn Walker.parse_expr(mut walker: Walker) -> u32 fails { KismetError } {
     let script_offset = walker.script_pos.to_u32()
     let archive_offset = walker.archive_pos.to_u32()
     let node_index = walker.nodes.len().to_u32()
+    walker.nodes.push(ExprNode { script_offset, archive_offset })
+    walker.depth += 1
     let token = walker.read_u8("expression token")?
     if !is_supported_token(token) {
         fail codec_error(.Malformed, "Unknown Kismet expression token ${hex_byte(token)}",
             script_offset, archive_offset)
     }
     let node = ExprNode { script_offset, archive_offset, token }
-    walker.depth += 1
     walker.parse_operands(node)?
     walker.depth -= 1
     node.script_size = walker.script_pos.to_u32() - node.script_offset
     node.archive_size = walker.archive_pos.to_u32() - node.archive_offset
-    walker.nodes.push(node)
+    walker.nodes[node_index.to_u64()] = node
     node_index
 }
 
-/// Parses one child expression and records it as an Expr operand of the node.
+/// Parses one child expression and records its index on the parent node.
 priv fn Walker.child_expr(mut walker: Walker, node: ExprNode) -> () fails { KismetError } {
     let child_index = walker.parse_expr()?
-    node.operands.push(Operand.Expr { index: child_index })
+    node.push_child(child_index)
 }
 
 /// Parses expressions until the given terminator token (inclusive), verifying

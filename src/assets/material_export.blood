@@ -284,11 +284,9 @@ pub fn MaterialFamily.classify(class_path: str) -> MaterialFamily {
     .Other
 }
 
-impl MaterialFamily {
-    /// True when the class family supports Material cached streams and EditorOnlyData.
-    pub fn supports_cached_streams(family: MaterialFamily) -> bool {
-        family == .MaterialInterface || family == .Material || family == .MaterialFunction
-    }
+/// True when the class family supports Material cached streams and EditorOnlyData.
+pub fn MaterialFamily.supports_cached_streams(family: MaterialFamily) -> bool {
+    family == .MaterialInterface || family == .Material || family == .MaterialFunction
 }
 
 /// Resolves one export's class path and family; null class index yields Other.
@@ -458,8 +456,8 @@ priv fn open_export_frame(package: libuasset.package.Package, export_index: u64)
         read_lazy_guid_marker(payload, package.byte_swapped, end.to_u64())?
     }
     ExportFrame {
-        payload_offset = entry.serial_offset.to_u64(),
-        payload_size = entry.serial_size.to_u64(),
+        payload_offset: entry.serial_offset.to_u64(),
+        payload_size: entry.serial_size.to_u64(),
         native_tail_offset,
     }
 }

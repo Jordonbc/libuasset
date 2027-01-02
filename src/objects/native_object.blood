@@ -33,6 +33,7 @@ const COUNT_MIN_BYTES: u64 = U32_BYTES
 const FUNC_MAP_ENTRY_MIN_BYTES: u64 = NAME_REF_BYTES + U32_BYTES
 const INTERFACE_ENTRY_MIN_BYTES: u64 = U32_BYTES + U32_BYTES + BOOL32_BYTES
 const EXPORT_INDEX_BIAS: i64 = 1
+const UNKNOWN_TABLE_END_OFFSET: u64 = 0
 const NAME_NUMBER_NONE: u32 = 0
 
 const UE5_INITIAL: i32 = libuasset.core.versioning.UE5_INITIAL
@@ -174,48 +175,63 @@ priv fn unsupported_class() -> libuasset.core.error.Error {
 priv fn is_exact_native_class(package: libuasset.package.Package, class_index: i32,
     module_path: str, class_name: str) -> bool {
     if class_index >= 0 { return false }
+    let names = package_names(package)
+    let imports = package_imports(package)
     let offset = (-(class_index.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
-    if offset >= package.imports.len() { return false }
-    let type_import = package.imports.entries()[offset]
+    if offset >= imports.len() { return false }
+    let type_import = imports[offset]
     if type_import.import_optional ||
-        !reference_matches(package, type_import.object_name, class_name) ||
-        !reference_matches(package, type_import.class_package, CORE_UOBJECT_PACKAGE) ||
-        !reference_matches(package, type_import.class_name, CLASS_NAME) ||
-        !package_name_agrees(package, type_import, module_path) {
+        !reference_matches(names, type_import.object_name, class_name) ||
+        !reference_matches(names, type_import.class_package, CORE_UOBJECT_PACKAGE) ||
+        !reference_matches(names, type_import.class_name, CLASS_NAME) ||
+        !package_name_agrees(names, type_import, module_path) {
         return false
     }
-    if !package.names.is_none(type_import.package_name) && type_import.outer_index == 0 {
+    if !names.is_none(type_import.package_name) && type_import.outer_index == 0 {
         return true
     }
     if type_import.outer_index >= 0 { return false }
     let outer_offset = (-(type_import.outer_index.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
-    if outer_offset >= package.imports.len() { return false }
-    let outer_import = package.imports.entries()[outer_offset]
+    if outer_offset >= imports.len() { return false }
+    let outer_import = imports[outer_offset]
     !outer_import.import_optional && outer_import.outer_index == 0 &&
-        reference_matches(package, outer_import.object_name, module_path) &&
-        reference_matches(package, outer_import.class_package, CORE_UOBJECT_PACKAGE) &&
-        reference_matches(package, outer_import.class_name, PACKAGE_CLASS_NAME) &&
-        package_name_agrees(package, outer_import, module_path)
+        reference_matches(names, outer_import.object_name, module_path) &&
+        reference_matches(names, outer_import.class_package, CORE_UOBJECT_PACKAGE) &&
+        reference_matches(names, outer_import.class_name, PACKAGE_CLASS_NAME) &&
+        package_name_agrees(names, outer_import, module_path)
 }
 
-priv fn reference_matches(package: libuasset.package.Package,
+/// Rebuilds a standalone name table from a package's borrowed name entries.
+priv fn package_names(package: libuasset.package.Package)
+    -> libuasset.package.tables.NameTable {
+    libuasset.package.tables.NameTable.from_entries(package.names_view().to_vec(),
+        UNKNOWN_TABLE_END_OFFSET)
+}
+
+/// Copies a package's import table entries for indexed access.
+priv fn package_imports(package: libuasset.package.Package)
+    -> Vec<libuasset.package.tables.ImportEntry> {
+    package.imports_view().to_vec()
+}
+
+priv fn reference_matches(names: libuasset.package.tables.NameTable,
     reference: libuasset.format.binary.NameRef, expected: str) -> bool {
     if reference.number != NAME_NUMBER_NONE { return false }
-    match package.names.resolve_name(reference) {
+    match names.resolve_name(reference) {
         .Ok(found) => libuasset.package.paths.ascii_equals_fold(found, expected)
         .Err(_) => false
     }
 }
 
-priv fn package_name_agrees(package: libuasset.package.Package,
+priv fn package_name_agrees(names: libuasset.package.tables.NameTable,
     entry: libuasset.package.tables.ImportEntry, expected_package: str) -> bool {
-    package.names.is_none(entry.package_name) ||
-        reference_matches(package, entry.package_name, expected_package)
+    names.is_none(entry.package_name) ||
+        reference_matches(names, entry.package_name, expected_package)
 }
 
 priv fn custom_version_below(package: libuasset.package.Package,
     key: libuasset.core.versioning.Guid, threshold: i32) -> bool {
-    match package.summary.custom_versions.version(key) {
+    match package.summary_view().custom_versions.version(key) {
         .Some(version) => version < threshold
         .None => false
     }
@@ -235,17 +251,16 @@ priv fn legacy_u_field_next_gate(package: libuasset.package.Package) -> bool {
 pub fn classify_native_export(package: libuasset.package.Package, export_index: u64)
     -> Result<NativeExportClassification, libuasset.core.error.Error> {
     try {
-        if export_index >= package.exports.len() {
-            fail invalid_argument("Export index is out of range")
+        let entry = package.export_at(export_index) catch {
+            _ => fail invalid_argument("Export index is out of range")
         }
-        let entry = package.exports.entries()[export_index]
         let result = NativeExportClassification {}
         if entry.class_index == 0 {
             result.exact_uclass = true
             result.kind = .ClassType
             return .Ok(result)
         }
-        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+        let class_path = package.resolve_object_path(entry.class_index)?
         result.class_path = class_path.clone()
         if libuasset.package.paths.object_paths_equal(class_path, CLASS_PATH) {
             if !is_exact_native_class(package, entry.class_index, CORE_UOBJECT_PACKAGE, CLASS_NAME) {
@@ -354,13 +369,14 @@ fn NativeCursor.read_bool(mut cursor: NativeCursor, field: str)
     raw == BOOL32_TRUE
 }
 
-fn NativeCursor.read_name(mut cursor: NativeCursor, package: libuasset.package.Package, field: str)
+fn NativeCursor.read_name(mut cursor: NativeCursor, names: libuasset.package.tables.NameTable,
+    field: str)
     -> libuasset.format.binary.NameRef fails { libuasset.core.error.Error } {
     let offset = cursor.position()
     let reference = cursor.reader.read_fname() catch {
         _ => fail malformed_property("${field} is truncated", offset)
     }
-    if !package.names.is_valid_index(reference.index.to_i32()) {
+    if !names.is_valid_index(reference.index.to_i32()) {
         fail malformed_property("${field} name index is out of range", offset)
     }
     reference
@@ -393,8 +409,8 @@ struct NativeReferences {
 
 fn NativeReferences.of(package: libuasset.package.Package) -> NativeReferences {
     NativeReferences {
-        export_count: package.exports.len().to_i64(),
-        import_count: package.imports.len().to_i64(),
+        export_count: package.export_count().to_i64(),
+        import_count: package.import_count().to_i64(),
     }
 }
 
