@@ -50,31 +50,93 @@ struct DocumentedSlot {
 
 /// Decoded standalone UWorldPartition reflected tagged properties.
 pub struct WorldPartitionReflectedInfo {
-    pub unknown_property_count: u64 = 0
-    pub opaque_property_count: u64 = 0
-    pub unknown_value_size: u64 = 0
-    pub opaque_value_size: u64 = 0
-    pub runtime_hash_ref: i32 = 0
-    pub data_layers_logic_operator_numeric: i64 = 0
-    pub data_layers_logic_operator_name: libuasset.format.binary.NameRef =
-        libuasset.format.binary.NameRef {}
-    pub has_runtime_hash: bool = false
-    pub has_enable_streaming: bool = false
-    pub enable_streaming: bool = false
-    pub has_data_layers_logic_operator: bool = false
-    pub has_data_layers_logic_operator_name: bool = false
-    pub has_data_layers_logic_operator_numeric: bool = false
-    pub has_has_standalone_hlod: bool = false
-    pub has_standalone_hlod: bool = false
-    pub has_externalize_hlod_assets: bool = false
-    pub externalize_hlod_assets: bool = false
-    pub has_is_standalone_hlod_world: bool = false
-    pub is_standalone_hlod_world: bool = false
-    pub has_disable_content_bundles: bool = false
-    pub disable_content_bundles: bool = false
-    pub has_runtime_cells_transformer_stack: bool = false
-    pub has_default_hlod_layer: bool = false
-    pub has_editor_hash: bool = false
+    priv unknown_property_count: u64 = 0
+    priv opaque_property_count: u64 = 0
+    priv unknown_value_size: u64 = 0
+    priv opaque_value_size: u64 = 0
+    priv runtime_hash_ref: Option<i32> = .None
+    priv logic_operator_name: Option<libuasset.format.binary.NameRef> = .None
+    priv logic_operator_numeric: Option<i64> = .None
+    priv enable_streaming: Option<bool> = .None
+    priv has_standalone_hlod: Option<bool> = .None
+    priv externalize_hlod_assets: Option<bool> = .None
+    priv is_standalone_hlod_world: Option<bool> = .None
+    priv disable_content_bundles: Option<bool> = .None
+    priv has_runtime_cells_transformer_stack: bool = false
+    priv has_default_hlod_layer: bool = false
+    priv has_editor_hash: bool = false
+}
+
+pub fn WorldPartitionReflectedInfo.unknown_property_count(info: WorldPartitionReflectedInfo)
+    -> u64 {
+    info.unknown_property_count
+}
+
+pub fn WorldPartitionReflectedInfo.opaque_property_count(info: WorldPartitionReflectedInfo)
+    -> u64 {
+    info.opaque_property_count
+}
+
+pub fn WorldPartitionReflectedInfo.unknown_value_size(info: WorldPartitionReflectedInfo) -> u64 {
+    info.unknown_value_size
+}
+
+pub fn WorldPartitionReflectedInfo.opaque_value_size(info: WorldPartitionReflectedInfo) -> u64 {
+    info.opaque_value_size
+}
+
+pub fn WorldPartitionReflectedInfo.runtime_hash_ref(info: WorldPartitionReflectedInfo)
+    -> Option<i32> {
+    info.runtime_hash_ref
+}
+
+pub fn WorldPartitionReflectedInfo.logic_operator_name(info: WorldPartitionReflectedInfo)
+    -> Option<libuasset.format.binary.NameRef> {
+    info.logic_operator_name
+}
+
+pub fn WorldPartitionReflectedInfo.logic_operator_numeric(info: WorldPartitionReflectedInfo)
+    -> Option<i64> {
+    info.logic_operator_numeric
+}
+
+pub fn WorldPartitionReflectedInfo.enable_streaming(info: WorldPartitionReflectedInfo)
+    -> Option<bool> {
+    info.enable_streaming
+}
+
+pub fn WorldPartitionReflectedInfo.has_standalone_hlod(info: WorldPartitionReflectedInfo)
+    -> Option<bool> {
+    info.has_standalone_hlod
+}
+
+pub fn WorldPartitionReflectedInfo.externalize_hlod_assets(info: WorldPartitionReflectedInfo)
+    -> Option<bool> {
+    info.externalize_hlod_assets
+}
+
+pub fn WorldPartitionReflectedInfo.is_standalone_hlod_world(info: WorldPartitionReflectedInfo)
+    -> Option<bool> {
+    info.is_standalone_hlod_world
+}
+
+pub fn WorldPartitionReflectedInfo.disable_content_bundles(info: WorldPartitionReflectedInfo)
+    -> Option<bool> {
+    info.disable_content_bundles
+}
+
+pub fn WorldPartitionReflectedInfo.has_runtime_cells_transformer_stack(
+    info: WorldPartitionReflectedInfo) -> bool {
+    info.has_runtime_cells_transformer_stack
+}
+
+pub fn WorldPartitionReflectedInfo.has_default_hlod_layer(info: WorldPartitionReflectedInfo)
+    -> bool {
+    info.has_default_hlod_layer
+}
+
+pub fn WorldPartitionReflectedInfo.has_editor_hash(info: WorldPartitionReflectedInfo) -> bool {
+    info.has_editor_hash
 }
 
 /// Classification of one documented UWorldPartition reflected property.
@@ -141,48 +203,33 @@ priv fn find_field(name: str) -> Option<FieldSpec> {
 /// Validates that one export exists and resolves to /Script/Engine.WorldPartition.
 pub fn require_world_partition_export(package: libuasset.package.Package, export_index: u64)
     -> Result<(), libuasset.core.error.Error> {
-    try {
-        if export_index >= package.exports.len() {
-            fail field_error(.InvalidArgument, "WorldPartition export index is out of range")
-        }
-        let entry = package.exports.entries()[export_index]
-        let class_path = match libuasset.package.resolve_object_path(package, entry.class_index) {
-            .Ok(path) => path
-            .Err(error) => fail error
-        }
-        if !libuasset.package.paths.object_paths_equal(class_path, WORLD_PARTITION_CLASS_PATH) {
-            fail field_error(.UnsupportedOperation,
-                "Export is not a documented UWorldPartition")
-        }
-        .Ok(())
-    } catch {
-        error => .Err(error)
+    if export_index >= package.export_count() {
+        return .Err(field_error(.InvalidArgument,
+            "WorldPartition export index is out of range"))
     }
+    let entry = package.exports_view()[export_index]
+    let class_path = package.resolve_object_path(entry.class_index)?
+    if !libuasset.package.paths.object_paths_equal(class_path, WORLD_PARTITION_CLASS_PATH) {
+        return .Err(field_error(.UnsupportedOperation,
+            "Export is not a documented UWorldPartition"))
+    }
+    .Ok(())
 }
 
-/// Extracts the raw value bytes of one parsed tag from the export payload.
+/// Extracts a copy of raw value bytes of one parsed tag from the export payload.
 priv fn tag_value_bytes(accessor: libuasset.world.property_access.PropertyAccessor,
     tag: libuasset.property.tags.PropertyTag) -> Result<Vec<u8>, libuasset.core.error.Error> {
-    try {
-        // BoolProperty stores its value in the tag flags and has no value bytes.
-        if !tag.has_value_bytes {
-            if tag.root_type_name == libuasset.property.tags.BOOL_PROPERTY {
-                return .Ok([])
-            }
-            fail malformed("Property has no serialized value bytes")
+    // BoolProperty stores its value in the tag flags and has no value bytes.
+    if !tag.has_value_bytes {
+        if tag.root_type_name == libuasset.property.tags.BOOL_PROPERTY {
+            return .Ok([])
         }
-        let value_offset = accessor.stream_offset + tag.value_offset
-        if value_offset > accessor.payload.len() ||
-            tag.value_size > accessor.payload.len() - value_offset {
-            fail malformed("Selected property value exceeds its export payload")
-        }
-        let copied = Vec.with_capacity<u8>(tag.value_size)
-        for position in 0..tag.value_size {
-            copied.push(accessor.payload[value_offset + position])
-        }
-        .Ok(copied)
-    } catch {
-        error => .Err(error)
+        return .Err(malformed("Property has no serialized value bytes"))
+    }
+    let value_offset = accessor.stream_offset() + tag.value_offset
+    match accessor.source_bytes(value_offset, tag.value_size) {
+        .Some(bytes) => .Ok(bytes)
+        .None => .Err(malformed("Selected property value exceeds its export payload"))
     }
 }
 
@@ -192,8 +239,9 @@ priv fn decode_tag_value(accessor: libuasset.world.property_access.PropertyAcces
     limits: libuasset.property.values.ValueDecodeLimits)
     -> Result<libuasset.property.values.ValueTree, libuasset.core.error.Error> {
     let value_bytes = tag_value_bytes(accessor, tag)?
+    let versions = package.summary_view().versions
     let effective = libuasset.property.values.ValueDecodeLimits {
-        byte_swapped: accessor.byte_swapped,
+        byte_swapped: accessor.byte_swapped(),
         max_depth: limits.max_depth,
         max_nodes: limits.max_nodes,
         max_value_bytes: limits.max_value_bytes,
@@ -208,11 +256,12 @@ priv fn decode_tag_value(accessor: libuasset.world.property_access.PropertyAcces
         soft_path_trailing_nuls_maintained: limits.soft_path_trailing_nuls_maintained,
         field_path_owner_serialized: limits.field_path_owner_serialized,
         delegate_payload_version: limits.delegate_payload_version,
-        export_count: package.exports.len().to_i64(),
-        import_count: package.imports.len().to_i64(),
+        export_count: package.export_count().to_i64(),
+        import_count: package.import_count().to_i64(),
     }
     libuasset.property.values.decode_property_value(tag, value_bytes.view_of(),
-        package.names, package.summary.versions.ue4, package.summary.versions.ue5, effective)
+        libuasset.world.package_access.name_table(package), versions.ue4, versions.ue5,
+        effective)
 }
 
 /// True when one numeric value category matches a C++ scalar numeric kind.
@@ -231,11 +280,11 @@ priv fn decode_runtime_hash(package: libuasset.package.Package,
     let reference = libuasset.world.property_access.value_object_ref(root) catch {
         _ => fail malformed("RuntimeHash is not an object reference value")
     }
-    let classified = libuasset.package.classify_reference(package, reference)
+    let classified = package.classify_reference(reference)
     if !classified.valid {
         fail malformed("RuntimeHash reference package index is outside package tables")
     }
-    result.runtime_hash_ref = reference
+    result.runtime_hash_ref = .Some(reference)
 }
 
 /// Decodes DataLayersLogicOperator stored as enum/FName or numeric scalar.
@@ -243,9 +292,7 @@ priv fn decode_logic_operator(tree: libuasset.property.values.ValueTree,
     mut result: WorldPartitionReflectedInfo) -> () fails { libuasset.core.error.Error } {
     let root = libuasset.world.property_access.value_root(tree)?
     if (root.category == .Enum || root.category == .Name) && root.has_name_ref {
-        result.has_data_layers_logic_operator = true
-        result.has_data_layers_logic_operator_name = true
-        result.data_layers_logic_operator_name = root.name_ref
+        result.logic_operator_name = .Some(root.name_ref)
         return
     }
     if !numeric_category(root.category) {
@@ -254,87 +301,73 @@ priv fn decode_logic_operator(tree: libuasset.property.values.ValueTree,
     let numeric = libuasset.world.property_access.value_int(tree) catch {
         _ => fail malformed("DataLayersLogicOperator numeric value is not an exact integer")
     }
-    result.has_data_layers_logic_operator = true
-    result.has_data_layers_logic_operator_numeric = true
-    result.data_layers_logic_operator_numeric = numeric
+    result.logic_operator_numeric = .Some(numeric)
 }
 
 /// Decodes documented UWorldPartition reflected tagged properties.
 pub fn decode_world_partition_reflected(package: libuasset.package.Package, export_index: u64,
     limits: libuasset.property.values.ValueDecodeLimits)
     -> Result<WorldPartitionReflectedInfo, libuasset.core.error.Error> {
-    try {
-        require_world_partition_export(package, export_index)?
-        let accessor = libuasset.world.property_access.open_export_properties(package,
-            export_index)?
-        let result = WorldPartitionReflectedInfo {}
-        let slots: Vec<DocumentedSlot> =
-            Vec.filled<DocumentedSlot>(DOCUMENTED_FIELD_COUNT, DocumentedSlot {})
-        for tag in accessor.parsed.properties {
-            if tag.terminator { break }
-            let name = package.names.resolve_name(tag.name_ref)?
-            let spec = find_field(name)
-            if spec is .None {
-                result.unknown_property_count += 1
-                result.unknown_value_size += tag.value_size
-                continue
+    require_world_partition_export(package, export_index)?
+    let accessor = libuasset.world.property_access.open_export_properties(package,
+        export_index)?
+    let result = WorldPartitionReflectedInfo {}
+    let slots: Vec<DocumentedSlot> =
+        Vec.filled<DocumentedSlot>(DOCUMENTED_FIELD_COUNT, DocumentedSlot {})
+    for tag in accessor.parsed().properties {
+        if tag.terminator { break }
+        let name = package.resolve_name(tag.name_ref)?
+        let spec = find_field(name)
+        let .Some(field) = spec else {
+            result.unknown_property_count += 1
+            result.unknown_value_size += tag.value_size
+            continue
+        }
+        if slots[field.slot].seen {
+            fail malformed("Duplicate $name property")
+        }
+        slots[field.slot].seen = true
+        if tag.array_index != 0 {
+            fail malformed("$name has a nonzero ArrayIndex for a scalar field")
+        }
+        if tag.skipped_serialize { continue }
+        if field.kind == .Opaque {
+            if field.slot == RUNTIME_CELLS_TRANSFORMER_STACK_SLOT {
+                result.has_runtime_cells_transformer_stack = true
             }
-            if spec is .Some(field) {
-                if slots[field.slot].seen {
-                    fail malformed("Duplicate $name property")
-                }
-                slots[field.slot].seen = true
-                if tag.array_index != 0 {
-                    fail malformed("$name has a nonzero ArrayIndex for a scalar field")
-                }
-                if tag.skipped_serialize { continue }
-                if field.kind == .Opaque {
-                    if field.slot == RUNTIME_CELLS_TRANSFORMER_STACK_SLOT {
-                        result.has_runtime_cells_transformer_stack = true
-                    }
-                    if field.slot == DEFAULT_HLOD_LAYER_SLOT {
-                        result.has_default_hlod_layer = true
-                    }
-                    if field.slot == EDITOR_HASH_SLOT { result.has_editor_hash = true }
-                    result.opaque_property_count += 1
-                    result.opaque_value_size += tag.value_size
-                    continue
-                }
-                let tree = decode_tag_value(accessor, package, tag, limits)?
-                if field.kind == .Boolean {
-                    let value = libuasset.world.property_access.value_bool(tree)?
-                    if field.slot == ENABLE_STREAMING_SLOT {
-                        result.has_enable_streaming = true
-                        result.enable_streaming = value
-                    }
-                    if field.slot == HAS_STANDALONE_HLOD_SLOT {
-                        result.has_has_standalone_hlod = true
-                        result.has_standalone_hlod = value
-                    }
-                    if field.slot == EXTERNALIZE_HLOD_ASSETS_SLOT {
-                        result.has_externalize_hlod_assets = true
-                        result.externalize_hlod_assets = value
-                    }
-                    if field.slot == IS_STANDALONE_HLOD_WORLD_SLOT {
-                        result.has_is_standalone_hlod_world = true
-                        result.is_standalone_hlod_world = value
-                    }
-                    if field.slot == DISABLE_CONTENT_BUNDLES_SLOT {
-                        result.has_disable_content_bundles = true
-                        result.disable_content_bundles = value
-                    }
-                }
-                if field.kind == .RuntimeHash {
-                    decode_runtime_hash(package, tree, mut result)?
-                    result.has_runtime_hash = true
-                }
-                if field.kind == .LogicOperator {
-                    decode_logic_operator(tree, mut result)?
-                }
+            if field.slot == DEFAULT_HLOD_LAYER_SLOT {
+                result.has_default_hlod_layer = true
+            }
+            if field.slot == EDITOR_HASH_SLOT { result.has_editor_hash = true }
+            result.opaque_property_count += 1
+            result.opaque_value_size += tag.value_size
+            continue
+        }
+        let tree = decode_tag_value(accessor, package, tag, limits)?
+        if field.kind == .Boolean {
+            let value = libuasset.world.property_access.value_bool(tree)?
+            if field.slot == ENABLE_STREAMING_SLOT {
+                result.enable_streaming = .Some(value)
+            }
+            if field.slot == HAS_STANDALONE_HLOD_SLOT {
+                result.has_standalone_hlod = .Some(value)
+            }
+            if field.slot == EXTERNALIZE_HLOD_ASSETS_SLOT {
+                result.externalize_hlod_assets = .Some(value)
+            }
+            if field.slot == IS_STANDALONE_HLOD_WORLD_SLOT {
+                result.is_standalone_hlod_world = .Some(value)
+            }
+            if field.slot == DISABLE_CONTENT_BUNDLES_SLOT {
+                result.disable_content_bundles = .Some(value)
             }
         }
-        .Ok(result)
-    } catch {
-        error => .Err(error)
+        if field.kind == .RuntimeHash {
+            decode_runtime_hash(package, tree, mut result)?
+        }
+        if field.kind == .LogicOperator {
+            decode_logic_operator(tree, mut result)?
+        }
     }
+    .Ok(result)
 }

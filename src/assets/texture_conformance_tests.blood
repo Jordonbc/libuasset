@@ -135,7 +135,7 @@ priv fn try_decode_vt(swapped: bool, bytes: [u8], cooked: bool, layer_count: u32
     try {
         Result.Ok(VirtualTextureChunkMetadataList.decode(bytes,
             VirtualTextureChunkDecodeOptions { byte_swapped: swapped, cooked, layer_count,
-                limits })?)
+                limits: limits.clone() })?)
     } catch {
         error => Result.Err(error)
     }
@@ -146,7 +146,7 @@ priv fn try_encode_vt(swapped: bool, list: VirtualTextureChunkMetadataWriteList,
     -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
         Result.Ok(list.encode(VirtualTextureChunkEncodeOptions { byte_swapped: swapped,
-            cooked, limits })?)
+            cooked, limits: limits.clone() })?)
     } catch {
         error => Result.Err(error)
     }
@@ -387,8 +387,9 @@ test "virtual texture chunk metadata round trips and rejects malformed input" {
     for cooked in [false, true] {
         let bytes = list.encode(VirtualTextureChunkEncodeOptions { cooked,
             limits: default_limits() })?
-        let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), cooked,
-            SAMPLE_VT_LAYER_COUNT, default_limits())?
+        let decoded = VirtualTextureChunkMetadataList.decode(bytes.view_of(),
+            VirtualTextureChunkDecodeOptions { cooked,
+                layer_count: SAMPLE_VT_LAYER_COUNT, limits: default_limits() })?
         assert decoded.num_chunks == SAMPLE_VT_CHUNK_COUNT
         assert decoded.chunks.len() == SAMPLE_VT_CHUNK_COUNT.to_u64()
         assert decoded.chunks[0].size_in_bytes == SAMPLE_VT_SIZE_BASE
@@ -422,8 +423,8 @@ test "virtual texture chunk metadata round trips and rejects malformed input" {
     let mismatch_result = try_encode_vt(false, mismatched, true, default_limits())
     assert bytes_error_code(mismatch_result) == .InvalidArgument
 
-    let encoded_cooked = encode_virtual_texture_chunk_metadata(false, list, true,
-        default_limits())?
+    let encoded_cooked = list.encode(VirtualTextureChunkEncodeOptions { cooked: true,
+        limits: default_limits() })?
     let truncated_payload = encoded_cooked.clone()
     let kept = truncated_payload.len() - ONE_U64
     let trimmed: Vec<u8> = []
@@ -451,8 +452,9 @@ test "virtual texture chunk inline payload boundary is validated" {
     let list = VirtualTextureChunkMetadataWriteList { num_chunks: 1, chunks: [chunk] }
     let bytes = list.encode(VirtualTextureChunkEncodeOptions { cooked: true,
         limits: default_limits() })?
-    let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), true,
-        ONE_U64.to_u32(), default_limits())?
+    let decoded = VirtualTextureChunkMetadataList.decode(bytes.view_of(),
+        VirtualTextureChunkDecodeOptions { cooked: true,
+            layer_count: ONE_U64.to_u32(), limits: default_limits() })?
     assert decoded.chunks[0].has_inline_payload
     assert decoded.chunks[0].inline_payload_size == SAMPLE_VT_INLINE_SIZE.to_u64()
     assert decoded.consumed == bytes.len()
