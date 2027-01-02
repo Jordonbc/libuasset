@@ -255,11 +255,11 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
     try {
         let names = name_entries()
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), ue4_version)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(), ue4_version)?
         let names_size = names_probe.len()
 
         let summary_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary {
                 package_name: PACKAGE_NAME,
                 versions: libuasset.core.versioning.PackageFileVersion {
@@ -329,10 +329,10 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
 
         let out = libuasset.format.binary.Writer.new()
         let summary_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut summary_writer, summary)?
+        libuasset.package.summary.PackageSummary.write(mut summary_writer, summary)?
         out.write_bytes(summary_writer.view())
         let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), ue4_version)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(), ue4_version)?
         out.write_bytes(names_writer.view())
         let world_import = libuasset.package.tables.ImportEntry {
             class_package: name_ref(NAME_COREUOBJECT),
@@ -351,24 +351,24 @@ priv fn build_package(stream: [u8], swapped: bool, ue4_version: i32,
             import_optional: false,
         }
         let import_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_import_entry(mut import_writer, world_import,
+        libuasset.package.tables.ImportEntry.write(mut import_writer, world_import,
             ue4_version, UE5_CURRENT)
-        libuasset.package.tables.write_import_entry(mut import_writer, composition_import,
+        libuasset.package.tables.ImportEntry.write(mut import_writer, composition_import,
             ue4_version, UE5_CURRENT)
         out.write_bytes(import_writer.view())
         let first_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_export_entry(mut first_writer, first_export,
+        libuasset.package.tables.ExportEntry.write(mut first_writer, first_export,
             ue4_version, UE5_CURRENT)?
         out.write_bytes(first_writer.view())
         if target_count > 0 {
             let second_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-            libuasset.package.tables.write_export_entry(mut second_writer, second_export,
+            libuasset.package.tables.ExportEntry.write(mut second_writer, second_export,
                 ue4_version, UE5_CURRENT)?
             out.write_bytes(second_writer.view())
         }
         if layout is .DuplicateWorldComposition {
             let third_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-            libuasset.package.tables.write_export_entry(mut third_writer, third_export,
+            libuasset.package.tables.ExportEntry.write(mut third_writer, third_export,
                 ue4_version, UE5_CURRENT)?
             out.write_bytes(third_writer.view())
         }

@@ -42,6 +42,10 @@ const NAME_PROPERTY_INDEX: u32 = 27
 const DATA_LAYER_A_NAME: u32 = 28
 const DATA_LAYER_B_NAME: u32 = 29
 const REPLACEMENT_LEVEL_NAME: u32 = 30
+const ARRAY_PROPERTY_INDEX: u32 = 31
+const NAME_CHILDREN: u32 = 32
+const NAME_INSTANCE_COMPONENTS: u32 = 33
+const NAME_BLUEPRINT_CREATED_COMPONENTS: u32 = 34
 
 const IMPORT_WORLD: i32 = -2
 const IMPORT_LEVEL: i32 = -3
@@ -125,6 +129,10 @@ priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
     entries.push(name_entry("DataLayerA"))
     entries.push(name_entry("DataLayerB"))
     entries.push(name_entry("ReplacementLevel"))
+    entries.push(name_entry("ArrayProperty"))
+    entries.push(name_entry("Children"))
+    entries.push(name_entry("InstanceComponents"))
+    entries.push(name_entry("BlueprintCreatedComponents"))
     entries
 }
 
@@ -227,6 +235,37 @@ priv fn actor_stream(root_ref: i32, parent_ref: i32) -> Vec<u8> {
     let stream = start_stream()
     object_tag(mut stream, ROOT_COMPONENT_FIELD, root_ref, TAG_FLAG_NONE)
     object_tag(mut stream, PARENT_COMPONENT_FIELD, parent_ref, TAG_FLAG_NONE)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn object_array_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    refs: [i32]) {
+    let value = libuasset.format.binary.Writer.new()
+    value.write_i32(refs.len().to_i32())
+    for reference in refs {
+        value.write_i32(reference)
+    }
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(ARRAY_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ENUM_CHILDREN)
+    writer.write_fname(name_ref(OBJECT_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(TAG_FLAG_NONE)
+    writer.write_bytes(value.view())
+}
+
+priv fn actor_child_stream(child_ref: i32) -> Vec<u8> {
+    let stream = start_stream()
+    object_array_tag(mut stream, NAME_CHILDREN, [child_ref])
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn component_user_data_stream(user_data_ref: i32) -> Vec<u8> {
+    let stream = start_stream()
+    object_array_tag(mut stream, ASSET_USER_DATA_NAME, [user_data_ref])
     finish_stream(mut stream)
     stream.take_bytes().into_vec()
 }
@@ -371,29 +410,32 @@ priv fn valid_ownership_package() -> Result<libuasset.package.Package,
 }
 
 test "data layer CVar state mapping accepts only documented 0..2" {
-    assert data_layer_runtime_state_from_cvar(0)? == .Unloaded
-    assert data_layer_runtime_state_from_cvar(1)? == .Loaded
-    assert data_layer_runtime_state_from_cvar(2)? == .Activated
-    assert data_layer_runtime_state_code(.Unloaded) == 0
-    assert data_layer_runtime_state_code(.Activated) == 2
-    assert is_valid_data_layer_runtime_cvar(0)
-    assert is_valid_data_layer_runtime_cvar(2)
-    assert !is_valid_data_layer_runtime_cvar(DATA_LAYER_CVAR_INVALID_HIGH)
-    assert !is_valid_data_layer_runtime_cvar(DATA_LAYER_CVAR_INVALID_LOW)
-    match data_layer_runtime_state_from_cvar(DATA_LAYER_CVAR_INVALID_HIGH) {
-        .Ok(_) => assert false
-        .Err(error) => {
-            assert error.code == .InvalidArgument
-            assert error.section == DATA_LAYERS_SECTION
-        }
-    }
+    assert DataLayerRuntimeState.from_cvar(0)? == .Unloaded
+    assert DataLayerRuntimeState.from_cvar(1)? == .Loaded
+    assert DataLayerRuntimeState.from_cvar(2)? == .Activated
+    assert DataLayerRuntimeState.Unloaded.code() == 0
+    assert DataLayerRuntimeState.Activated.code() == 2
+    let valid_low = DataLayerRuntimeState.from_cvar(0)
+    assert valid_low.is_ok()
+    let valid_high = DataLayerRuntimeState.from_cvar(2)
+    assert valid_high.is_ok()
+    let invalid_high = DataLayerRuntimeState.from_cvar(DATA_LAYER_CVAR_INVALID_HIGH)
+    assert invalid_high.is_err()
+    let invalid_low = DataLayerRuntimeState.from_cvar(DATA_LAYER_CVAR_INVALID_LOW)
+    assert invalid_low.is_err()
+    let invalid_result = DataLayerRuntimeState.from_cvar(DATA_LAYER_CVAR_INVALID_HIGH)
+    assert invalid_result.is_err()
+    let invalid_error = invalid_result.err().unwrap_or(libuasset.core.error.Error {})
+    assert invalid_error.code == .InvalidArgument
+    assert invalid_error.section == DATA_LAYERS_SECTION
 }
 
 test "data layer membership validates duplicate set members and root membership" {
-    let clean = validate_data_layer_membership(DataLayerMembershipRefs {
+    let clean_refs = DataLayerMembershipRefs {
         data_layer_instances: [1, 2], has_root_external_data_layer: true,
         root_external_data_layer_ref: 1,
-    }, PURE_TABLE_COUNTS)?
+    }
+    let clean = clean_refs.validate(PURE_TABLE_COUNTS)?
     assert clean.issue_flags == 0
     assert clean.instance_count == 2 && clean.unique_instance_count == 2
     assert clean.export_instance_ref_count == 2
@@ -401,26 +443,29 @@ test "data layer membership validates duplicate set members and root membership"
     assert clean.root_is_valid && !clean.root_is_null && clean.root_in_instances
     assert clean.root_reference_kind == .Export
 
-    let duplicate = validate_data_layer_membership(DataLayerMembershipRefs {
+    let duplicate_refs = DataLayerMembershipRefs {
         data_layer_instances: [1, 1], has_root_external_data_layer: true,
         root_external_data_layer_ref: 1,
-    }, PURE_TABLE_COUNTS)?
+    }
+    let duplicate = duplicate_refs.validate(PURE_TABLE_COUNTS)?
     assert duplicate.issue_flags == WORLD_DATA_LAYERS_ISSUE_DUPLICATE_INSTANCE_REF
     assert duplicate.unique_instance_count == 1
     assert duplicate.duplicate_instance_ref_count == 1
 
-    let missing_root = validate_data_layer_membership(DataLayerMembershipRefs {
+    let missing_root_refs = DataLayerMembershipRefs {
         data_layer_instances: [1], has_root_external_data_layer: true,
         root_external_data_layer_ref: 2,
-    }, PURE_TABLE_COUNTS)?
+    }
+    let missing_root = missing_root_refs.validate(PURE_TABLE_COUNTS)?
     assert missing_root.issue_flags == WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES
     assert missing_root.root_is_valid && !missing_root.root_is_null
     assert !missing_root.root_in_instances
 
-    let null_and_import = validate_data_layer_membership(DataLayerMembershipRefs {
+    let null_and_import_refs = DataLayerMembershipRefs {
         data_layer_instances: [0, -1], has_root_external_data_layer: true,
         root_external_data_layer_ref: 0,
-    }, PURE_TABLE_COUNTS)?
+    }
+    let null_and_import = null_and_import_refs.validate(PURE_TABLE_COUNTS)?
     assert null_and_import.issue_flags == 0
     assert null_and_import.null_instance_ref_count == 1
     assert null_and_import.import_instance_ref_count == 1
@@ -428,29 +473,30 @@ test "data layer membership validates duplicate set members and root membership"
     assert null_and_import.root_is_valid && null_and_import.root_is_null
     assert null_and_import.root_in_instances
 
-    let no_root = validate_data_layer_membership(DataLayerMembershipRefs {}, PURE_TABLE_COUNTS)?
+    let no_root_refs = DataLayerMembershipRefs {}
+    let no_root = no_root_refs.validate(PURE_TABLE_COUNTS)?
     assert !no_root.has_root_external_data_layer
     assert no_root.instance_count == 0
     assert no_root.issue_flags == 0
 }
 
 test "data layer membership rejects out-of-table references" {
-    match validate_data_layer_membership(DataLayerMembershipRefs {
+    let bad_instance_refs = DataLayerMembershipRefs {
         data_layer_instances: [1, BAD_REF],
-    }, PURE_TABLE_COUNTS) {
-        .Ok(_) => assert false
-        .Err(error) => {
-            assert error.code == .MalformedProperty
-            assert error.section == DATA_LAYERS_SECTION
-        }
     }
-    match validate_data_layer_membership(DataLayerMembershipRefs {
+    let bad_instance_result = bad_instance_refs.validate(PURE_TABLE_COUNTS)
+    assert bad_instance_result.is_err()
+    let bad_instance_error = bad_instance_result.err().unwrap_or(libuasset.core.error.Error {})
+    assert bad_instance_error.code == .MalformedProperty
+    assert bad_instance_error.section == DATA_LAYERS_SECTION
+    let bad_root_refs = DataLayerMembershipRefs {
         data_layer_instances: [1], has_root_external_data_layer: true,
         root_external_data_layer_ref: BAD_REF,
-    }, PURE_TABLE_COUNTS) {
-        .Ok(_) => assert false
-        .Err(error) => assert error.code == .MalformedProperty
     }
+    let bad_root_result = bad_root_refs.validate(PURE_TABLE_COUNTS)
+    assert bad_root_result.is_err()
+    assert bad_root_result.err().unwrap_or(libuasset.core.error.Error {}).code ==
+        .MalformedProperty
 }
 
 test "data layer membership package wrapper and soft path predicates" {
@@ -474,25 +520,25 @@ test "data layer membership package wrapper and soft path predicates" {
     assert (external_flags & DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) != 0
     let empty_flags = actor_data_layer_asset_unresolved_flags("", PACKAGE_NAME)
     assert (empty_flags & DATA_LAYER_MEMBERSHIP_UNRESOLVED_NO_LOCAL_NAME) != 0
-    assert data_layer_membership_source_kind_code(.WorldDataLayersInstance) == 1
-    assert data_layer_membership_source_kind_code(.RuntimeCell) == 4
+    assert DataLayerMembershipSourceKind.WorldDataLayersInstance.code() == 1
+    assert DataLayerMembershipSourceKind.RuntimeCell.code() == 4
 }
 
 test "finding kind codes match the public C API enum" {
-    assert finding_kind_code(.OuterReferenceInvalid) == 1
-    assert finding_kind_code(.ReferenceInvalid) == 3
-    assert finding_kind_code(.UnresolvedExternalReference) == 4
-    assert finding_kind_code(.WorldPersistentLevelMissing) == 5
-    assert finding_kind_code(.LevelWorldSettingsClassMismatch) == 8
-    assert finding_kind_code(.ComponentOuterNotActor) == 10
-    assert finding_kind_code(.ComponentAssetUserDataClassMismatch) == 13
+    assert OwnershipFindingKind.OuterReferenceInvalid.code() == 1
+    assert OwnershipFindingKind.ReferenceInvalid.code() == 3
+    assert OwnershipFindingKind.UnresolvedExternalReference.code() == 4
+    assert OwnershipFindingKind.WorldPersistentLevelMissing.code() == 5
+    assert OwnershipFindingKind.LevelWorldSettingsClassMismatch.code() == 8
+    assert OwnershipFindingKind.ComponentOuterNotActor.code() == 10
+    assert OwnershipFindingKind.ComponentAssetUserDataClassMismatch.code() == 13
 }
 
 test "valid ownership package reports counts and no findings" {
     let package = valid_ownership_package()?
     let validation = validate_package_world_ownership(package)
-    assert validation.report.finding_count() == 0
-    let summary = validation.report.summary
+    assert validation.finding_count() == 0
+    let summary = validation.summary
     assert summary.export_count == 7
     assert summary.import_count == 7
     assert summary.world_export_count == 1
@@ -504,49 +550,32 @@ test "valid ownership package reports counts and no findings" {
     assert summary.unresolved_external_finding_count == 0
     assert summary.relationship_finding_count == 0
     assert !summary.package_is_external_actor_package
-    assert validation.checks.outer_chains == .Executed
-    assert validation.checks.world_persistent_level == .Executed
-    assert validation.checks.level_world_settings == .Executed
-    assert validation.checks.actor_outer_placement == .Executed
-    assert validation.checks.actor_root_parent_references == .Executed
-    assert validation.checks.component_outer_chain == .Executed
-    assert validation.checks.actor_children_references == .SkippedUnavailable
-    assert validation.checks.actor_component_array_references == .SkippedUnavailable
-    assert validation.checks.component_asset_user_data == .SkippedUnavailable
 }
 
 test "unresolved external references and external actor package placement" {
     let package = build_package(PACKAGE_NAME, [world_export(NULL_REF)])?
     // World payload has null PersistentLevel.
     let world_only = validate_package_world_ownership(package)
-    assert world_only.report.finding_count() == 1
-    assert world_only.report.findings[0].kind == .WorldPersistentLevelMissing
-    assert world_only.report.findings[0].source_export_index == 0
-    assert world_only.report.findings[0].source_package_index == 1
-    assert world_only.report.summary.relationship_finding_count == 1
-    assert world_only.report.summary.has_relationship_findings
+    assert world_only.finding_count() == 1
+    assert world_only.findings[0].kind == .WorldPersistentLevelMissing
+    assert world_only.findings[0].source_export_index == 0
+    assert world_only.findings[0].source_package_index == 1
+    assert world_only.summary.relationship_finding_count == 1
+    assert world_only.summary.has_relationship_findings
 
-    let external_result = build_package(EXTERNAL_ACTOR_PACKAGE, [
+    let external_package = build_package(EXTERNAL_ACTOR_PACKAGE, [
         ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_A_NAME, outer_index: 0,
             stream: actor_stream(NULL_REF, NULL_REF) },
         ExportSpec { class_index: IMPORT_ACTOR_COMPONENT, object_name: COMPONENT_EXPORT_NAME,
             outer_index: 0, stream: empty_stream() },
-    ])
-    match external_result {
-        .Ok(external_package) => {
-            let external = validate_package_world_ownership(external_package)
-            assert external.report.summary.package_is_external_actor_package
-            let saw_actor_outer = false
-            for entry in external.report.findings {
-                if entry.kind == .ActorOuterUnexpected { saw_actor_outer = true }
-            }
-            assert !saw_actor_outer
-        }
-        .Err(error) => {
-            dbg(error.message)
-            assert false
-        }
+    ])?
+    let external = validate_package_world_ownership(external_package)
+    assert external.summary.package_is_external_actor_package
+    let saw_actor_outer = false
+    for entry in external.findings {
+        if entry.kind == .ActorOuterUnexpected { saw_actor_outer = true }
     }
+    assert !saw_actor_outer
 }
 
 test "pure world persistent level findings cover invalid null import and mismatch" {
@@ -751,6 +780,34 @@ test "pure component export findings cover outer chains and AssetUserData" {
     assert user_data.findings[2].is_unresolved_external
 }
 
+test "package-bound actor children and component AssetUserData findings" {
+    let package = build_package(PACKAGE_NAME, [
+        world_export(EXPORT_LEVEL),
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_EXPORT_NAME,
+            outer_index: EXPORT_WORLD, stream: level_stream(EXPORT_SETTINGS) },
+        ExportSpec { class_index: IMPORT_WORLD_SETTINGS, object_name: SETTINGS_EXPORT_NAME,
+            outer_index: EXPORT_LEVEL, stream: empty_stream() },
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_A_NAME,
+            outer_index: EXPORT_LEVEL, stream: actor_child_stream(EXPORT_COMPONENT) },
+        ExportSpec { class_index: IMPORT_ACTOR_COMPONENT, object_name: COMPONENT_EXPORT_NAME,
+            outer_index: EXPORT_ACTOR_A, stream: component_user_data_stream(EXPORT_ACTOR_B) },
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_B_NAME,
+            outer_index: EXPORT_LEVEL, stream: actor_stream(NULL_REF, NULL_REF) },
+    ])?
+    let validation = validate_package_world_ownership(package)
+    let saw_child_not_actor = false
+    let saw_user_data_mismatch = false
+    for finding in validation.findings {
+        if finding.kind == .ActorChildNotActor { saw_child_not_actor = true }
+        if finding.kind == .ComponentAssetUserDataClassMismatch {
+            saw_user_data_mismatch = true
+        }
+    }
+    assert saw_child_not_actor
+    assert saw_user_data_mismatch
+    assert validation.findings.len() == 2
+}
+
 test "package chain walk accepts valid chains and rejects out-of-table starts" {
     let valid_package = valid_ownership_package()?
     assert !package_outer_chain_has_problem(valid_package, EXPORT_COMPONENT)
@@ -769,9 +826,9 @@ test "external reference findings classify imports as unresolved external" {
             outer_index: IMPORT_ACTOR, stream: empty_stream() },
     ])?
     let validation = validate_package_world_ownership(package)
-    assert validation.report.summary.unresolved_external_finding_count >= 3
-    assert validation.report.summary.has_unresolved_external_findings
-    for finding in validation.report.findings {
+    assert validation.summary.unresolved_external_finding_count >= 3
+    assert validation.summary.has_unresolved_external_findings
+    for finding in validation.findings {
         if finding.kind == .UnresolvedExternalReference {
             assert finding.is_unresolved_external
         }
@@ -794,9 +851,10 @@ test "report merge applies severity policy ordering and section" {
         is_unresolved_external: true,
         detail: "second",
     })
+    let finding_report = OwnershipReport { findings }
     let lenient = libuasset.validation.report.ValidationReport.new(.Lenient)
-    merge_findings_into_report(mut lenient, findings.view_of(),
-        libuasset.validation.report.Severity.Warning, .MalformedStructure)
+    finding_report.merge_into(mut lenient, libuasset.validation.report.Severity.Warning,
+        .MalformedStructure)
     assert lenient.count() == 2
     assert lenient.warning_count() == 2
     assert lenient.entries[0].message == "first"
@@ -806,11 +864,11 @@ test "report merge applies severity policy ordering and section" {
     assert lenient.entries[0].category == .MalformedStructure
 
     let strict = libuasset.validation.report.ValidationReport.new(.Strict)
-    merge_findings_into_report(mut strict, findings.view_of(),
-        libuasset.validation.report.Severity.Error, .MalformedStructure)
+    finding_report.merge_into(mut strict, libuasset.validation.report.Severity.Error,
+        .MalformedStructure)
     assert strict.count() == 2
     assert strict.error_count() == 2
-    let strict_entry = finding_to_validation_entry(findings[0],
+    let strict_entry = finding_report.findings[0].to_validation_entry(
         libuasset.validation.report.Severity.Warning, .MalformedStructure)
     assert strict_entry.severity == libuasset.validation.report.Severity.Warning
     assert strict_entry.section == SECTION
@@ -820,15 +878,15 @@ test "report merge applies severity policy ordering and section" {
     assert strict_warning.error_count() == 0
 
     let suppressed = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
-    merge_findings_into_report(mut suppressed, findings.view_of(),
-        libuasset.validation.report.Severity.Warning, .MalformedStructure)
+    finding_report.merge_into(mut suppressed, libuasset.validation.report.Severity.Warning,
+        .MalformedStructure)
     assert suppressed.count() == 2
     assert suppressed.warning_count() == 2
 
     let capped_options = libuasset.validation.report.ReportOptions { max_diagnostics: 1 }
     let capped = libuasset.validation.report.ValidationReport.new_with_options(capped_options)
-    merge_findings_into_report(mut capped, findings.view_of(),
-        libuasset.validation.report.Severity.Error, .MalformedStructure)
+    finding_report.merge_into(mut capped, libuasset.validation.report.Severity.Error,
+        .MalformedStructure)
     assert capped.count() == 1
     assert capped.overflow_count == 1
     assert capped.entries[0].message == "first"

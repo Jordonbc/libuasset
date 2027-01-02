@@ -114,10 +114,10 @@ priv fn build_partition_package(payload: [u8], script_start: i64, script_end: i6
     try {
         let name_entries = fixture_names()
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, name_entries.view_of(),
             UE4_CURRENT)?
         let summary_probe_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe_writer,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe_writer,
             partition_summary(ue5_version, swapped, 0, 0, 0, 0))?
         let names_offset = summary_probe_writer.len()
         let names_size = names_probe.len()
@@ -150,14 +150,14 @@ priv fn build_partition_package(payload: [u8], script_start: i64, script_end: i6
             export_offset, header_limit)
 
         let out = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, name_entries.view_of(),
             UE4_CURRENT)?
         out.write_bytes(names_writer.view())
-        libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
+        libuasset.package.tables.ImportEntry.write(mut out, import_entry, UE4_CURRENT,
             ue5_version)
-        libuasset.package.tables.write_export_entry(mut out, export_entry, UE4_CURRENT,
+        libuasset.package.tables.ExportEntry.write(mut out, export_entry, UE4_CURRENT,
             ue5_version)?
         out.write_bytes(payload)
         out.write_u32(PACKAGE_FILE_TAG)
@@ -650,9 +650,9 @@ test "rejects non world partition exports and out of range export indexes" {
 
     let names = fixture_names()
     let names_probe = libuasset.format.binary.Writer.new()
-    libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), UE4_CURRENT)?
+    libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(), UE4_CURRENT)?
     let summary_probe_writer = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut summary_probe_writer,
+    libuasset.package.summary.PackageSummary.write(mut summary_probe_writer,
         libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
     let names_offset = summary_probe_writer.len()
     let import_offset = names_offset + names_probe.len()
@@ -690,10 +690,10 @@ test "rejects non world partition exports and out of range export indexes" {
         versions: libuasset.core.versioning.PackageFileVersion { ue5: UE5_CURRENT },
     }
     let out = libuasset.format.binary.Writer.new()
-    libuasset.package.summary.write_summary(mut out, summary)?
+    libuasset.package.summary.PackageSummary.write(mut out, summary)?
     out.write_bytes(names_probe.view())
-    libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT, UE5_CURRENT)
-    libuasset.package.tables.write_export_entry(mut out, export_entry, UE4_CURRENT, UE5_CURRENT)?
+    libuasset.package.tables.ImportEntry.write(mut out, import_entry, UE4_CURRENT, UE5_CURRENT)
+    libuasset.package.tables.ExportEntry.write(mut out, export_entry, UE4_CURRENT, UE5_CURRENT)?
     out.write_bytes(payload.view_of())
     out.write_u32(PACKAGE_FILE_TAG)
     let actor_package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),

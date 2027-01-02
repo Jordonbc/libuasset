@@ -57,7 +57,7 @@ pub fn package_table_counts(package: libuasset.package.Package) -> PackageTableC
 }
 
 /// Classifies one raw package index against explicit table counts.
-pub fn classify_reference(raw_reference: i32, counts: PackageTableCounts)
+pub fn PackageTableCounts.classify(counts: PackageTableCounts, raw_reference: i32)
     -> libuasset.package.paths.ReferenceClassification {
     libuasset.package.paths.classify_reference(raw_reference, counts.export_count,
         counts.import_count)
@@ -77,7 +77,7 @@ pub enum DataLayerRuntimeState {
 }
 
 /// Returns the documented runtime state code for one mapping.
-pub fn data_layer_runtime_state_code(state: DataLayerRuntimeState) -> u32 {
+pub fn DataLayerRuntimeState.code(state: DataLayerRuntimeState) -> u32 {
     match state {
         .Unloaded => 0
         .Loaded => 1
@@ -86,7 +86,7 @@ pub fn data_layer_runtime_state_code(state: DataLayerRuntimeState) -> u32 {
 }
 
 /// Maps a documented data-layer override CVar integer to its runtime state.
-pub fn data_layer_runtime_state_from_cvar(cvar_value: i32)
+pub fn DataLayerRuntimeState.from_cvar(cvar_value: i32)
     -> Result<DataLayerRuntimeState, libuasset.core.error.Error> {
     if cvar_value == DATA_LAYER_CVAR_UNLOADED {
         return .Ok(.Unloaded)
@@ -101,11 +101,6 @@ pub fn data_layer_runtime_state_from_cvar(cvar_value: i32)
         libuasset.core.error.Error.new(.InvalidArgument,
             "Data-layer CVar value is outside the documented 0..2 range"),
         DATA_LAYERS_SECTION))
-}
-
-/// True when one stored CVar integer maps to a documented data-layer state.
-pub fn is_valid_data_layer_runtime_cvar(cvar_value: i32) -> bool {
-    data_layer_runtime_state_from_cvar(cvar_value).is_ok()
 }
 
 /// Non-fatal AWorldDataLayers stored membership issue flags.
@@ -127,7 +122,7 @@ pub enum DataLayerMembershipSourceKind {
 }
 
 /// Returns the public source-kind code matching the C API enum.
-pub fn data_layer_membership_source_kind_code(kind: DataLayerMembershipSourceKind) -> u32 {
+pub fn DataLayerMembershipSourceKind.code(kind: DataLayerMembershipSourceKind) -> u32 {
     match kind {
         .WorldDataLayersInstance => 1
         .ActorDataLayerAsset => 2
@@ -173,7 +168,7 @@ priv fn data_layer_error(message: str) -> libuasset.core.error.Error {
 /// reflected-field decode step: invalid retained references or an invalid root
 /// reference fail with MALFORMED_PROPERTY, duplicate references and a non-null
 /// root missing from the set raise issue flags.
-pub fn validate_data_layer_membership(refs: DataLayerMembershipRefs,
+pub fn DataLayerMembershipRefs.validate(refs: DataLayerMembershipRefs,
     classification_counts: PackageTableCounts)
     -> Result<DataLayerMembershipValidation, libuasset.core.error.Error> {
     let result = DataLayerMembershipValidation {}
@@ -182,7 +177,7 @@ pub fn validate_data_layer_membership(refs: DataLayerMembershipRefs,
     result.has_root_external_data_layer = refs.has_root_external_data_layer
     let unique_refs: Vec<i32> = []
     for reference in refs.data_layer_instances {
-        let classification = classify_reference(reference, classification_counts)
+        let classification = classification_counts.classify(reference)
         if classification.kind == .Invalid {
             return .Err(data_layer_error(
                 "DataLayerInstances reference is outside the package tables"))
@@ -204,8 +199,8 @@ pub fn validate_data_layer_membership(refs: DataLayerMembershipRefs,
     result.unique_instance_count = unique_refs.len()
     if refs.has_root_external_data_layer {
         result.root_external_data_layer_ref = refs.root_external_data_layer_ref
-        let root_classification = classify_reference(
-            refs.root_external_data_layer_ref, classification_counts)
+        let root_classification = classification_counts.classify(
+            refs.root_external_data_layer_ref)
         result.root_reference_kind = root_classification.kind
         if root_classification.kind == .Invalid {
             return .Err(data_layer_error(
@@ -225,7 +220,7 @@ pub fn validate_data_layer_membership(refs: DataLayerMembershipRefs,
 pub fn validate_package_data_layer_membership(package: libuasset.package.Package,
     refs: DataLayerMembershipRefs)
     -> Result<DataLayerMembershipValidation, libuasset.core.error.Error> {
-    validate_data_layer_membership(refs, package_table_counts(package))
+    refs.validate(package_table_counts(package))
 }
 
 /// Trims a soft path to its leading package component (before '.' or ':').
@@ -255,8 +250,8 @@ pub fn actor_data_layer_asset_unresolved_flags(text: str, current_package: str) 
     if text.is_empty() {
         return flags | DATA_LAYER_MEMBERSHIP_UNRESOLVED_NO_LOCAL_NAME
     }
-    if !libuasset.package.paths.ascii_equals_fold(package_component_from_path(text),
-        current_package) {
+    let path_package = package_component_from_path(text)
+    if !libuasset.package.paths.ascii_equals_fold(path_package, current_package) {
         return flags | DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE
     }
     flags
@@ -281,7 +276,7 @@ pub enum OwnershipFindingKind {
 }
 
 /// Returns the public numeric kind value matching the C API enum.
-pub fn finding_kind_code(kind: OwnershipFindingKind) -> u32 {
+pub fn OwnershipFindingKind.code(kind: OwnershipFindingKind) -> u32 {
     match kind {
         .OuterReferenceInvalid => 1
         .OuterChainInvalidOrCyclic => 2
@@ -400,7 +395,7 @@ pub fn package_outer_chain_has_problem(package: libuasset.package.Package, start
     let visited: Vec<str> = []
     let current = start_index
     while current != 0 {
-        let classification = classify_reference(current, classification_counts)
+        let classification = classification_counts.classify(current)
         if !classification.valid {
             return true
         }
@@ -434,7 +429,7 @@ pub fn OwnershipReport.add_package_outer_chain_findings(mut report: OwnershipRep
         let entry = exports[position]
         let export_index = position.to_u32()
         let source_package = export_index.to_i32() + PACKAGE_INDEX_UNIT
-        let classification = classify_reference(entry.outer_index, classification_counts)
+        let classification = classification_counts.classify(entry.outer_index)
         if !classification.valid || classification.kind == .Invalid {
             report.add_finding(.OuterReferenceInvalid, export_index, source_package,
                 entry.outer_index, NO_EXPORT_INDEX, false,
@@ -451,7 +446,7 @@ pub fn OwnershipReport.add_package_outer_chain_findings(mut report: OwnershipRep
     for position in 0..imports.len() {
         let entry = imports[position]
         let package_index = -position.to_i32() - PACKAGE_INDEX_UNIT
-        let classification = classify_reference(entry.outer_index, classification_counts)
+        let classification = classification_counts.classify(entry.outer_index)
         if !classification.valid || classification.kind == .Invalid {
             report.add_finding(.OuterReferenceInvalid, NO_EXPORT_INDEX, package_index,
                 entry.outer_index, NO_EXPORT_INDEX, false,
@@ -471,7 +466,7 @@ pub fn OwnershipReport.add_world_persistent_level_findings(mut report: Ownership
     export_index: u32, persistent_level: i32, classification_counts: PackageTableCounts,
     target_is_level: bool) {
     let source_package = export_index.to_i32() + PACKAGE_INDEX_UNIT
-    let classification = classify_reference(persistent_level, classification_counts)
+    let classification = classification_counts.classify(persistent_level)
     if !classification.valid || classification.kind == .Invalid {
         report.add_finding(.ReferenceInvalid, export_index, source_package, persistent_level,
             NO_EXPORT_INDEX, false,
@@ -502,7 +497,7 @@ pub fn OwnershipReport.add_level_export_findings(mut report: OwnershipReport, ex
     world_settings_ref: i32, world_settings_target_is_world_settings: bool,
     classification_counts: PackageTableCounts) {
     let source_package = export_index.to_i32() + PACKAGE_INDEX_UNIT
-    let outer = classify_reference(outer_reference, classification_counts)
+    let outer = classification_counts.classify(outer_reference)
     if outer.valid && outer.kind != .Invalid {
         if outer.kind == .Null {
             report.add_finding(.LevelOuterNotWorld, export_index, source_package, outer_reference,
@@ -521,7 +516,7 @@ pub fn OwnershipReport.add_level_export_findings(mut report: OwnershipReport, ex
     if !has_world_settings {
         return
     }
-    let settings = classify_reference(world_settings_ref, classification_counts)
+    let settings = classification_counts.classify(world_settings_ref)
     if !settings.valid || settings.kind == .Invalid {
         report.add_finding(.ReferenceInvalid, export_index, source_package, world_settings_ref,
             NO_EXPORT_INDEX, false,
@@ -548,7 +543,7 @@ priv fn add_actor_reference_finding(mut report: OwnershipReport, actor_export: u
     field_name: str, target: OwnershipTarget, classification_counts: PackageTableCounts,
     mismatch_kind: OwnershipFindingKind, mismatch_detail: str) {
     let source_package = actor_export.to_i32() + PACKAGE_INDEX_UNIT
-    let classification = classify_reference(target.raw_reference, classification_counts)
+    let classification = classification_counts.classify(target.raw_reference)
     if !classification.valid || classification.kind == .Invalid {
         report.add_finding(.ReferenceInvalid, actor_export, source_package, target.raw_reference,
             NO_EXPORT_INDEX, false,
@@ -576,7 +571,7 @@ pub fn OwnershipReport.add_actor_export_findings(mut report: OwnershipReport, ex
     root_component: Option<OwnershipTarget>, parent_component: Option<OwnershipTarget>,
     members: ActorMemberTargets, classification_counts: PackageTableCounts) {
     let source_package = export_index.to_i32() + PACKAGE_INDEX_UNIT
-    let outer = classify_reference(outer_reference, classification_counts)
+    let outer = classification_counts.classify(outer_reference)
     if outer.valid && outer.kind != .Invalid {
         if outer.kind == .Null {
             if !external_actor_package {
@@ -626,7 +621,7 @@ pub fn OwnershipReport.add_component_export_findings(mut report: OwnershipReport
     export_index: u32, outer_reference: i32, outer_chain: ComponentOuterChain,
     asset_user_data: Vec<OwnershipTarget>, classification_counts: PackageTableCounts) {
     let source_package = export_index.to_i32() + PACKAGE_INDEX_UNIT
-    let outer = classify_reference(outer_reference, classification_counts)
+    let outer = classification_counts.classify(outer_reference)
     if !outer.valid || outer.kind == .Invalid {
         return
     }
@@ -654,7 +649,7 @@ pub fn OwnershipReport.add_component_export_findings(mut report: OwnershipReport
         }
     }
     for target in asset_user_data {
-        let classification = classify_reference(target.raw_reference, classification_counts)
+        let classification = classification_counts.classify(target.raw_reference)
         if !classification.valid || classification.kind == .Invalid {
             report.add_finding(.ReferenceInvalid, export_index, source_package,
                 target.raw_reference, NO_EXPORT_INDEX, false,
@@ -690,7 +685,7 @@ pub fn package_is_external_actor_package(package: libuasset.package.Package) -> 
 /// Resolves whether one reference targets a local export whose class derives from base_path.
 priv fn target_is_class(package: libuasset.package.Package, raw_reference: i32,
     classification_counts: PackageTableCounts, base_path: str) -> bool {
-    let classification = classify_reference(raw_reference, classification_counts)
+    let classification = classification_counts.classify(raw_reference)
     if classification.kind != .Export {
         return false
     }
@@ -702,12 +697,7 @@ priv fn export_proves_class(package: libuasset.package.Package, export_index: u6
     base_path: str) -> bool {
     match libuasset.package.class_ancestry.resolve_export_instance_class_ancestry(package,
         export_index, base_path, .None) {
-        .Ok(result) => {
-            match libuasset.package.class_ancestry.class_proof(result) {
-                .Proved => true
-                _ => false
-            }
-        }
+        .Ok(result) => libuasset.package.class_ancestry.class_proof(result) == .Proved
         .Err(_) => false
     }
 }
@@ -808,11 +798,7 @@ priv fn decode_optional_object_ref(accessor: libuasset.world.property_access.Pro
 /// Decodes one optional object-reference tagged field; errors and absence both yield None.
 priv fn decode_object_ref_field_result(package: libuasset.package.Package, export_index: u64,
     field_name: str) -> Result<Option<i32>, libuasset.core.error.Error> {
-    let accessor = match libuasset.world.property_access.open_export_properties(package,
-        export_index) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
+    let accessor = libuasset.world.property_access.open_export_properties(package, export_index)?
     decode_optional_object_ref(accessor, package, field_name)
 }
 
@@ -828,20 +814,9 @@ priv fn decode_object_ref_field(package: libuasset.package.Package, export_index
 /// Decodes actor RootComponent and ParentComponent together; any decode error skips both.
 priv fn decode_actor_root_parent_result(package: libuasset.package.Package, export_index: u64)
     -> Result<(Option<i32>, Option<i32>), libuasset.core.error.Error> {
-    let accessor = match libuasset.world.property_access.open_export_properties(package,
-        export_index) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
-    let root = match decode_optional_object_ref(accessor, package, ROOT_COMPONENT_FIELD_NAME) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
-    let parent = match decode_optional_object_ref(accessor, package,
-        PARENT_COMPONENT_FIELD_NAME) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
+    let accessor = libuasset.world.property_access.open_export_properties(package, export_index)?
+    let root = decode_optional_object_ref(accessor, package, ROOT_COMPONENT_FIELD_NAME)?
+    let parent = decode_optional_object_ref(accessor, package, PARENT_COMPONENT_FIELD_NAME)?
     .Ok((root, parent))
 }
 
@@ -893,7 +868,7 @@ priv fn decode_object_ref_array(package: libuasset.package.Package, export_index
             if node.category != .Reference || !node.has_package_index {
                 fail malformed_ref_array("$field_name element is not an object reference")
             }
-            let classification = classify_reference(node.package_index, classification_counts)
+            let classification = classification_counts.classify(node.package_index)
             if !classification.valid {
                 fail malformed_ref_array("$field_name reference is outside the package tables")
             }
@@ -941,19 +916,15 @@ priv fn decode_target_array(package: libuasset.package.Package, export_index: u6
 priv fn decode_actor_member_targets(package: libuasset.package.Package, export_index: u64,
     classification_counts: PackageTableCounts)
     -> Result<ActorMemberTargets, libuasset.core.error.Error> {
-    try {
-        let children = decode_target_array(package, export_index, CHILDREN_FIELD_NAME,
-            libuasset.world.property_access.ACTOR_CLASS_PATH, classification_counts)?
-        let instance_components = decode_target_array(package, export_index,
-            INSTANCE_COMPONENTS_FIELD_NAME,
-            libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
-        let blueprint_created_components = decode_target_array(package, export_index,
-            BLUEPRINT_CREATED_COMPONENTS_FIELD_NAME,
-            libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
-        .Ok(ActorMemberTargets { children, instance_components, blueprint_created_components })
-    } catch {
-        error => .Err(error)
-    }
+    let children = decode_target_array(package, export_index, CHILDREN_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_CLASS_PATH, classification_counts)?
+    let instance_components = decode_target_array(package, export_index,
+        INSTANCE_COMPONENTS_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
+    let blueprint_created_components = decode_target_array(package, export_index,
+        BLUEPRINT_CREATED_COMPONENTS_FIELD_NAME,
+        libuasset.world.property_access.ACTOR_COMPONENT_CLASS_PATH, classification_counts)?
+    .Ok(ActorMemberTargets { children, instance_components, blueprint_created_components })
 }
 
 /// Walks a component outer chain starting from an export-typed outer reference.
@@ -961,7 +932,7 @@ priv fn component_outer_chain(package: libuasset.package.Package, export_index: 
     -> ComponentOuterChain {
     let entry = package.exports.entries()[export_index]
     let classification_counts = package_table_counts(package)
-    let outer = classify_reference(entry.outer_index, classification_counts)
+    let outer = classification_counts.classify(entry.outer_index)
     if outer.kind != .Export {
         return .NoActor
     }
@@ -972,7 +943,7 @@ priv fn component_outer_chain(package: libuasset.package.Package, export_index: 
         if current == 0 || visited.len() >= MAX_OUTER_CHAIN_DEPTH {
             break
         }
-        let classification = classify_reference(current, classification_counts)
+        let classification = classification_counts.classify(current)
         if !classification.valid || classification.kind == .Invalid {
             break
         }
@@ -999,22 +970,11 @@ priv fn component_outer_chain(package: libuasset.package.Package, export_index: 
     reached
 }
 
-priv fn actor_target(package: libuasset.package.Package, raw_reference: i32,
-    classification_counts: PackageTableCounts, base_path: str) -> OwnershipTarget {
-    OwnershipTarget {
-        raw_reference,
-        target_matches_class: target_is_class(package, raw_reference, classification_counts,
-            base_path),
-    }
-}
-
-/// Runs the safely inspectable package-bound ownership checks.
+/// Validates documented world/level/actor/component ownership relationships.
 ///
-/// Executes summary class counts, outer chains, UWorld PersistentLevel,
-/// ULevel WorldSettings, AActor outer/RootComponent/ParentComponent and
-/// UActorComponent outer-chain checks. Actor member array checks and component
-/// AssetUserData require decoded property bags not exposed by current Blood
-/// modules and remain reported as SkippedUnavailable.
+/// Inspects outer chains, summary class counts, UWorld PersistentLevel,
+/// ULevel WorldSettings, AActor outer and member references, and
+/// UActorComponent outer chains and AssetUserData references.
 pub fn validate_package_world_ownership(package: libuasset.package.Package) -> OwnershipReport {
     let report = OwnershipReport.new()
     let classification_counts = package_table_counts(package)
@@ -1105,7 +1065,7 @@ pub fn validate_package_world_ownership(package: libuasset.package.Package) -> O
 ///
 /// Severity and error category are supplied by the caller because the C++
 /// ownership report carries neither; the section matches the C++ error section.
-pub fn finding_to_validation_entry(finding: OwnershipFinding,
+pub fn OwnershipFinding.to_validation_entry(finding: OwnershipFinding,
     severity: libuasset.validation.report.Severity,
     category: libuasset.core.error.ErrorCode)
     -> libuasset.validation.report.ValidationEntry {
@@ -1113,12 +1073,13 @@ pub fn finding_to_validation_entry(finding: OwnershipFinding,
         finding.detail).with_section(SECTION)
 }
 
-/// Appends ownership findings to a layered validation report in order, applying
-/// the report mode policy and diagnostic cap via ValidationReport.add_diagnostic.
-pub fn merge_findings_into_report(mut report: libuasset.validation.report.ValidationReport,
-    findings: [OwnershipFinding], severity: libuasset.validation.report.Severity,
+/// Appends this report's findings to a layered validation report in order,
+/// applying the report mode policy and diagnostic cap via add_diagnostic.
+pub fn OwnershipReport.merge_into(report: OwnershipReport,
+    mut target: libuasset.validation.report.ValidationReport,
+    severity: libuasset.validation.report.Severity,
     category: libuasset.core.error.ErrorCode) {
-    for finding in findings {
-        report.add_diagnostic(finding_to_validation_entry(finding, severity, category))
+    for finding in report.findings {
+        target.add_diagnostic(finding.to_validation_entry(severity, category))
     }
 }
