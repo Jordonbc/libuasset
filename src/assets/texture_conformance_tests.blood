@@ -233,7 +233,7 @@ priv fn sample_vt_chunk(ordinal: u32) -> VirtualTextureChunkWrite {
 test "uncooked platform data round trips in both byte orders" {
     for swapped in [false, true] {
         let bytes = sample_write().encode(swapped, sample_options())?
-        let decoded = decode_texture_platform_data(swapped, bytes.view_of(),
+        let decoded = TexturePlatformData.decode(swapped, bytes.view_of(),
             sample_options())?
         assert decoded.size_x == SAMPLE_SIZE_X && decoded.size_y == SAMPLE_SIZE_Y
         assert decoded.packed_data == SAMPLE_PACKED
@@ -385,7 +385,8 @@ test "virtual texture chunk metadata round trips and rejects malformed input" {
         num_chunks: SAMPLE_VT_CHUNK_COUNT, chunks
     }
     for cooked in [false, true] {
-        let bytes = encode_virtual_texture_chunk_metadata(false, list, cooked, default_limits())?
+        let bytes = list.encode(VirtualTextureChunkEncodeOptions { cooked,
+            limits: default_limits() })?
         let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), cooked,
             SAMPLE_VT_LAYER_COUNT, default_limits())?
         assert decoded.num_chunks == SAMPLE_VT_CHUNK_COUNT
@@ -448,7 +449,8 @@ test "virtual texture chunk inline payload boundary is validated" {
         derived_data_key: "",
     }
     let list = VirtualTextureChunkMetadataWriteList { num_chunks: 1, chunks: [chunk] }
-    let bytes = encode_virtual_texture_chunk_metadata(false, list, true, default_limits())?
+    let bytes = list.encode(VirtualTextureChunkEncodeOptions { cooked: true,
+        limits: default_limits() })?
     let decoded = decode_virtual_texture_chunk_metadata(false, bytes.view_of(), true,
         ONE_U64.to_u32(), default_limits())?
     assert decoded.chunks[0].has_inline_payload
