@@ -46,6 +46,13 @@ const NUMBER_SEPARATOR: str = "_"
 /// Script serialization offset gate (C++ ue5_version::kScriptSerializationOffset).
 const UE5_SCRIPT_SERIALIZATION_OFFSET: i32 = 1010
 
+/// Decode gates for the Super and instance cached streams of a MaterialInstance.
+@derive(Copy, Eq, Show)
+pub struct MaterialInstanceCachedStreamOptions {
+    pub has_interface_saved_cached_data: bool = false
+    pub has_saved_cached_data: bool = false
+}
+
 /// Raw gated cached-data bool and optional nested tagged struct stream bounds.
 pub struct MaterialCachedStream {
     pub has_saved_cached_data: bool = false

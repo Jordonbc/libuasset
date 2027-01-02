@@ -228,11 +228,10 @@ priv fn Walker.child_expr(mut walker: Walker, node: ExprNode) -> () fails { Kism
 /// Parses expressions until the given terminator token (inclusive), verifying
 /// the declared entry count when the sequence is counted.
 priv fn Walker.terminator_sequence(mut walker: Walker, node: ExprNode, terminator: u8,
-    shape: SequenceShape, what: str) -> () fails { KismetError } {
+    shape: SequenceShape, count: i32, what: str) -> () fails { KismetError } {
     let expressions_per_entry: u64 = 0
     let declared: u64 = 0
     if shape is .Counted { expressions_per_entry: per_entry } {
-        let count = walker.read_count(what)?
         if count < 0 {
             fail walker.malformed("Negative entry count for $what")
         }
@@ -480,14 +479,14 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
     }
     if token == TOKEN_VIRTUAL_FUNCTION || token == TOKEN_LOCAL_VIRTUAL_FUNCTION {
         node.name_refs.push(walker.read_name_ref("function name")?)
-        walker.terminator_sequence(node, TOKEN_END_FUNCTION_PARMS, .Any,
+        walker.terminator_sequence(node, TOKEN_END_FUNCTION_PARMS, .Any, 0,
             "EndFunctionParms")?
         return
     }
     if token == TOKEN_FINAL_FUNCTION || token == TOKEN_LOCAL_FINAL_FUNCTION ||
         token == TOKEN_CALL_MATH || token == TOKEN_CALL_MULTICAST_DELEGATE {
         node.object_refs.push(walker.read_object_ref("function reference")?)
-        walker.terminator_sequence(node, TOKEN_END_FUNCTION_PARMS, .Any,
+        walker.terminator_sequence(node, TOKEN_END_FUNCTION_PARMS, .Any, 0,
             "EndFunctionParms")?
         return
     }
@@ -538,7 +537,8 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
     if token == TOKEN_STRUCT_CONST {
         node.object_refs.push(walker.read_object_ref("StructConst struct reference")?)
         node.scalar32.push(walker.read_u32("StructConst serialized size")?)
-        walker.terminator_sequence(node, TOKEN_END_STRUCT_CONST, .Any, "EndStructConst")?
+        walker.terminator_sequence(node, TOKEN_END_STRUCT_CONST, .Any, 0,
+            "EndStructConst")?
         return
     }
     if token == TOKEN_SET_SET || token == TOKEN_SET_MAP {
@@ -548,7 +548,7 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
         let terminator = if token == TOKEN_SET_SET { TOKEN_END_SET } else { TOKEN_END_MAP }
         let expressions_per_entry = if token == TOKEN_SET_SET { 1 } else { 2 }
         walker.terminator_sequence(node, terminator,
-            .Counted { expressions_per_entry }, "container terminator")?
+            .Counted { expressions_per_entry }, count, "container terminator")?
         return
     }
     if token == TOKEN_SET_CONST || token == TOKEN_ARRAY_CONST {
@@ -562,7 +562,7 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
             TOKEN_END_ARRAY_CONST
         }
         walker.terminator_sequence(node, terminator,
-            .Counted { expressions_per_entry: 1 }, "const terminator")?
+            .Counted { expressions_per_entry: 1 }, count, "const terminator")?
         return
     }
     if token == TOKEN_MAP_CONST {
