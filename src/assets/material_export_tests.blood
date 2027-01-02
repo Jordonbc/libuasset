@@ -163,13 +163,13 @@ priv fn build_class_package(class: FixtureClass, payload: [u8], script_end: u64,
         let name_entries = names.view_of()
         let export_entries = names.len().to_i32()
         let names_probe = byte_writer(swapped)
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries, UE4_CURRENT) catch {
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, name_entries, UE4_CURRENT) catch {
             write_error => fail write_error
         }
         let names_size = names_probe.len()
 
         let summary_probe = byte_writer(swapped)
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME }) catch {
             write_error => fail write_error
         }
@@ -217,18 +217,18 @@ priv fn build_class_package(class: FixtureClass, payload: [u8], script_end: u64,
         }
 
         let out = byte_writer(swapped)
-        libuasset.package.summary.write_summary(mut out, summary) catch {
+        libuasset.package.summary.PackageSummary.write(mut out, summary) catch {
             write_error => fail write_error
         }
         let names_writer = byte_writer(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries, UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, name_entries, UE4_CURRENT)?
         out.write_bytes(names_writer.view())
         let import_writer = byte_writer(swapped)
-        libuasset.package.tables.write_import_entry(mut import_writer, import_entry, UE4_CURRENT,
+        libuasset.package.tables.ImportEntry.write(mut import_writer, import_entry, UE4_CURRENT,
             UE5_CURRENT)
         out.write_bytes(import_writer.view())
         let export_writer = byte_writer(swapped)
-        libuasset.package.tables.write_export_entry(mut export_writer, export_entry, UE4_CURRENT,
+        libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry, UE4_CURRENT,
             UE5_CURRENT) catch {
             write_error => fail write_error
         }
@@ -544,10 +544,10 @@ priv fn build_subobject_package(payload: [u8])
         let names = fixture_names()
         let export_entries = names.len().to_i32()
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_probe, names.view_of(), UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, names.view_of(), UE4_CURRENT)?
         let names_size = names_probe.len()
         let summary_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary { package_name: TEST_PACKAGE_NAME }) catch {
             write_error => fail write_error
         }
@@ -625,22 +625,22 @@ priv fn build_subobject_package(payload: [u8])
             names_referenced_from_export_data_count: export_entries,
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary) catch {
+        libuasset.package.summary.PackageSummary.write(mut out, summary) catch {
             write_error => fail write_error
         }
         let names_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer, names.view_of(), UE4_CURRENT)?
         out.write_bytes(names_writer.view())
         let import_writer = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_import_entry(mut import_writer, material_import,
+        libuasset.package.tables.ImportEntry.write(mut import_writer, material_import,
             UE4_CURRENT, UE5_CURRENT)
-        libuasset.package.tables.write_import_entry(mut import_writer, expression_import,
+        libuasset.package.tables.ImportEntry.write(mut import_writer, expression_import,
             UE4_CURRENT, UE5_CURRENT)
         out.write_bytes(import_writer.view())
         let export_writer = libuasset.format.binary.Writer.new()
         let exports = [owner, editor_child, expression_child, other]
         for entry in exports {
-            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+            libuasset.package.tables.ExportEntry.write(mut export_writer, entry, UE4_CURRENT,
                 UE5_CURRENT)?
         }
         out.write_bytes(export_writer.view())
