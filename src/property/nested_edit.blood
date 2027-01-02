@@ -81,7 +81,9 @@ pub struct NestedEditRequest {
     pub tree: libuasset.property.values.ValueTree = libuasset.property.values.ValueTree {}
     pub node_index: u32 = 0
     pub replacement: libuasset.property.snapshot.NumericValue = .Int8(0)
-    pub names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {}
+    pub names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {
+        entries: [], end_offset: 0,
+    }
     pub proof: NestedEditFrameProof = NestedEditFrameProof {}
 }
 

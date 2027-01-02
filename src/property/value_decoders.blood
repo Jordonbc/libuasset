@@ -1,0 +1,647 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.values
+
+/// Maps an FString wire form to the uasset_value_string_form value.
+priv fn fstring_form_id(encoding: libuasset.property.fstring.FStringEncoding) -> u32 {
+    match encoding {
+        .Zero => STRING_FORM_EMPTY
+        .LegacyEmptyAnsi => STRING_FORM_ANSI
+        .LegacyEmptyUtf16 => STRING_FORM_UTF16
+        .Ansi => STRING_FORM_ANSI
+        .Utf16 => STRING_FORM_UTF16
+    }
+}
+
+/// Decodes a StrProperty FString using the shared wire codec.
+priv fn decode_fstring_node(mut state: DecodeState, mut reader: libuasset.format.binary.Reader,
+    base_offset: u64, parent: u32, role: ValueRole)
+    -> u32 fails { libuasset.core.error.Error } {
+    let start = base_offset + reader.position()
+    let parsed = libuasset.property.fstring.read_fstring(mut reader,
+        state.limits.max_string_characters)?
+    let node_index = create_node(mut state, parent, .String, role, start)?
+    let consumed = reader.position() - (start - base_offset)
+    let payload_size = if consumed > INT32_SIZE { consumed - INT32_SIZE } else { 0 }
+    if start + INT32_SIZE > MAX_TEXT_SPAN || payload_size > MAX_TEXT_SPAN ||
+        parsed.text.len() > MAX_TEXT_SPAN {
+        fail value_error("FString text span exceeds u32 range", start)
+    }
+    state.nodes[node_index].string_form = fstring_form_id(parsed.encoding)
+    let is_wide = parsed.encoding == .Utf16 || parsed.encoding == .LegacyEmptyUtf16
+    state.nodes[node_index].string_swapped = is_wide && state.limits.byte_swapped
+    state.nodes[node_index].string_units = if is_wide {
+        parsed.utf16_units.len()
+    } else {
+        parsed.ansi_bytes.len()
+    }
+    state.nodes[node_index].value_size = consumed
+    state.nodes[node_index].payload_offset = start + INT32_SIZE
+    state.nodes[node_index].payload_size = payload_size
+    let display_text = parsed.text.clone()
+    store_node_text(mut state, node_index, move display_text, (start + INT32_SIZE).to_u32(),
+        payload_size.to_u32(), start)?
+    node_index
+}
+
+/// Decodes a Utf8StrProperty or AnsiStrProperty compact string.
+priv fn decode_compact_string_node(mut state: DecodeState,
+    mut reader: libuasset.format.binary.Reader, base_offset: u64, parent: u32, role: ValueRole,
+    encoding: u32) -> u32 fails { libuasset.core.error.Error } {
+    let start = base_offset + reader.position()
+    let parsed = libuasset.property.fstring.read_compact_string(mut reader, encoding,
+        state.limits.max_string_characters)?
+    let node_index = create_node(mut state, parent, .String, role, start)?
+    let consumed = reader.position() - (start - base_offset)
+    let payload_size = consumed - INT32_SIZE
+    let text = if encoding == libuasset.property.fstring.COMPACT_STRING_UTF8 {
+        std.text.from_utf8_slice(parsed.bytes.view_of()) ?? ""
+    } else {
+        std.text.from_utf8_lossy(parsed.bytes.view_of())
+    }
+    if start + INT32_SIZE > MAX_TEXT_SPAN || payload_size > MAX_TEXT_SPAN ||
+        text.len() > MAX_TEXT_SPAN {
+        fail value_error("compact string text span exceeds u32 range", start)
+    }
+    state.nodes[node_index].string_form = if encoding == libuasset.property.fstring.COMPACT_STRING_UTF8 {
+        STRING_FORM_UTF8
+    } else {
+        STRING_FORM_ANSI_COMPACT
+    }
+    state.nodes[node_index].string_units = parsed.bytes.len()
+    state.nodes[node_index].value_size = consumed
+    state.nodes[node_index].payload_offset = start + INT32_SIZE
+    state.nodes[node_index].payload_size = payload_size
+    store_node_text(mut state, node_index, move text, (start + INT32_SIZE).to_u32(),
+        payload_size.to_u32(), start)?
+    node_index
+}
+
+/// Reads the FText flags prefix; returns the history byte and consumed header.
+priv fn ftext_gates_for(state: DecodeState) -> libuasset.property.ftext.FTextGates {
+    libuasset.property.ftext.FTextGates {
+        has_text_history: state.ue4 >= libuasset.property.ftext.UE4_FTEXT_HISTORY,
+        serialize_dev_notes: state.limits.ftext_serialize_dev_notes,
+        culture_invariant_marker_serialized:
+            state.limits.ftext_culture_invariant_marker_serialized,
+        allow_invariant: state.limits.ftext_allow_invariant,
+    }
+}
+
+priv fn normalize_text_wire(wire: libuasset.property.ftext.FTextWire,
+    gates: libuasset.property.ftext.FTextGates)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u32(wire.flags)
+    writer.write_i8(wire.history)
+    if wire.history == libuasset.property.ftext.HISTORY_NONE {
+        if gates.culture_invariant_marker_serialized {
+            if wire.none.has_invariant_marker {
+                writer.write_u32(libuasset.property.ftext.MARKER_PRESENT_STRING)
+                libuasset.property.fstring.write_fstring(mut writer,
+                    wire.none.invariant_string)?
+            } else {
+                writer.write_u32(libuasset.property.ftext.MARKER_NO_STRING)
+            }
+        }
+    } else {
+        libuasset.property.fstring.write_fstring(mut writer, wire.base.name_space)?
+        libuasset.property.fstring.write_fstring(mut writer, wire.base.key)?
+        libuasset.property.fstring.write_fstring(mut writer, wire.base.source)?
+        if gates.serialize_dev_notes {
+            libuasset.property.fstring.write_fstring(mut writer, wire.base.dev_notes)?
+        }
+    }
+    writer.take_bytes().into_vec()
+}
+
+priv fn attach_text_field(mut state: DecodeState, parent: u32,
+    field: libuasset.property.fstring.FStringWire, offset: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let child = create_node(mut state, parent, .String, .TextField, offset)?
+    state.nodes[child].string_form = fstring_form_id(field.encoding)
+    let is_wide = field.encoding == .Utf16 || field.encoding == .LegacyEmptyUtf16
+    state.nodes[child].string_units = if is_wide {
+        field.utf16_units.len()
+    } else {
+        field.ansi_bytes.len()
+    }
+    state.nodes[child].string_swapped = is_wide && state.limits.byte_swapped
+    state.nodes[child].value_offset = offset
+    let display_text = field.text.clone()
+    if offset > MAX_TEXT_SPAN || display_text.len() > MAX_TEXT_SPAN {
+        fail value_error("FText field text exceeds u32 range", offset)
+    }
+    store_node_text(mut state, child, move display_text, offset.to_u32(), 0, offset)?
+    attach_child(mut state, parent, child)
+}
+
+/// Decodes a TextProperty: Base/None histories become Text nodes with child
+/// text fields; other histories are rejected so the value stays UNKNOWN.
+priv fn decode_text_node(mut state: DecodeState, mut reader: libuasset.format.binary.Reader,
+    base_offset: u64, parent: u32, role: ValueRole, depth: u64)
+    -> u32 fails { libuasset.core.error.Error } {
+    let relative_start = reader.position()
+    let start = base_offset + relative_start
+    let gates = ftext_gates_for(state)
+    if !gates.has_text_history {
+        let remaining = reader.remaining()
+        reader.skip(remaining)?
+        return create_unknown_node(mut state, parent, role, start, remaining)?
+    }
+    if reader.remaining() < TEXT_HEADER_BYTES {
+        fail value_error("Truncated FText prefix", start)
+    }
+    let flags = reader.read_u32()?
+    let history = reader.read_i8()?
+    let is_base = history == libuasset.property.ftext.HISTORY_BASE
+    let is_none = history == libuasset.property.ftext.HISTORY_NONE
+    if history < libuasset.property.ftext.HISTORY_MIN ||
+        history > libuasset.property.ftext.HISTORY_MAX {
+        fail value_error("FText history type is outside -1..12", start + TEXT_HISTORY_OFFSET)
+    }
+    if !is_base && !is_none {
+        // shortcut: only Base and None histories decode structurally; other
+        // histories keep their raw bytes as UNKNOWN because their extent needs
+        // the full FText history codec.
+        reader.seek(relative_start)?
+        let remaining = reader.remaining()
+        reader.skip(remaining)?
+        return create_unknown_node(mut state, parent, role, start, remaining)?
+    }
+    let after_header = reader.position()
+    let probe_bytes = reader.copy_at(after_header, reader.remaining())?
+    let probe = libuasset.format.binary.Reader.from_vec(probe_bytes)
+    probe.set_byte_swapped(state.limits.byte_swapped)
+    let probe_wire = libuasset.property.ftext.FTextWire { flags, history }
+    if is_none {
+        if gates.culture_invariant_marker_serialized {
+            let marker = probe.read_u32()?
+            if marker != libuasset.property.ftext.MARKER_NO_STRING &&
+                marker != libuasset.property.ftext.MARKER_PRESENT_STRING {
+                fail value_error("FText invariant string marker must be 0 or 1", start)
+            }
+            if marker == libuasset.property.ftext.MARKER_PRESENT_STRING {
+                probe_wire.none = libuasset.property.ftext.FTextNoneFields {
+                    has_invariant_marker: true,
+                    invariant_string: libuasset.property.fstring.read_fstring(mut probe,
+                        state.limits.max_string_characters)?,
+                }
+            }
+        }
+    } else {
+        let name_space = libuasset.property.fstring.read_fstring(mut probe,
+            state.limits.max_string_characters)?
+        let key = libuasset.property.fstring.read_fstring(mut probe,
+            state.limits.max_string_characters)?
+        let source = libuasset.property.fstring.read_fstring(mut probe,
+            state.limits.max_string_characters)?
+        if gates.serialize_dev_notes {
+            let dev_notes = libuasset.property.fstring.read_fstring(mut probe,
+                state.limits.max_string_characters)?
+            probe_wire.base = libuasset.property.ftext.FTextBaseFields {
+                name_space, key, source, has_dev_notes: true, dev_notes,
+            }
+        } else {
+            probe_wire.base = libuasset.property.ftext.FTextBaseFields { name_space, key, source }
+        }
+    }
+    let consumed = TEXT_HEADER_BYTES + probe.position()
+    let wire = if state.limits.byte_swapped {
+        let normalized = normalize_text_wire(probe_wire, gates)?
+        libuasset.property.ftext.decode_text_wire(normalized.view_of(), gates)?
+    } else {
+        let record = reader.copy_at(relative_start, consumed)?
+        libuasset.property.ftext.decode_text_wire(record.view_of(), gates)?
+    }
+    reader.skip(probe.position())?
+    let node_index = create_node(mut state, parent, .Text, role, start)?
+    state.nodes[node_index].text_flags = wire.flags
+    state.nodes[node_index].text_history = wire.history
+    state.nodes[node_index].has_text_history = true
+    state.nodes[node_index].value_size = consumed
+    state.nodes[node_index].payload_offset = start
+    state.nodes[node_index].payload_size = consumed
+    if depth > state.limits.max_depth {
+        fail value_error("FText nesting exceeds depth limit", start)
+    }
+    if is_none {
+        if wire.none.has_invariant_marker {
+            attach_text_field(mut state, node_index, wire.none.invariant_string, after_header)?
+        }
+        return node_index
+    }
+    let name_space_field = wire.base.name_space
+    let key_field = wire.base.key
+    let source_field = wire.base.source
+    let dev_notes_field = wire.base.dev_notes
+    attach_text_field(mut state, node_index, name_space_field, after_header)?
+    attach_text_field(mut state, node_index, key_field, after_header)?
+    attach_text_field(mut state, node_index, source_field, after_header)?
+    if wire.base.has_dev_notes {
+        attach_text_field(mut state, node_index, dev_notes_field, after_header)?
+    }
+    node_index
+}
+
+/// Decodes a soft object/class path into a Reference node carrying form,
+/// names, rendered path and subpath.
+priv fn decode_soft_path_node(mut state: DecodeState,
+    mut reader: libuasset.format.binary.Reader, base_offset: u64, parent: u32, role: ValueRole,
+    names: libuasset.package.tables.NameTable)
+    -> u32 fails { libuasset.core.error.Error } {
+    let start = base_offset + reader.position()
+    let versions = version_view_for(state)
+    let options = libuasset.property.soft_path.SoftPathReadOptions {
+        table_count: 0, require_end: false,
+    }
+    let path = libuasset.property.soft_path.read_soft_path(mut reader, names, versions,
+        decode_parse_limits(state), options)?
+    let node_index = create_node(mut state, parent, .Reference, role, start)?
+    state.nodes[node_index].has_soft_path_form = true
+    state.nodes[node_index].soft_path_form = path.form
+    if path.form == .ModernDirect {
+        state.nodes[node_index].has_soft_path_names = true
+        state.nodes[node_index].soft_package_name = path.package_name
+        state.nodes[node_index].soft_asset_name = path.asset_name
+    }
+    let rendered = libuasset.property.soft_path.render_soft_path(path, names)?
+    let consumed = reader.position() - (start - base_offset)
+    state.nodes[node_index].value_size = consumed
+    state.nodes[node_index].payload_offset = start
+    state.nodes[node_index].payload_size = consumed
+    let sub_path = path_sub_path(path)
+    if rendered.len() > MAX_TEXT_SPAN || sub_path.len() > MAX_TEXT_SPAN ||
+        start > MAX_TEXT_SPAN || consumed > MAX_TEXT_SPAN {
+        fail value_error("soft path text exceeds u32 range", start)
+    }
+    reserve_text_budget(mut state, sub_path.len(), start)?
+    state.nodes[node_index].sub_path = sub_path
+    store_node_text(mut state, node_index, move rendered, start.to_u32(), consumed.to_u32(), start)?
+    node_index
+}
+
+priv fn path_sub_path(path: libuasset.property.soft_path.SoftPath) -> str {
+    match path.form {
+        .ModernDirect => path.sub_path.clone()
+        .LegacyFnameFstring => path.legacy_sub_path.clone()
+        .LegacyFullFstring => path.legacy_full_path.clone()
+    }
+}
+
+/// Reads a delegate function FName from a 12-byte header using the package byte order.
+priv fn delegate_function_from_header(state: DecodeState, header: [u8])
+    -> libuasset.format.binary.NameRef fails { libuasset.core.error.Error } {
+    let probe = libuasset.format.binary.Reader.from_bytes(header)
+    probe.set_byte_swapped(state.limits.byte_swapped)
+    let _object_index = probe.read_i32()?
+    let reference = probe.read_fname()?
+    reference
+}
+
+priv fn delegate_function_has_suffix(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> bool {
+    if !names.is_valid_index(reference.index.to_i32()) {
+        return false
+    }
+    names.entries()[reference.index.to_u64()].name.ends_with(
+        libuasset.property.delegate.DELEGATE_PAYLOAD_SUFFIX)
+}
+
+priv fn delegate_single_extent(state: DecodeState, reader: libuasset.format.binary.Reader,
+    relative_start: u64, names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView)
+    -> u64 fails { libuasset.core.error.Error } {
+    let remaining = reader.remaining()
+    if remaining < DELEGATE_HEADER_BYTES {
+        return remaining
+    }
+    let header = reader.copy_at(relative_start, DELEGATE_HEADER_BYTES)?
+    let function = delegate_function_from_header(state, header.view_of())?
+    let payload_version = versions.delegate_payload_version()
+    if payload_version == libuasset.property.delegate.DELEGATE_PAYLOAD_MARKER_VERSION {
+        if remaining < DELEGATE_HEADER_BYTES + DELEGATE_MARKER_BYTES {
+            return remaining
+        }
+        let marker_bytes = reader.copy_at(relative_start + DELEGATE_HEADER_BYTES,
+            DELEGATE_MARKER_BYTES)?
+        let probe = libuasset.format.binary.Reader.from_bytes(marker_bytes.view_of())
+        probe.set_byte_swapped(state.limits.byte_swapped)
+        let marker = probe.read_u32()?
+        if marker == DELEGATE_MARKER_TRUE {
+            return remaining
+        }
+        return DELEGATE_HEADER_BYTES + DELEGATE_MARKER_BYTES
+    }
+    if payload_version >= libuasset.property.delegate.DELEGATE_COMPACT_PAYLOAD_VERSION &&
+        delegate_function_has_suffix(names, function) {
+        return remaining
+    }
+    DELEGATE_HEADER_BYTES
+}
+
+priv fn normalize_delegate_record(state: DecodeState, move raw: Vec<u8>,
+    versions: libuasset.core.versioning.VersionView)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !state.limits.byte_swapped || raw.len() < DELEGATE_HEADER_BYTES {
+        return raw
+    }
+    let source = libuasset.format.binary.Reader.from_bytes(raw.view_of())
+    source.set_byte_swapped(true)
+    let object_index = source.read_i32()?
+    let function = source.read_fname()?
+    let payload_version = versions.delegate_payload_version()
+    let marker: u32 = if payload_version ==
+        libuasset.property.delegate.DELEGATE_PAYLOAD_MARKER_VERSION {
+        source.read_u32()?
+    } else {
+        0
+    }
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(object_index)
+    writer.write_fname(function)
+    if payload_version == libuasset.property.delegate.DELEGATE_PAYLOAD_MARKER_VERSION {
+        writer.write_u32(marker)
+    }
+    let tail = source.read_bytes(source.remaining())?
+    writer.write_bytes(tail.view_of())
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes a DelegateProperty record; payload presence is recorded and its
+/// opaque bytes stay referenced by the node payload span.
+priv fn decode_delegate_node(mut state: DecodeState,
+    mut reader: libuasset.format.binary.Reader, base_offset: u64, parent: u32, role: ValueRole,
+    names: libuasset.package.tables.NameTable)
+    -> u32 fails { libuasset.core.error.Error } {
+    let relative_start = reader.position()
+    let start = base_offset + relative_start
+    let versions = version_view_for(state)
+    let extent = delegate_single_extent(state, reader, relative_start, names, versions)?
+    let raw = reader.copy_at(relative_start, extent)?
+    let normalized = normalize_delegate_record(state, move raw, versions)?
+    let record = libuasset.property.delegate.decode_delegate_record(normalized.view_of(), names,
+        versions, state.limits.export_count, state.limits.import_count)?
+    if record.wire_size > reader.remaining() {
+        fail value_error("Delegate record exceeds remaining bytes", start)
+    }
+    reader.skip(record.wire_size)?
+    let node_index = create_node(mut state, parent, .Delegate, role, start)?
+    fill_delegate_node(mut state, node_index, record, start, record.wire_size)
+    if record.payload_present {
+        let payload_size = record.payload_bytes.len()
+        let payload_offset = start + (record.wire_size - payload_size)
+        state.nodes[node_index].payload_offset = payload_offset
+        state.nodes[node_index].payload_size = payload_size
+    }
+    let function_text = resolve_type_name(names, record.function, start)?
+    if record.wire_size > MAX_TEXT_SPAN || function_text.len() > MAX_TEXT_SPAN {
+        fail value_error("Delegate text exceeds u32 range", start)
+    }
+    store_node_text(mut state, node_index, move function_text, 0, 0, start)?
+    node_index
+}
+
+priv fn fill_delegate_node(mut state: DecodeState, node_index: u32,
+    record: libuasset.property.delegate.DecodedDelegate, offset: u64, size: u64) {
+    state.nodes[node_index].value_size = size
+    state.nodes[node_index].payload_offset = offset
+    state.nodes[node_index].payload_size = 0
+    state.nodes[node_index].has_delegate = true
+    state.nodes[node_index].package_index = record.object_index
+    state.nodes[node_index].has_package_index = true
+    state.nodes[node_index].name_ref = record.function
+    state.nodes[node_index].has_name_ref = true
+    state.nodes[node_index].delegate_unbound = record.is_unbound
+    state.nodes[node_index].delegate_compactable = record.is_compactable
+    state.nodes[node_index].delegate_has_payload_marker = record.has_payload_marker
+    state.nodes[node_index].delegate_payload_marker = record.payload_marker
+    state.nodes[node_index].delegate_compact_payload_suffix = record.compact_payload_suffix
+    state.nodes[node_index].delegate_payload_present = record.payload_present
+}
+
+@derive(Copy, Eq)
+struct MulticastScan {
+    pub ready: bool = false
+    pub payload_present: bool = false
+    pub extent: u64 = 0
+    pub count: i32 = 0
+}
+
+priv fn scan_multicast_delegate(state: DecodeState, reader: libuasset.format.binary.Reader,
+    relative_start: u64, names: libuasset.package.tables.NameTable,
+    versions: libuasset.core.versioning.VersionView)
+    -> MulticastScan fails { libuasset.core.error.Error } {
+    let remaining = reader.remaining()
+    if remaining < INT32_SIZE {
+        return MulticastScan {}
+    }
+    let count_bytes = reader.copy_at(relative_start, INT32_SIZE)?
+    let count_probe = libuasset.format.binary.Reader.from_bytes(count_bytes.view_of())
+    count_probe.set_byte_swapped(state.limits.byte_swapped)
+    let count = count_probe.read_i32()?
+    if count < 0 || count.to_u64() > state.limits.max_container_elements {
+        return MulticastScan {}
+    }
+    let payload_version = versions.delegate_payload_version()
+    let marker_mode = payload_version ==
+        libuasset.property.delegate.DELEGATE_PAYLOAD_MARKER_VERSION
+    let compact_mode = payload_version >=
+        libuasset.property.delegate.DELEGATE_COMPACT_PAYLOAD_VERSION
+    let record_size = if marker_mode {
+        DELEGATE_HEADER_BYTES + DELEGATE_MARKER_BYTES
+    } else {
+        DELEGATE_HEADER_BYTES
+    }
+    if count.to_u64() > remaining / record_size {
+        return MulticastScan {}
+    }
+    let cursor = INT32_SIZE
+    let index: i32 = 0
+    while index < count {
+        if compact_mode {
+            let header = reader.copy_at(relative_start + cursor, DELEGATE_HEADER_BYTES)?
+            let function = delegate_function_from_header(state, header.view_of())?
+            if delegate_function_has_suffix(names, function) {
+                return MulticastScan { payload_present: true }
+            }
+        }
+        if marker_mode {
+            let marker_bytes = reader.copy_at(relative_start + cursor + DELEGATE_HEADER_BYTES,
+                DELEGATE_MARKER_BYTES)?
+            let marker_probe = libuasset.format.binary.Reader.from_bytes(marker_bytes.view_of())
+            marker_probe.set_byte_swapped(state.limits.byte_swapped)
+            let marker = marker_probe.read_u32()?
+            if marker == DELEGATE_MARKER_TRUE {
+                return MulticastScan { payload_present: true }
+            }
+        }
+        cursor += record_size
+        index += 1
+    }
+    MulticastScan { ready: true, extent: cursor, count }
+}
+
+priv fn normalize_multicast_records(state: DecodeState, move raw: Vec<u8>,
+    count: i32, versions: libuasset.core.versioning.VersionView)
+    -> Vec<u8> fails { libuasset.core.error.Error } {
+    if !state.limits.byte_swapped {
+        return raw
+    }
+    let source = libuasset.format.binary.Reader.from_bytes(raw.view_of())
+    source.set_byte_swapped(true)
+    let count_read = source.read_i32()?
+    let marker_mode = versions.delegate_payload_version() ==
+        libuasset.property.delegate.DELEGATE_PAYLOAD_MARKER_VERSION
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(count_read)
+    let index: i32 = 0
+    while index < count {
+        let object_index = source.read_i32()?
+        let function = source.read_fname()?
+        let marker = if marker_mode { source.read_u32()? } else { 0 }
+        writer.write_i32(object_index)
+        writer.write_fname(function)
+        if marker_mode {
+            writer.write_u32(marker)
+        }
+        index += 1
+    }
+    writer.take_bytes().into_vec()
+}
+
+/// Decodes a multicast delegate invocation list into child Delegate records.
+priv fn decode_multicast_delegate_node(mut state: DecodeState,
+    mut reader: libuasset.format.binary.Reader, base_offset: u64, parent: u32, role: ValueRole,
+    names: libuasset.package.tables.NameTable)
+    -> u32 fails { libuasset.core.error.Error } {
+    let relative_start = reader.position()
+    let start = base_offset + relative_start
+    let versions = version_view_for(state)
+    let scan = scan_multicast_delegate(state, reader, relative_start, names, versions)?
+    if scan.payload_present {
+        // shortcut: payload-bearing multicast delegate records are schema-dependent;
+        // preserve the exact value bytes as UNKNOWN instead of guessing extents.
+        let remaining = reader.remaining()
+        reader.skip(remaining)?
+        return create_unknown_node(mut state, parent, role, start, remaining)?
+    }
+    if !scan.ready {
+        let remaining = reader.copy_at(relative_start, reader.remaining())?
+        let _ignored = libuasset.property.delegate.decode_multicast_delegate(
+            remaining.view_of(), names, versions, decode_parse_limits(state),
+            state.limits.export_count, state.limits.import_count, false)?
+        fail value_error("Multicast delegate value is malformed", start)
+    }
+    let raw = reader.copy_at(relative_start, scan.extent)?
+    let normalized = normalize_multicast_records(state, move raw, scan.count, versions)?
+    let entries = libuasset.property.delegate.decode_multicast_delegate(normalized.view_of(),
+        names, versions, decode_parse_limits(state), state.limits.export_count,
+        state.limits.import_count, false)?
+    reader.skip(INT32_SIZE)?
+    let node_index = create_node(mut state, parent, .Delegate, role, start)?
+    state.nodes[node_index].element_count = entries.len()
+    for entry in entries {
+        let child_offset = base_offset + reader.position()
+        let child = create_node(mut state, node_index, .Delegate, .Element, child_offset)?
+        fill_delegate_node(mut state, child, entry, child_offset, entry.wire_size)
+        let function_text = resolve_type_name(names, entry.function, child_offset)?
+        if function_text.len() > MAX_TEXT_SPAN {
+            fail value_error("Delegate text exceeds u32 range", child_offset)
+        }
+        store_node_text(mut state, child, move function_text, 0, 0, child_offset)?
+        if entry.wire_size > reader.remaining() {
+            fail value_error("Multicast delegate record exceeds remaining bytes", child_offset)
+        }
+        reader.skip(entry.wire_size)?
+        attach_child(mut state, node_index, child)
+    }
+    let consumed = reader.position() - (start - base_offset)
+    state.nodes[node_index].value_size = consumed
+    state.nodes[node_index].payload_offset = start
+    state.nodes[node_index].payload_size = 0
+    node_index
+}
+
+priv fn peek_i32(reader: libuasset.format.binary.Reader, relative_start: u64,
+    byte_swapped: bool) -> i32 fails { libuasset.core.error.Error } {
+    let bytes = reader.copy_at(relative_start, INT32_SIZE)?
+    let probe = libuasset.format.binary.Reader.from_bytes(bytes.view_of())
+    probe.set_byte_swapped(byte_swapped)
+    let value = probe.read_i32()?
+    value
+}
+
+/// Decodes a FieldPathProperty value; owner gate and normalization come from limits.
+priv fn decode_field_path_node(mut state: DecodeState,
+    mut reader: libuasset.format.binary.Reader, base_offset: u64, parent: u32, role: ValueRole,
+    names: libuasset.package.tables.NameTable)
+    -> u32 fails { libuasset.core.error.Error } {
+    let relative_start = reader.position()
+    let start = base_offset + relative_start
+    let versions = version_view_for(state)
+    if reader.remaining() < INT32_SIZE {
+        let bytes = reader.copy_at(relative_start, reader.remaining())?
+        let _ignored = libuasset.property.field_path.decode_field_path(bytes.view_of(), names,
+            versions, decode_parse_limits(state), state.limits.export_count,
+            state.limits.import_count, state.limits.byte_swapped)?
+        fail value_error("Truncated FieldPath count", start)
+    }
+    let count = peek_i32(reader, relative_start, state.limits.byte_swapped)?
+    if count < 0 {
+        let bytes = reader.copy_at(relative_start, reader.remaining())?
+        let _ignored = libuasset.property.field_path.decode_field_path(bytes.view_of(), names,
+            versions, decode_parse_limits(state), state.limits.export_count,
+            state.limits.import_count, state.limits.byte_swapped)?
+        fail value_error("FieldPath segment count is negative", start)
+    }
+    let owner_gate = versions.field_path_owner_serialized()
+    let owner_bytes = if owner_gate { FIELD_PATH_OWNER_BYTES } else { 0 }
+    let expected = INT32_SIZE + count.to_u64() * NAMEREF_SIZE + owner_bytes
+    if expected > reader.remaining() {
+        let bytes = reader.copy_at(relative_start, reader.remaining())?
+        let _ignored = libuasset.property.field_path.decode_field_path(bytes.view_of(), names,
+            versions, decode_parse_limits(state), state.limits.export_count,
+            state.limits.import_count, state.limits.byte_swapped)?
+        fail value_error("FieldPath value is truncated", start)
+    }
+    let slice = reader.copy_at(relative_start, expected)?
+    let decoded = libuasset.property.field_path.decode_field_path(slice.view_of(), names,
+        versions, decode_parse_limits(state), state.limits.export_count,
+        state.limits.import_count, state.limits.byte_swapped)?
+    reader.skip(expected)?
+    let node_index = create_node(mut state, parent, .FieldPath, role, start)?
+    state.nodes[node_index].value_size = expected
+    state.nodes[node_index].payload_offset = start
+    state.nodes[node_index].payload_size = expected
+    state.nodes[node_index].field_path_owner_serialized = decoded.owner_serialized
+    state.nodes[node_index].field_path_normalized_empty = decoded.normalized_empty
+    state.nodes[node_index].element_count = decoded.segments.len()
+    if decoded.owner_serialized {
+        state.nodes[node_index].package_index = decoded.owner_package_index
+        state.nodes[node_index].has_package_index = true
+    }
+    let path_text = decoded.path.clone()
+    if start > MAX_TEXT_SPAN || expected > MAX_TEXT_SPAN || path_text.len() > MAX_TEXT_SPAN {
+        fail value_error("FieldPath text exceeds u32 range", start)
+    }
+    store_node_text(mut state, node_index, move path_text, start.to_u32(), expected.to_u32(), start)?
+    let segment_index: u64 = 0
+    for segment in decoded.segments {
+        let segment_offset = start + INT32_SIZE + segment_index * NAMEREF_SIZE
+        let segment_text = resolve_type_name(names, segment, segment_offset)?
+        let child = create_node(mut state, node_index, .Name, .PathSegment, segment_offset)?
+        state.nodes[child].name_ref = segment
+        state.nodes[child].has_name_ref = true
+        state.nodes[child].value_size = NAMEREF_SIZE
+        state.nodes[child].payload_offset = segment_offset
+        state.nodes[child].payload_size = NAMEREF_SIZE
+        if segment_offset > MAX_TEXT_SPAN || segment_text.len() > MAX_TEXT_SPAN {
+            fail value_error("FieldPath segment text exceeds u32 range", segment_offset)
+        }
+        store_node_text(mut state, child, move segment_text, segment_offset.to_u32(),
+            NAMEREF_SIZE.to_u32(), segment_offset)?
+        attach_child(mut state, node_index, child)
+        segment_index += 1
+    }
+    node_index
+}

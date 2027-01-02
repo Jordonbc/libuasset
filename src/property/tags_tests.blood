@@ -109,7 +109,7 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable, libuasset.c
 
     let w = libuasset.format.binary.Writer.new()
     for _i in 0..NAME_PREFIX_BYTES { w.write_u8(0) }
-    libuasset.package.tables.write_name_table(mut w, entries.view_of(), UE4_CURRENT)?
+    libuasset.package.tables.NameTable.write_entries(mut w, entries.view_of(), UE4_CURRENT)?
     let bytes = w.take_bytes()
     let size = bytes.len()
     let r = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
