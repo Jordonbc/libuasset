@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.schema.schema_list
+
+fn Parser.parse_registered_extra(mut parser: Parser,
+    descriptor: libuasset.schema.registry.SchemaExtraDescriptor, depth: u64)
+    -> libuasset.schema.registry.SchemaExtraRecord fails { libuasset.core.error.Error } {
+    let record = libuasset.schema.registry.SchemaExtraRecord {
+        kind: descriptor.kind,
+        role: descriptor.role,
+    }
+    match descriptor.kind {
+        .Uint8 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u8() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int16 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i16() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint16 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u16() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int32 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint32 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int64 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value
+        }
+        .Uint64 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value
+        }
+        .Float32 => {
+            let offset = parser.reader.position()
+            let bits = parser.reader.read_u32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.floating_value = std.f32.to_f64(std.f32.from_bits(bits))
+        }
+        .Float64 => {
+            let offset = parser.reader.position()
+            let bits = parser.reader.read_u64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.floating_value = std.f64.from_bits(bits)
+        }
+        .Bool32 => {
+            let offset = parser.reader.position()
+            let value = read_ext_bool32(mut parser.reader) catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.bool_value = value
+            record.unsigned_value = if value { 1 } else { 0 }
+        }
+        .Fname => {
+            let field_offset = parser.reader.position()
+            let reference = parser.reader.read_fname() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", field_offset)
+            }
+            if !parser.names.is_valid_index(reference.index.to_i32()) {
+                fail malformed("External extra FName index is out of range", field_offset)
+            }
+            record.name = reference
+            record.has_name = true
+        }
+        .PackageRef => {
+            let field_offset = parser.reader.position()
+            let reference = parser.reader.read_i32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", field_offset)
+            }
+            let classification = libuasset.package.paths.classify_reference(reference,
+                parser.gate.export_count, parser.gate.import_count)
+            if !classification.valid {
+                fail malformed("External extra package index is out of range", field_offset)
+            }
+            record.package_ref = reference
+            record.has_package_ref = true
+            record.signed_value = reference.to_i64()
+            match descriptor.slot {
+                .Primary => {
+                    parser.nodes[parser.current_field_index].object_ref = reference
+                    parser.nodes[parser.current_field_index].has_object_ref = true
+                }
+                .Secondary => {
+                    parser.nodes[parser.current_field_index].secondary_object_ref = reference
+                    parser.nodes[parser.current_field_index].has_secondary_object_ref = true
+                }
+                .Generic => ()
+            }
+        }
+        .NestedField => {
+            let role = libuasset.schema.registry.role_from_value(descriptor.role) ?? .Underlying
+            let child = parser.parse_field(parser.current_field_index, role,
+                depth + NESTING_DEPTH_STEP, true)?
+            record.child_node_index = child
+        }
+    }
+    record
+}
+
+/// Maps an extra read failure to a malformed-property error at the reader offset.
+priv fn extra_read_error(error: libuasset.core.error.Error, fallback_message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    let at = if error.has_offset { error.offset } else { offset }
+    let message = if error.code == .MalformedStructure {
+        fallback_message
+    } else if error.code == .MalformedProperty {
+        error.message
+    } else {
+        "${error.message}"
+    }
+    malformed(message, at)
+}
+
+priv fn read_ext_bool32(mut reader: libuasset.format.binary.Reader) -> bool
+    fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail libuasset.core.error.Error.new(.MalformedProperty,
+            "Generic 32-bit boolean has invalid value")
+    }
+    raw == BOOL32_TRUE
+}

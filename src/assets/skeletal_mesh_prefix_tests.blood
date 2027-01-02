@@ -49,7 +49,7 @@ priv fn bool_words(swapped: bool, first: bool, second: bool) -> Vec<u8> {
 
 priv fn lod_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.error.ErrorCode {
     let result: Result<LodRenderDataPrefix, libuasset.core.error.Error> = try {
-        Result.Ok(decode_lod_render_data_prefix(swapped, data)?)
+        Result.Ok(LodRenderDataPrefix.decode(swapped, data)?)
     } catch {
         error => Result.Err(error)
     }
@@ -62,7 +62,7 @@ priv fn lod_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.error
 priv fn static_vertex_decode_error_code(swapped: bool, data: [u8])
     -> libuasset.core.error.ErrorCode {
     let result: Result<StaticMeshVertexBufferHeader, libuasset.core.error.Error> = try {
-        Result.Ok(decode_static_mesh_vertex_buffer_header(swapped, data)?)
+        Result.Ok(StaticMeshVertexBufferHeader.decode(swapped, data)?)
     } catch {
         error => Result.Err(error)
     }
@@ -74,7 +74,7 @@ priv fn static_vertex_decode_error_code(swapped: bool, data: [u8])
 
 priv fn position_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.error.ErrorCode {
     let result: Result<PositionVertexBufferHeader, libuasset.core.error.Error> = try {
-        Result.Ok(decode_position_vertex_buffer_header(swapped, data)?)
+        Result.Ok(PositionVertexBufferHeader.decode(swapped, data)?)
     } catch {
         error => Result.Err(error)
     }
@@ -86,7 +86,7 @@ priv fn position_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.
 
 priv fn color_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.error.ErrorCode {
     let result: Result<ColorVertexBufferHeader, libuasset.core.error.Error> = try {
-        Result.Ok(decode_color_vertex_buffer_header(swapped, data)?)
+        Result.Ok(ColorVertexBufferHeader.decode(swapped, data)?)
     } catch {
         error => Result.Err(error)
     }
@@ -99,7 +99,8 @@ priv fn color_decode_error_code(swapped: bool, data: [u8]) -> libuasset.core.err
 priv fn raw_index_decode_error_code(swapped: bool, data: [u8], cooking: bool)
     -> libuasset.core.error.ErrorCode {
     let result: Result<RawStaticIndexBufferHeader, libuasset.core.error.Error> = try {
-        Result.Ok(decode_raw_static_index_buffer_header(swapped, data, cooking)?)
+        Result.Ok(RawStaticIndexBufferHeader.decode(swapped, data,
+            RawStaticIndexBufferOptions { cooking })?)
     } catch {
         error => Result.Err(error)
     }
@@ -118,14 +119,14 @@ test "lod render data prefix little-endian and big-endian handcrafted vectors" {
     let le_bytes = le.take_bytes().into_vec()
     assert le_bytes.len() == LOD_RENDER_PREFIX_BYTES + TAIL_SIZE
     assert le_bytes[0] == LE_TRUE_FIRST_BYTE
-    let le_prefix = decode_lod_render_data_prefix(false, le_bytes.view_of())?
+    let le_prefix = LodRenderDataPrefix.decode(false, le_bytes.view_of())?
     assert le_prefix.is_lod_cooked_out
     assert !le_prefix.inlined
     assert le_prefix.consumed == LOD_RENDER_PREFIX_BYTES
-    assert le_prefix.opaque_tail_offset == LOD_RENDER_PREFIX_BYTES
+    assert le_prefix.opaque_tail_offset() == LOD_RENDER_PREFIX_BYTES
     assert le_prefix.opaque_tail_size == TAIL_SIZE
-    assert le_prefix.has_opaque_tail
-    let le_encoded = encode_lod_render_data_prefix(false, le_prefix, expected_tail.view_of())
+    assert le_prefix.has_opaque_tail()
+    let le_encoded = le_prefix.encode(false, expected_tail.view_of())
     assert le_encoded.view_of() == le_bytes.view_of()
 
     let be = writer(true)
@@ -136,25 +137,25 @@ test "lod render data prefix little-endian and big-endian handcrafted vectors" {
     assert be_bytes[3] == TEST_ZERO_BYTE
     assert be_bytes[7] == BE_TRUE_LAST_BYTE
     assert be_bytes.len() == LOD_RENDER_PREFIX_BYTES
-    let be_prefix = decode_lod_render_data_prefix(true, be_bytes.view_of())?
+    let be_prefix = LodRenderDataPrefix.decode(true, be_bytes.view_of())?
     assert !be_prefix.is_lod_cooked_out
     assert be_prefix.inlined
     assert be_prefix.consumed == LOD_RENDER_PREFIX_BYTES
     assert be_prefix.opaque_tail_size == TEST_ZERO_U64
-    assert !be_prefix.has_opaque_tail
-    let be_encoded = encode_lod_render_data_prefix(true, be_prefix, [])
+    assert !be_prefix.has_opaque_tail()
+    let be_encoded = be_prefix.encode(true, [])
     assert be_encoded.view_of() == be_bytes.view_of()
 
     for swapped in [false, true] {
         for cooked_out in [false, true] {
             for inlined in [false, true] {
                 let flags = bool_words(swapped, cooked_out, inlined)
-                let prefix = decode_lod_render_data_prefix(swapped, flags.view_of())?
+                let prefix = LodRenderDataPrefix.decode(swapped, flags.view_of())?
                 assert prefix.is_lod_cooked_out == cooked_out
                 assert prefix.inlined == inlined
                 assert prefix.consumed == LOD_RENDER_PREFIX_BYTES
-                assert !prefix.has_opaque_tail
-                let encoded = encode_lod_render_data_prefix(swapped, prefix, [])
+                assert !prefix.has_opaque_tail()
+                let encoded = prefix.encode(swapped, [])
                 assert encoded.view_of() == flags.view_of()
             }
         }
@@ -189,18 +190,18 @@ test "position vertex buffer header round trip and truncation" {
         fixture.write_u32(UINT32_NUM_VERTICES)
         let bytes = fixture.take_bytes().into_vec()
         assert bytes.len() == POSITION_VERTEX_BUFFER_HEADER_BYTES
-        let header = decode_position_vertex_buffer_header(swapped, bytes.view_of())?
+        let header = PositionVertexBufferHeader.decode(swapped, bytes.view_of())?
         assert header.stride == UINT32_STRIDE
         assert header.num_vertices == UINT32_NUM_VERTICES
         assert header.consumed == POSITION_VERTEX_BUFFER_HEADER_BYTES
-        let encoded = encode_position_vertex_buffer_header(swapped, header)
+        let encoded = header.encode(swapped)
         assert encoded.view_of() == bytes.view_of()
         let with_tail = writer(swapped)
         with_tail.write_bytes(bytes.view_of())
         let expected_tail = tail_bytes()
         with_tail.write_bytes(expected_tail.view_of())
         let tail_bytes = with_tail.take_bytes().into_vec()
-        let decoded = decode_position_vertex_buffer_header(swapped, tail_bytes.view_of())?
+        let decoded = PositionVertexBufferHeader.decode(swapped, tail_bytes.view_of())?
         assert decoded.consumed == POSITION_VERTEX_BUFFER_HEADER_BYTES
         assert decoded.num_vertices == UINT32_NUM_VERTICES
     }
@@ -225,13 +226,13 @@ test "static mesh vertex buffer header round trip flags and truncation" {
                 fixture.write_u32(if high_tangent { BOOL32_TRUE_WORD } else { BOOL32_FALSE_WORD })
                 let bytes = fixture.take_bytes().into_vec()
                 assert bytes.len() == STATIC_MESH_VERTEX_BUFFER_HEADER_BYTES
-                let header = decode_static_mesh_vertex_buffer_header(swapped, bytes.view_of())?
+                let header = StaticMeshVertexBufferHeader.decode(swapped, bytes.view_of())?
                 assert header.num_tex_coords == UINT32_NUM_TEX_COORDS
                 assert header.num_vertices == UINT32_NUM_VERTICES
                 assert header.use_full_precision_uvs == full_uvs
                 assert header.use_high_precision_tangent_basis == high_tangent
                 assert header.consumed == STATIC_MESH_VERTEX_BUFFER_HEADER_BYTES
-                let encoded = encode_static_mesh_vertex_buffer_header(swapped, header)
+                let encoded = header.encode(swapped)
                 assert encoded.view_of() == bytes.view_of()
             }
         }
@@ -270,18 +271,18 @@ test "color vertex buffer header zero pair signed values and truncation" {
     zero_fixture.write_i32(TEST_ZERO_I32)
     zero_fixture.write_i32(TEST_ZERO_I32)
     let zero_bytes = zero_fixture.take_bytes().into_vec()
-    let zero_header = decode_color_vertex_buffer_header(false, zero_bytes.view_of())?
-    assert zero_header.zero_pair
+    let zero_header = ColorVertexBufferHeader.decode(false, zero_bytes.view_of())?
+    assert zero_header.zero_pair()
     assert zero_header.stride == TEST_ZERO_I32
     assert zero_header.num_vertices == TEST_ZERO_I32
     assert zero_header.consumed == COLOR_VERTEX_BUFFER_HEADER_BYTES
     let explicit_zero = ColorVertexBufferHeader {
-        stride: INT32_STRIDE,
-        num_vertices: INT32_NUM_VERTICES,
-        zero_pair: true,
+        stride: TEST_ZERO_I32,
+        num_vertices: TEST_ZERO_I32,
         consumed: TEST_ZERO_U64,
     }
-    let explicit_encoded = encode_color_vertex_buffer_header(false, explicit_zero)
+    assert explicit_zero.zero_pair()
+    let explicit_encoded = explicit_zero.encode(false)
     assert explicit_encoded.view_of() == zero_bytes.view_of()
 
     for swapped in [false, true] {
@@ -289,22 +290,22 @@ test "color vertex buffer header zero pair signed values and truncation" {
         negative.write_i32(NEGATIVE_INT32_STRIDE)
         negative.write_i32(NEGATIVE_INT32_NUM_VERTICES)
         let negative_bytes = negative.take_bytes().into_vec()
-        let negative_header = decode_color_vertex_buffer_header(swapped, negative_bytes.view_of())?
-        assert !negative_header.zero_pair
+        let negative_header = ColorVertexBufferHeader.decode(swapped, negative_bytes.view_of())?
+        assert !negative_header.zero_pair()
         assert negative_header.stride == NEGATIVE_INT32_STRIDE
         assert negative_header.num_vertices == NEGATIVE_INT32_NUM_VERTICES
-        let negative_encoded = encode_color_vertex_buffer_header(swapped, negative_header)
+        let negative_encoded = negative_header.encode(swapped)
         assert negative_encoded.view_of() == negative_bytes.view_of()
 
         let positive = writer(swapped)
         positive.write_i32(INT32_STRIDE)
         positive.write_i32(INT32_NUM_VERTICES)
         let positive_bytes = positive.take_bytes().into_vec()
-        let positive_header = decode_color_vertex_buffer_header(swapped, positive_bytes.view_of())?
-        assert !positive_header.zero_pair
+        let positive_header = ColorVertexBufferHeader.decode(swapped, positive_bytes.view_of())?
+        assert !positive_header.zero_pair()
         assert positive_header.stride == INT32_STRIDE
         assert positive_header.num_vertices == INT32_NUM_VERTICES
-        let positive_encoded = encode_color_vertex_buffer_header(swapped, positive_header)
+        let positive_encoded = positive_header.encode(swapped)
         assert positive_encoded.view_of() == positive_bytes.view_of()
     }
     for cut in 0..COLOR_VERTEX_BUFFER_HEADER_BYTES {
@@ -328,14 +329,13 @@ test "raw static index buffer header cooking gate round trip and validation" {
                     RAW_INDEX_BUFFER_HEADER_BYTES
                 }
                 assert bytes.len() == expected_bytes
-                let header = decode_raw_static_index_buffer_header(
-                    swapped, bytes.view_of(), cooking)?
-                assert header.has_b32_bit
+                let header = RawStaticIndexBufferHeader.decode(
+                    swapped, bytes.view_of(), RawStaticIndexBufferOptions { cooking })?
                 assert header.b32_bit == b32_bit
-                assert header.has_cooking_expand_flag == cooking
-                assert header.should_expand_to_32_bit == cooking
+                assert header.has_cooking_expand_flag() == cooking
+                assert header.expand_value() == cooking
                 assert header.consumed == expected_bytes
-                let encoded = encode_raw_static_index_buffer_header(swapped, header, cooking)
+                let encoded = header.encode(swapped)
                 assert encoded.view_of() == bytes.view_of()
             }
         }
@@ -352,11 +352,11 @@ test "raw static index buffer header cooking gate round trip and validation" {
         assert raw_index_decode_error_code(swapped, bad_expand_bytes.view_of(), true) ==
             .MalformedStructure
         // With the cooking gate clear, the trailing expand flag is ignored.
-        let ungated = decode_raw_static_index_buffer_header(
-            swapped, bad_expand_bytes.view_of(), false)?
+        let ungated = RawStaticIndexBufferHeader.decode(
+            swapped, bad_expand_bytes.view_of(), RawStaticIndexBufferOptions {})?
         assert ungated.b32_bit
-        assert !ungated.has_cooking_expand_flag
-        assert !ungated.should_expand_to_32_bit
+        assert !ungated.has_cooking_expand_flag()
+        assert !ungated.expand_value()
         assert ungated.consumed == RAW_INDEX_BUFFER_HEADER_BYTES
     }
     let cooked_fixture = writer(false)

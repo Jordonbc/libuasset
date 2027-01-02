@@ -79,7 +79,7 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable, libuasset.c
         }
         let writer = libuasset.format.binary.Writer.new()
         for _prefix_index in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
-        libuasset.package.tables.write_name_table(mut writer, entries.view_of(), UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(), UE4_CURRENT)?
         let bytes = writer.take_bytes()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
         let size = reader.size()
@@ -791,7 +791,7 @@ priv fn make_path_context(names: libuasset.package.tables.NameTable, object_name
     })
     let import_writer = libuasset.format.binary.Writer.new()
     for _prefix_index in 0..TABLE_OFFSET { import_writer.write_u8(EMPTY_BYTE) }
-    libuasset.package.tables.write_import_table(mut import_writer,
+    libuasset.package.tables.ImportTable.write_entries(mut import_writer,
         import_entries.view_of(), UE4_CURRENT, UE5_CURRENT)
     let import_bytes = import_writer.take_bytes()
     let import_reader = libuasset.format.binary.Reader.from_bytes(import_bytes.view_of())

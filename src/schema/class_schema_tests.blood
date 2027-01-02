@@ -165,18 +165,18 @@ priv fn build_package(class_object_name: str, payload: [u8], script_start: u64,
         let name_entries = fixture_names(class_object_name)
         let import_entries = fixture_imports()
         let names_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+        libuasset.package.tables.NameTable.write_entries(mut names_probe, name_entries.view_of(),
             UE4_CURRENT)?
         let names_size = names_probe.len()
 
         let summary_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut summary_probe,
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
             libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?;
         let summary_size = summary_probe.len()
 
         let import_probe = libuasset.format.binary.Writer.new()
         for entry in import_entries.view_of() {
-            libuasset.package.tables.write_import_entry(mut import_probe, entry, UE4_CURRENT,
+            libuasset.package.tables.ImportEntry.write(mut import_probe, entry, UE4_CURRENT,
                 UE5_CURRENT)
         }
         let import_size = import_probe.len()
@@ -199,7 +199,7 @@ priv fn build_package(class_object_name: str, payload: [u8], script_start: u64,
             names_referenced_from_export_data_count: name_entries.len().to_i32(),
         }
         let out = libuasset.format.binary.Writer.new()
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         out.write_bytes(names_probe.view())
         out.write_bytes(import_probe.view())
         let export_entry = libuasset.package.tables.ExportEntry {
@@ -212,7 +212,7 @@ priv fn build_package(class_object_name: str, payload: [u8], script_start: u64,
             script_serialization_end_offset: script_end.to_i64(),
         }
         let export_probe = libuasset.format.binary.Writer.new()
-        libuasset.package.tables.write_export_entry(mut export_probe, export_entry, UE4_CURRENT,
+        libuasset.package.tables.ExportEntry.write(mut export_probe, export_entry, UE4_CURRENT,
             UE5_CURRENT)?
         out.write_bytes(export_probe.view())
         out.write_bytes(payload)

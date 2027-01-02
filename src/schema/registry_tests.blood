@@ -50,7 +50,7 @@ fn test_names() -> libuasset.package.tables.NameTable fails { libuasset.core.err
             name: text.clone(), non_case_hash: TEST_SAMPLE_U16_A, case_hash: TEST_SAMPLE_U16_B,
         })
     }
-    libuasset.package.tables.write_name_table(mut writer, entries.view_of(),
+    libuasset.package.tables.NameTable.write_entries(mut writer, entries.view_of(),
         libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED)?
     let bytes = writer.take_bytes().into_vec()
     let reader = libuasset.format.binary.Reader.from_vec(bytes)
