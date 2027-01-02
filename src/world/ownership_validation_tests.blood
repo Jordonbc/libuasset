@@ -302,7 +302,8 @@ priv fn build_package(package_name: str, exports: [ExportSpec])
         let import_entries = fixture_imports()
         let names_writer = libuasset.format.binary.Writer.new()
         libuasset.package.tables.NameTable.write_entries(mut names_writer,
-            name_entries.view_of(), UE4_CURRENT)?
+            name_entries.view_of(),
+            libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT })?
         let names_size = names_writer.len()
 
         let summary_writer = libuasset.format.binary.Writer.new()

@@ -83,8 +83,13 @@ priv fn sample_names() -> Result<libuasset.package.tables.NameTable, libuasset.c
         let bytes = writer.take_bytes()
         let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
         let size = reader.size()
-        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
-            NAME_PREFIX_BYTES, UE4_CURRENT, size)?)
+        .Ok(libuasset.package.tables.NameTable.read(mut reader,
+            libuasset.package.tables.NameTableReadOptions {
+                count: entries.len().to_i32(),
+                offset: NAME_PREFIX_BYTES,
+                versions: libuasset.package.tables.TableVersions { ue4: UE4_CURRENT },
+                header_limit: size,
+            })?)
     } catch {
         error => .Err(error)
     }
@@ -795,9 +800,15 @@ priv fn make_path_context(names: libuasset.package.tables.NameTable, object_name
         import_entries.view_of(), UE4_CURRENT, UE5_CURRENT)
     let import_bytes = import_writer.take_bytes()
     let import_reader = libuasset.format.binary.Reader.from_bytes(import_bytes.view_of())
-    let imports = match libuasset.package.tables.read_import_table(mut import_reader,
-        import_entries.len().to_i64(), TABLE_OFFSET, UE4_CURRENT, UE5_CURRENT,
-        import_bytes.len(), names, 0) {
+    let versions = libuasset.package.tables.TableVersions { ue4: UE4_CURRENT, ue5: UE5_CURRENT }
+    let imports = match libuasset.package.tables.ImportTable.read(mut import_reader,
+        libuasset.package.tables.ImportTableReadOptions {
+            count: import_entries.len().to_i32(),
+            offset: TABLE_OFFSET,
+            versions,
+            header_limit: import_bytes.len(),
+            names: names.clone(),
+        }) {
         .Ok(value) => value
         .Err(error) => return .Err(error)
     }
@@ -805,9 +816,16 @@ priv fn make_path_context(names: libuasset.package.tables.NameTable, object_name
     for _prefix_index in 0..TABLE_OFFSET { export_writer.write_u8(EMPTY_BYTE) }
     let export_bytes = export_writer.take_bytes()
     let export_reader = libuasset.format.binary.Reader.from_bytes(export_bytes.view_of())
-    let exports = match libuasset.package.tables.read_export_table(mut export_reader, 0,
-        TABLE_OFFSET, UE4_CURRENT, UE5_CURRENT, export_bytes.len(), names,
-        imports.len().to_i64(), FIXTURE_FILE_SIZE) {
+    let exports = match libuasset.package.tables.ExportTable.read(mut export_reader,
+        libuasset.package.tables.ExportTableReadOptions {
+            count: 0,
+            offset: TABLE_OFFSET,
+            versions,
+            header_limit: export_bytes.len(),
+            names: names.clone(),
+            import_count: imports.len().to_i64(),
+            file_size: FIXTURE_FILE_SIZE,
+        }) {
         .Ok(value) => value
         .Err(error) => return .Err(error)
     }
