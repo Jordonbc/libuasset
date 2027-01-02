@@ -573,7 +573,7 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
         let count = walker.read_count("MapConst count")?
         node.scalar32.push(count.to_u32())
         walker.terminator_sequence(node, TOKEN_END_MAP_CONST,
-            .Counted { expressions_per_entry: 2 }, "EndMapConst")?
+            .Counted { expressions_per_entry: 2 }, count, "EndMapConst")?
         return
     }
     if token == TOKEN_SET_ARRAY {
@@ -583,7 +583,7 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
         } else {
             walker.child_expr(node)?
         }
-        walker.terminator_sequence(node, TOKEN_END_ARRAY, .Any, "EndArray")?
+        walker.terminator_sequence(node, TOKEN_END_ARRAY, .Any, 0, "EndArray")?
         return
     }
     if token == TOKEN_INSTANCE_DELEGATE || token == TOKEN_BIND_DELEGATE {
@@ -605,7 +605,7 @@ priv fn Walker.parse_operands(mut walker: Walker, node: ExprNode)
         let transaction = walker.read_count("AutoRtfmTransact id")?
         node.scalar32.push(transaction.to_u32())
         node.code_offsets.push(walker.read_code_offset("AutoRtfmTransact code offset")?)
-        walker.terminator_sequence(node, TOKEN_AUTO_RTFM_STOP_TRANSACT, .Any,
+        walker.terminator_sequence(node, TOKEN_AUTO_RTFM_STOP_TRANSACT, .Any, 0,
             "AutoRtfmStopTransact")?
         return
     }
