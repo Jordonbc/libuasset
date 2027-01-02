@@ -30,6 +30,11 @@ Package {
             "uasset_property_snapshot_count",
             "uasset_property_snapshot_get_info",
             "uasset_property_snapshot_find",
+            "uasset_property_snapshot_decode",
+            "uasset_value_tree_release",
+            "uasset_value_tree_node_count",
+            "uasset_value_tree_get_node",
+            "uasset_value_tree_get_text",
         ]
     }
 }

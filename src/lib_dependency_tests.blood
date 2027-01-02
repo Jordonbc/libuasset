@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset
+
+test "read_dependencies returns projected names matching the dependencies module" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert handle != 0
+    let snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    let read_status = uasset_package_read_dependencies(handle, mut snapshot, mut message)
+    assert read_status == TEST_STATUS_OK
+    assert snapshot != 0
+    assert snapshot != TEST_OUT_LENGTH_SENTINEL
+    assert message[0] == 0
+
+    let reopened = libuasset.package.open_package_bytes(fixture_bytes.view_of(),
+        libuasset.package.OpenOptions {
+            verify_saved_hash: false,
+            validation_mode: .Lenient,
+        })?
+    let dependency_set = libuasset.package.dependencies.collect_package_dependencies(reopened)?
+    let expected = libuasset.package.dependencies.project_package_dependencies(dependency_set)
+    assert expected.hard == [TEST_DEPENDENCY_FIRST_NAME]
+    assert expected.soft == []
+
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) ==
+        expected.hard.len().to_u32()
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT) ==
+        expected.soft.len().to_u32()
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) ==
+        TEST_DEPENDENCY_HARD_COUNT
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT) ==
+        TEST_DEPENDENCY_SOFT_COUNT
+
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let get_message: [u8; 256] = [0; 256]
+    let get_status = uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut out_length, mut get_message)
+    assert get_status == TEST_STATUS_OK
+    assert out_length == TEST_DEPENDENCY_FIRST_NAME.len()
+    assert out_length == expected.hard[TEST_DEPENDENCY_FIRST_INDEX.to_u64()].len()
+    for position in 0..TEST_DEPENDENCY_FIRST_NAME.len() {
+        assert buffer[position] == TEST_DEPENDENCY_FIRST_NAME.byte(position)
+    }
+    assert buffer[out_length] == 0
+    assert get_message[0] == 0
+    uasset_dependency_snapshot_release(snapshot)
+    assert uasset_dependency_snapshot_count(snapshot, TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    uasset_package_release(handle)
+}
+
+test "snapshot accessors validate handle, category, index and buffer size" {
+    let fixture_bytes = fixture_package_bytes(false)?
+    let handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_ON,
+        TEST_VALIDATION_LENIENT, mut handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_dependencies(handle, mut snapshot, mut read_message) ==
+        TEST_STATUS_OK
+    assert snapshot != 0
+
+    let invalid_read_message: [u8; 256] = [0; 256]
+    let invalid_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_package_read_dependencies(TEST_INVALID_HANDLE, mut invalid_snapshot,
+        mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert invalid_read_message[0] != 0
+    assert uasset_package_read_dependencies(0, mut invalid_snapshot,
+        mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+
+    assert uasset_dependency_snapshot_count(TEST_INVALID_HANDLE,
+        TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    assert uasset_dependency_snapshot_count(0, TEST_DEPENDENCY_CATEGORY_HARD) == 0
+    assert uasset_dependency_snapshot_count(snapshot,
+        TEST_DEPENDENCY_INVALID_CATEGORY) == 0
+
+    let buffer: [u8; 64] = [0; 64]
+    let out_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_dependency_snapshot_get(TEST_INVALID_HANDLE, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut out_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert out_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let bad_category_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_INVALID_CATEGORY,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut bad_category_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert bad_category_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != 0
+
+    let bad_index_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_HARD_COUNT, mut buffer, mut bad_index_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert bad_index_length == TEST_OUT_LENGTH_SENTINEL
+
+    let soft_index_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_SOFT,
+        TEST_DEPENDENCY_FIRST_INDEX, mut buffer, mut soft_index_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert soft_index_length == TEST_OUT_LENGTH_SENTINEL
+
+    let small: [u8; 3] = [TEST_SMALL_DEPENDENCY_FILL; 3]
+    let small_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_dependency_snapshot_get(snapshot, TEST_DEPENDENCY_CATEGORY_HARD,
+        TEST_DEPENDENCY_FIRST_INDEX, mut small, mut small_length, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert small_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..TEST_SMALL_DEPENDENCY_BUFFER_SIZE {
+        assert small[position] == TEST_SMALL_DEPENDENCY_FILL
+    }
+    assert message[0] != 0
+
+    uasset_dependency_snapshot_release(snapshot)
+    uasset_dependency_snapshot_release(snapshot)
+    uasset_dependency_snapshot_release(0)
+    uasset_package_release(handle)
+}

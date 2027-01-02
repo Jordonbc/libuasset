@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for external actor package inspection using minimal
+// synthetic packages mirroring tests/unit/world/world_external_actor_tests.cpp.
+
+namespace libuasset.world.external_actor
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const ZERO_I32: i32 = 0
+const FIRST_LINE_INDEX: u64 = 0
+const ABSENT_REGISTRY_OFFSET: i64 = -1
+const REGISTRY_SINGLE_OBJECT: i32 = 1
+
+const NAME_NONE: u32 = 0
+const NAME_CORE_PACKAGE: u32 = 1
+const NAME_PACKAGE_CLASS: u32 = 2
+const NAME_CLASS_CLASS: u32 = 3
+const NAME_ENGINE_PACKAGE: u32 = 4
+const NAME_ACTOR: u32 = 5
+const NAME_DERIVED_ACTOR: u32 = 6
+const NAME_NON_ACTOR: u32 = 7
+const NAME_ROOT_CLASS: u32 = 8
+const NAME_OBJECT: u32 = 9
+const NAME_EXTERNAL_ACTOR: u32 = 10
+const NAME_EXTERNAL_OBJECT: u32 = 11
+const NAME_BP_CLASS: u32 = 12
+const NAME_ACTOR_METADATA_CLASS: u32 = 13
+const NAME_ACTOR_METADATA: u32 = 14
+
+const IMPORT_CORE_PACKAGE: i32 = -1
+const IMPORT_CLASS_METACLASS: i32 = -2
+const IMPORT_ENGINE_PACKAGE: i32 = -3
+const IMPORT_ACTOR_CLASS: i32 = -4
+const IMPORT_BP_METACLASS: i32 = -5
+const UNREGISTERED_CLASS_REF: i32 = -8
+const CYCLIC_IMPORT_REF: i32 = -6
+
+const ACTOR_PACKAGE: str =
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"
+const OTHER_ACTOR_PACKAGE: str =
+    "/Game/__ExternalActors__/Maps/MyMap/3/QE/ZH505691Z3P9SLL1LLJ95R"
+const OBJECT_PACKAGE: str =
+    "/Game/__ExternalObjects__/Maps/MyMap/3/QE/BH505691Z3P9SLL1LLJ95R"
+const PLAIN_PACKAGE: str = "/Game/Maps/MyMap"
+const UNRESOLVED_EXTERNAL_PACKAGE: str = "/Game/__ExternalActors__/Maps/MyMap/Short"
+const EMPTY_PACKAGE_NAME: str = ""
+
+const NO_CLASS_INDEX: i32 = 0
+const NULL_OUTER_INDEX: i32 = 0
+
+@derive(Copy, Eq)
+pub struct ExportSpec {
+    pub class_index: i32 = 0
+    pub super_index: i32 = 0
+    pub object_name: u32 = 0
+    pub outer_index: i32 = 0
+}
+
+pub struct RegistryObjectSpec {
+    pub tags: Vec<TagSpec> = []
+}
+
+@derive(Copy, Eq)
+pub struct TagSpec {
+    pub key: u32 = 0
+    pub value_index: u32 = 0
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("Actor"))
+    entries.push(name_entry("DerivedActor"))
+    entries.push(name_entry("NonActor"))
+    entries.push(name_entry("RootClass"))
+    entries.push(name_entry("Object"))
+    entries.push(name_entry("ExternalActor"))
+    entries.push(name_entry("ExternalObject"))
+    entries.push(name_entry("BlueprintGeneratedClass"))
+    entries.push(name_entry("ActorMetaDataClass"))
+    entries.push(name_entry("ActorMetaData"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_PACKAGE_CLASS),
+        outer_index: NULL_OUTER_INDEX,
+        object_name: name_ref(NAME_CORE_PACKAGE),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_CLASS_CLASS),
+        outer_index: IMPORT_CORE_PACKAGE,
+        object_name: name_ref(NAME_CLASS_CLASS),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_PACKAGE_CLASS),
+        outer_index: NULL_OUTER_INDEX,
+        object_name: name_ref(NAME_ENGINE_PACKAGE),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_CLASS_CLASS),
+        outer_index: IMPORT_ENGINE_PACKAGE,
+        object_name: name_ref(NAME_ACTOR),
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_CLASS_CLASS),
+        outer_index: IMPORT_ENGINE_PACKAGE,
+        object_name: name_ref(NAME_BP_CLASS),
+    })
+    entries
+}
+
+const DERIVED_CLASS_REF: i32 = 1
+const NON_ACTOR_CLASS_REF: i32 = 1
+const ZERO_EXPECTED_COUNT: u64 = 0
+
+priv fn push_export(mut exports: Vec<ExportSpec>, class_index: i32, super_index: i32,
+    object_name: u32, outer_index: i32) {
+    exports.push(ExportSpec { class_index, super_index, object_name, outer_index })
+}
+
+/// Exports where export 0 is DerivedActor class and export 1 is its instance.
+priv fn actor_package_exports() -> Vec<ExportSpec> {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, IMPORT_CLASS_METACLASS, IMPORT_ACTOR_CLASS,
+        NAME_DERIVED_ACTOR, NULL_OUTER_INDEX)
+    push_export(mut exports, DERIVED_CLASS_REF, NO_CLASS_INDEX,
+        NAME_EXTERNAL_ACTOR, NULL_OUTER_INDEX)
+    exports
+}
+
+/// Exports where export 0 is a root non-Actor class and export 1 is its instance.
+priv fn non_actor_class_exports() -> Vec<ExportSpec> {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, IMPORT_CLASS_METACLASS, NO_CLASS_INDEX,
+        NAME_NON_ACTOR, NULL_OUTER_INDEX)
+    push_export(mut exports, NON_ACTOR_CLASS_REF, NO_CLASS_INDEX,
+        NAME_EXTERNAL_OBJECT, NULL_OUTER_INDEX)
+    exports
+}
+
+priv fn non_actor_package_exports() -> Vec<ExportSpec> {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, NO_CLASS_INDEX, NO_CLASS_INDEX,
+        NAME_EXTERNAL_OBJECT, NULL_OUTER_INDEX)
+    exports
+}
+
+priv fn encode_registry(mut writer: libuasset.format.binary.Writer,
+    objects: Vec<RegistryObjectSpec>, dependency_offset: i64)
+    -> () fails { libuasset.core.error.Error } {
+    writer.write_i64(dependency_offset)
+    writer.write_i32(objects.len().to_i32())
+    for object in objects {
+        writer.write_fstring("Object")?
+        writer.write_fstring("Class")?
+        writer.write_i32(object.tags.len().to_i32())
+        for tag in object.tags {
+            writer.write_fstring(fixture_names()[tag.key].name)?
+            writer.write_fstring(fixture_names()[tag.value_index].name)?
+        }
+    }
+}
+
+priv fn name_of(index: u32) -> str {
+    let names = fixture_names()
+    names[index].name.clone()
+}
+
+priv fn build_package(package_name: str, exports: Vec<ExportSpec>,
+    registry_objects: Vec<RegistryObjectSpec>, has_registry: bool)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    build_package_full(package_name, exports, registry_objects, has_registry, .None)
+}
+
+priv fn build_package_with_cyclic_import(package_name: str, exports: Vec<ExportSpec>)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    let cyclic_import = libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_PACKAGE),
+        class_name: name_ref(NAME_CLASS_CLASS),
+        outer_index: CYCLIC_IMPORT_REF,
+        object_name: name_ref(NAME_OBJECT),
+    }
+    build_package_full(package_name, exports, [], false, .Some(cyclic_import))
+}
+
+priv fn build_package_full(package_name: str, exports: Vec<ExportSpec>,
+    registry_objects: Vec<RegistryObjectSpec>, has_registry: bool,
+    extra_import: Option<libuasset.package.tables.ImportEntry>)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let offset_probe = FIRST_LINE_INDEX + ZERO_I32.to_u64()
+        assert offset_probe == FIRST_LINE_INDEX
+        let name_entries = fixture_names()
+        let import_entries = fixture_imports()
+        if extra_import is .Some(extra) {
+            import_entries.push(extra)
+        }
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_writer.len()
+
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer,
+            libuasset.package.summary.PackageSummary {
+                package_name: package_name.clone(),
+                versions: libuasset.core.versioning.PackageFileVersion {
+                    ue4: UE4_CURRENT, ue5: UE5_CURRENT,
+                },
+            })?
+        let summary_size = summary_writer.len()
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for import_entry in import_entries {
+            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+                UE4_CURRENT, UE5_CURRENT)
+        }
+        let import_size = import_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let registry_offset = export_offset + export_entry_size * exports.len()
+        let registry_writer = libuasset.format.binary.Writer.new()
+        if has_registry {
+            encode_registry(mut registry_writer, registry_objects, ABSENT_REGISTRY_OFFSET)?
+        }
+        let registry_size = registry_writer.len()
+        let header_limit = registry_offset + registry_size
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: package_name.clone(),
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: exports.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            asset_registry_data_offset: if has_registry {
+                registry_offset.to_i32()
+            } else {
+                ZERO_I32
+            },
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+            versions: libuasset.core.versioning.PackageFileVersion {
+                ue4: UE4_CURRENT, ue5: UE5_CURRENT,
+            },
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        out.write_bytes(import_writer.view())
+        for export_index in 0..exports.len() {
+            let export = exports[export_index]
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: export.class_index,
+                super_index: export.super_index,
+                object_name: name_ref(export.object_name),
+                outer_index: export.outer_index,
+                serial_offset: header_limit.to_i64(),
+                serial_size: 0,
+                script_serialization_start_offset: 0,
+                script_serialization_end_offset: 0,
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_bytes(registry_writer.view())
+        out.write_u32(PACKAGE_FILE_TAG)
+        let bytes = out.take_bytes().into_vec()
+        let file_size = bytes.len()
+        let parsed_summary = libuasset.package.summary.read_summary(
+            mut libuasset.format.binary.Reader.from_vec(bytes.clone()))?
+        let names_reader = libuasset.format.binary.Reader.from_vec(bytes.clone())
+        let parsed_names = libuasset.package.tables.read_name_table(mut names_reader,
+            parsed_summary.name_count.to_i64(), parsed_summary.name_offset.to_u64(),
+            UE4_CURRENT, header_limit)?
+        let import_reader = libuasset.format.binary.Reader.from_vec(bytes.clone())
+        let parsed_imports = libuasset.package.tables.read_import_table(mut import_reader,
+            parsed_summary.import_count.to_i64(), parsed_summary.import_offset.to_u64(),
+            UE4_CURRENT, UE5_CURRENT, header_limit, parsed_names,
+            parsed_summary.export_count.to_i64())?
+        let export_reader = libuasset.format.binary.Reader.from_vec(bytes.clone())
+        let parsed_exports = libuasset.package.tables.read_export_table(mut export_reader,
+            parsed_summary.export_count.to_i64(), parsed_summary.export_offset.to_u64(),
+            UE4_CURRENT, UE5_CURRENT, header_limit, parsed_names,
+            parsed_summary.import_count.to_i64(), file_size)?
+        .Ok(libuasset.package.Package {
+            original_bytes: bytes,
+            summary: parsed_summary,
+            names: parsed_names,
+            imports: parsed_imports,
+            exports: parsed_exports,
+            byte_swapped: false,
+            file_size,
+            header_limit,
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn tag(key: u32, value_index: u32) -> TagSpec {
+    TagSpec { key, value_index }
+}
+
+priv fn descriptor_object(class_index: u32, metadata_index: u32) -> RegistryObjectSpec {
+    let tags: Vec<TagSpec> = []
+    tags.push(tag(NAME_ACTOR_METADATA_CLASS, class_index))
+    tags.push(tag(NAME_ACTOR_METADATA, metadata_index))
+    RegistryObjectSpec { tags }
+}
+
+test "non-OFPA package path classifies not external" {
+    let package = build_package(PLAIN_PACKAGE, actor_package_exports(), [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.path_state == .NotExternalPath
+    assert result.package_state == .NotExternalPackage
+    assert result.path_kind == .None
+    assert result.package_name == PLAIN_PACKAGE
+    assert result.actor_path_match == .Inapplicable
+}
+
+test "external actor path with one proved actor exports identity" {
+    let package = build_package(ACTOR_PACKAGE, actor_package_exports(), [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.proved_actor_count == 1
+    assert result.path_state == .External
+    assert result.path_kind == .ExternalActors && result.has_path_scheme
+    assert result.path_scheme == .Reduced
+    assert result.package_state == .ExternalActorPackage
+    assert result.export_count == 2
+    assert result.proved_actor_count == 1 && result.proved_non_actor_count == 0
+    assert result.unresolved_candidate_count == 1
+    assert result.unique_actor_export_index == 1
+    assert result.has_actor_identity
+    assert result.actor_identity.object_name == "ExternalActor"
+    assert result.actor_identity.object_path == "${ACTOR_PACKAGE}.ExternalActor"
+    assert result.actor_identity.class_path == "${ACTOR_PACKAGE}.DerivedActor"
+    assert result.actor_identity.class_path_resolved
+    assert result.actor_path_match == .Mismatch
+    assert result.descriptor_state == .Absent
+    assert result.descriptor_blockers == DESCRIPTOR_BLOCKER_MISSING_TAGS
+    assert result.level_association == .NotStored
+}
+
+test "external objects package with non-actor class is external object" {
+    let package = build_package(OBJECT_PACKAGE, non_actor_package_exports(), [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.path_kind == .ExternalObjects
+    assert result.package_state == .ExternalObjectPackage
+    assert result.proved_actor_count == 0
+    assert result.unique_actor_export_index == NO_EXPORT_INDEX
+    assert !result.has_actor_identity
+}
+
+test "external objects path with proved actor is contradictory" {
+    let package = build_package(OBJECT_PACKAGE, actor_package_exports(), [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.proved_actor_count == 1
+    assert result.package_state == .Contradictory
+}
+
+test "duplicate proved actor exports on actor path are contradictory" {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, IMPORT_CLASS_METACLASS, IMPORT_ACTOR_CLASS,
+        NAME_DERIVED_ACTOR, NULL_OUTER_INDEX)
+    push_export(mut exports, DERIVED_CLASS_REF, NO_CLASS_INDEX,
+        NAME_EXTERNAL_ACTOR, NULL_OUTER_INDEX)
+    push_export(mut exports, DERIVED_CLASS_REF, NO_CLASS_INDEX,
+        NAME_EXTERNAL_OBJECT, NULL_OUTER_INDEX)
+    let package = build_package(ACTOR_PACKAGE, exports, [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.proved_actor_count == 2
+    assert result.unique_actor_export_index == NO_EXPORT_INDEX
+    assert result.package_state == .Contradictory
+    assert !result.has_actor_identity
+}
+
+test "unresolved class chain leaves candidate and unresolved state" {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, IMPORT_CLASS_METACLASS, NO_CLASS_INDEX,
+        NAME_DERIVED_ACTOR, NULL_OUTER_INDEX)
+    push_export(mut exports, DERIVED_CLASS_REF, NO_CLASS_INDEX,
+        NAME_EXTERNAL_ACTOR, NULL_OUTER_INDEX)
+    let package = build_package(ACTOR_PACKAGE, exports, [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.proved_actor_count == 0 && result.proved_non_actor_count == 1
+    assert result.unresolved_candidate_count == 1
+    assert result.unresolved_candidates.len() == 1
+    assert result.unresolved_candidates[0].export_index == 0
+    assert result.unresolved_candidates[0].ancestry_state == .Unresolved
+    assert result.unresolved_candidates[0].ancestry_reason == .ImportPackageUnregistered
+    assert result.package_state == .Unresolved
+}
+
+test "zero exports on actor path is unresolved" {
+    let exports: Vec<ExportSpec> = []
+    let package = build_package(ACTOR_PACKAGE, exports, [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.export_count == 0
+    assert result.package_state == .Unresolved
+}
+
+test "malformed ActorMetadata tag pairing reports malformed descriptor" {
+    let objects: Vec<RegistryObjectSpec> = []
+    let tags: Vec<TagSpec> = []
+    tags.push(tag(NAME_ACTOR_METADATA_CLASS, NAME_ENGINE_PACKAGE))
+    assert tags.len() == REGISTRY_SINGLE_OBJECT.to_u64()
+    objects.push(RegistryObjectSpec { tags })
+    let package = build_package(ACTOR_PACKAGE, actor_package_exports(), objects, true)?
+    let result = inspect_external_actor_package(package)?
+    assert result.descriptor_state == .Malformed
+    assert result.descriptor_blockers == DESCRIPTOR_BLOCKER_UNPAIRED_TAGS
+    assert result.has_metadata_class_text
+    assert result.metadata_class_text == "/Script/Engine"
+}
+
+test "paired ActorMetadata tags report unavailable descriptor and class text" {
+    let objects: Vec<RegistryObjectSpec> = []
+    objects.push(descriptor_object(NAME_ENGINE_PACKAGE, NAME_OBJECT))
+    let package = build_package(ACTOR_PACKAGE, actor_package_exports(), objects, true)?
+    let result = inspect_external_actor_package(package)?
+    assert result.descriptor_state == .Unavailable
+    assert result.descriptor_blockers == DESCRIPTOR_BLOCKER_MISSING_GATES
+    assert result.has_metadata_class_text
+    assert result.metadata_class_text == "/Script/Engine"
+}
+
+test "unresolved external path and empty package name are unresolved" {
+    let short_package = build_package(UNRESOLVED_EXTERNAL_PACKAGE, actor_package_exports(), [],
+        false)?
+    let short_result = inspect_external_actor_package(short_package)?
+    assert short_result.path_state == .Unresolved
+    assert short_result.package_state == .Unresolved
+    let empty_package = build_package(EMPTY_PACKAGE_NAME, actor_package_exports(), [], false)?
+    let empty_result = inspect_external_actor_package(empty_package)?
+    assert empty_result.path_state == .Unresolved
+    assert empty_result.package_state == .Unresolved
+    assert empty_result.package_name == EMPTY_PACKAGE_NAME
+}
+
+test "mismatched actor path is recorded as mismatch" {
+    let package = build_package(OTHER_ACTOR_PACKAGE, actor_package_exports(), [], false)?
+    let result = inspect_external_actor_package(package)?
+    assert result.path_state == .External
+    assert result.package_state == .ExternalActorPackage
+    assert result.actor_path_match == .Mismatch
+}
+
+test "malformed ancestor class reference propagates error" {
+    let exports: Vec<ExportSpec> = []
+    push_export(mut exports, CYCLIC_IMPORT_REF, NO_CLASS_INDEX, NAME_EXTERNAL_ACTOR,
+        NULL_OUTER_INDEX)
+    let package = build_package_with_cyclic_import(ACTOR_PACKAGE, exports)?
+    match inspect_external_actor_package(package) {
+        .Ok(_) => assert false
+        .Err(error) => {
+            assert error.code == .InvalidArgument || error.code == .MalformedStructure
+            assert error.section == "object-reference"
+        }
+    }
+}

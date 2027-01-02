@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-bound UAnimSequence compressed-data slice mirroring
+// uasset_package_decode_anim_sequence_compressed in
+// src/api/advanced/assets/c_api_asset_animation.cpp and
+// uasset_package_inspect_anim_sequence_compressed_bounds in
+// src/api/advanced/assets/c_api_animation_sequence_bounds.cpp
+// (Specifications/21-Asset-Types/Media-Meshes-Audio-And-Interaction.md 3.1).
+//
+// Selection is the post-super native tail of one /Script/Engine.AnimSequence
+// export: after the lazy GUID annotation comes a bool32 bSerializeCompressedData
+// followed, when true, by the FCompressedAnimSequence framing decoded through
+// the shared header and data codecs. Inline codec bytes and tails stay opaque.
+
+namespace libuasset.assets.animation_sequence
+
+/// Native export class path required by both entry points.
+pub const ANIM_SEQUENCE_CLASS_PATH: str = "/Script/Engine.AnimSequence"
+
+/// Mirror of uasset_anim_compressed_bounds_flag.
+pub const FLAG_INLINE_STREAM: u32 = 1 << 0
+pub const FLAG_BULK_RECORD: u32 = 1 << 1
+pub const FLAG_BULK_INLINE_PAYLOAD: u32 = 1 << 2
+pub const FLAG_OPAQUE_TAIL_PRESENT: u32 = 1 << 3
+
+const SECTION: str = "asset-animation"
+const BOUNDS_SECTION: str = "anim-compressed-bounds"
+const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const LAZY_GUID_MARKER_FALSE: u32 = 0
+const LAZY_GUID_MARKER_TRUE: u32 = 1
+const BOOL32_TRUE: u32 = 1
+const BOOL32_WIRE_BYTES: u64 = libuasset.property.tags.INT32_WIRE_BYTES
+const GUID_WIRE_BYTES: u64 = 16
+const CORE_UOBJECT_PACKAGE: str = "/Script/CoreUObject"
+const NATIVE_CLASS_NAME: str = "Class"
+const UE5_SCRIPT_SERIALIZATION_OFFSET: i32 =
+    libuasset.world.property_access.UE5_SCRIPT_SERIALIZATION_OFFSET
+const SCRIPT_START_OFFSET: i64 = 0
+const SCRIPT_END_OFFSET: i64 = 0
+
+/// Selection and framing offsets of one export; offsets are export-payload relative
+/// except the framing header fields, which are relative to compressed_data_offset.
+@derive(Copy, Eq, Show)
+pub struct SequenceCompressedInfo {
+    pub has_compressed_data_flag: bool = false
+    pub has_compressed_data: bool = false
+    pub flag_offset: u64 = 0
+    pub compressed_data_offset: u64 = 0
+    pub header: libuasset.assets.animation_header.AnimationCompressedHeader =
+        libuasset.assets.animation_header.AnimationCompressedHeader {}
+}
+
+/// Sequence framing plus the decoded semantic tracks and curve names.
+pub struct AnimationSequenceCompressed {
+    pub info: SequenceCompressedInfo = SequenceCompressedInfo {}
+    pub data: Option<libuasset.assets.animation_data.AnimationCompressedData> = .None
+}
+
+/// Framing boundaries relative to the compressed-data block start.
+@derive(Copy, Eq, Show)
+pub struct CompressedFramingBounds {
+    pub flags: u32 = 0
+    pub header: libuasset.assets.animation_header.AnimationCompressedHeader =
+        libuasset.assets.animation_header.AnimationCompressedHeader {}
+    pub byte_stream_size: u64 = 0
+    pub bulk_inline_payload_offset: u64 = 0
+    pub bulk_inline_payload_size: u64 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+}
+
+/// Export selection plus compressed-block boundaries relative to compressed_data_offset.
+@derive(Copy, Eq, Show)
+pub struct SequenceCompressedBounds {
+    pub flags: u32 = 0
+    pub has_compressed_data_flag: bool = false
+    pub has_compressed_data: bool = false
+    pub has_framing: bool = false
+    pub flag_offset: u64 = 0
+    pub compressed_data_offset: u64 = 0
+    pub framing: CompressedFramingBounds = CompressedFramingBounds {}
+}
+
+@derive(Copy, Eq)
+priv struct LazyAnnotation {
+    pub end_offset: u64 = 0
+    pub has_guid: bool = false
+}
+
+@derive(Eq, Show)
+priv struct ExportTail {
+    pub payload: Vec<u8> = []
+    pub native_tail_offset: u64 = 0
+}
+
+@derive(Eq, Show)
+priv struct DecodedSequenceExport {
+    pub decoded: AnimationSequenceCompressed = AnimationSequenceCompressed {}
+    pub tail: ExportTail = ExportTail {}
+}
+
+priv fn section_error(section: str, code: libuasset.core.error.ErrorCode, message: str)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(
+        libuasset.core.error.Error.new(code, message), section)
+}
+
+/// Reads the optional 32-bit lazy GUID annotation after the script range,
+/// mirroring read_lazy_guid_annotation in src/property/object_property_frame.cpp.
+priv fn read_lazy_guid_annotation(payload: [u8], end_offset: u64, byte_swapped: bool)
+    -> Result<LazyAnnotation, libuasset.core.error.Error> {
+    try {
+        if end_offset > payload.len() || BOOL32_WIRE_BYTES > payload.len() - end_offset {
+            fail section_error("object-properties", .MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker")
+        }
+        let marker_reader = libuasset.format.binary.Reader.from_bytes(
+            payload[end_offset..end_offset + BOOL32_WIRE_BYTES])
+        marker_reader.set_byte_swapped(byte_swapped)
+        let marker = marker_reader.read_u32() catch {
+            _ => fail section_error("object-properties", .MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker")
+        }
+        if marker != LAZY_GUID_MARKER_FALSE && marker != LAZY_GUID_MARKER_TRUE {
+            fail section_error("object-properties", .MalformedProperty,
+                "Missing or invalid 32-bit UObject lazy GUID marker")
+        }
+        let marker_end = end_offset + BOOL32_WIRE_BYTES
+        if marker == LAZY_GUID_MARKER_FALSE {
+            return .Ok(LazyAnnotation { end_offset: marker_end, has_guid: false })
+        }
+        if payload.len() - marker_end < GUID_WIRE_BYTES {
+            fail section_error("object-properties", .MalformedProperty,
+                "Truncated UObject lazy GUID annotation")
+        }
+        let guid_reader = libuasset.format.binary.Reader.from_bytes(
+            payload[marker_end..marker_end + GUID_WIRE_BYTES])
+        guid_reader.set_byte_swapped(byte_swapped)
+        let guid = guid_reader.read_guid() catch {
+            _ => fail section_error("object-properties", .MalformedProperty,
+                "Truncated UObject lazy GUID annotation")
+        }
+        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+            fail section_error("object-properties", .MalformedProperty,
+                "UObject lazy GUID annotation is zero")
+        }
+        .Ok(LazyAnnotation { end_offset: marker_end + GUID_WIRE_BYTES, has_guid: true })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// True when the export class index names the exact native AnimSequence import.
+priv fn import_is_anim_sequence(package: libuasset.package.Package, class_index: i32,
+    resolved_class_path: str) -> bool {
+    let classification = libuasset.package.classify_reference(package, class_index)
+    if !classification.valid || classification.kind != .Import {
+        return false
+    }
+    let import_index = classification.resolved_index.to_u64()
+    let imported = package.imports.entries()[import_index]
+    // shortcut: local-export class frames are not proven reflected; add local class resolution when needed.
+    if !libuasset.package.paths.object_paths_equal(resolved_class_path, ANIM_SEQUENCE_CLASS_PATH) {
+        return false
+    }
+    // shortcut: super chain of non-AnimSequence classes is not walked; the exact native class must be named.
+    match package.names.resolve_name(imported.class_package) {
+        .Ok(class_package) => if !libuasset.package.paths.object_paths_equal(class_package,
+            CORE_UOBJECT_PACKAGE) { return false }
+        .Err(_) => return false
+    }
+    match package.names.resolve_name(imported.class_name) {
+        .Ok(class_name) => libuasset.package.paths.object_paths_equal(class_name, NATIVE_CLASS_NAME)
+        .Err(_) => false
+    }
+}
+
+/// Opens the export's property frame and locates the native tail after it.
+priv fn open_export_tail(package: libuasset.package.Package, export_index: u64)
+    -> Result<ExportTail, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail section_error(SECTION, .InvalidArgument, "Export index is out of range")
+        }
+        let entry = package.exports.entries()[export_index]
+        let class_path = libuasset.package.resolve_object_path(package, entry.class_index)?
+        if !libuasset.package.paths.object_paths_equal(class_path, ANIM_SEQUENCE_CLASS_PATH) {
+            fail section_error(SECTION, .UnsupportedOperation,
+                "Export class is not /Script/Engine.AnimSequence")
+        }
+        if !import_is_anim_sequence(package, entry.class_index, class_path) {
+            fail section_error("object-properties", .UnsupportedOperation,
+                "The export class cannot be proven to use reflected UObject framing")
+        }
+        if !package.summary.versions.ue5_at_least(UE5_SCRIPT_SERIALIZATION_OFFSET) {
+            // shortcut: legacy pre-script-offset UAnimSequence frames are not decoded; exact native framing only.
+            fail section_error("object-properties", .UnsupportedOperation,
+                "No authoritative bounds or provable legacy native UObject frame")
+        }
+        if entry.script_serialization_start_offset == SCRIPT_START_OFFSET &&
+            entry.script_serialization_end_offset == SCRIPT_END_OFFSET {
+            fail section_error("object-properties", .UnsupportedOperation,
+                "Export has no authoritative tagged script range")
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        let payload = accessor.payload
+        let stream_end = accessor.stream_offset + accessor.stream_length
+        let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
+        let native_tail_offset = if is_cdo {
+            stream_end
+        } else {
+            let annotation = read_lazy_guid_annotation(payload.view_of(), stream_end,
+                package.byte_swapped)?
+            annotation.end_offset
+        }
+        if native_tail_offset > payload.len() {
+            fail section_error("object-properties", .MalformedProperty,
+                "UObject lazy GUID annotation exceeds export payload")
+        }
+        .Ok(ExportTail { payload, native_tail_offset })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads the bSerializeCompressedData bool32 at the native tail offset.
+priv fn read_compressed_flag(payload: [u8], flag_offset: u64, byte_swapped: bool)
+    -> Result<bool, libuasset.core.error.Error> {
+    try {
+        if flag_offset > payload.len() || BOOL32_WIRE_BYTES > payload.len() - flag_offset {
+            fail section_error(SECTION, .MalformedStructure,
+                "AnimSequence bSerializeCompressedData is truncated")
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(
+            payload[flag_offset..flag_offset + BOOL32_WIRE_BYTES])
+        reader.set_byte_swapped(byte_swapped)
+        let raw = reader.read_u32() catch {
+            _ => fail section_error(SECTION, .MalformedStructure,
+                "AnimSequence bSerializeCompressedData is invalid")
+        }
+        if raw > BOOL32_TRUE {
+            fail section_error(SECTION, .MalformedStructure,
+                "AnimSequence bSerializeCompressedData is invalid")
+        }
+        .Ok(raw == BOOL32_TRUE)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes the FCompressedAnimSequence framing at compressed_data_offset.
+/// Mirrors decode_anim_compressed_framing through the shared header/data codecs;
+/// the bulk-record path remains unsupported and fails closed.
+priv fn decode_sequence_block(swapped: bool, block: [u8], ddc_curve_names: bool,
+    has_bulk_flag_gate: bool)
+    -> Result<AnimationSequenceCompressed, libuasset.core.error.Error> {
+    let header = libuasset.assets.animation_header.decode_animation_compressed_header(
+        swapped, block, ddc_curve_names, has_bulk_flag_gate)?
+    let info = SequenceCompressedInfo {
+        has_compressed_data_flag: true,
+        has_compressed_data: true,
+        header: header.info,
+    }
+    let data = libuasset.assets.animation_data.decode_animation_compressed_data(
+        swapped, block, ddc_curve_names, has_bulk_flag_gate)?
+    .Ok(AnimationSequenceCompressed { info, data: .Some(data) })
+}
+
+/// Decodes one export's compressed-data gate and framing while retaining the
+/// borrowed export tail for bounds inspection.
+priv fn decode_sequence_export(package: libuasset.package.Package, export_index: u64,
+    ddc_curve_names: bool, has_bulk_flag_gate: bool)
+    -> Result<DecodedSequenceExport, libuasset.core.error.Error> {
+    try {
+        let tail = open_export_tail(package, export_index)?
+        let compressed = read_compressed_flag(tail.payload.view_of(),
+            tail.native_tail_offset, package.byte_swapped)?
+        let info = SequenceCompressedInfo {
+            has_compressed_data_flag: true,
+            has_compressed_data: compressed,
+            flag_offset: tail.native_tail_offset,
+        }
+        if !compressed {
+            return .Ok(DecodedSequenceExport {
+                decoded: AnimationSequenceCompressed { info },
+                tail,
+            })
+        }
+        let data_offset = tail.native_tail_offset + BOOL32_WIRE_BYTES
+        let block = tail.payload.view_of()[data_offset..tail.payload.len()]
+        let decoded = decode_sequence_block(package.byte_swapped, block,
+            ddc_curve_names, has_bulk_flag_gate)?
+        info.compressed_data_offset = data_offset
+        info.header = decoded.info.header
+        .Ok(DecodedSequenceExport { decoded: AnimationSequenceCompressed {
+            info, data: decoded.data }, tail })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes one export's compressed-data gate and framing.
+/// Returns framing offsets and the semantic handle; when bSerializeCompressedData
+/// is false, reports the gated flag with no framing or handle.
+pub fn decode_anim_sequence_compressed(package: libuasset.package.Package, export_index: u64,
+    ddc_curve_names: bool, has_bulk_flag_gate: bool)
+    -> Result<AnimationSequenceCompressed, libuasset.core.error.Error> {
+    try {
+        let result = decode_sequence_export(package, export_index, ddc_curve_names,
+            has_bulk_flag_gate)?
+        .Ok(result.decoded)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Computes explicit inline stream and opaque-tail boundaries for a block
+/// whose framing was already decoded, mirroring uasset_anim_compressed_inspect_bounds.
+priv fn inspect_block_bounds(block: [u8],
+    header: libuasset.assets.animation_header.AnimationCompressedHeader)
+    -> Result<CompressedFramingBounds, libuasset.core.error.Error> {
+    let total = block.len()
+    if header.byte_stream_offset > total ||
+        header.num_bytes.to_u64() > total - header.byte_stream_offset {
+        return .Err(section_error(BOUNDS_SECTION, .MalformedStructure,
+            "Inline animation byte stream exceeds input"))
+    }
+    let byte_stream_size = header.num_bytes.to_u64()
+    let tail_offset = header.byte_stream_offset + byte_stream_size
+    let opaque_tail_size = total - tail_offset
+    let flags = FLAG_INLINE_STREAM |
+        (if opaque_tail_size != 0 { FLAG_OPAQUE_TAIL_PRESENT } else { 0 })
+    .Ok(CompressedFramingBounds {
+        flags,
+        header,
+        byte_stream_size,
+        bulk_inline_payload_offset: 0,
+        bulk_inline_payload_size: 0,
+        opaque_tail_offset: tail_offset,
+        opaque_tail_size,
+    })
+}
+
+/// Reports the compressed-data gate and framing/opaque-tail boundaries for one export.
+pub fn inspect_anim_sequence_compressed_bounds(package: libuasset.package.Package,
+    export_index: u64, ddc_curve_names: bool, has_bulk_flag_gate: bool)
+    -> Result<SequenceCompressedBounds, libuasset.core.error.Error> {
+    try {
+        let decoded_export = decode_sequence_export(package, export_index,
+            ddc_curve_names, has_bulk_flag_gate)?
+        let info = decoded_export.decoded.info
+        let result = SequenceCompressedBounds {
+            has_compressed_data_flag: info.has_compressed_data_flag,
+            has_compressed_data: info.has_compressed_data,
+            flag_offset: info.flag_offset,
+        }
+        if !info.has_compressed_data {
+            return .Ok(result)
+        }
+        let payload = decoded_export.tail.payload.view_of()
+        if info.compressed_data_offset > payload.len() {
+            fail section_error(BOUNDS_SECTION, .MalformedStructure,
+                "Compressed animation offset exceeds export payload")
+        }
+        let block = payload[info.compressed_data_offset..payload.len()]
+        let framing = inspect_block_bounds(block, info.header)?
+        result.framing = framing
+        result.flags = framing.flags
+        result.compressed_data_offset = info.compressed_data_offset
+        result.has_framing = true
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}

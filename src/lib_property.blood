@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset
+
+/// Reads one export's top-level tagged property frame into an owned snapshot handle.
+@export("uasset_package_read_properties")
+pub fn uasset_package_read_properties(handle: u64, export_index: u32,
+    mut out_snapshot: u64, mut message: [u8]) -> u32 {
+    let built = std.hot.try_with_box<libuasset.package.Package,
+        Result<libuasset.property.snapshot.PropertySnapshot, libuasset.core.error.Error>>(
+        handle, { package => read_export_property_snapshot(package, export_index) })
+    let .Some(read_result) = built else {
+        write_bounded(mut message, "Invalid package handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    match read_result {
+        .Ok(snapshot) => {
+            match std.hot.try_box_new_shared<libuasset.property.snapshot.PropertySnapshot>(
+                snapshot) {
+                .Ok(snapshot_handle) => {
+                    out_snapshot = snapshot_handle
+                    write_bounded(mut message, "")
+                    STATUS_OK
+                }
+                .Err(_) => {
+                    write_bounded(mut message, "Failed to allocate property snapshot handle")
+                    STATUS_INTERNAL
+                }
+            }
+        }
+        .Err(error) => {
+            let status = status_of_error(error.code)
+            write_bounded(mut message, error_detail(error))
+            status
+        }
+    }
+}
+
+/// Releases a property snapshot handle.
+@export("uasset_property_snapshot_release")
+pub fn uasset_property_snapshot_release(handle: u64) {
+    let dropped = std.hot.try_box_drop<libuasset.property.snapshot.PropertySnapshot>(handle)
+    if dropped { return }
+}
+
+/// Returns the top-level property count for a snapshot; zero for an invalid handle.
+@export("uasset_property_snapshot_count")
+pub fn uasset_property_snapshot_count(handle: u64) -> u32 {
+    let count = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot, u32>(
+        handle, { snapshot => snapshot.entries.len().to_u32() })
+    count ?? 0
+}
+
+/// Copies one property descriptor into C outputs and caller-provided text buffers.
+@export("uasset_property_snapshot_get_info")
+pub fn uasset_property_snapshot_get_info(handle: u64, ordinal: u32,
+    mut out_ordinal: u32, mut out_array_index: i32, mut out_has_array_index: u8,
+    mut name_buffer: [u8], mut name_length: u64,
+    mut type_buffer: [u8], mut type_length: u64, mut message: [u8]) -> u32 {
+    let info = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot,
+        Option<PropertyInfo>>(handle, { snapshot => property_entry_info(snapshot, ordinal) })
+    let .Some(maybe_info) = info else {
+        write_bounded(mut message, "Invalid property snapshot handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let .Some(entry) = maybe_info else {
+        write_bounded(mut message, "Property ordinal is out of range")
+        return STATUS_INVALID_ARGUMENT
+    }
+    if entry.name_text.len() >= name_buffer.len() ||
+        entry.type_text.len() >= type_buffer.len() {
+        write_bounded(mut message, "Output buffer is too small")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let name_written = write_exact(mut name_buffer, entry.name_text)
+    let type_written = write_exact(mut type_buffer, entry.type_text)
+    if !name_written || !type_written {
+        write_bounded(mut message, "Output buffer is too small")
+        return STATUS_INVALID_ARGUMENT
+    }
+    out_ordinal = entry.ordinal
+    out_array_index = entry.array_index
+    out_has_array_index = if entry.has_array_index { BOOL_TRUE } else { BOOL_FALSE }
+    name_length = entry.name_text.len()
+    type_length = entry.type_text.len()
+    write_bounded(mut message, "")
+    STATUS_OK
+}
+
+/// Finds a top-level property by exact name and optional static array index.
+@export("uasset_property_snapshot_find")
+pub fn uasset_property_snapshot_find(handle: u64, name: std.ffi.CStr, has_array_index: u8,
+    array_index: i32, mut out_result: u8, mut out_ordinal: u32,
+    mut out_match_count: u32, mut message: [u8]) -> u32 {
+    let wanted_name = read_cstr(name)
+    let lookup = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot,
+        libuasset.property.snapshot.PropertyLookupResult>(handle, {
+        snapshot => property_lookup(snapshot, wanted_name, has_array_index, array_index)
+    })
+    let .Some(result) = lookup else {
+        write_bounded(mut message, "Invalid property snapshot handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    match result.state {
+        .Absent => { out_result = LOOKUP_ABSENT }
+        .Found => { out_result = LOOKUP_FOUND }
+        .Ambiguous => { out_result = LOOKUP_AMBIGUOUS }
+    }
+    out_match_count = result.match_count
+    if result.match_count > 0 {
+        out_ordinal = result.ordinal
+    }
+    write_bounded(mut message, "")
+    STATUS_OK
+}
+
+/// Decodes one snapshot property value into an owned value tree handle.
+@export("uasset_property_snapshot_decode")
+pub fn uasset_property_snapshot_decode(handle: u64, snapshot_handle: u64, ordinal: u32,
+    mut out_tree: u64, mut message: [u8]) -> u32 {
+    let decoded = decode_snapshot_ordinal(handle, snapshot_handle, ordinal)
+    let .Some(result) = decoded else {
+        write_bounded(mut message, "Invalid package or property snapshot handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    match result {
+        .Ok(decoded_tree) => {
+            match std.hot.try_box_new_shared<DecodedValueTree>(decoded_tree) {
+                .Ok(tree_handle) => {
+                    out_tree = tree_handle
+                    write_bounded(mut message, "")
+                    STATUS_OK
+                }
+                .Err(_) => {
+                    write_bounded(mut message, "Failed to allocate value tree handle")
+                    STATUS_INTERNAL
+                }
+            }
+        }
+        .Err(error) => {
+            let status = status_of_error(error.code)
+            write_bounded(mut message, error_detail(error))
+            status
+        }
+    }
+}
+
+/// Releases a decoded value tree handle.
+@export("uasset_value_tree_release")
+pub fn uasset_value_tree_release(handle: u64) {
+    let dropped = std.hot.try_box_drop<DecodedValueTree>(handle)
+    if dropped { return }
+}
+
+/// Returns the node count for a decoded value tree; zero for an invalid handle.
+@export("uasset_value_tree_node_count")
+pub fn uasset_value_tree_node_count(handle: u64) -> u32 {
+    let count = std.hot.try_with_box<DecodedValueTree, u32>(handle,
+        { decoded => decoded.tree.nodes.len().to_u32() })
+    count ?? 0
+}
+
+/// Copies one decoded node's structural description into C outputs.
+@export("uasset_value_tree_get_node")
+pub fn uasset_value_tree_get_node(handle: u64, node_index: u32,
+    mut out_struct_size: u32, mut out_category: u32, mut out_role: u32,
+    mut out_parent_index: u32, mut out_first_child: u32, mut out_next_sibling: u32,
+    mut out_child_count: u32, mut out_array_index: i32, mut out_element_count: u64,
+    mut out_boolean: u8, mut out_has_array_index: u8, mut out_signed_integer: i64,
+    mut out_unsigned_integer: u64, mut out_floating_point: f64, mut message: [u8]) -> u32 {
+    let fetched = value_tree_node_at(handle, node_index)
+    let .Some(node_opt) = fetched else {
+        write_bounded(mut message, "Invalid value tree handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let .Some(node) = node_opt else {
+        write_bounded(mut message, "Decoded value node index is out of range")
+        return STATUS_INVALID_ARGUMENT
+    }
+    write_value_node(node, mut out_struct_size, mut out_category, mut out_role,
+        mut out_parent_index, mut out_first_child, mut out_next_sibling, mut out_child_count,
+        mut out_array_index, mut out_element_count, mut out_boolean, mut out_has_array_index,
+        mut out_signed_integer, mut out_unsigned_integer, mut out_floating_point)
+    write_bounded(mut message, "")
+    STATUS_OK
+}
+
+/// Copies one text aspect of a decoded node into a caller-provided UTF-8 buffer.
+@export("uasset_value_tree_get_text")
+pub fn uasset_value_tree_get_text(handle: u64, node_index: u32, field: u32,
+    mut buffer: [u8], mut out_length: u64, mut message: [u8]) -> u32 {
+    let fetched = value_tree_node_at(handle, node_index)
+    let .Some(node_opt) = fetched else {
+        write_bounded(mut message, "Invalid value tree handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let .Some(node) = node_opt else {
+        write_bounded(mut message, "Decoded value node index is out of range")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let text: str = if field == VALUE_TEXT_FIELD_STRING {
+        if node.category != libuasset.property.values.ValueCategory.String {
+            write_bounded(mut message, "Decoded node is not a string node")
+            return STATUS_UNSUPPORTED_OPERATION
+        }
+        node.text.clone()
+    } else if field == VALUE_TEXT_FIELD_NAME {
+        if !value_node_has_name_text(node.category) {
+            write_bounded(mut message, "Decoded node has no name text")
+            return STATUS_UNSUPPORTED_OPERATION
+        }
+        node.text.clone()
+    } else if field == VALUE_TEXT_FIELD_REFERENCE {
+        if node.category != libuasset.property.values.ValueCategory.Reference {
+            write_bounded(mut message, "Decoded node is not a reference node")
+            return STATUS_UNSUPPORTED_OPERATION
+        }
+        node.text.clone()
+    } else if field == VALUE_TEXT_FIELD_FIELD_NAME {
+        node.property_name.clone()
+    } else {
+        write_bounded(mut message, "Decoded text field selector is invalid")
+        return STATUS_INVALID_ARGUMENT
+    }
+    write_resolved(mut buffer, mut out_length, mut message, .Ok(text))
+}

@@ -14,6 +14,7 @@ const BOOL32_FALSE: u32 = 0
 const BOOL32_TRUE: u32 = 1
 const EXPORT_INDEX_BASE: u64 = 1
 const EMPTY_PACKAGE_REF: i32 = 0
+const DYNAMIC_CAST_PURE_STATE_BYTES: u64 = 1
 
 /// Per-node decode state in a semantic graph network.
 @derive(Copy, Eq, Show)
@@ -22,6 +23,62 @@ pub enum NodeState {
     PinsUnavailable
     UnsupportedClass
     Malformed
+}
+
+/// Native payload state of a decoded node.
+@derive(Eq, Show)
+pub enum NodePayload {
+    Absent
+    Decoded(libuasset.blueprint.graph.PayloadKind,
+        libuasset.blueprint.graph.ClassPayload)
+    Unavailable(libuasset.blueprint.graph.PayloadKind)
+}
+
+/// Documented native class payload kind after the UEdGraphNode Pins array.
+@derive(Copy, Eq, Show)
+pub enum PayloadKind {
+    None
+    EditablePinBase
+    CastPatchToType
+    DynamicCastNode
+    BitmaskLiteral
+    GameplayCueEvent
+}
+
+/// Resolves the documented native payload kind for a canonical class path.
+pub fn payload_kind_for_class(class_path: str) -> PayloadKind {
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_EDITABLE_PIN_BASE_PATH) {
+        return .EditablePinBase
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_CAST_PATCH_TO_TYPE_PATH) {
+        return .CastPatchToType
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_DYNAMIC_CAST_PATH) {
+        return .DynamicCastNode
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_BITMASK_LITERAL_PATH) {
+        return .BitmaskLiteral
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_GAMEPLAY_CUE_EVENT_PATH) {
+        return .GameplayCueEvent
+    }
+    .None
+}
+
+/// One decoded FUserPinInfo entry of UK2Node_EditablePinBase.
+pub struct UserPinInfo {
+    pub pin_name: str = ""
+    pub pin_name_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub pin_name_is_fname: bool = false
+    pub pin_type: libuasset.blueprint.pins.PinType = libuasset.blueprint.pins.PinType {}
+    pub direction: u8 = 0
+    pub pin_default_value: str = ""
+}
+
+/// Documented native class payload decoded after the Pins array.
+pub struct ClassPayload {
+    pub user_pins: Vec<UserPinInfo> = []
+    pub pure_state: Option<u8> = .None
 }
 
 /// Overall graph Nodes classification; unsupported roots return an error.
@@ -59,6 +116,10 @@ pub struct NetworkNode {
     pub export_index: u64 = 0
     pub has_node_guid: bool = false
     pub node_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub exact: bool = false
+    pub documented_native: bool = false
+    pub payload: NodePayload = .Absent
+    pub opaque_tail: Vec<u8> = []
     pub pins: Vec<NetworkPin> = []
 }
 
@@ -102,9 +163,6 @@ priv fn is_operational_error(error: libuasset.core.error.Error) -> bool {
 }
 
 /// Decodes a UEdGraph export into a semantic node/pin/link network.
-/// shortcut: only the exact UEdGraph/UEdGraphNode class families are proven
-/// (C++ derived ancestry and documented K2Node subclasses are deferred);
-/// upgrade when derived graph classes must be classified.
 pub fn decode_graph_network(package: libuasset.package.Package, graph_export_index: u64,
     format: libuasset.blueprint.format.BlueprintFormat)
     -> Result<Network, libuasset.core.error.Error> {
@@ -117,14 +175,12 @@ pub fn decode_graph_network_with_limits(package: libuasset.package.Package,
     graph_export_index: u64, format: libuasset.blueprint.format.BlueprintFormat,
     limits: libuasset.core.parse_limits.ParseLimits)
     -> Result<Network, libuasset.core.error.Error> {
-    let class_path = match libuasset.blueprint.graph.export_class_path(package,
+    let classification = match libuasset.blueprint.graph.classify_export_class(package,
         graph_export_index) {
         .Ok(value) => value
         .Err(error) => return .Err(error)
     }
-    if libuasset.blueprint.graph.classify_graph_kind(
-        libuasset.blueprint.format.classify_object_path(class_path)) !=
-        libuasset.blueprint.graph.GraphClassFamily.Graph {
+    if classification.family != libuasset.blueprint.graph.GraphClassFamily.Graph {
         return .Err(network_error(.UnsupportedOperation,
             "Graph network root export is not a proven UEdGraph family"))
     }
@@ -363,17 +419,19 @@ priv fn decode_network_node(package: libuasset.package.Package, raw_ref: i32,
     if target >= package.exports.len() { return .Ok(node) }
     node.export_index = target
 
-    let kind = match libuasset.blueprint.graph.classify_export_object_kind(package, target) {
+    let classification = match libuasset.blueprint.graph.classify_export_class(package, target) {
         .Ok(value) => value
         .Err(error) => {
             if is_operational_error(error) { return .Err(error) }
             return .Ok(node)
         }
     }
-    if kind != libuasset.blueprint.format.BlueprintObjectKind.EdGraphNode {
+    if classification.family != libuasset.blueprint.graph.GraphClassFamily.Node {
         node.state = .UnsupportedClass
         return .Ok(node)
     }
+    node.exact = classification.exact
+    node.documented_native = classification.documented_native
     let payload = match libuasset.blueprint.graph.export_payload_slice(package, target) {
         .Ok(value) => value
         .Err(error) => {
@@ -408,7 +466,8 @@ priv fn decode_network_node(package: libuasset.package.Package, raw_ref: i32,
         node.state = .PinsUnavailable
         return .Ok(node)
     }
-    match decode_node_pins(package, mut node, payload.view_of(), frame.native_tail_offset, format) {
+    match decode_node_pins(package, mut node, payload.view_of(), frame.native_tail_offset, format,
+        classification) {
         .Ok(_) => ()
         .Err(error) => {
             if is_operational_error(error) { return .Err(error) }
@@ -419,12 +478,11 @@ priv fn decode_network_node(package: libuasset.package.Package, raw_ref: i32,
     .Ok(node)
 }
 
-/// Decodes the native owning-node Pins array at the node's native tail offset.
-/// shortcut: bytes after the Pins array are ignored; documented native class
-/// payloads (FUserPinInfo, DynamicCast PureState) and trailing-tail rejection
-/// are deferred to a later slice.
+/// Decodes the native owning-node Pins array and documented class payload at
+/// the node's native tail offset; undocumented derived tails stay opaque.
 priv fn decode_node_pins(package: libuasset.package.Package, mut node: NetworkNode,
-    payload: [u8], pins_offset: u64, format: libuasset.blueprint.format.BlueprintFormat)
+    payload: [u8], pins_offset: u64, format: libuasset.blueprint.format.BlueprintFormat,
+    classification: libuasset.blueprint.graph.ExportClassClassification)
     -> Result<(), libuasset.core.error.Error> {
     if pins_offset >= payload.len() {
         node.state = .Malformed
@@ -435,7 +493,10 @@ priv fn decode_node_pins(package: libuasset.package.Package, mut node: NetworkNo
     let entries = match libuasset.blueprint.pins.read_pin_array(mut reader, format) {
         .Ok(value) => value
         .Err(error) => {
-            if is_operational_error(error) { return .Err(error) }
+            if error.code == .UnsupportedOperation &&
+                classification.payload != libuasset.blueprint.graph.PayloadKind.None {
+                node.payload = .Unavailable(classification.payload)
+            }
             node.state = if error.code == .UnsupportedOperation {
                 .PinsUnavailable
             } else {
@@ -451,6 +512,43 @@ priv fn decode_node_pins(package: libuasset.package.Package, mut node: NetworkNo
             return .Ok(())
         }
     }
+    let class_offset = pins_offset + libuasset.format.binary.Reader.position(reader)
+    if class_offset > payload.len() {
+        node.state = .Malformed
+        return .Ok(())
+    }
+    let payload_read = match decode_class_payload(package, classification.payload,
+        payload[class_offset..payload.len()], format) {
+        .Ok(value) => value
+        .Err(error) => {
+            if error.code == .UnsupportedOperation {
+                node.payload = .Unavailable(classification.payload)
+                node.state = .PinsUnavailable
+            } else {
+                node.state = .Malformed
+            }
+            return .Ok(())
+        }
+    }
+    let opaque_bytes: Vec<u8> = []
+    let tail_start = class_offset + payload_read.consumed
+    if tail_start > payload.len() {
+        node.state = .Malformed
+        return .Ok(())
+    }
+    for byte_value in payload[tail_start..payload.len()] {
+        opaque_bytes.push(byte_value)
+    }
+    // Exact UEdGraphNode and documented payload classes have no specified
+    // trailing fields; undocumented derived nodes preserve unknown tails.
+    let documented_fixed = classification.exact ||
+        classification.payload != libuasset.blueprint.graph.PayloadKind.None
+    if documented_fixed && opaque_bytes.len() > 0 {
+        node.state = .Malformed
+        return .Ok(())
+    }
+    node.opaque_tail = opaque_bytes
+    node.payload = .Decoded(classification.payload, payload_read.payload)
     node.state = .Decoded
     for entry in entries {
         let network_pin = NetworkPin { is_null: entry.is_null }
@@ -458,6 +556,150 @@ priv fn decode_node_pins(package: libuasset.package.Package, mut node: NetworkNo
         node.pins.push(network_pin)
     }
     .Ok(())
+}
+
+/// Decoded class payload and the number of native tail bytes it consumed.
+priv struct ClassPayloadRead {
+    pub payload: libuasset.blueprint.graph.ClassPayload =
+        libuasset.blueprint.graph.ClassPayload {}
+    pub consumed: u64 = 0
+}
+
+/// Decodes the documented native class payload following the Pins array.
+priv fn decode_class_payload(package: libuasset.package.Package,
+    kind: libuasset.blueprint.graph.PayloadKind, tail: [u8],
+    format: libuasset.blueprint.format.BlueprintFormat)
+    -> Result<ClassPayloadRead, libuasset.core.error.Error> {
+    let result = ClassPayloadRead { payload: libuasset.blueprint.graph.ClassPayload { kind } }
+    if kind == .None || kind == .BitmaskLiteral || kind == .GameplayCueEvent {
+        return .Ok(result)
+    }
+    if kind == .EditablePinBase || kind == .CastPatchToType {
+        return decode_editable_pin_payload(package, kind, tail, format)
+    }
+    // shortcut: current enum-byte form only; legacy gate ordinal is unspecified,
+    // use the explicit form API when the gate is caller-verified.
+    if tail.len() == 0 {
+        return .Err(network_error(.MalformedProperty,
+            "UK2Node_DynamicCast PureState byte is missing"))
+    }
+    result.payload.pure_state = tail[0]
+    result.payload.has_pure_state = true
+    result.consumed = DYNAMIC_CAST_PURE_STATE_BYTES
+    .Ok(result)
+}
+
+/// Decodes the modern UE4>=456 TArray<FUserPinInfo> payload.
+priv fn decode_editable_pin_payload(package: libuasset.package.Package,
+    kind: libuasset.blueprint.graph.PayloadKind, tail: [u8],
+    format: libuasset.blueprint.format.BlueprintFormat)
+    -> Result<ClassPayloadRead, libuasset.core.error.Error> {
+    try {
+        if format.file_version_ue4 < libuasset.blueprint.pins.UE4_SERIALIZE_PIN_TYPE_CONST {
+            fail network_error(.UnsupportedOperation,
+                "FUserPinInfo layout before VER_UE4_SERIALIZE_PINTYPE_CONST is not specified")
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(tail)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        let count = libuasset.format.binary.Reader.read_i32(mut reader) catch {
+            _ => fail network_error(.MalformedProperty, "FUserPinInfo count is truncated")
+        }
+        if count < 0 || count.to_u64() > libuasset.blueprint.pins.MAX_PIN_ENTRIES {
+            fail network_error(.MalformedProperty, "FUserPinInfo count is out of range")
+        }
+        let count_u64 = count.to_u64()
+        if count_u64 > libuasset.format.binary.Reader.remaining(reader) {
+            fail network_error(.MalformedProperty, "FUserPinInfo count exceeds remaining input")
+        }
+        let use_fname = libuasset.blueprint.format.pins_store_fname(format)
+        let result = ClassPayloadRead { payload: libuasset.blueprint.graph.ClassPayload { kind } }
+        for _entry_index in 0..count_u64 {
+            let info = libuasset.blueprint.graph.UserPinInfo {}
+            if use_fname {
+                let reference = libuasset.format.binary.Reader.read_fname(mut reader) catch {
+                    _ => fail network_error(.MalformedProperty, "PinName is truncated")
+                }
+                if check_name_ref(package, reference) is .Some(error) {
+                    return .Err(error)
+                }
+                let pin_name_text: str = ""
+                match package.names.resolve_name(reference) {
+                    .Ok(value) => { pin_name_text = value }
+                    .Err(_) => {
+                        return .Err(network_error(.MalformedProperty,
+                            "PinName: unresolved name reference"))
+                    }
+                }
+                info.pin_name = pin_name_text
+                info.pin_name_ref = reference
+                info.pin_name_is_fname = true
+            } else {
+                info.pin_name = read_fstring_field(mut reader, "PinName")?
+            }
+            let pin_type = libuasset.blueprint.pins.read_pin_type(mut reader, format)?
+            if check_pin_type_refs(package, pin_type) is .Some(error) {
+                return .Err(error)
+            }
+            info.pin_type = pin_type
+            info.direction = libuasset.format.binary.Reader.read_u8(mut reader) catch {
+                _ => fail network_error(.MalformedProperty, "FUserPinInfo direction is truncated")
+            }
+            info.pin_default_value = read_fstring_field(mut reader, "PinDefaultValue")?
+            result.payload.user_pins.push(info)
+        }
+        result.consumed = libuasset.format.binary.Reader.position(reader)
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Validates one stored FName reference against the package name table.
+priv fn check_name_ref(package: libuasset.package.Package,
+    reference: libuasset.format.binary.NameRef) -> Option<libuasset.core.error.Error> {
+    if !package.names.is_valid_index(reference.index.to_i32()) {
+        return .Some(network_error(.MalformedProperty, "PinName: invalid FName reference"))
+    }
+    .None
+}
+
+/// Validates stored FName references inside one decoded FEdGraphPinType.
+priv fn check_pin_type_refs(package: libuasset.package.Package,
+    pin_type: libuasset.blueprint.pins.PinType) -> Option<libuasset.core.error.Error> {
+    if pin_type.category.is_fname {
+        if check_name_ref(package, pin_type.category.ref) is .Some(error) { return .Some(error) }
+    }
+    if pin_type.sub_category.is_fname {
+        if check_name_ref(package, pin_type.sub_category.ref) is .Some(error) { return .Some(error) }
+    }
+    if pin_type.has_member_reference {
+        if check_name_ref(package, pin_type.member_name) is .Some(error) { return .Some(error) }
+    }
+    if pin_type.terminal is .Some(terminal) {
+        if terminal.category.is_fname {
+            if check_name_ref(package, terminal.category.ref) is .Some(error) {
+                return .Some(error)
+            }
+        }
+        if terminal.sub_category.is_fname {
+            if check_name_ref(package, terminal.sub_category.ref) is .Some(error) {
+                return .Some(error)
+            }
+        }
+    }
+    .None
+}
+
+/// Reads one UTF-8 FString field of a user pin info entry.
+priv fn read_fstring_field(mut reader: libuasset.format.binary.Reader, field: str)
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        .Ok(libuasset.format.binary.Reader.read_fstring(mut reader) catch {
+            _ => fail network_error(.MalformedProperty, "$field is truncated or invalid")
+        })
+    } catch {
+        error => .Err(error)
+    }
 }
 
 /// Raw package export reference of a local export index.

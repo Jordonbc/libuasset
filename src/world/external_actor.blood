@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// First-slice inspection of one standalone package as an OFPA external
+// actor/object package, mirroring src/world/world_external_actor_package.{h,cpp}
+// with table-backed class ancestry and OFPA path classification.
+//
+// shortcut: registry Base64/custom-version container parsing and World Partition
+// descriptor decoding are deferred; detected descriptor tags report Unavailable
+// and are never guessed. Reflected actor fields are also deferred.
+
+namespace libuasset.world.external_actor
+
+const SECTION: str = "world-external-actor"
+const ACTOR_CLASS_PATH: str = "/Script/Engine.Actor"
+const ACTOR_METADATA_CLASS_TAG_KEY: str = "ActorMetaDataClass"
+const ACTOR_METADATA_TAG_KEY: str = "ActorMetaData"
+const NO_EXPORT_INDEX: u32 = u32.MAX
+
+const ASSET_REGISTRY_OBJECT_COUNT_BYTES: u64 = 4
+const ASSET_REGISTRY_DEPENDENCY_OFFSET_BYTES: u64 = 8
+const ASSET_REGISTRY_MINIMUM_OBJECT_BYTES: u64 = 1
+const ASSET_REGISTRY_MAIN_HEADER_BYTES: u64 =
+    ASSET_REGISTRY_DEPENDENCY_OFFSET_BYTES + ASSET_REGISTRY_OBJECT_COUNT_BYTES
+const ASSET_REGISTRY_DEPENDENCY_GATE: i32 = 521
+const ZERO_OFFSET: i64 = 0
+const ABSENT_DEPENDENCY_OFFSET: i64 = -1
+const ZERO_COUNT: u64 = 0
+const ONE_COUNT: u64 = 1
+const FIRST_TAG: u32 = 1
+const NO_TAGS: u32 = 0
+
+const DESCRIPTOR_BLOCKER_NONE: u32 = 0
+const DESCRIPTOR_BLOCKER_MISSING_TAGS: u32 = 1 << 0
+const DESCRIPTOR_BLOCKER_UNPAIRED_TAGS: u32 = 1 << 1
+const DESCRIPTOR_BLOCKER_DUPLICATE_TAGS: u32 = 1 << 2
+const DESCRIPTOR_BLOCKER_MALFORMED_METADATA: u32 = 1 << 3
+const DESCRIPTOR_BLOCKER_MISSING_GATES: u32 = 1 << 4
+const DESCRIPTOR_BLOCKER_UNSUPPORTED_GATES: u32 = 1 << 5
+const DESCRIPTOR_BLOCKER_DECODE_FAILURE: u32 = 1 << 6
+
+/// Classification of the inspected package's OFPA layout.
+@derive(Copy, Eq, Show)
+pub enum PackageState {
+    Unresolved
+    ExternalActorPackage
+    ExternalObjectPackage
+    NotExternalPackage
+    Contradictory
+}
+
+/// Package path classification outcome for the inspection.
+@derive(Copy, Eq, Show)
+pub enum PathState {
+    External
+    NotExternalPath
+    Unresolved
+}
+
+/// Agreement between the unique proved Actor object path and the package key.
+@derive(Copy, Eq, Show)
+pub enum ActorPathMatch {
+    Inapplicable
+    Matched
+    Mismatch
+    Malformed
+}
+
+/// ActorMetaData descriptor availability before any decode step.
+@derive(Copy, Eq, Show)
+pub enum DescriptorState {
+    Absent
+    Unavailable
+    Malformed
+    Decoded
+}
+
+/// Owning level association; never stored in an external actor package.
+@derive(Copy, Eq, Show)
+pub enum LevelAssociation {
+    NotStored
+}
+
+/// One unresolved or unsupported Actor candidate export record.
+@derive(Copy, Eq, Show)
+pub struct Candidate {
+    pub export_index: u64 = 0
+    pub ancestry_state: libuasset.package.class_ancestry.ClassAncestryState = .Unresolved
+    pub ancestry_reason: libuasset.package.class_ancestry.ClassAncestryReason = .None
+}
+
+/// Canonical identity text of the unique proved Actor export.
+pub struct ActorIdentity {
+    pub object_path: str = ""
+    pub object_name: str = ""
+    pub class_path: str = ""
+    pub class_path_resolved: bool = false
+}
+
+/// Result of inspecting one standalone package for external actor semantics.
+pub struct Inspection {
+    pub package_state: PackageState = .Unresolved
+    pub path_state: PathState = .Unresolved
+    pub path_kind: libuasset.world.ofpa.PackageKind = .None
+    pub path_scheme: libuasset.world.ofpa.PackagingScheme = .Original
+    pub has_path_scheme: bool = false
+    pub package_name: str = ""
+    pub actor_path_match: ActorPathMatch = .Inapplicable
+    pub export_count: u64 = 0
+    pub proved_actor_count: u64 = 0
+    pub proved_non_actor_count: u64 = 0
+    pub unresolved_candidate_count: u64 = 0
+    pub unsupported_candidate_count: u64 = 0
+    pub unique_actor_export_index: u32 = NO_EXPORT_INDEX
+    pub unresolved_candidates: Vec<Candidate> = []
+    pub has_actor_identity: bool = false
+    pub actor_identity: ActorIdentity = ActorIdentity {}
+    pub has_metadata_class_text: bool = false
+    pub metadata_class_text: str = ""
+    pub descriptor_state: DescriptorState = .Absent
+    pub descriptor_blockers: u32 = DESCRIPTOR_BLOCKER_NONE
+    pub level_association: LevelAssociation = .NotStored
+}
+
+/// One exact ActorMetaDataClass/ActorMetaData tag pair on a registry object.
+struct RegistryTagPair {
+    key: str
+    value: str
+}
+
+@derive(Copy, Eq, Show)
+priv enum PairingReason {
+    None
+    DuplicateBoth
+    DuplicateClass
+    DuplicateMetadata
+    DuplicateClassMissingMetadata
+    DuplicateMetadataMissingClass
+    ClassMissingMetadata
+    MetadataMissingClass
+}
+
+@derive(Copy, Eq, Show)
+priv enum RegistryTagState {
+    NoMatch
+    Valid
+    Malformed
+}
+
+@derive(Show)
+priv struct RegistryTagClassification {
+    pub state: RegistryTagState = .NoMatch
+    pub pairing_reason: PairingReason = .None
+    pub class_text: str = ""
+    pub metadata_text: str = ""
+    pub has_single_class_tag: bool = false
+}
+
+@derive(Show)
+priv struct RegistryMatch {
+    pub malformed: bool = false
+    pub pairing_reason: PairingReason = .None
+    pub has_class_text: bool = false
+    pub class_text: str = ""
+}
+
+priv fn section_error(error: libuasset.core.error.Error) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_section(error, SECTION)
+}
+
+priv fn malformed_error(message: str) -> libuasset.core.error.Error {
+    section_error(libuasset.core.error.Error.new(.MalformedStructure, message))
+}
+
+priv fn contextualize(error: libuasset.core.error.Error, offset: u64)
+    -> libuasset.core.error.Error {
+    if !error.section.is_empty() {
+        return error.clone()
+    }
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(error, SECTION), offset)
+}
+
+priv fn add_pairing_blockers(blockers: u32, reason: PairingReason) -> u32 {
+    let result = blockers
+    if reason == .DuplicateClassMissingMetadata || reason == .DuplicateMetadataMissingClass {
+        result = blockers | DESCRIPTOR_BLOCKER_DUPLICATE_TAGS | DESCRIPTOR_BLOCKER_UNPAIRED_TAGS
+    } else if reason == .DuplicateBoth || reason == .DuplicateClass ||
+        reason == .DuplicateMetadata {
+        result = blockers | DESCRIPTOR_BLOCKER_DUPLICATE_TAGS
+    } else if reason == .ClassMissingMetadata || reason == .MetadataMissingClass {
+        result = blockers | DESCRIPTOR_BLOCKER_UNPAIRED_TAGS
+    }
+    result
+}
+
+/// Classifies the package summary path into OFPA kind/scheme and path state.
+priv fn classify_package_path(package: libuasset.package.Package, mut result: Inspection) {
+    result.package_name = package.summary.package_name.clone()
+    if result.package_name.is_empty() {
+        result.path_state = .Unresolved
+        return
+    }
+    match libuasset.world.ofpa.classify_package_path(result.package_name) {
+        .Ok(classified) => {
+            result.path_state = .External
+            result.path_kind = classified.kind
+            result.path_scheme = classified.scheme
+            result.has_path_scheme = classified.has_scheme
+        }
+        .Err(_) => {
+            let has_external_root =
+                std.text.contains(result.package_name, libuasset.world.ofpa.EXTERNAL_ACTORS_ROOT) ||
+                std.text.contains(result.package_name, libuasset.world.ofpa.EXTERNAL_OBJECTS_ROOT)
+            if has_external_root {
+                result.path_state = .Unresolved
+            } else {
+                result.path_state = .NotExternalPath
+            }
+        }
+    }
+}
+
+/// Scans every export through the ancestry engine for Actor compatibility.
+priv fn scan_exports(package: libuasset.package.Package, mut result: Inspection)
+    -> () fails { libuasset.core.error.Error } {
+    result.export_count = package.exports.len()
+    let single_actor_index = NO_EXPORT_INDEX
+    for export_index in 0..result.export_count {
+        let resolved = libuasset.package.class_ancestry.resolve_export_instance_class_ancestry(
+            package, export_index, ACTOR_CLASS_PATH, .None)?
+        match resolved.state {
+            .ConfirmedCompatible => {
+                result.proved_actor_count += 1
+                single_actor_index = export_index.to_u32()
+            }
+            .ConfirmedIncompatible => {
+                result.proved_non_actor_count += 1
+            }
+            .Unresolved => {
+                result.unresolved_candidates.push(Candidate {
+                    export_index,
+                    ancestry_state: resolved.state,
+                    ancestry_reason: resolved.reason,
+                })
+                result.unresolved_candidate_count += 1
+            }
+            .Unsupported => {
+                result.unresolved_candidates.push(Candidate {
+                    export_index,
+                    ancestry_state: resolved.state,
+                    ancestry_reason: resolved.reason,
+                })
+                result.unresolved_candidate_count += 1
+                result.unsupported_candidate_count += 1
+            }
+        }
+    }
+    if result.proved_actor_count == ONE_COUNT && single_actor_index != NO_EXPORT_INDEX {
+        result.unique_actor_export_index = single_actor_index
+    }
+}
+
+/// Derives the package classification from path state and export ancestry counts.
+priv fn classify_package_state(mut result: Inspection) {
+    if result.path_state == .Unresolved {
+        result.package_state = .Unresolved
+        return
+    }
+    if result.path_kind == .None {
+        result.package_state = .NotExternalPackage
+        return
+    }
+    if result.path_kind == .ExternalObjects {
+        if result.proved_actor_count != ZERO_COUNT {
+            result.package_state = .Contradictory
+        } else if result.unresolved_candidate_count != ZERO_COUNT {
+            result.package_state = .Unresolved
+        } else {
+            result.package_state = .ExternalObjectPackage
+        }
+        return
+    }
+    if result.proved_actor_count > ONE_COUNT {
+        result.package_state = .Contradictory
+        return
+    }
+    if result.proved_actor_count == ONE_COUNT {
+        result.package_state = .ExternalActorPackage
+        return
+    }
+    if result.unresolved_candidate_count != ZERO_COUNT || result.export_count == ZERO_COUNT {
+        result.package_state = .Unresolved
+        return
+    }
+    result.package_state = .Contradictory
+}
+
+/// Resolves canonical identity text for the unique proved Actor export.
+priv fn resolve_actor_identity(package: libuasset.package.Package, mut result: Inspection)
+    -> () fails { libuasset.core.error.Error } {
+    if result.unique_actor_export_index == NO_EXPORT_INDEX {
+        return
+    }
+    let actor_export_index = result.unique_actor_export_index.to_u64()
+    let entry = package.exports.entries()[actor_export_index]
+    let object_path = libuasset.package.paths.resolve_export_path(package.names,
+        package.imports, package.exports, result.package_name, actor_export_index)?
+    let object_name = package.names.resolve_name(entry.object_name)?
+    let class_path = ""
+    let class_path_resolved = false
+    if entry.class_index != 0 {
+        match libuasset.package.paths.resolve_object_path(package.names, package.imports,
+            package.exports, result.package_name, entry.class_index) {
+            .Ok(path) => {
+                class_path = path
+                class_path_resolved = !class_path.is_empty()
+            }
+            .Err(_) => {
+                // shortcut: null class reference check is not surfaced; path
+                // derivation failure leaves the concrete class path unresolved.
+                class_path_resolved = false
+            }
+        }
+    }
+    result.actor_identity.object_path = object_path
+    result.actor_identity.object_name = object_name
+    result.actor_identity.class_path = class_path
+    result.actor_identity.class_path_resolved = class_path_resolved
+    result.has_actor_identity = true
+}
+
+/// Validates the classified external path against the unique proved Actor path.
+priv fn validate_actor_path(mut result: Inspection) {
+    if result.unique_actor_export_index == NO_EXPORT_INDEX || result.path_state != .External {
+        return
+    }
+    if !result.has_actor_identity {
+        return
+    }
+    // shortcut: ofpa.validate_external_package_name reports section "ofpa"
+    // rather than "world-external-actor"; only the match boolean is consumed.
+    match libuasset.world.ofpa.validate_external_package_name(result.package_name,
+        result.actor_identity.object_path) {
+        .Ok(validation) => {
+            result.actor_path_match = if validation.matches { .Matched } else { .Mismatch }
+        }
+        .Err(_) => {
+            result.actor_path_match = .Malformed
+        }
+    }
+}
+
+/// Classifies ActorMetaData tag pairing on one registry object.
+priv fn classify_registry_tags(tags: Vec<RegistryTagPair>)
+    -> RegistryTagClassification {
+    let classification = RegistryTagClassification {}
+    let class_tag_count: u32 = NO_TAGS
+    let metadata_tag_count: u32 = NO_TAGS
+    for tag in tags {
+        if tag.key == ACTOR_METADATA_CLASS_TAG_KEY {
+            class_tag_count += 1
+            if class_tag_count == FIRST_TAG {
+                classification.class_text = tag.value.clone()
+            }
+        } else if tag.key == ACTOR_METADATA_TAG_KEY {
+            metadata_tag_count += 1
+            if metadata_tag_count == FIRST_TAG {
+                classification.metadata_text = tag.value.clone()
+            }
+        }
+    }
+    classification.has_single_class_tag = class_tag_count == FIRST_TAG
+    if class_tag_count == NO_TAGS && metadata_tag_count == NO_TAGS {
+        classification.state = .NoMatch
+        return classification
+    }
+    let duplicate_class = class_tag_count > FIRST_TAG
+    let duplicate_metadata = metadata_tag_count > FIRST_TAG
+    let missing_class = class_tag_count == NO_TAGS
+    let missing_metadata = metadata_tag_count == NO_TAGS
+    if !duplicate_class && !duplicate_metadata && !missing_class && !missing_metadata {
+        classification.state = .Valid
+        return classification
+    }
+    classification.state = .Malformed
+    if duplicate_class && duplicate_metadata {
+        classification.pairing_reason = .DuplicateBoth
+    } else if duplicate_class && missing_metadata {
+        classification.pairing_reason = .DuplicateClassMissingMetadata
+    } else if duplicate_metadata && missing_class {
+        classification.pairing_reason = .DuplicateMetadataMissingClass
+    } else if duplicate_class {
+        classification.pairing_reason = .DuplicateClass
+    } else if duplicate_metadata {
+        classification.pairing_reason = .DuplicateMetadata
+    } else if missing_class {
+        classification.pairing_reason = .MetadataMissingClass
+    } else {
+        classification.pairing_reason = .ClassMissingMetadata
+    }
+    classification
+}
+
+/// Reads one registry FString from the section reader.
+priv fn read_registry_string(mut reader: libuasset.format.binary.Reader, offset: u64)
+    -> Result<str, libuasset.core.error.Error> {
+    try {
+        let value = try {
+            reader.read_fstring()?
+        } catch {
+            error => fail contextualize(error, offset)
+        }
+        .Ok(value)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Reads one registry collection count, rejecting negative or oversized values.
+priv fn read_registry_count(mut reader: libuasset.format.binary.Reader,
+    base_offset: u64, maximum_entries: i64)
+    -> Result<i32, libuasset.core.error.Error> {
+    try {
+        let count_offset = reader.position()
+        let count = try {
+            reader.read_i32()?
+        } catch {
+            error => fail contextualize(error, base_offset + count_offset)
+        }
+        if count < 0 {
+            fail contextualize(malformed_error("Registry collection count is negative"),
+                base_offset + count_offset)
+        }
+        if count.to_u64() > maximum_entries.to_u64() ||
+            count.to_u64() * ASSET_REGISTRY_MINIMUM_OBJECT_BYTES > reader.remaining() {
+            fail contextualize(malformed_error("Registry collection count exceeds remaining input"),
+                base_offset + count_offset)
+        }
+        .Ok(count)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Opens one bounded reader over the header region starting at offset.
+priv fn open_section_reader(package: libuasset.package.Package, offset: u64,
+    header_limit: u64, minimum_size: u64)
+    -> Result<libuasset.format.binary.Reader, libuasset.core.error.Error> {
+    try {
+        let source_size = package.original_bytes.len()
+        if offset >= source_size || offset >= header_limit {
+            fail malformed_error("Asset registry section offset is outside the header")
+        }
+        let available = header_limit - offset
+        if minimum_size > available {
+            fail malformed_error("Asset registry section minimum size exceeds remaining header")
+        }
+        if available > source_size - offset {
+            fail malformed_error("Asset registry section extends past end of input")
+        }
+        let slice = package.original_bytes.view_of()[offset..offset + available]
+        let reader = libuasset.format.binary.Reader.from_bytes(slice)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        .Ok(reader)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Inspects package-local actor registry tag pairing and descriptor availability.
+priv fn analyze_registry_metadata(package: libuasset.package.Package, mut result: Inspection)
+    -> () fails { libuasset.core.error.Error } {
+    if !package.summary.versions.ue4_at_least(ASSET_REGISTRY_DEPENDENCY_GATE) ||
+        package.summary.asset_registry_data_offset == ZERO_OFFSET.to_i32() {
+        result.descriptor_state = .Absent
+        result.descriptor_blockers |= DESCRIPTOR_BLOCKER_MISSING_TAGS
+        return
+    }
+    let section_offset_i32 = package.summary.asset_registry_data_offset
+    if section_offset_i32 < 0 {
+        fail malformed_error("AssetRegistryDataOffset is negative")
+    }
+    let section_offset = section_offset_i32.to_u64()
+    let header_limit = package.header_limit
+    let main_reader = open_section_reader(package, section_offset, header_limit,
+        ASSET_REGISTRY_MAIN_HEADER_BYTES)?
+    let dependency_offset = try {
+        main_reader.read_i64()?
+    } catch {
+        error => fail contextualize(error, section_offset)
+    }
+    if dependency_offset < ABSENT_DEPENDENCY_OFFSET {
+        fail contextualize(malformed_error(
+            "Asset registry DependencyDataOffset is below the -1 absent sentinel"),
+            section_offset)
+    }
+    if dependency_offset == ZERO_OFFSET {
+        fail contextualize(malformed_error(
+            "Asset registry DependencyDataOffset 0 is outside the header/input"),
+            section_offset)
+    }
+    let limits = libuasset.core.parse_limits.ParseLimits.new()
+    let object_count = read_registry_count(mut main_reader, section_offset,
+        limits.max_section_entries.to_i64())?
+    let matches: Vec<RegistryMatch> = []
+    for _object_index in 0..object_count.to_u64() {
+        read_registry_string(mut main_reader, section_offset + main_reader.position())?
+        read_registry_string(mut main_reader, section_offset + main_reader.position())?
+        let tag_count = read_registry_count(mut main_reader, section_offset,
+            limits.max_section_entries.to_i64())?
+        let tags: Vec<RegistryTagPair> = []
+        for _tag_index in 0..tag_count.to_u64() {
+            let key = read_registry_string(mut main_reader,
+                section_offset + main_reader.position())?
+            let value = read_registry_string(mut main_reader,
+                section_offset + main_reader.position())?
+            tags.push(RegistryTagPair { key, value })
+        }
+        let classification = classify_registry_tags(tags)
+        if classification.state == .NoMatch {
+            continue
+        }
+        matches.push(RegistryMatch {
+            malformed: classification.state == .Malformed,
+            pairing_reason: classification.pairing_reason,
+            has_class_text: classification.has_single_class_tag,
+            class_text: classification.class_text,
+        })
+    }
+    if dependency_offset >= ZERO_OFFSET &&
+        section_offset + main_reader.position() > dependency_offset.to_u64() {
+        fail contextualize(malformed_error("Asset registry main record crosses its dependency record"),
+            section_offset)
+    }
+    if matches.is_empty() {
+        result.descriptor_state = .Absent
+        result.descriptor_blockers |= DESCRIPTOR_BLOCKER_MISSING_TAGS
+        return
+    }
+    if matches.len() > ONE_COUNT {
+        result.descriptor_state = .Malformed
+        result.descriptor_blockers |= DESCRIPTOR_BLOCKER_DUPLICATE_TAGS
+        for match_record in matches {
+            if match_record.malformed {
+                result.descriptor_blockers =
+                    add_pairing_blockers(result.descriptor_blockers, match_record.pairing_reason)
+            }
+        }
+        return
+    }
+    let only_match = matches[0].clone()
+    if only_match.has_class_text {
+        result.has_metadata_class_text = true
+        result.metadata_class_text = only_match.class_text.clone()
+    }
+    if only_match.malformed {
+        result.descriptor_state = .Malformed
+        result.descriptor_blockers =
+            add_pairing_blockers(result.descriptor_blockers, only_match.pairing_reason)
+        return
+    }
+    // shortcut: ActorMetaData Base64/custom-version container and descriptor
+    // decoding are deferred because required gate GUID keys are not enumerated.
+    result.descriptor_state = .Unavailable
+    result.descriptor_blockers |= DESCRIPTOR_BLOCKER_MISSING_GATES
+}
+
+/// Inspects one standalone package for external actor/object semantics.
+pub fn inspect_external_actor_package(package: libuasset.package.Package)
+    -> Result<Inspection, libuasset.core.error.Error> {
+    try {
+        let result = Inspection {}
+        classify_package_path(package, mut result)
+        scan_exports(package, mut result)?
+        classify_package_state(mut result)
+        resolve_actor_identity(package, mut result)?
+        validate_actor_path(mut result)
+        analyze_registry_metadata(package, mut result)?
+        .Ok(result)
+    } catch {
+        error => .Err(error)
+    }
+}

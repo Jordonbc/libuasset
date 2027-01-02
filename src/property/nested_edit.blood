@@ -1,0 +1,803 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.nested_edit
+
+// Nested numeric edit slice faithful to the C++ strict tagged struct proof:
+// one direct fixed-width numeric field of an ordinary root StructProperty.
+
+const NESTED_EDIT_SECTION: str = "nested-numeric-edit"
+const HEX_ZERO: u8 = '0'
+const HEX_NINE: u8 = '9'
+const HEX_UPPER_A: u8 = 'A'
+const HEX_UPPER_F: u8 = 'F'
+const HEX_LOWER_A: u8 = 'a'
+const HEX_LOWER_F: u8 = 'f'
+const STRUCT_GUID_TEXT_DIGITS: u64 = 32
+const STRUCT_TYPE_MAX_CHILDREN: u64 = 2
+const STRUCT_TYPE_FIXED_NODES: u64 = 2
+const STRUCT_NAME_MAX_BYTES: u64 = 1024
+const CORE_OWNER_NAME: str = "/Script/CoreUObject"
+const BYTE_ALL_BITS: u8 = 0xFF
+const SHORT_WIRE_BYTES: u64 = 2
+const NUMERIC64_WIRE_BYTES: u64 = 8
+const ONE_NODE: u64 = 1
+const NO_MATCH_INDEX: i64 = -1
+const MODERN_BOOL_BASE_HEADER_BYTES: u64 =
+    libuasset.property.tags.NAME_REF_WIRE_BYTES +
+    libuasset.property.tags.TYPE_NODE_WIRE_BYTES +
+    libuasset.property.tags.INT32_WIRE_BYTES + libuasset.property.tags.BYTE_WIRE_BYTES
+const MODERN_BOOL_FLAG_OFFSET: u64 =
+    MODERN_BOOL_BASE_HEADER_BYTES - libuasset.property.tags.BYTE_WIRE_BYTES
+
+/// Exact serialized header identity of one proved struct field.
+pub struct StructFieldIdentity {
+    pub tag_offset: u64 = 0
+    pub value_offset: u64 = 0
+    pub value_size: u64 = 0
+    pub depth: u64 = 0
+    pub terminator: bool = false
+    pub header: Vec<u8> = []
+}
+
+/// Strict proof output for one complete ordinary tagged struct body.
+pub struct TaggedStructShape {
+    pub records: Vec<StructFieldIdentity> = []
+}
+
+/// External ordinary-UObject frame facts the property snapshot does not retain.
+@derive(Copy, Eq)
+pub struct NestedEditFrameProof {
+    pub ordinary_frame: bool = false
+    pub byte_swapped: bool = false
+    pub ue4: i32 = 0
+    pub ue5: i32 = 0
+    pub max_nesting_depth: u64 = libuasset.core.parse_limits.G_DEFAULT_MAX_NESTING_DEPTH
+    pub max_property_tags: u64 = libuasset.property.tags.MAX_PROPERTY_TAGS
+}
+
+pub fn NestedEditFrameProof.ordinary(ue4: i32, ue5: i32, byte_swapped: bool)
+    -> NestedEditFrameProof {
+    NestedEditFrameProof {
+        ordinary_frame: true,
+        byte_swapped,
+        ue4,
+        ue5,
+        max_nesting_depth: libuasset.core.parse_limits.G_DEFAULT_MAX_NESTING_DEPTH,
+        max_property_tags: libuasset.property.tags.MAX_PROPERTY_TAGS,
+    }
+}
+
+priv fn nested_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(code, message), NESTED_EDIT_SECTION), offset)
+}
+
+/// Cohesive inputs of one nested numeric edit.
+pub struct NestedEditRequest {
+    pub snapshot: libuasset.property.snapshot.PropertySnapshot
+    pub payload_bytes: [u8] = []
+    pub root_ordinal: u32 = 0
+    pub tree: libuasset.property.values.ValueTree = libuasset.property.values.ValueTree {}
+    pub node_index: u32 = 0
+    pub replacement: libuasset.property.snapshot.NumericValue = .Int8(0)
+    pub names: libuasset.package.tables.NameTable = libuasset.package.tables.NameTable {}
+    pub proof: NestedEditFrameProof = NestedEditFrameProof {}
+}
+
+priv fn bytes_equal(left: [u8], right: [u8]) -> bool {
+    if left.len() != right.len() { return false }
+    for byte_index in 0..left.len() {
+        if left[byte_index] != right[byte_index] { return false }
+    }
+    true
+}
+
+/// Copies a slice into an owned vector.
+priv fn byte_vector(bytes: [u8]) -> Vec<u8> {
+    let output: Vec<u8> = []
+    for byte_value in bytes {
+        output.push(byte_value)
+    }
+    output
+}
+
+/// Reads the stored metadata FName text; absent when None or NUL-bearing.
+priv fn metadata_text(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> Option<str> {
+    if !names.is_valid_index(reference.index.to_i32()) || names.is_none(reference) {
+        return .None
+    }
+    let stored = match names.resolve_name(reference) {
+        .Ok(text) => text
+        .Err(_) => return .None
+    }
+    if stored.len() == 0 {
+        return .None
+    }
+    let bytes = std.bytes.of_str(stored)
+    for byte_index in 0..bytes.len() {
+        if bytes[byte_index] == 0 { return .None }
+    }
+    .Some(stored)
+}
+
+/// Resolves a field name ignoring its FName number suffix.
+priv fn field_name_text(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> Option<str> {
+    let base_reference = libuasset.format.binary.NameRef { index: reference.index, number: 0 }
+    metadata_text(names, base_reference)
+}
+
+/// Exact metadata name comparison with a fixed expected identifier.
+priv fn metadata_equals(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef, expected: str) -> bool {
+    match metadata_text(names, reference) {
+        .Some(text) => text == expected
+        .None => false
+    }
+}
+
+priv fn is_hex_digit(byte_value: u8) -> bool {
+    (byte_value >= HEX_ZERO && byte_value <= HEX_NINE) ||
+        (byte_value >= HEX_UPPER_A && byte_value <= HEX_UPPER_F) ||
+        (byte_value >= HEX_LOWER_A && byte_value <= HEX_LOWER_F)
+}
+
+priv fn guid_type_reference(names: libuasset.package.tables.NameTable,
+    reference: libuasset.format.binary.NameRef) -> bool {
+    if reference.number != 0 {
+        return false
+    }
+    let text = match metadata_text(names, reference) {
+        .Some(value) => value
+        .None => return false
+    }
+    if text.len() != STRUCT_GUID_TEXT_DIGITS { return false }
+    let bytes = std.bytes.of_str(text)
+    let has_nonzero_digit: bool = false
+    for byte_index in 0..bytes.len() {
+        if !is_hex_digit(bytes[byte_index]) { return false }
+        if bytes[byte_index] != HEX_ZERO { has_nonzero_digit = true }
+    }
+    has_nonzero_digit
+}
+
+/// Preorder type-node count for one subtree, rejecting negative/truncated input.
+priv fn subtree_type_nodes(nodes: [libuasset.property.tags.TypeNode], start: u64)
+    -> Result<u64, libuasset.core.error.Error> {
+    try {
+        if start >= nodes.len() {
+            fail nested_error(.MalformedProperty, "tagged struct type tree is truncated", start)
+        }
+        let inner = nodes[start].inner_count
+        if inner < 0 {
+            fail nested_error(.MalformedProperty,
+                "tagged struct type tree has negative InnerCount", start)
+        }
+        let total: u64 = ONE_NODE
+        let cursor = start + ONE_NODE
+        for _child_step in 0..inner.to_u64() {
+            if cursor > nodes.len() {
+                fail nested_error(.MalformedProperty, "tagged struct type tree is truncated",
+                    cursor)
+            }
+            let child_count = subtree_type_nodes(nodes, cursor)?
+            total += child_count
+            cursor += child_count
+        }
+        .Ok(total)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn type_tree_consumes_all(nodes: [libuasset.property.tags.TypeNode]) -> bool {
+    if nodes.len() == 0 { return false }
+    let counted = match subtree_type_nodes(nodes, 0) {
+        .Ok(total) => total
+        .Err(_) => return false
+    }
+    counted == nodes.len()
+}
+
+priv fn ordinary_modern_tag(tag: libuasset.property.tags.PropertyTag) -> bool {
+    !tag.terminator && tag.modern && tag.type_tree.len() > 0 &&
+        tag.unknown_flags == 0 && tag.extensions.is_none() &&
+        !tag.has_binary_or_native_serialize && !tag.skipped_serialize
+}
+
+/// Validates one modern StructProperty outer tag descriptor against the strict proof.
+priv fn validate_struct_tag(names: libuasset.package.tables.NameTable,
+    tag: libuasset.property.tags.PropertyTag, max_nesting_depth: u64)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        if !ordinary_modern_tag(tag) || tag.bool_true || !tag.has_value_bytes ||
+            tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY {
+            fail nested_error(.UnsupportedOperation,
+                "unproved ordinary tagged StructProperty framing", tag.tag_offset)
+        }
+        if !type_tree_consumes_all(tag.type_tree.view_of()) {
+            fail nested_error(.MalformedProperty, "tagged struct type tree is malformed",
+                tag.tag_offset)
+        }
+        let root = tag.type_tree[0]
+        if root.name.number != 0 || !metadata_equals(names, root.name, "StructProperty") ||
+            root.inner_count <= 0 ||
+            root.inner_count.to_u64() > STRUCT_TYPE_MAX_CHILDREN ||
+            tag.type_tree.len() < root.inner_count.to_u64() + ONE_NODE {
+            fail nested_error(.UnsupportedOperation,
+                "unproved tagged StructProperty type descriptor", tag.tag_offset)
+        }
+        let struct_node = tag.type_tree[1]
+        let struct_name = metadata_text(names, struct_node.name)
+        if struct_name is .None || struct_node.inner_count <= 0 ||
+            struct_node.inner_count.to_u64() > max_nesting_depth {
+            fail nested_error(.UnsupportedOperation,
+                "unproved tagged struct identity or outer path", tag.tag_offset)
+        }
+        let struct_name_text = match struct_name {
+            .Some(text) => text
+            .None => ""
+        }
+        if struct_name_text.len() > STRUCT_NAME_MAX_BYTES {
+            fail nested_error(.MalformedProperty, "StructProperty identity exceeds its bound",
+                tag.tag_offset)
+        }
+        let outer_count = struct_node.inner_count.to_u64()
+        if outer_count > tag.type_tree.len() - STRUCT_TYPE_FIXED_NODES {
+            fail nested_error(.MalformedProperty, "tagged struct type tree is truncated",
+                tag.tag_offset)
+        }
+        for outer_step in 0..outer_count {
+            let outer = tag.type_tree[2 + outer_step]
+            if metadata_text(names, outer.name) is .None || outer.inner_count != 0 {
+                fail nested_error(.UnsupportedOperation,
+                    "unproved tagged struct outer identity", tag.tag_offset)
+            }
+        }
+        if outer_count == 1 {
+            let owner_text = metadata_text(names, tag.type_tree[2].name)
+            if owner_text is .Some(owner_name) && owner_name == CORE_OWNER_NAME {
+                fail nested_error(.UnsupportedOperation,
+                    "cannot prove built-in core stock struct serialization", tag.tag_offset)
+            }
+        }
+        let expected_nodes = STRUCT_TYPE_FIXED_NODES + outer_count +
+            (if root.inner_count.to_u64() == STRUCT_TYPE_MAX_CHILDREN {
+                ONE_NODE
+            } else {
+                0
+            })
+        if tag.type_tree.len() != expected_nodes {
+            fail nested_error(.MalformedProperty, "tagged struct type tree is truncated",
+                tag.tag_offset)
+        }
+        if root.inner_count.to_u64() == STRUCT_TYPE_MAX_CHILDREN {
+            let guid_node = tag.type_tree[2 + outer_count]
+            if guid_node.inner_count != 0 || !guid_type_reference(names, guid_node.name) {
+                fail nested_error(.UnsupportedOperation, "unsupported tagged struct type GUID",
+                    tag.tag_offset)
+            }
+        }
+        .Ok(())
+    } catch {
+        proof_error => .Err(proof_error)
+    }
+}
+
+/// Byte offset of the WasBool flag byte within a modern tag header.
+priv fn modern_bool_wire_flag_offset() -> u64 {
+    MODERN_BOOL_FLAG_OFFSET
+}
+
+priv fn modern_bool_trailing_bytes(tag: libuasset.property.tags.PropertyTag) -> u64 {
+    let trailing: u64 = 0
+    if (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) != 0 {
+        trailing += libuasset.property.tags.INT32_WIRE_BYTES
+    }
+    if tag.has_property_guid {
+        trailing += libuasset.property.tags.GUID_WIRE_BYTES
+    }
+    trailing
+}
+
+priv fn leaf_wire_width(leaf_type: str) -> u64 {
+    if leaf_type == "Int8Property" { return libuasset.property.tags.BYTE_WIRE_BYTES }
+    if leaf_type == "Int16Property" || leaf_type == "UInt16Property" {
+        return SHORT_WIRE_BYTES
+    }
+    if leaf_type == "IntProperty" || leaf_type == "UInt32Property" ||
+        leaf_type == "FloatProperty" { return libuasset.property.tags.INT32_WIRE_BYTES }
+    if leaf_type == "Int64Property" || leaf_type == "UInt64Property" ||
+        leaf_type == "DoubleProperty" { return NUMERIC64_WIRE_BYTES }
+    if leaf_type == "NameProperty" { return libuasset.property.tags.NAME_REF_WIRE_BYTES }
+    0
+}
+
+/// Exact occurrence key for (folded field name, suffix number, array index).
+priv fn occurrence_key(folded: str, name_number: u32, array_index: i32) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(std.bytes.of_str(folded).view_of())
+    out.push_byte(0)
+    let number_writer = libuasset.format.binary.Writer.new()
+    number_writer.write_u32(name_number)
+    number_writer.write_i32(array_index)
+    out.push_bytes(number_writer.view())
+    out.to_str() ?? "${folded}#$name_number#$array_index"
+}
+
+/// Parses a nested struct body stream with the frame's exact engine/limits.
+priv fn parse_struct_body(body: [u8], names: libuasset.package.tables.NameTable,
+    proof: NestedEditFrameProof)
+    -> Result<libuasset.property.tags.TaggedPropertyStream, libuasset.core.error.Error> {
+    try {
+        let reader = libuasset.format.binary.Reader.from_bytes(body)
+        reader.set_byte_swapped(proof.byte_swapped)
+        let stream = libuasset.property.tags.parse_tagged_property_stream(mut reader, names,
+            proof.ue4, proof.ue5, false, proof.max_property_tags)?
+        if stream.consumed_size != body.len() || stream.root_control_mask != 0 ||
+            stream.root_overridden_operation.is_some() {
+            fail nested_error(.MalformedProperty,
+                "decoded struct body is not an exact tagged stream", 0)
+        }
+        .Ok(stream)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+/// Record one nested tag (terminator included), recursing into nested struct fields.
+priv fn observe_record(names: libuasset.package.tables.NameTable,
+    tag: libuasset.property.tags.PropertyTag, stream: [u8], base: u64, depth: u64,
+    mut seen_fields: Map<str, bool>, mut shape: TaggedStructShape, proof: NestedEditFrameProof)
+    -> Result<(), libuasset.core.error.Error> {
+    try {
+        if tag.tag_offset > stream.len() ||
+            tag.tag_size > stream.len() - tag.tag_offset ||
+            (tag.has_value_bytes && (tag.value_offset > stream.len() ||
+                tag.value_size > stream.len() - tag.value_offset ||
+                tag.value_offset != tag.tag_offset + tag.tag_size)) {
+            fail nested_error(.MalformedProperty,
+                "tagged struct proof window is outside the value", base)
+        }
+        let header_bytes = stream[tag.tag_offset..tag.tag_offset + tag.tag_size]
+        let has_inline_bool: bool = false
+        let bool_flag_index: u64 = 0
+        if tag.terminator {
+            if tag.tag_size != libuasset.property.tags.NAME_REF_WIRE_BYTES ||
+                !names.is_none(tag.name_ref) ||
+                tag.tag_offset + tag.tag_size != stream.len() {
+                fail nested_error(.MalformedProperty,
+                    "tagged struct does not end at its exact None", base)
+            }
+        } else {
+            if !ordinary_modern_tag(tag) {
+                fail nested_error(.UnsupportedOperation,
+                    "cannot prove skipped, native or extended field", base)
+            }
+            let field_name = field_name_text(names, tag.name_ref)
+            if field_name is .None || tag.array_index < 0 {
+                fail nested_error(.MalformedProperty, "invalid tagged struct field identity", base)
+            }
+            let folded = libuasset.package.paths.ascii_lower_copy(match field_name {
+                .Some(text) => text
+                .None => ""
+            })
+            let field_key = occurrence_key(folded, tag.name_ref.number, tag.array_index)
+            if seen_fields.contains(field_key) {
+                fail nested_error(.MalformedProperty,
+                    "duplicate tagged struct field occurrence", base)
+            }
+            seen_fields.insert(field_key, true)
+            let leaf_node = tag.type_tree[0]
+            if leaf_node.name.number != 0 || !metadata_equals(names, leaf_node.name,
+                tag.root_type_name) {
+                fail nested_error(.UnsupportedOperation, "unproved leaf type metadata", base)
+            }
+            if tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY {
+                if leaf_node.inner_count != 0 ||
+                    !type_tree_consumes_all(tag.type_tree.view_of()) {
+                    fail nested_error(.UnsupportedOperation,
+                        "cannot prove parameterized tagged leaf", base)
+                }
+                if tag.root_type_name == libuasset.property.tags.BOOL_PROPERTY {
+                    if tag.has_value_bytes || tag.size != 0 {
+                        fail nested_error(.MalformedProperty,
+                            "proved Bool leaf must have no inline value bytes", base)
+                    }
+                    let flag_offset = modern_bool_wire_flag_offset()
+                    let flag_position_matches = tag.tag_size ==
+                        MODERN_BOOL_BASE_HEADER_BYTES + modern_bool_trailing_bytes(tag)
+                    if !flag_position_matches || flag_offset >= tag.tag_size {
+                        fail nested_error(.MalformedProperty,
+                            "unproved Bool wire flag location", base)
+                    }
+                    has_inline_bool = true
+                    bool_flag_index = flag_offset
+                } else {
+                    if tag.bool_true || !tag.has_value_bytes {
+                        fail nested_error(.UnsupportedOperation,
+                            "cannot prove non-Bool inline flag", base)
+                    }
+                    let leaf_width = leaf_wire_width(tag.root_type_name)
+                    if leaf_width == 0 {
+                        fail nested_error(.UnsupportedOperation,
+                            "only fixed numeric, Name and Bool leaves are proved", base)
+                    }
+                    if tag.value_size != leaf_width {
+                        fail nested_error(.MalformedProperty,
+                            "tagged struct leaf has wrong wire width", base)
+                    }
+                }
+            }
+        }
+        let header = byte_vector(header_bytes)
+        if has_inline_bool {
+            header[bool_flag_index] = header[bool_flag_index] &
+                (BYTE_ALL_BITS ^ libuasset.property.tags.TAG_FLAG_BOOL_TRUE)
+        }
+        let is_nested_struct = !tag.terminator &&
+            tag.root_type_name == libuasset.property.tags.STRUCT_PROPERTY
+        let local_value_offset = if tag.has_value_bytes {
+            tag.value_offset
+        } else {
+            tag.tag_offset + tag.tag_size
+        }
+        let local_value_size = if tag.has_value_bytes { tag.value_size } else { 0 }
+        shape.records.push(StructFieldIdentity {
+            tag_offset: base + tag.tag_offset,
+            value_offset: base + local_value_offset,
+            value_size: local_value_size,
+            depth,
+            terminator: tag.terminator,
+            header,
+        })
+        if is_nested_struct {
+            if local_value_offset > stream.len() ||
+                local_value_size > stream.len() - local_value_offset {
+                fail nested_error(.MalformedProperty,
+                    "nested tagged struct lies outside its parent value",
+                    base + local_value_offset)
+            }
+            if depth > proof.max_nesting_depth {
+                fail nested_error(.MalformedProperty,
+                    "nested tagged struct exceeds the nesting limit", base + local_value_offset)
+            }
+            validate_struct_tag(names, tag, proof.max_nesting_depth)?
+            let nested_bytes = stream[local_value_offset..local_value_offset + local_value_size]
+            let nested = parse_struct_body(nested_bytes, names, proof)?
+            let nested_seen: Map<str, bool> = Map.new<str, bool>()
+            for nested_tag in nested.properties {
+                observe_record(names, nested_tag, nested_bytes, base + local_value_offset,
+                    depth + ONE_NODE, mut nested_seen, mut shape, proof)?
+            }
+        }
+        .Ok(())
+    } catch {
+        proof_error => .Err(proof_error)
+    }
+}
+
+/// Proves an exact ordinary tagged struct body with no unsupported or ambiguous field.
+pub fn inspect_known_tagged_struct_value(names: libuasset.package.tables.NameTable,
+    outer_tag: libuasset.property.tags.PropertyTag, body: [u8],
+    proof: NestedEditFrameProof) -> Result<TaggedStructShape, libuasset.core.error.Error> {
+    try {
+        if proof.ue5 < libuasset.property.tags.UE5_PROPERTY_TAG_COMPLETE_TYPE_NAME {
+            fail nested_error(.UnsupportedVersion,
+                "tagged struct proof requires complete-type property tags", 0)
+        }
+        if outer_tag.size < 0 || outer_tag.size.to_u64() != body.len() ||
+            outer_tag.value_size != body.len() {
+            fail nested_error(.InvalidArgument,
+                "tagged struct proof requires the exact stored value", 0)
+        }
+        validate_struct_tag(names, outer_tag, proof.max_nesting_depth)?
+        let shape = TaggedStructShape {}
+        let stream = parse_struct_body(body, names, proof)?
+        let seen_fields: Map<str, bool> = Map.new<str, bool>()
+        for field_tag in stream.properties {
+            observe_record(names, field_tag, body, 0, 0, mut seen_fields, mut shape, proof)?
+        }
+        .Ok(shape)
+    } catch {
+        proof_error => .Err(proof_error)
+    }
+}
+
+priv fn numeric_type_name(value: libuasset.property.snapshot.NumericValue) -> str {
+    match value {
+        .Int8(_) => "Int8Property"
+        .Int16(_) => "Int16Property"
+        .Int32(_) => "IntProperty"
+        .Int64(_) => "Int64Property"
+        .UInt16(_) => "UInt16Property"
+        .UInt32(_) => "UInt32Property"
+        .UInt64(_) => "UInt64Property"
+        .Float32Bits(_) => "FloatProperty"
+        .Float64Bits(_) => "DoubleProperty"
+    }
+}
+
+/// Replacement converter mirroring property_edit_detail::convert_numeric_edit.
+pub fn replacement_for_target(target_type: libuasset.property.snapshot.NumericValue,
+    replacement: libuasset.property.snapshot.NumericValue)
+    -> Result<libuasset.property.snapshot.NumericValue, libuasset.core.error.Error> {
+    try {
+        let converted: libuasset.property.snapshot.NumericValue = match target_type {
+            .Int8(_) => match replacement {
+                .Int64(value) => .Int8(value)
+                .Int32(value) => .Int8(value)
+                .Int16(value) => .Int8(value)
+                .Int8(value) => .Int8(value)
+                _ => fail invalid_kind("replacement value is not a signed integer")
+            }
+            .Int16(_) => match replacement {
+                .Int64(value) => .Int16(value)
+                .Int32(value) => .Int16(value)
+                .Int16(value) => .Int16(value)
+                .Int8(value) => .Int16(value)
+                _ => fail invalid_kind("replacement value is not a signed integer")
+            }
+            .Int32(_) => match replacement {
+                .Int64(value) => .Int32(value)
+                .Int32(value) => .Int32(value)
+                .Int16(value) => .Int32(value)
+                .Int8(value) => .Int32(value)
+                _ => fail invalid_kind("replacement value is not a signed integer")
+            }
+            .Int64(_) => match replacement {
+                .Int64(value) => .Int64(value)
+                .Int32(value) => .Int64(value)
+                .Int16(value) => .Int64(value)
+                .Int8(value) => .Int64(value)
+                _ => fail invalid_kind("replacement value is not a signed integer")
+            }
+            .UInt16(_) => match replacement {
+                .UInt64(value) => .UInt16(value)
+                .UInt32(value) => .UInt16(value)
+                .UInt16(value) => .UInt16(value)
+                _ => fail invalid_kind("replacement value is not an unsigned integer")
+            }
+            .UInt32(_) => match replacement {
+                .UInt64(value) => .UInt32(value)
+                .UInt32(value) => .UInt32(value)
+                .UInt16(value) => .UInt32(value)
+                _ => fail invalid_kind("replacement value is not an unsigned integer")
+            }
+            .UInt64(_) => match replacement {
+                .UInt64(value) => .UInt64(value)
+                .UInt32(value) => .UInt64(value)
+                .UInt16(value) => .UInt64(value)
+                _ => fail invalid_kind("replacement value is not an unsigned integer")
+            }
+            .Float32Bits(_) => match replacement {
+                .Float64Bits(bits) => .Float32Bits(f64_bits_to_f32_bits(bits))
+                .Float32Bits(bits) => .Float32Bits(bits)
+                _ => fail invalid_kind("replacement value is not floating point")
+            }
+            .Float64Bits(_) => match replacement {
+                .Float32Bits(bits) => .Float64Bits(f32_bits_to_f64_bits(bits))
+                .Float64Bits(bits) => .Float64Bits(bits)
+                _ => fail invalid_kind("replacement value is not floating point")
+            }
+        }
+        let encoded = libuasset.property.snapshot.encode_numeric_value(converted, false)?
+        if encoded.len() == 0 {
+            fail nested_error(.Internal, "numeric value encoded to no bytes", 0)
+        }
+        .Ok(converted)
+    } catch {
+        convert_error => .Err(convert_error)
+    }
+}
+
+priv fn invalid_kind(message: str) -> libuasset.core.error.Error {
+    nested_error(.InvalidArgument, message, 0)
+}
+
+/// C++ float conversion: static_cast<float>(double) rounds to nearest even.
+priv fn f64_bits_to_f32_bits(bits: u64) -> u32 {
+    let value = std.f64.from_bits(bits)
+    std.f32.to_bits(std.f64.to_f32(value))
+}
+
+/// C++ double conversion from stored float bits (exact IEEE widening).
+priv fn f32_bits_to_f64_bits(bits: u32) -> u64 {
+    let value = std.f32.from_bits(bits)
+    std.f64.to_bits(std.f32.to_f64(value))
+}
+
+/// Numeric target selected by a decoded node's stored type name.
+priv fn numeric_target_for_type_name(type_name: str)
+    -> Option<libuasset.property.snapshot.NumericValue> {
+    if type_name == "Int8Property" { return .Some(.Int8(0)) }
+    if type_name == "Int16Property" { return .Some(.Int16(0)) }
+    if type_name == "IntProperty" { return .Some(.Int32(0)) }
+    if type_name == "Int64Property" { return .Some(.Int64(0)) }
+    if type_name == "UInt16Property" { return .Some(.UInt16(0)) }
+    if type_name == "UInt32Property" { return .Some(.UInt32(0)) }
+    if type_name == "UInt64Property" { return .Some(.UInt64(0)) }
+    if type_name == "FloatProperty" { return .Some(.Float32Bits(0)) }
+    if type_name == "DoubleProperty" { return .Some(.Float64Bits(0)) }
+    .None
+}
+
+/// Mirrors validate_nested_numeric_leaf and numeric_value_for.
+pub fn validate_nested_numeric_leaf(request: NestedEditRequest, shape: TaggedStructShape)
+    -> Result<libuasset.property.snapshot.NumericValue, libuasset.core.error.Error> {
+    try {
+        let root_tag = request.snapshot.frame.parsed.properties[request.root_ordinal.to_u64()]
+        let tree = request.tree
+        if request.node_index == 0 || tree.nodes.len() == 0 ||
+            request.node_index.to_u64() >= tree.nodes.len() ||
+            tree.nodes[0].category != .Struct || tree.nodes[0].role != .Root ||
+            root_tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY ||
+            !root_tag.has_value_bytes ||
+            tree.value_bytes.len() != root_tag.value_size ||
+            tree.value_bytes.len() != tree.nodes[0].value_size {
+            fail nested_error(.UnsupportedOperation,
+                "selected tree is not an exact root struct value", 0)
+        }
+        let node = tree.nodes[request.node_index.to_u64()]
+        let target = match numeric_target_for_type_name(node.type_name) {
+            .Some(value) => value
+            .None => fail nested_error(.UnsupportedOperation,
+                "nested edit requires a direct fixed-width numeric struct field", 0)
+        }
+        let type_name = numeric_type_name(target)
+        let width = leaf_wire_width(type_name)
+        let category_ok = (node.category == .Integer &&
+            (target is .Int8(_) || target is .Int16(_) || target is .Int32(_) ||
+                target is .Int64(_))) ||
+            (node.category == .Unsigned &&
+                (target is .UInt16(_) || target is .UInt32(_) || target is .UInt64(_))) ||
+            (node.category == .Float &&
+                (target is .Float32Bits(_) || target is .Float64Bits(_)))
+        if node.role != .Field || node.parent_index != 0 || width == 0 || !category_ok ||
+            node.value_size != width {
+            fail nested_error(.UnsupportedOperation,
+                "nested edit requires a direct fixed-width numeric struct field", 0)
+        }
+        let checked = replacement_for_target(target, request.replacement)?
+        let body = tree.value_bytes.view_of()
+        let parsed = parse_struct_body(body, request.names, request.proof)?
+        let matched_index: i64 = NO_MATCH_INDEX
+        let matched_count: u32 = 0
+        for property_index in 0..parsed.properties.len() {
+            let candidate = parsed.properties[property_index]
+            if candidate.terminator || candidate.root_type_name != type_name ||
+                candidate.value_offset != node.value_offset ||
+                candidate.value_size != node.value_size {
+                continue
+            }
+            matched_count += 1
+            matched_index = property_index.to_i64()
+            if matched_count > 1 {
+                fail nested_error(.MalformedProperty,
+                    "nested numeric field identity is ambiguous", 0)
+            }
+        }
+        if matched_index == NO_MATCH_INDEX {
+            fail nested_error(.Preservation, "selected nested numeric field bytes are stale", 0)
+        }
+        let matched = parsed.properties[matched_index.to_u64()]
+        if !struct_record_matches(shape, node.value_offset, node.value_size, matched, body) {
+            fail nested_error(.UnsupportedOperation,
+                "nested numeric field is outside the proved struct shape", 0)
+        }
+        if node.value_offset > body.len() || width > body.len() - node.value_offset {
+            fail nested_error(.MalformedProperty, "nested numeric field lies outside body", 0)
+        }
+        .Ok(checked)
+    } catch {
+        leaf_error => .Err(leaf_error)
+    }
+}
+
+priv fn struct_record_matches(shape: TaggedStructShape, value_offset: u64, value_size: u64,
+    matched: libuasset.property.tags.PropertyTag, body: [u8]) -> bool {
+    let tag_header = body[matched.tag_offset..matched.tag_offset + matched.tag_size]
+    for record in shape.records {
+        if !record.terminator && record.value_offset == value_offset &&
+            record.value_size == value_size && record.header.len() == matched.tag_size &&
+            bytes_equal(record.header.view_of(), tag_header) {
+            return true
+        }
+    }
+    false
+}
+
+/// Applies one fixed-width numeric edit to a direct scalar field of the root struct.
+/// Returns the complete edited script stream with only the leaf bytes changed.
+pub fn apply_nested_numeric_edit(request: NestedEditRequest)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let snapshot = request.snapshot
+        if !libuasset.property.snapshot.snapshot_matches_payload(snapshot,
+            request.payload_bytes) {
+            fail nested_error(.Preservation,
+                "snapshot no longer matches current payload bytes", 0)
+        }
+        if request.root_ordinal.to_u64() >= snapshot.entries.len() {
+            fail nested_error(.InvalidArgument, "property ordinal is out of range",
+                request.root_ordinal.to_u64())
+        }
+        let root_tag = snapshot.frame.parsed.properties[request.root_ordinal.to_u64()]
+        if root_tag.terminator || !root_tag.has_value_bytes ||
+            root_tag.value_offset > snapshot.frame.raw_bytes.len() ||
+            root_tag.value_size > snapshot.frame.raw_bytes.len() - root_tag.value_offset {
+            fail nested_error(.MalformedProperty, "property value lies outside framed stream",
+                root_tag.value_offset)
+        }
+        if root_tag.root_type_name != libuasset.property.tags.STRUCT_PROPERTY ||
+            !bytes_equal(request.tree.value_bytes.view_of(), root_tag.value.view_of()) {
+            fail nested_error(.Preservation,
+                "decoded struct bytes do not match the snapshot", root_tag.value_offset)
+        }
+        // shortcut: property snapshots retain no export-frame metadata (stream_offset beyond
+        // the stream slice, class-default marker, lazy GUID annotation, native tail); callers
+        // assert an ordinary UObject frame through NestedEditFrameProof. Upgrade when
+        // property snapshots record export-frame proof.
+        if !request.proof.ordinary_frame || snapshot.frame.stream_offset != 0 ||
+            snapshot.frame.class_stream {
+            fail nested_error(.UnsupportedOperation,
+                "nested numeric edit requires a complete ordinary UObject frame",
+                root_tag.value_offset)
+        }
+        if snapshot.frame.byte_swapped != request.proof.byte_swapped {
+            fail nested_error(.InvalidArgument,
+                "frame proof byte order differs from the snapshot", 0)
+        }
+        if snapshot.frame.parsed.root_control_mask != 0 ||
+            snapshot.frame.parsed.root_overridden_operation.is_some() {
+            fail nested_error(.UnsupportedOperation,
+                "nested numeric edit refuses root class control metadata", 0)
+        }
+        let shape = inspect_known_tagged_struct_value(request.names, root_tag,
+            request.tree.value_bytes.view_of(), request.proof)?
+        let checked = validate_nested_numeric_leaf(request, shape)?
+        let node = request.tree.nodes[request.node_index.to_u64()]
+        let encoded = libuasset.property.snapshot.encode_numeric_value(checked,
+            request.proof.byte_swapped)?
+        if encoded.len() == 0 || encoded.len() != node.value_size ||
+            node.value_offset > request.tree.value_bytes.len() ||
+            encoded.len() > request.tree.value_bytes.len() - node.value_offset {
+            fail nested_error(.UnsupportedOperation,
+                "nested replacement must keep the proved leaf size", node.value_offset)
+        }
+        let body = request.tree.value_bytes.clone()
+        for byte_index in 0..encoded.len() {
+            body[node.value_offset + byte_index] = encoded[byte_index]
+        }
+        let proposed = inspect_known_tagged_struct_value(request.names, root_tag,
+            body.view_of(), request.proof)?
+        if !shapes_equal(proposed, shape) {
+            fail nested_error(.MalformedProperty,
+                "replacement changes the existing tagged struct shape", root_tag.value_offset)
+        }
+        let edited = libuasset.property.snapshot.replace_property_value_bytes(snapshot,
+            request.payload_bytes, request.root_ordinal, body.view_of())?
+        .Ok(edited)
+    } catch {
+        edit_error => .Err(edit_error)
+    }
+}
+
+priv fn shapes_equal(left: TaggedStructShape, right: TaggedStructShape) -> bool {
+    if left.records.len() != right.records.len() { return false }
+    for record_index in 0..left.records.len() {
+        let left_record = left.records[record_index]
+        let right_record = right.records[record_index]
+        if left_record.tag_offset != right_record.tag_offset ||
+            left_record.value_offset != right_record.value_offset ||
+            left_record.value_size != right_record.value_size ||
+            left_record.depth != right_record.depth ||
+            left_record.terminator != right_record.terminator ||
+            !bytes_equal(left_record.header.view_of(), right_record.header.view_of()) {
+            return false
+        }
+    }
+    true
+}

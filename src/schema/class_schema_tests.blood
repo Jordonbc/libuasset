@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for the declarative class layout registry and decoder,
+// mirroring tests/c/schema/class_schema_tests.c with synthetic packages.
+
+namespace libuasset.schema.class_schema
+
+const UE4_CURRENT: i32 = 522
+const UE5_CURRENT: i32 = 1018
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/ClassSchemaTest"
+const CLASS_MODULE_PATH: str = "/Script/TestModule"
+const CLASS_PATH_PREFIX: str = "/Script/TestModule."
+const CLASS_OBJECT_TEST_ASSET: str = "TestAsset"
+const UNKNOWN_CLASS_OBJECT_NAME: str = "UnknownAsset"
+const STRICT_CLASS_OBJECT_NAME: str = "StrictAsset"
+const PREFIX_CLASS_OBJECT_NAME: str = "PrefixAsset"
+const BAD_CLASS_OBJECT_NAME: str = "BadAsset"
+const OVERRUN_CLASS_OBJECT_NAME: str = "OverrunAsset"
+const BAD_NAME_CLASS_OBJECT_NAME: str = "BadNameAsset"
+const TRAILING_CLASS_OBJECT_NAME: str = "TrailingAsset"
+const NESTED_MISSING_CLASS_OBJECT_NAME: str = "NestedMissingAsset"
+const CDO_CLASS_OBJECT_NAME: str = "CdoAsset"
+const GUID_CLASS_OBJECT_NAME: str = "GuidAsset"
+const UNBOUNDED_CLASS_OBJECT_NAME: str = "UnboundedAsset"
+
+const NAME_NONE: u32 = 0
+const NAME_CORE_OBJECT: u32 = 1
+const NAME_PACKAGE_CLASS: u32 = 2
+const NAME_CLASS_CLASS: u32 = 3
+const NAME_ASSET: u32 = 5
+const NAME_IMPORT_ROOT: u32 = 6
+const NAME_CLASS_OBJECT: u32 = 7
+const NAME_TAG: u32 = 8
+const NAME_COUNT: u64 = 9
+const IMPORT_CURRENT_CLASS_REF: i32 = -2
+const IMPORT_ROOT_OUTER_INDEX: i32 = 0
+const IMPORT_MODULE_OUTER_INDEX: i32 = -1
+
+const CLASS_DEFAULT_OBJECT_FLAG_TEST: u32 = 0x00000010
+const SCRIPT_ROOT_CONTROL_NONE: u8 = 0
+const LAZY_MARKER_FALSE_VALUE: u32 = 0
+const LAZY_MARKER_TRUE_VALUE: u32 = 1
+const LAZY_GUID_A: u32 = 0x11111111
+const LAZY_GUID_B: u32 = 0x22222222
+const LAZY_GUID_C: u32 = 0x33333333
+const LAZY_GUID_D: u32 = 0x44444444
+const MAGIC_VALUE: u32 = 0x11223344
+const U16_FIRST: u16 = 1
+const U16_SECOND: u16 = 2
+const PACKAGE_REF_IMPORT: i32 = -1
+const NESTED_SIGNED_VALUE: i32 = -7
+const NESTED_BYTE_VALUE: u8 = 9
+const FLOAT_VALUE: f64 = 2.5
+const TAIL_FIRST_BYTE: u8 = 0xAA
+const TAIL_SECOND_BYTE: u8 = 0xBB
+const BAD_PACKAGE_REF_VALUE: i32 = 9999
+const OVERRUN_REPEAT_COUNT: u32 = 8
+
+const REPEAT_ZERO: u32 = 0
+const REPEAT_ONE: u32 = 1
+const REPEAT_TWO: u32 = 2
+const EXPORT_INDEX_OUT_OF_RANGE: u64 = 99
+const MARKER_WIRE_BYTES: u64 = 4
+const TEST_MIN_UE5_EARLY: i32 = 1000
+const TEST_MAX_UE5_EARLY: i32 = 1010
+const TEST_MIN_UE5_OVERLAP: i32 = 1015
+const TEST_MIN_UE5_INVERTED: i32 = 1020
+const TEST_MIN_UE5_FUTURE: i32 = 1030
+const EMPTY_COUNT: i32 = 0
+
+const LAYOUT_INNER: str = "Inner"
+const LAYOUT_MAIN: str = "Main"
+const LAYOUT_PREFIX_OPAQUE: str = "PrefixOpaque"
+const LAYOUT_BAD: str = "Bad"
+const LAYOUT_BAD_NESTED: str = "BadNested"
+const LAYOUT_OVERRUN: str = "Overrun"
+const LAYOUT_BAD_FNAME: str = "BadFname"
+const LAYOUT_TRAILING: str = "Trailing"
+const LAYOUT_MISSING: str = "Missing"
+const LAYOUT_DUPLICATE_FIELD: str = "DuplicateField"
+
+const MAIN_FIELD_COUNT: u32 = 8
+const EXPECTED_MAIN_NODES: u32 = 10
+const EXPECTED_PREFIX_NODES: u32 = 2
+const EXPECTED_TAIL_BYTES: u64 = 2
+const EXPECTED_PREFIX_GAP_BYTES: u64 = 31
+const EXPECTED_SCRIPT_BYTES: u64 = 9
+const EXPECTED_NATIVE_TAIL_BYTES: u64 = 10
+const NESTED_FIELD_BYTES: u64 = 5
+const MAGIC_OFFSET_END: u64 = 4
+const NESTED_NODE_INDEX: u32 = 6
+const EXPECTED_NESTED_DEPTH: u32 = 1
+const EXPECTED_FIELD_SIGNED: i64 = -7
+const EXPECTED_FIELD_BYTE: u64 = 9
+const MAX_LAYOUT_NAME_OVERFLOW: u64 = 257
+const CLASS_COUNT_ONE: u64 = 1
+const FIELD_ZERO: u64 = 0
+const FIELD_ONE: u64 = 1
+const FIELD_TWO: u64 = 2
+const FIELD_THREE: u64 = 3
+const FIELD_FOUR: u64 = 4
+const FIELD_FIVE: u64 = 5
+const FIELD_SEVEN: u64 = 7
+const FIELD_EIGHT: u64 = 8
+const FIELD_NINE: u64 = 9
+
+
+@derive(Copy, Eq)
+enum MarkerMode {
+    NoMarker
+    MarkerNoGuid
+    MarkerGuid
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text.clone(), non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_names(class_object_name: str) -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("Object"))
+    entries.push(name_entry("Asset"))
+    entries.push(name_entry(CLASS_MODULE_PATH))
+    entries.push(name_entry(class_object_name.clone()))
+    entries.push(name_entry("TagName"))
+    assert entries.len() == NAME_COUNT
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_OBJECT),
+        class_name: name_ref(NAME_PACKAGE_CLASS),
+        outer_index: IMPORT_ROOT_OUTER_INDEX,
+        object_name: name_ref(NAME_IMPORT_ROOT),
+        package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE_OBJECT),
+        class_name: name_ref(NAME_CLASS_CLASS),
+        outer_index: IMPORT_MODULE_OUTER_INDEX,
+        object_name: name_ref(NAME_CLASS_OBJECT),
+        package_name: name_ref(NAME_NONE),
+        import_optional: false,
+    })
+    entries
+}
+
+/// Builds a minimal synthetic package with one import/class and one export.
+priv fn build_package(class_object_name: str, payload: [u8], script_start: u64,
+    script_end: u64, is_cdo: bool) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names(class_object_name)
+        let import_entries = fixture_imports()
+        let names_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+
+        let summary_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?;
+        let summary_size = summary_probe.len()
+
+        let import_probe = libuasset.format.binary.Writer.new()
+        for entry in import_entries.view_of() {
+            libuasset.package.tables.write_import_entry(mut import_probe, entry, UE4_CURRENT,
+                UE5_CURRENT)
+        }
+        let import_size = import_probe.len()
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
+            UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: 1,
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_probe.view())
+        out.write_bytes(import_probe.view())
+        let export_entry = libuasset.package.tables.ExportEntry {
+            class_index: IMPORT_CURRENT_CLASS_REF,
+            object_flags: if is_cdo { CLASS_DEFAULT_OBJECT_FLAG_TEST } else { 0 },
+            object_name: name_ref(NAME_ASSET),
+            serial_offset: header_limit.to_i64(),
+            serial_size: payload.len().to_i64(),
+            script_serialization_start_offset: script_start.to_i64(),
+            script_serialization_end_offset: script_end.to_i64(),
+        }
+        let export_probe = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_export_entry(mut export_probe, export_entry, UE4_CURRENT,
+            UE5_CURRENT)?
+        out.write_bytes(export_probe.view())
+        out.write_bytes(payload)
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Builds the C fixture payload prefix, script stream and optional marker/tail.
+priv fn build_payload(marker_mode: MarkerMode)
+    -> Result<(Vec<u8>, u64, u64), libuasset.core.error.Error> {
+    try {
+        let writer = libuasset.format.binary.Writer.new()
+        writer.write_u32(MAGIC_VALUE)
+        writer.write_fname(name_ref(NAME_TAG))
+        writer.write_fstring("Hello")?
+        writer.write_u16(U16_FIRST)
+        writer.write_u16(U16_SECOND)
+        writer.write_i32(PACKAGE_REF_IMPORT)
+        writer.write_i32(NESTED_SIGNED_VALUE)
+        writer.write_u8(NESTED_BYTE_VALUE)
+        let prefix_size = writer.len()
+        writer.write_u8(SCRIPT_ROOT_CONTROL_NONE)
+        writer.write_fname(name_ref(NAME_NONE))
+        let script_end = writer.len()
+        if marker_mode != .NoMarker {
+            if marker_mode == .MarkerGuid {
+                writer.write_u32(LAZY_MARKER_TRUE_VALUE)
+                writer.write_guid(libuasset.format.binary.Guid {
+                    a: LAZY_GUID_A, b: LAZY_GUID_B, c: LAZY_GUID_C, d: LAZY_GUID_D,
+                })
+            } else {
+                writer.write_u32(LAZY_MARKER_FALSE_VALUE)
+            }
+        }
+        writer.write_u64(std.f64.to_bits(FLOAT_VALUE))
+        writer.write_u8(TAIL_FIRST_BYTE)
+        writer.write_u8(TAIL_SECOND_BYTE)
+        .Ok((writer.take_bytes().into_vec(), prefix_size, script_end))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn field(name: str, kind: ClassFieldKind, repeat_count: u32, nested_name: str)
+    -> ClassLayoutField {
+    ClassLayoutField {
+        name: name.clone(),
+        kind: field_kind_value(kind),
+        repeat_count,
+        nested_layout_name: nested_name.clone(),
+    }
+}
+
+priv fn register_main(mut registry: ClassSchemaRegistry)
+    -> Result<(), libuasset.core.error.Error> {
+    let inner: Vec<ClassLayoutField> = []
+    inner.push(field("signed", .Int32, REPEAT_ONE, ""))
+    inner.push(field("byte", .Uint8, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_INNER, inner)?
+
+    let main_fields: Vec<ClassLayoutField> = []
+    main_fields.push(field("magic", .Uint32, REPEAT_ONE, ""))
+    main_fields.push(field("tag", .Fname, REPEAT_ONE, ""))
+    main_fields.push(field("label", .Fstring, REPEAT_ONE, ""))
+    main_fields.push(field("value", .Uint16, REPEAT_TWO, ""))
+    main_fields.push(field("import_ref", .PackageRef, REPEAT_ONE, ""))
+    main_fields.push(field("inner", .NestedLayout, REPEAT_ONE, LAYOUT_INNER))
+    main_fields.push(field("", .TaggedStreamBoundary, REPEAT_ONE, ""))
+    main_fields.push(field("after", .Float64, REPEAT_ONE, ""))
+    assert main_fields.len().to_u32() == MAIN_FIELD_COUNT
+    registry.register_layout(LAYOUT_MAIN, main_fields)
+}
+
+priv fn register_class_for(mut registry: ClassSchemaRegistry, class_object_name: str,
+    layout_name: str, min_ue5: i32, max_ue5: i32, allow_prefix: bool, allow_tail: bool)
+    -> Result<(), libuasset.core.error.Error> {
+    registry.register_class(ClassLayoutRegistration {
+        struct_size: REGISTRATION_STRUCT_SIZE,
+        class_path: "${CLASS_PATH_PREFIX}${class_object_name}",
+        layout_name: layout_name.clone(),
+        min_ue5,
+        max_ue5,
+        allow_opaque_prefix: allow_prefix,
+        allow_opaque_tail: allow_tail,
+    })
+}
+
+priv fn fixture_package(class_object_name: str, marker_mode: MarkerMode, is_cdo: bool)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    let built = build_payload(marker_mode)?
+    let (payload, prefix_size, script_end) = built
+    build_package(class_object_name, payload.view_of(), prefix_size, script_end, is_cdo)
+}
+
+priv fn expect_error(result: Result<ClassDecodeSnapshot, libuasset.core.error.Error>,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+test "registered layout decode mirrors C++ fixture" {
+    let payload_result = build_payload(.MarkerNoGuid)?
+    let (payload, prefix_size, script_end) = payload_result
+    let package = build_package(CLASS_OBJECT_TEST_ASSET, payload.view_of(), prefix_size,
+        script_end, false)?
+    let registry = create()
+    register_main(mut registry)?
+    register_class_for(mut registry, CLASS_OBJECT_TEST_ASSET, LAYOUT_MAIN, TEST_MIN_UE5_EARLY,
+        TEST_MAX_UE5_EARLY, false, true)?
+    assert expect_error(decode_class_layout(package, registry, 0), .UnsupportedOperation)
+    register_class_for(mut registry, CLASS_OBJECT_TEST_ASSET, LAYOUT_MAIN, UE5_CURRENT,
+        UE5_CURRENT, false, true)?
+    match register_class_for(mut registry, CLASS_OBJECT_TEST_ASSET, LAYOUT_MAIN,
+        TEST_MIN_UE5_OVERLAP, UE5_CURRENT, false, true) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let decode = decode_class_layout(package, registry, 0)?
+    let info = decode.info
+    assert info.export_index == 0
+    assert info.class_ref == IMPORT_CURRENT_CLASS_REF
+    assert info.object_flags == 0
+    assert info.family == .Unknown
+    assert info.version_ue5 == UE5_CURRENT.to_u32()
+    assert info.min_ue5 == UE5_CURRENT
+    assert info.max_ue5 == UE5_CURRENT
+    assert info.field_count == EXPECTED_MAIN_NODES
+    assert info.has_script_block
+    assert info.allow_opaque_tail
+    assert !info.allow_opaque_prefix
+    assert info.opaque_tail_size == EXPECTED_TAIL_BYTES
+    assert info.opaque_tail_offset + EXPECTED_TAIL_BYTES == payload.len()
+    assert info.payload_size == payload.len()
+    assert info.opaque_prefix_size == 0
+    assert info.script_offset == prefix_size
+    assert info.script_size == EXPECTED_SCRIPT_BYTES
+    assert info.native_tail_offset == script_end + MARKER_WIRE_BYTES
+    assert info.native_tail_size == EXPECTED_NATIVE_TAIL_BYTES
+    assert info.has_lazy_marker
+    assert !info.has_lazy_guid
+    assert !info.is_class_default_object
+    assert decode.class_path == "${CLASS_PATH_PREFIX}${CLASS_OBJECT_TEST_ASSET}"
+    assert decode.layout_name == LAYOUT_MAIN
+    assert decode.fields.len().to_u32() == EXPECTED_MAIN_NODES
+
+    let magic = decode.fields[FIELD_ZERO]
+    let tag = decode.fields[FIELD_ONE]
+    let label = decode.fields[FIELD_TWO]
+    let value_first = decode.fields[FIELD_THREE]
+    let value_second = decode.fields[FIELD_FOUR]
+    let import_ref = decode.fields[FIELD_FIVE]
+    let nested = decode.fields[NESTED_NODE_INDEX]
+    let nested_signed = decode.fields[FIELD_SEVEN]
+    let nested_byte = decode.fields[FIELD_EIGHT]
+    let after = decode.fields[FIELD_NINE]
+    assert magic.kind == .Uint32 && magic.parent_field == NO_NODE &&
+        magic.unsigned_value == MAGIC_VALUE.to_u64()
+    assert tag.kind == .Fname && tag.has_name_ref && tag.name_ref.index == NAME_TAG
+    assert label.kind == .Fstring && label.has_string && label.string_value == "Hello" &&
+        label.name == "label"
+    assert value_first.unsigned_value == U16_FIRST.to_u64()
+    assert value_second.unsigned_value == U16_SECOND.to_u64()
+    assert import_ref.kind == .PackageRef && import_ref.has_package_ref &&
+        import_ref.package_ref == PACKAGE_REF_IMPORT &&
+        import_ref.signed_value == PACKAGE_REF_IMPORT.to_i64()
+    assert nested.kind == .NestedLayout && nested.parent_field == NO_NODE &&
+        nested.size == NESTED_FIELD_BYTES
+    assert nested_signed.kind == .Int32 && nested_signed.parent_field == NESTED_NODE_INDEX &&
+        nested_signed.signed_value == EXPECTED_FIELD_SIGNED &&
+        nested_signed.depth == EXPECTED_NESTED_DEPTH
+    assert nested_byte.kind == .Uint8 && nested_byte.parent_field == NESTED_NODE_INDEX &&
+        nested_byte.unsigned_value == EXPECTED_FIELD_BYTE
+    assert after.kind == .Float64 && after.parent_field == NO_NODE &&
+        after.floating_value == FLOAT_VALUE && after.offset == info.native_tail_offset
+    assert after.offset + after.size + info.opaque_tail_size == payload.len()
+}
+
+test "strict tail refuses unexplained trailing bytes" {
+    let payload_result = build_payload(.MarkerNoGuid)?
+    let (payload, prefix_size, script_end) = payload_result
+    let package = build_package(STRICT_CLASS_OBJECT_NAME, payload.view_of(), prefix_size,
+        script_end, false)?
+    let registry = create()
+    register_main(mut registry)?
+    register_class_for(mut registry, STRICT_CLASS_OBJECT_NAME, LAYOUT_MAIN, UE5_CURRENT,
+        UE5_CURRENT, false, false)?
+    assert expect_error(decode_class_layout(package, registry, 0), .MalformedProperty)
+}
+
+test "opaque prefix allowance reports leftover prefix bytes" {
+    let payload_result = build_payload(.MarkerNoGuid)?
+    let (payload, prefix_size, script_end) = payload_result
+    let package = build_package(PREFIX_CLASS_OBJECT_NAME, payload.view_of(), prefix_size,
+        script_end, false)?
+    let registry = create()
+    let prefix_fields: Vec<ClassLayoutField> = []
+    prefix_fields.push(field("magic", .Uint32, REPEAT_ONE, ""))
+    prefix_fields.push(field("", .TaggedStreamBoundary, REPEAT_ONE, ""))
+    prefix_fields.push(field("after", .Float64, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_PREFIX_OPAQUE, prefix_fields)?
+    register_class_for(mut registry, PREFIX_CLASS_OBJECT_NAME, LAYOUT_PREFIX_OPAQUE, UE5_CURRENT,
+        UE5_CURRENT, true, true)?
+    let decode = decode_class_layout(package, registry, 0)?
+    let info = decode.info
+    assert info.field_count == EXPECTED_PREFIX_NODES
+    assert info.opaque_prefix_offset == MAGIC_OFFSET_END
+    assert info.opaque_prefix_size == prefix_size - MAGIC_OFFSET_END
+    assert info.opaque_prefix_size == EXPECTED_PREFIX_GAP_BYTES
+    assert info.opaque_tail_size == EXPECTED_TAIL_BYTES
+    assert info.opaque_tail_offset + EXPECTED_TAIL_BYTES == payload.len()
+}
+
+test "unknown class path is unsupported" {
+    let package = fixture_package(UNKNOWN_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let registry = create()
+    register_main(mut registry)?
+    assert expect_error(decode_class_layout(package, registry, 0), .UnsupportedOperation)
+}
+
+test "malformed package reference and bad export index errors" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BAD_PACKAGE_REF_VALUE)
+    let script_start = writer.len()
+    writer.write_u8(SCRIPT_ROOT_CONTROL_NONE)
+    writer.write_fname(name_ref(NAME_NONE))
+    let script_end = writer.len()
+    writer.write_u32(LAZY_MARKER_FALSE_VALUE)
+    let payload = writer.take_bytes().into_vec()
+    let package = build_package(BAD_CLASS_OBJECT_NAME, payload.view_of(), script_start,
+        script_end, false)?
+    let registry = create()
+    let bad_fields: Vec<ClassLayoutField> = []
+    bad_fields.push(field("bad", .PackageRef, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_BAD, bad_fields)?
+    register_class_for(mut registry, BAD_CLASS_OBJECT_NAME, LAYOUT_BAD, UE5_CURRENT, UE5_CURRENT,
+        false, true)?
+    assert expect_error(decode_class_layout(package, registry, 0), .MalformedProperty)
+    assert expect_error(decode_class_layout(package, registry, EXPORT_INDEX_OUT_OF_RANGE),
+        .InvalidArgument)
+}
+
+test "registration rejects invalid layout and class shapes" {
+    let registry = create()
+    let empty_name: Vec<ClassLayoutField> = []
+    empty_name.push(field("", .Uint8, REPEAT_ONE, ""))
+    match registry.register_layout("Bad2", empty_name) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let unknown_kind: Vec<ClassLayoutField> = []
+    unknown_kind.push(ClassLayoutField { name: "sample", kind: 0, repeat_count: REPEAT_ONE,
+        nested_layout_name: "" })
+    match registry.register_layout("BadKind", unknown_kind) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let zero_repeat: Vec<ClassLayoutField> = []
+    zero_repeat.push(field("sample", .Uint8, REPEAT_ZERO, ""))
+    match registry.register_layout("BadRepeat", zero_repeat) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let boundary_repeat: Vec<ClassLayoutField> = []
+    boundary_repeat.push(field("", .TaggedStreamBoundary, REPEAT_TWO, ""))
+    match registry.register_layout("BadBoundary", boundary_repeat) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let nested_without_name: Vec<ClassLayoutField> = []
+    nested_without_name.push(field("nested", .NestedLayout, REPEAT_ONE, ""))
+    match registry.register_layout("BadNestedField", nested_without_name) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let duplicate_name: Vec<ClassLayoutField> = []
+    duplicate_name.push(field("same", .Uint8, REPEAT_ONE, ""))
+    duplicate_name.push(field("same", .Uint8, REPEAT_ONE, ""))
+    match registry.register_layout(LAYOUT_DUPLICATE_FIELD, duplicate_name) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let valid: Vec<ClassLayoutField> = []
+    valid.push(field("sample", .Uint8, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_BAD, valid)?
+    match registry.register_layout(LAYOUT_BAD, valid) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    let long_name = ""
+    for _index in 0..MAX_LAYOUT_NAME_OVERFLOW {
+        long_name.push("a")
+    }
+    match registry.register_layout(long_name, valid) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    match register_class_for(mut registry, BAD_CLASS_OBJECT_NAME, LAYOUT_MISSING, 0, 0, false,
+        false) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    match register_class_for(mut registry, BAD_CLASS_OBJECT_NAME, LAYOUT_BAD,
+        TEST_MIN_UE5_INVERTED, UE5_CURRENT, false, false) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+    register_class_for(mut registry, BAD_CLASS_OBJECT_NAME, LAYOUT_BAD, 0, 0, false, true)?
+    assert registry.class_count() == CLASS_COUNT_ONE
+    match register_class_for(mut registry, BAD_CLASS_OBJECT_NAME, LAYOUT_BAD, TEST_MIN_UE5_FUTURE,
+        TEST_MIN_UE5_FUTURE, false, true) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .InvalidArgument
+    }
+}
+
+test "layout overrun and trailing bytes are malformed" {
+    let package = fixture_package(OVERRUN_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let registry = create()
+    let overrun: Vec<ClassLayoutField> = []
+    overrun.push(field("large", .Uint64, OVERRUN_REPEAT_COUNT, ""))
+    registry.register_layout(LAYOUT_OVERRUN, overrun)?
+    register_class_for(mut registry, OVERRUN_CLASS_OBJECT_NAME, LAYOUT_OVERRUN, UE5_CURRENT,
+        UE5_CURRENT, false, true)?
+    assert expect_error(decode_class_layout(package, registry, 0), .MalformedProperty)
+
+    let trailing_package = fixture_package(TRAILING_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let trailing: Vec<ClassLayoutField> = []
+    trailing.push(field("magic", .Uint32, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_TRAILING, trailing)?
+    register_class_for(mut registry, TRAILING_CLASS_OBJECT_NAME, LAYOUT_TRAILING, UE5_CURRENT,
+        UE5_CURRENT, false, false)?
+    assert expect_error(decode_class_layout(trailing_package, registry, 0), .MalformedProperty)
+}
+
+test "bad fname and unknown nested layout errors" {
+    let package = fixture_package(BAD_NAME_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let registry = create()
+    let bad_fname: Vec<ClassLayoutField> = []
+    bad_fname.push(field("badname", .Fname, REPEAT_ONE, ""))
+    registry.register_layout(LAYOUT_BAD_FNAME, bad_fname)?
+    register_class_for(mut registry, BAD_NAME_CLASS_OBJECT_NAME, LAYOUT_BAD_FNAME, UE5_CURRENT,
+        UE5_CURRENT, false, true)?
+    assert expect_error(decode_class_layout(package, registry, 0), .MalformedProperty)
+
+    let nested_package = fixture_package(NESTED_MISSING_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let bad_nested: Vec<ClassLayoutField> = []
+    bad_nested.push(field("nested", .NestedLayout, REPEAT_ONE, LAYOUT_MISSING))
+    registry.register_layout(LAYOUT_BAD_NESTED, bad_nested)?
+    register_class_for(mut registry, NESTED_MISSING_CLASS_OBJECT_NAME, LAYOUT_BAD_NESTED,
+        UE5_CURRENT, UE5_CURRENT, false, true)?
+    let result = decode_class_layout(nested_package, registry, 0)
+    assert expect_error(result, .UnsupportedOperation)
+}
+
+test "lazy GUID annotation and class default object frames decode" {
+    let guid_payload_result = build_payload(.MarkerGuid)?
+    let (guid_payload, prefix_size, script_end) = guid_payload_result
+    let guid_package = build_package(GUID_CLASS_OBJECT_NAME, guid_payload.view_of(), prefix_size,
+        script_end, false)?
+    let registry = create()
+    register_main(mut registry)?
+    register_class_for(mut registry, GUID_CLASS_OBJECT_NAME, LAYOUT_MAIN, UE5_CURRENT,
+        UE5_CURRENT, false, true)?
+    let guid_decode = decode_class_layout(guid_package, registry, 0)?
+    let guid_info = guid_decode.info
+    assert guid_info.has_lazy_marker && guid_info.has_lazy_guid
+    assert guid_info.lazy_guid_words[0] == LAZY_GUID_A
+    assert guid_info.lazy_guid_words[1] == LAZY_GUID_B
+    assert guid_info.lazy_guid_words[2] == LAZY_GUID_C
+    assert guid_info.lazy_guid_words[3] == LAZY_GUID_D
+    assert guid_info.native_tail_size == EXPECTED_NATIVE_TAIL_BYTES
+
+    let cdo_result = build_payload(.NoMarker)?
+    let (cdo_payload, cdo_prefix, cdo_script_end) = cdo_result
+    let cdo_package = build_package(CDO_CLASS_OBJECT_NAME, cdo_payload.view_of(), cdo_prefix,
+        cdo_script_end, true)?
+    register_class_for(mut registry, CDO_CLASS_OBJECT_NAME, LAYOUT_MAIN, UE5_CURRENT,
+        UE5_CURRENT, false, true)?
+    let cdo_decode = decode_class_layout(cdo_package, registry, 0)?
+    let cdo_info = cdo_decode.info
+    assert cdo_info.is_class_default_object
+    assert !cdo_info.has_lazy_marker
+    assert !cdo_info.has_lazy_guid
+    assert cdo_info.native_tail_offset == cdo_script_end
+    assert cdo_info.native_tail_size == EXPECTED_NATIVE_TAIL_BYTES
+}
+
+test "unbounded version range selects registration" {
+    let package = fixture_package(UNBOUNDED_CLASS_OBJECT_NAME, .MarkerNoGuid, false)?
+    let registry = create()
+    register_main(mut registry)?
+    register_class_for(mut registry, UNBOUNDED_CLASS_OBJECT_NAME, LAYOUT_MAIN, EMPTY_COUNT,
+        EMPTY_COUNT, false, true)?
+    let decode = decode_class_layout(package, registry, 0)?
+    assert decode.info.min_ue5 == EMPTY_COUNT && decode.info.max_ue5 == EMPTY_COUNT
+    assert decode.info.field_count == EXPECTED_MAIN_NODES
+}

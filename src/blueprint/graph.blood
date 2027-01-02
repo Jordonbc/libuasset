@@ -9,6 +9,29 @@ namespace libuasset.blueprint.graph
 const GRAPH_SECTION: str = "blueprint"
 const GUID_WIRE_BYTES: u64 = 16
 const EMPTY_PACKAGE_REF: i32 = 0
+const NULL_REF: i32 = 0
+const EXPORT_INDEX_BIAS: i64 = 1
+const NAME_NUMBER_NONE: u32 = 0
+const CORE_UOBJECT_PACKAGE: str = "/Script/CoreUObject"
+const ENGINE_MODULE: str = "/Script/Engine"
+const BLUEPRINT_GRAPH_MODULE: str = "/Script/BlueprintGraph"
+const BLUEPRINT_GRAPH_PREFIX: str = "/Script/BlueprintGraph."
+const CLASS_NAME: str = "Class"
+const PACKAGE_CLASS_NAME: str = "Package"
+const ED_GRAPH_NAME: str = "EdGraph"
+const ED_GRAPH_NODE_NAME: str = "EdGraphNode"
+const EDGRAPH_PATH: str = libuasset.blueprint.format.EDGRAPH_PATH
+const EDGRAPH_NODE_PATH: str = libuasset.blueprint.format.EDGRAPH_NODE_PATH
+const K2_NODE_PREFIX: str = "K2Node_"
+const ED_GRAPH_NODE_PREFIX: str = "EdGraphNode_"
+const K2_NODE_FRAGMENT: str = "K2Node_"
+const K2NODE_EDITABLE_PIN_BASE_PATH: str = "/Script/BlueprintGraph.K2Node_EditablePinBase"
+const K2NODE_CAST_PATCH_TO_TYPE_PATH: str =
+    "/Script/BlueprintGraph.DEPRECATED_K2Node_CastPatchToType"
+const K2NODE_DYNAMIC_CAST_PATH: str = "/Script/BlueprintGraph.K2Node_DynamicCast"
+const K2NODE_BITMASK_LITERAL_PATH: str = "/Script/BlueprintGraph.K2Node_BitmaskLiteral"
+const K2NODE_GAMEPLAY_CUE_EVENT_PATH: str =
+    "/Script/BlueprintGraph.K2Node_GameplayCueEvent"
 
 /// Per-node metadata decode state.
 @derive(Copy, Eq, Show)
@@ -16,6 +39,55 @@ pub enum NodeState {
     Decoded
     UnsupportedClass
     Malformed
+}
+
+/// Documented native class payload kind after the UEdGraphNode Pins array.
+@derive(Copy, Eq, Show)
+pub enum PayloadKind {
+    None
+    EditablePinBase
+    CastPatchToType
+    DynamicCastNode
+    BitmaskLiteral
+    GameplayCueEvent
+}
+
+/// Resolves the documented native payload kind for a canonical class path.
+pub fn payload_kind_for_class(class_path: str) -> PayloadKind {
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_EDITABLE_PIN_BASE_PATH) {
+        return .EditablePinBase
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_CAST_PATCH_TO_TYPE_PATH) {
+        return .CastPatchToType
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_DYNAMIC_CAST_PATH) {
+        return .DynamicCastNode
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_BITMASK_LITERAL_PATH) {
+        return .BitmaskLiteral
+    }
+    if libuasset.blueprint.format.class_path_equals(class_path, K2NODE_GAMEPLAY_CUE_EVENT_PATH) {
+        return .GameplayCueEvent
+    }
+    .None
+}
+
+/// One decoded FUserPinInfo entry of UK2Node_EditablePinBase.
+pub struct UserPinInfo {
+    pub pin_name: str = ""
+    pub pin_name_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub pin_name_is_fname: bool = false
+    pub pin_type: libuasset.blueprint.pins.PinType = libuasset.blueprint.pins.PinType {}
+    pub direction: u8 = 0
+    pub pin_default_value: str = ""
+}
+
+/// Documented native class payload decoded after the Pins array.
+pub struct ClassPayload {
+    pub kind: PayloadKind = .None
+    pub user_pins: Vec<UserPinInfo> = []
+    pub pure_state: u8 = 0
+    pub has_pure_state: bool = false
 }
 
 /// Supported graph/node class family for one resolved object class kind.
@@ -33,12 +105,18 @@ pub struct NodeMetadata {
     pub state: NodeState = .Malformed
     pub has_node_guid: bool = false
     pub node_guid: libuasset.format.binary.Guid = libuasset.format.binary.Guid {}
+    pub exact: bool = false
+    pub documented_native: bool = false
+    pub payload: PayloadKind = .None
 }
 
 /// Reflected UEdGraph fields plus resolved local node references.
 pub struct GraphMetadata {
     pub export_index: u64 = 0
     pub class_path: str = ""
+    pub exact: bool = false
+    pub documented_native: bool = false
+    pub payload: PayloadKind = .None
     pub tag_count: u64 = 0
     pub has_schema: bool = false
     pub schema_ref: i32 = 0
@@ -65,6 +143,188 @@ pub fn classify_graph_kind(kind: libuasset.blueprint.format.BlueprintObjectKind)
     if kind == .EdGraph { return .Graph }
     if kind == .EdGraphNode { return .Node }
     .Unsupported
+}
+
+/// Class ancestry outcome for one export class, mirroring C++ ClassResolution.
+/// shortcut: external package context is deferred; only family admission is proved.
+@derive(Eq, Show)
+pub struct ExportClassClassification {
+    pub family: GraphClassFamily = .Unsupported
+    pub class_path: str = ""
+    pub exact: bool = false
+    pub documented_native: bool = false
+    pub payload: PayloadKind = .None
+}
+
+/// True for the documented K2Node_/EdGraphNode_ nonempty suffix predicate.
+pub fn is_documented_node_native_name(class_name: str) -> bool {
+    for prefix in [K2_NODE_PREFIX, ED_GRAPH_NODE_PREFIX] {
+        if class_name.starts_with(prefix) && class_name.len() > prefix.len() {
+            return true
+        }
+    }
+    false
+}
+
+/// True when path names a verified native BlueprintGraph K2Node_* class.
+pub fn is_verified_blueprint_graph_k2node(class_name: str) -> bool {
+    is_documented_node_native_name(class_name) || class_name.contains(K2_NODE_FRAGMENT)
+}
+
+/// Returns whether class_index is an exact native import of module.class_name.
+pub fn is_exact_native_class_import(package: libuasset.package.Package, class_index: i32,
+    module_path: str, class_name: str) -> bool {
+    let type_import = match import_at(package, class_index) {
+        .Some(found) => found
+        .None => return false
+    }
+    if type_import.import_optional ||
+        !name_is(package, type_import.object_name, class_name) ||
+        !name_is(package, type_import.class_package, CORE_UOBJECT_PACKAGE) ||
+        !name_is(package, type_import.class_name, CLASS_NAME) ||
+        !package_name_agrees(package, type_import, module_path) {
+        return false
+    }
+    if has_explicit_package_name(package, type_import.package_name) &&
+        type_import.outer_index == NULL_REF {
+        return true
+    }
+    let outer_import = match import_at(package, type_import.outer_index) {
+        .Some(found) => found
+        .None => return false
+    }
+    !outer_import.import_optional && outer_import.outer_index == NULL_REF &&
+        name_is(package, outer_import.object_name, module_path) &&
+        name_is(package, outer_import.class_package, CORE_UOBJECT_PACKAGE) &&
+        name_is(package, outer_import.class_name, PACKAGE_CLASS_NAME) &&
+        package_name_agrees(package, outer_import, module_path)
+}
+
+/// Classifies one export's class reference against the UEdGraph/UEdGraphNode
+/// families. Reference errors propagate (except unresolved local roots, which
+/// report Unsupported like C++ classify_class).
+pub fn classify_export_class(package: libuasset.package.Package, export_index: u64)
+    -> Result<ExportClassClassification, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail graph_error(.InvalidArgument, "Export index is out of range")
+        }
+        classify_class_reference(package, package.exports.entries()[export_index].class_index)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Classifies one raw class reference against the UEdGraph/UEdGraphNode
+/// families, mirroring C++ classify_class.
+pub fn classify_class_reference(package: libuasset.package.Package, class_ref: i32)
+    -> Result<ExportClassClassification, libuasset.core.error.Error> {
+    if class_ref == NULL_REF {
+        return .Ok(ExportClassClassification {})
+    }
+    let path_result = libuasset.package.resolve_object_path(package, class_ref)
+    let class_path = match path_result {
+        .Ok(found) => found
+        .Err(error) => {
+            if error.code == .MalformedStructure || error.code == .InvalidArgument {
+                return .Err(error)
+            }
+            return .Ok(ExportClassClassification {})
+        }
+    }
+    let result = ExportClassClassification { class_path: class_path.clone() }
+    if libuasset.package.paths.object_paths_equal(class_path, EDGRAPH_PATH) {
+        if is_exact_native_class_import(package, class_ref, ENGINE_MODULE, ED_GRAPH_NAME) {
+            result.family = .Graph
+            result.exact = true
+        }
+        return .Ok(result)
+    }
+    if libuasset.package.paths.object_paths_equal(class_path, EDGRAPH_NODE_PATH) {
+        if is_exact_native_class_import(package, class_ref, ENGINE_MODULE, ED_GRAPH_NODE_NAME) {
+            result.family = .Node
+            result.exact = true
+        }
+        return .Ok(result)
+    }
+    let graph = resolve_class_ancestry_propagating(package, class_ref, EDGRAPH_PATH)?
+    if graph.state == .ConfirmedCompatible {
+        result.family = .Graph
+        result.payload = payload_kind_for_class(class_path)
+        return .Ok(result)
+    }
+    let node = resolve_class_ancestry_propagating(package, class_ref, EDGRAPH_NODE_PATH)?
+    if node.state == .ConfirmedCompatible {
+        result.family = .Node
+        result.payload = payload_kind_for_class(class_path)
+        return .Ok(result)
+    }
+    // Documented K2Node_*/EdGraphNode_* subclasses whose superclass chain lives in
+    // /Script/BlueprintGraph; a proven other root (Actor) rejects instead.
+    if class_path.starts_with(BLUEPRINT_GRAPH_PREFIX) {
+        let class_name = class_path[BLUEPRINT_GRAPH_PREFIX.len()..class_path.len()].clone()
+        if is_verified_blueprint_graph_k2node(class_name) &&
+            is_exact_native_class_import(package, class_ref, BLUEPRINT_GRAPH_MODULE,
+                class_name) &&
+            node.state != .ConfirmedIncompatible {
+            result.family = .Node
+            result.documented_native = true
+            result.payload = payload_kind_for_class(class_path)
+        }
+    }
+    .Ok(result)
+}
+
+priv fn resolve_class_ancestry_propagating(package: libuasset.package.Package, class_ref: i32,
+    base_class_path: str)
+    -> Result<libuasset.package.class_ancestry.ClassAncestryResult,
+        libuasset.core.error.Error> {
+    match libuasset.package.class_ancestry.resolve_class_ancestry(
+        package, class_ref, base_class_path, .None) {
+        .Ok(result) => {
+            if result.reason == .MalformedReference {
+                return .Err(graph_error(.MalformedStructure,
+                    "Class ancestry contains a malformed reference"))
+            }
+            .Ok(result)
+        }
+        .Err(error) => {
+            if error.code == .MalformedStructure || error.code == .InvalidArgument {
+                return .Err(error)
+            }
+            .Ok(libuasset.package.class_ancestry.ClassAncestryResult {})
+        }
+    }
+}
+
+priv fn import_at(package: libuasset.package.Package, reference: i32)
+    -> Option<libuasset.package.tables.ImportEntry> {
+    if reference >= 0 { return .None }
+    let offset = (-(reference.to_i64()) - EXPORT_INDEX_BIAS).to_u64()
+    if offset >= package.imports.len() { return .None }
+    .Some(package.imports.entries()[offset])
+}
+
+priv fn name_is(package: libuasset.package.Package, reference: libuasset.format.binary.NameRef,
+    expected: str) -> bool {
+    if reference.number != NAME_NUMBER_NONE { return false }
+    match package.names.resolve_name(reference) {
+        .Ok(found) => libuasset.package.paths.object_paths_equal(found, expected)
+        .Err(_) => false
+    }
+}
+
+/// True when an import package name field carries an explicit non-None name.
+priv fn has_explicit_package_name(package: libuasset.package.Package,
+    reference: libuasset.format.binary.NameRef) -> bool {
+    !package.names.is_none(reference) ||
+        !(reference.number == NAME_NUMBER_NONE && package.names.is_none(reference))
+}
+
+priv fn package_name_agrees(package: libuasset.package.Package,
+    entry: libuasset.package.tables.ImportEntry, expected_package: str) -> bool {
+    !has_explicit_package_name(package, entry.package_name) ||
+        name_is(package, entry.package_name, expected_package)
 }
 
 /// Returns the resolved node metadata count.
@@ -158,8 +418,8 @@ pub fn decode_graph_metadata_with_limits(package: libuasset.package.Package, exp
     -> Result<GraphMetadata, libuasset.core.error.Error> {
     try {
         let class_path = export_class_path(package, export_index)?
-        let kind = libuasset.blueprint.format.classify_object_path(class_path)
-        if classify_graph_kind(kind) != .Graph {
+        let classification = classify_export_class(package, export_index)?
+        if classification.family != .Graph {
             fail graph_error(.UnsupportedOperation,
                 "Graph root export is not a proven UEdGraph family")
         }
@@ -171,6 +431,9 @@ pub fn decode_graph_metadata_with_limits(package: libuasset.package.Package, exp
         let metadata = GraphMetadata {
             export_index,
             class_path: class_path.clone(),
+            exact: classification.exact,
+            documented_native: classification.documented_native,
+            payload: classification.payload,
             tag_count: parsed.tag_count,
         }
         let entries = parsed.entries.view_of()
@@ -386,12 +649,18 @@ priv fn decode_node_metadata(package: libuasset.package.Package, raw_ref: i32,
     if target >= package.exports.len() {
         return NodeMetadata { state: .Malformed }
     }
-    let class_path = match export_class_path(package, target) {
+    let class_classification = match classify_export_class(package, target) {
         .Ok(value) => value
         .Err(_) => return NodeMetadata { state: .Malformed }
     }
-    let node = NodeMetadata { export_index: target, class_path: class_path.clone() }
-    if classify_graph_kind(libuasset.blueprint.format.classify_object_path(class_path)) != .Node {
+    let node = NodeMetadata {
+        export_index: target,
+        class_path: class_classification.class_path.clone(),
+        exact: class_classification.exact,
+        documented_native: class_classification.documented_native,
+        payload: class_classification.payload,
+    }
+    if class_classification.family != .Node {
         node.state = .UnsupportedClass
         return node
     }

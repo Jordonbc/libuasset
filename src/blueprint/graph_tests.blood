@@ -366,14 +366,28 @@ priv fn make_summary(name_count: u64, import_count: u64, export_count: u64,
 /// Builds a minimal UE 5.9 package with the fixture names/imports and exports.
 priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
     libuasset.core.error.Error> {
+    build_package_with_class_supers(exports, [])
+}
+
+/// Builds the base fixture package with explicit class-export super indices.
+priv fn build_package_with_class_supers(exports: Vec<ExportSpec>, class_supers: [i32])
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    let name_entries = fixture_names()
+    let import_entries = fixture_imports()
+    build_package_parts(mut name_entries, mut import_entries, exports, class_supers, 0)
+}
+
+/// Builds the ancestry fixture package with extra imports and class-export supers.
+priv fn build_package_parts(mut names_entries: Vec<libuasset.package.tables.NameEntry>,
+    mut import_entries: Vec<libuasset.package.tables.ImportEntry>, exports: Vec<ExportSpec>,
+    class_supers: [i32], first_class_export_count: u64)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
     try {
-    let names_entries = fixture_names()
     let name_writer = libuasset.format.binary.Writer.new()
     libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
         TEST_UE4)?
     let names_blob = name_writer.take_bytes().into_vec()
 
-    let import_entries = fixture_imports()
     let import_writer = libuasset.format.binary.Writer.new()
     libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
         TEST_UE4, TEST_UE5)
@@ -389,6 +403,7 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
     for spec in exports.view_of() {
         measure_exports.push(make_export_entry(spec.class_index, spec.object_name, 0, 0))
     }
+    apply_class_supers(mut measure_exports, class_supers, first_class_export_count)
     let measure_export_writer = libuasset.format.binary.Writer.new()
     libuasset.package.tables.write_export_table(mut measure_export_writer,
         measure_exports.view_of(), TEST_UE4, TEST_UE5)?
@@ -405,6 +420,7 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
             spec.payload.len().to_i64(), payload_offset.to_i64()))
         payload_offset += spec.payload.len()
     }
+    apply_class_supers(mut export_entries, class_supers, first_class_export_count)
     let end_tag_offset = payload_offset
 
     let export_writer = libuasset.format.binary.Writer.new()
@@ -441,6 +457,16 @@ priv fn decode_error_code(result: Result<GraphMetadata, libuasset.core.error.Err
     match result {
         .Ok(_) => .Internal
         .Err(error) => error.code
+    }
+}
+
+priv fn apply_class_supers(mut entries: Vec<libuasset.package.tables.ExportEntry>,
+    supers: [i32], first_class_export: u64) {
+    for position in 0..supers.len() {
+        let entry_index = first_class_export + position
+        if entry_index < entries.len() {
+            entries[entry_index].super_index = supers[position]
+        }
     }
 }
 
@@ -642,4 +668,307 @@ test "invalid export index and truncated graph payload are errors" {
     let truncated = decode_graph_metadata(truncated_package, EXPORT_GRAPH_INDEX, test_format())
     let truncated_code = decode_error_code(truncated)
     assert truncated_code == .MalformedProperty || truncated_code == .MalformedStructure
+}
+
+const NAME_BLUEPRINT_GRAPH: u32 = 27
+const NAME_K2NODE: u32 = 28
+const NAME_K2NODE_GAMEPLAY: u32 = 29
+const NAME_ACTOR: u32 = 30
+const NAME_DERIVED_GRAPH: u32 = 31
+const NAME_DERIVED_NODE: u32 = 32
+const NAME_DERIVED_GRAPH_NODE: u32 = 33
+const NAME_DERIVED_CYCLE_A: u32 = 34
+const NAME_DERIVED_CYCLE_B: u32 = 35
+const NAME_PLAIN: u32 = 36
+const CLASS_CORE_CLASS_REF: i32 = -6
+const CLASS_ACTOR_REF: i32 = -7
+const CLASS_K2NODE_REF: i32 = -9
+const CLASS_K2NODE_GAMEPLAY_REF: i32 = -10
+const CLASS_MALFORMED_SUPER_REF: i32 = -11
+const EXPORT_BASE_TWO_INDEX: u64 = 2
+const EXPORT_BASE_FOUR_INDEX: u64 = 4
+
+/// Imports for ancestry tests: 0 core pkg, 1 engine pkg, 2 EdGraph, 3 EdGraphNode,
+/// 4 EdGraphSchema, 5 CoreUObject.Class, 6 Actor, 7 BlueprintGraph pkg,
+/// 8 K2Node_CallFunction, 9 K2Node_GameplayCueEvent.
+priv fn ancestry_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries = fixture_imports()
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: CORE_TOP_REF, object_name: name_ref(NAME_CLASS),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: ENGINE_TOP_REF, object_name: name_ref(NAME_ACTOR),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_BLUEPRINT_GRAPH),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    let graph_module_top = -(entries.len().to_i64()).to_i32()
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: graph_module_top, object_name: name_ref(NAME_K2NODE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: graph_module_top, object_name: name_ref(NAME_K2NODE_GAMEPLAY),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    // Objectless placeholder root import whose path derivation is malformed.
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_NONE),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries
+}
+
+priv fn ancestry_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries = fixture_names()
+    let appended_names: Vec<str> = [
+        "/Script/BlueprintGraph", "K2Node_CallFunction", "K2Node_GameplayCueEvent",
+        "Actor", "DerivedGraph", "DerivedNode", "DerivedGraphNode",
+        "DerivedCycleA", "DerivedCycleB", "PlainThing",
+    ]
+    for appended_name in appended_names {
+        entries.push(name_entry(appended_name.clone()))
+    }
+    entries
+}
+
+/// Fixture package with ancestry imports; supers apply to exports starting at
+/// first_class_export. Exports before that are ordinary graph/node exports.
+priv fn ancestry_fixture(exports: Vec<ExportSpec>, first_class_export: u64,
+    class_supers: [i32]) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    build_package_parts(mut ancestry_names(), mut ancestry_imports(), exports, class_supers,
+        first_class_export)
+}
+
+/// Minimal UClass payload (empty serialized body with leading control byte).
+priv fn class_payload() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn graph_with_refs(refs: [i32]) -> ExportSpec {
+    ExportSpec {
+        class_index: CLASS_ED_GRAPH_REF,
+        object_name: NAME_GRAPH_ASSET,
+        payload: graph_payload_with_nodes(refs, false),
+    }
+}
+
+priv fn class_export(object_name: u32) -> ExportSpec {
+    ExportSpec {
+        class_index: CLASS_CORE_CLASS_REF,
+        object_name,
+        payload: class_payload(),
+    }
+}
+
+priv fn node_export(class_index: i32, object_name: u32) -> ExportSpec {
+    ExportSpec {
+        class_index,
+        object_name,
+        payload: node_payload(true, false),
+    }
+}
+
+test "derived graph and node classes classify through ancestry and decode" {
+    let exports: Vec<ExportSpec> = []
+    // Export 0: local DerivedGraph class (super EdGraph import).
+    exports.push(class_export(NAME_DERIVED_GRAPH))
+    // Export 1: local DerivedNode class (super EdGraphNode import).
+    exports.push(class_export(NAME_DERIVED_NODE))
+    // Export 2: local class two levels below EdGraphNode (super DerivedNode export 1).
+    exports.push(class_export(NAME_DERIVED_GRAPH_NODE))
+    let node_refs: Vec<i32> = [4]
+    // Export 3: node instance of DerivedGraphNode class (raw ref 3).
+    exports.push(node_export(3, NAME_NODE_A))
+    // Export 4: graph instance of DerivedGraph class (raw ref 1).
+    exports.push(graph_with_refs(node_refs.view_of()))
+    exports[4].class_index = 1
+    let supers: Vec<i32> = [CLASS_ED_GRAPH_REF, CLASS_ED_GRAPH_NODE_REF, 2]
+    let bytes = ancestry_fixture(exports, 0, supers.view_of())?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+
+    let derived_graph = classify_class_reference(package, 1)?
+    assert derived_graph.family == .Graph && !derived_graph.exact
+    let derived_node = classify_class_reference(package, 2)?
+    assert derived_node.family == .Node && !derived_node.exact
+    let derived_two_levels = classify_class_reference(package, 3)?
+    assert derived_two_levels.family == .Node && !derived_two_levels.exact
+    let node = classify_export_class(package, 3)?
+    assert node.family == .Node && !node.exact
+    let graph = classify_export_class(package, 4)?
+    assert graph.family == .Graph && !graph.exact
+
+    let metadata = decode_graph_metadata(package, EXPORT_BASE_FOUR_INDEX, test_format())?
+    assert metadata.node_count() == 1
+    assert metadata.decoded_node_count() == 1
+    assert metadata.nodes[0].state == .Decoded
+    assert metadata.nodes[0].class_path ==
+        "/Game/BlueprintGraphFixture.DerivedGraphNode"
+    assert metadata.nodes[0].has_node_guid
+}
+
+test "documented native K2Node fallback admits only verified BlueprintGraph classes" {
+    let exports: Vec<ExportSpec> = []
+    exports.push(node_export(CLASS_K2NODE_REF, NAME_NODE_A))
+    exports.push(node_export(CLASS_K2NODE_GAMEPLAY_REF, NAME_NODE_B))
+    let node_refs: Vec<i32> = [1, 2]
+    exports.push(graph_with_refs(node_refs.view_of()))
+    let bytes = ancestry_fixture(exports, 0, [])?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+
+    let call_node = classify_export_class(package, 0)?
+    assert call_node.family == .Node && !call_node.exact && call_node.documented_native
+    let gameplay_node = classify_export_class(package, 1)?
+    assert gameplay_node.family == .Node && gameplay_node.documented_native
+    let metadata = decode_graph_metadata(package, EXPORT_BASE_TWO_INDEX, test_format())?
+    assert metadata.node_count() == 2
+    assert metadata.decoded_node_count() == 2
+    assert metadata.nodes[0].state == .Decoded
+    assert metadata.nodes[0].class_path == "/Script/BlueprintGraph.K2Node_CallFunction"
+    assert metadata.nodes[1].state == .Decoded
+    assert metadata.nodes[1].class_path == "/Script/BlueprintGraph.K2Node_GameplayCueEvent"
+}
+
+test "unrelated, incompatible and cyclic classes are unsupported" {
+    let exports: Vec<ExportSpec> = []
+    // Export 0: class under external Actor import; exports 1/2: super cycle.
+    exports.push(class_export(NAME_PLAIN))
+    exports.push(class_export(NAME_DERIVED_CYCLE_A))
+    exports.push(class_export(NAME_DERIVED_CYCLE_B))
+    exports.push(node_export(1, NAME_NODE_A))
+    exports.push(node_export(2, NAME_NODE_B))
+    exports.push(node_export(3, NAME_NODE_C))
+    let node_refs: Vec<i32> = [4, 5, 6]
+    exports.push(graph_with_refs(node_refs.view_of()))
+    let supers: Vec<i32> = [CLASS_ACTOR_REF, 3, 2]
+    let bytes = ancestry_fixture(exports, 0, supers.view_of())?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+
+    let incompatible = classify_class_reference(package, 1)?
+    assert incompatible.family == .Unsupported
+    let cycle_a = classify_class_reference(package, 2)?
+    assert cycle_a.family == .Unsupported
+    let cycle_b = classify_class_reference(package, 3)?
+    assert cycle_b.family == .Unsupported
+    let metadata = decode_graph_metadata(package, 6, test_format())?
+    assert metadata.node_count() == 3
+    assert metadata.nodes[0].state == .UnsupportedClass
+    assert metadata.nodes[1].state == .UnsupportedClass
+    assert metadata.nodes[2].state == .UnsupportedClass
+}
+
+test "wrong root family and malformed class references report errors" {
+    let exports: Vec<ExportSpec> = []
+    exports.push(node_export(CLASS_ED_GRAPH_NODE_REF, NAME_NODE_A))
+    let node_refs: Vec<i32> = []
+    exports.push(graph_with_refs(node_refs.view_of()))
+    let bytes = ancestry_fixture(exports, 0, [])?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+
+    let wrong_root = decode_graph_metadata(package, 0, test_format())
+    assert decode_error_code(wrong_root) == .UnsupportedOperation
+    let graph_with_wrong_class = classify_export_class(package, 0)?
+    assert graph_with_wrong_class.family == .Node
+
+    let out_of_range = classify_export_class(package, MISSING_EXPORT_INDEX)
+    match out_of_range {
+        .Err(error) => assert error.code == .InvalidArgument
+        .Ok(_) => assert false
+    }
+}
+
+test "malformed super references propagate for a graph root" {
+    let node_refs: Vec<i32> = []
+    // Class export 0 has an objectless placeholder super import.
+    let broken_graph = graph_with_refs(node_refs.view_of())
+    let broken_exports: Vec<ExportSpec> = [class_export(NAME_DERIVED_GRAPH),
+        broken_graph.clone()]
+    broken_exports[1].class_index = 1
+    let broken_supers: Vec<i32> = [CLASS_MALFORMED_SUPER_REF]
+    let broken_bytes = ancestry_fixture(broken_exports, 0, broken_supers.view_of())?
+    let broken_package = libuasset.package.open_package_memory(broken_bytes,
+        libuasset.package.OpenOptions.new())?
+    let root_malformed = decode_graph_metadata(broken_package, 1, test_format())
+    match root_malformed {
+        .Err(error) => assert error.code == .MalformedStructure
+        .Ok(_) => assert false
+    }
+    // Unresolved (external Actor import) is not a hard error, just unsupported.
+    let unresolved_exports: Vec<ExportSpec> = [class_export(NAME_DERIVED_GRAPH),
+        graph_with_refs(node_refs.view_of())]
+    unresolved_exports[1].class_index = 1
+    let unresolved_supers: Vec<i32> = [CLASS_ACTOR_REF]
+    let unresolved_bytes = ancestry_fixture(unresolved_exports, 0,
+        unresolved_supers.view_of())?
+    let unresolved_package = libuasset.package.open_package_memory(unresolved_bytes,
+        libuasset.package.OpenOptions.new())?
+    let unresolved = decode_graph_metadata(unresolved_package, 1, test_format())
+    assert decode_error_code(unresolved) == .UnsupportedOperation
+}
+
+test "malformed and cyclic node class ancestry stays per-node" {
+    let node_refs: Vec<i32> = [3, 4]
+    let exports: Vec<ExportSpec> = [class_export(NAME_DERIVED_GRAPH),
+        class_export(NAME_DERIVED_NODE),
+        node_export(1, NAME_NODE_A),
+        node_export(2, NAME_NODE_B),
+        graph_with_refs(node_refs.view_of())]
+    let supers: Vec<i32> = [CLASS_MALFORMED_SUPER_REF, 2]
+    let bytes = ancestry_fixture(exports, 0, supers.view_of())?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let metadata = decode_graph_metadata(package, 4, test_format())?
+    assert metadata.node_count() == 2
+    // Malformed ancestry propagates as a malformed node; a cycle is unsupported.
+    assert metadata.nodes[0].state == .Malformed
+    assert metadata.nodes[1].state == .UnsupportedClass
+}
+
+test "payload kind mapping integrates with classification and node metadata" {
+    assert payload_kind_for_class("/Script/BlueprintGraph.K2Node_EditablePinBase") ==
+        .EditablePinBase
+    assert payload_kind_for_class(
+        "/Script/BlueprintGraph.DEPRECATED_K2Node_CastPatchToType") == .CastPatchToType
+    assert payload_kind_for_class("/Script/BlueprintGraph.K2Node_DynamicCast") ==
+        .DynamicCastNode
+    assert payload_kind_for_class("/Script/BlueprintGraph.K2Node_BitmaskLiteral") ==
+        .BitmaskLiteral
+    assert payload_kind_for_class("/Script/BlueprintGraph.K2Node_GameplayCueEvent") ==
+        .GameplayCueEvent
+    assert payload_kind_for_class("/Script/BlueprintGraph.K2Node_CallFunction") == .None
+    assert payload_kind_for_class(libuasset.blueprint.format.EDGRAPH_NODE_PATH) == .None
+
+    let exports: Vec<ExportSpec> = []
+    exports.push(node_export(CLASS_K2NODE_GAMEPLAY_REF, NAME_NODE_B))
+    let node_refs: Vec<i32> = [1]
+    exports.push(graph_with_refs(node_refs.view_of()))
+    let bytes = ancestry_fixture(exports, 0, [])?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+
+    let classification = classify_export_class(package, 0)?
+    assert classification.family == .Node && classification.documented_native
+    assert !classification.exact && classification.payload == .GameplayCueEvent
+
+    let metadata = decode_graph_metadata(package, 1, test_format())?
+    assert metadata.exact && !metadata.documented_native && metadata.payload == .None
+    assert metadata.node_count() == 1
+    assert metadata.nodes[0].documented_native && !metadata.nodes[0].exact
+    assert metadata.nodes[0].payload == .GameplayCueEvent
 }

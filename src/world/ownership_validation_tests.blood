@@ -1,0 +1,835 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for pure World ownership / data-layer validation helpers
+// using minimal synthetic packages.
+
+namespace libuasset.world.ownership_validation
+
+const UE4_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE4
+const UE5_CURRENT: i32 = libuasset.core.versioning.CURRENT_UE5
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Test"
+const EXTERNAL_ACTOR_PACKAGE: str = "/Game/__ExternalActors__/Maps/Map/5K/6U/13DYS1L4SFVIB861F35D7"
+
+const NONE_INDEX: u32 = 0
+const COREUOBJECT_INDEX: u32 = 1
+const PACKAGE_CLASS_INDEX: u32 = 2
+const CLASS_CLASS_INDEX: u32 = 3
+const ENGINE_INDEX: u32 = 4
+const WORLD_NAME: u32 = 5
+const LEVEL_NAME: u32 = 6
+const ACTOR_NAME: u32 = 7
+const ACTOR_COMPONENT_NAME: u32 = 8
+const WORLD_SETTINGS_NAME: u32 = 9
+const ASSET_USER_DATA_NAME: u32 = 10
+const WORLD_EXPORT_NAME: u32 = 11
+const LEVEL_EXPORT_NAME: u32 = 12
+const SETTINGS_EXPORT_NAME: u32 = 13
+const ACTOR_A_NAME: u32 = 14
+const ACTOR_B_NAME: u32 = 15
+const COMPONENT_EXPORT_NAME: u32 = 16
+const USER_DATA_EXPORT_NAME: u32 = 17
+const OBJECT_PROPERTY_INDEX: u32 = 18
+const WORLD_SETTINGS_FIELD: u32 = 19
+const ROOT_COMPONENT_FIELD: u32 = 20
+const PARENT_COMPONENT_FIELD: u32 = 21
+const WORLD_DATA_LAYERS_NAME: u32 = 22
+const DATA_LAYER_INSTANCE_NAME: u32 = 23
+const DATA_LAYER_INSTANCES_FIELD: u32 = 24
+const ROOT_EXTERNAL_FIELD: u32 = 25
+const SET_PROPERTY_INDEX: u32 = 26
+const NAME_PROPERTY_INDEX: u32 = 27
+const DATA_LAYER_A_NAME: u32 = 28
+const DATA_LAYER_B_NAME: u32 = 29
+const REPLACEMENT_LEVEL_NAME: u32 = 30
+
+const IMPORT_WORLD: i32 = -2
+const IMPORT_LEVEL: i32 = -3
+const IMPORT_ACTOR: i32 = -4
+const IMPORT_ACTOR_COMPONENT: i32 = -5
+const IMPORT_WORLD_SETTINGS: i32 = -6
+const IMPORT_ASSET_USER_DATA: i32 = -7
+const NULL_REF: i32 = 0
+const EXPORT_WORLD: i32 = 1
+const EXPORT_LEVEL: i32 = 2
+const EXPORT_SETTINGS: i32 = 3
+const EXPORT_ACTOR_A: i32 = 4
+const EXPORT_COMPONENT: i32 = 5
+const EXPORT_ACTOR_B: i32 = 6
+const EXPORT_USER_DATA: i32 = 7
+const BAD_REF: i32 = 99
+
+const MODERN_ROOT_ZERO: i32 = 0
+const MODERN_ENUM_CHILDREN: i32 = 1
+const TAG_FLAG_NONE: u8 = 0
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_DWORD_BYTES: u64 = 4
+const WORLD_SCRIPT_START_OFFSET: i64 = 4
+const WORLD_SCRIPT_END_OFFSET: i64 = 8
+const WORLD_SCRIPT_PLACEHOLDER_BYTES: u64 = 8
+const WORLD_EMPTY_ARRAY_COUNT: i32 = 0
+const PAYLOAD_TOTAL_BYTES: u64 = 4
+const REMOVAL_COUNT_CLEAR: i32 = 0
+const DATA_LAYER_CVAR_INVALID_HIGH: i32 = 3
+const DATA_LAYER_CVAR_INVALID_LOW: i32 = -1
+const PURE_EXPORT_COUNT: i64 = 3
+const PURE_IMPORT_COUNT: i64 = 1
+const PURE_TABLE_COUNTS: PackageTableCounts = PackageTableCounts {
+    export_count: PURE_EXPORT_COUNT,
+    import_count: PURE_IMPORT_COUNT,
+}
+const PURE_RAW_EXPORT_ONE: i32 = 1
+const PURE_RAW_EXPORT_TWO: i32 = 2
+const PURE_RAW_IMPORT_ONE: i32 = -1
+const PURE_RAW_INVALID: i32 = 99
+const MISMATCH_USER_DATA_REF: i32 = 6
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("World"))
+    entries.push(name_entry("Level"))
+    entries.push(name_entry("Actor"))
+    entries.push(name_entry("ActorComponent"))
+    entries.push(name_entry("WorldSettings"))
+    entries.push(name_entry("AssetUserData"))
+    entries.push(name_entry("WorldExport"))
+    entries.push(name_entry("LevelExport"))
+    entries.push(name_entry("SettingsExport"))
+    entries.push(name_entry("ActorA"))
+    entries.push(name_entry("ActorB"))
+    entries.push(name_entry("ComponentExport"))
+    entries.push(name_entry("UserDataExport"))
+    entries.push(name_entry("ObjectProperty"))
+    entries.push(name_entry("WorldSettings"))
+    entries.push(name_entry("RootComponent"))
+    entries.push(name_entry("ParentComponent"))
+    entries.push(name_entry("WorldDataLayers"))
+    entries.push(name_entry("DataLayerInstance"))
+    entries.push(name_entry("DataLayerInstances"))
+    entries.push(name_entry("RootExternalDataLayerInstance"))
+    entries.push(name_entry("SetProperty"))
+    entries.push(name_entry("NameProperty"))
+    entries.push(name_entry("DataLayerA"))
+    entries.push(name_entry("DataLayerB"))
+    entries.push(name_entry("ReplacementLevel"))
+    entries
+}
+
+priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries: Vec<libuasset.package.tables.ImportEntry> = []
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NONE_INDEX), class_name: name_ref(PACKAGE_CLASS_INDEX),
+        outer_index: 0, object_name: name_ref(COREUOBJECT_INDEX),
+        package_name: name_ref(NONE_INDEX),
+    })
+    let classes: [u32; 6] = [WORLD_NAME, LEVEL_NAME, ACTOR_NAME, ACTOR_COMPONENT_NAME,
+        WORLD_SETTINGS_NAME, ASSET_USER_DATA_NAME]
+    for class_name in classes {
+        entries.push(libuasset.package.tables.ImportEntry {
+            class_package: name_ref(COREUOBJECT_INDEX), class_name: name_ref(CLASS_CLASS_INDEX),
+            outer_index: 0, object_name: name_ref(class_name), package_name: name_ref(ENGINE_INDEX),
+        })
+    }
+    entries
+}
+
+priv fn start_stream() -> libuasset.format.binary.Writer {
+    let stream = libuasset.format.binary.Writer.new()
+    stream.write_u8(0)
+    stream
+}
+
+priv fn finish_stream(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NONE_INDEX))
+}
+
+priv fn object_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    target: i32, flags: u8) {
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(OBJECT_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    let skipped = (flags & libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE) != 0
+    if skipped {
+        writer.write_i32(0)
+    } else {
+        writer.write_i32(PAYLOAD_TOTAL_BYTES.to_i32())
+    }
+    writer.write_u8(flags)
+    if !skipped {
+        writer.write_i32(target)
+    }
+}
+
+priv fn set_object_tag(mut writer: libuasset.format.binary.Writer, property_index: u32,
+    elements: [i32], flags: u8) {
+    let skipped = (flags & libuasset.property.tags.TAG_FLAG_SKIPPED_SERIALIZE) != 0
+    writer.write_fname(name_ref(property_index))
+    writer.write_fname(name_ref(SET_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ENUM_CHILDREN)
+    writer.write_fname(name_ref(OBJECT_PROPERTY_INDEX))
+    writer.write_i32(MODERN_ROOT_ZERO)
+    let value_bytes = PAYLOAD_TOTAL_BYTES + PAYLOAD_TOTAL_BYTES +
+        elements.len() * PAYLOAD_TOTAL_BYTES
+    if skipped {
+        writer.write_i32(0)
+    } else {
+        writer.write_i32(value_bytes.to_i32())
+    }
+    writer.write_u8(flags)
+    if skipped {
+        return
+    }
+    writer.write_i32(REMOVAL_COUNT_CLEAR)
+    writer.write_i32(elements.len().to_i32())
+    for element in elements {
+        writer.write_i32(element)
+    }
+}
+
+struct ExportSpec {
+    class_index: i32 = 0
+    object_name: u32 = 0
+    outer_index: i32 = 0
+    stream: Vec<u8> = []
+    script_start: i64 = 0
+    script_end: i64 = 0
+    has_custom_script_end: bool = false
+    has_trailing_marker: bool = true
+}
+
+priv fn empty_stream() -> Vec<u8> {
+    let stream = start_stream()
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn level_stream(settings_ref: i32) -> Vec<u8> {
+    let stream = start_stream()
+    object_tag(mut stream, WORLD_SETTINGS_FIELD, settings_ref, TAG_FLAG_NONE)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn actor_stream(root_ref: i32, parent_ref: i32) -> Vec<u8> {
+    let stream = start_stream()
+    object_tag(mut stream, ROOT_COMPONENT_FIELD, root_ref, TAG_FLAG_NONE)
+    object_tag(mut stream, PARENT_COMPONENT_FIELD, parent_ref, TAG_FLAG_NONE)
+    finish_stream(mut stream)
+    stream.take_bytes().into_vec()
+}
+
+priv fn world_payload(persistent_level: i32) -> Vec<u8> {
+    let payload = libuasset.format.binary.Writer.new()
+    for _zero in 0..WORLD_SCRIPT_PLACEHOLDER_BYTES {
+        payload.write_u8(0)
+    }
+    payload.write_u32(LAZY_MARKER_FALSE)
+    payload.write_i32(persistent_level)
+    payload.write_i32(WORLD_EMPTY_ARRAY_COUNT)
+    payload.write_i32(WORLD_EMPTY_ARRAY_COUNT)
+    payload.take_bytes().into_vec()
+}
+
+priv fn world_export(persistent_level: i32) -> ExportSpec {
+    ExportSpec {
+        class_index: IMPORT_WORLD,
+        object_name: WORLD_EXPORT_NAME,
+        outer_index: 0,
+        stream: world_payload(persistent_level),
+        script_start: WORLD_SCRIPT_START_OFFSET,
+        script_end: WORLD_SCRIPT_END_OFFSET,
+        has_custom_script_end: true,
+        has_trailing_marker: false,
+    }
+}
+
+priv fn build_package(package_name: str, exports: [ExportSpec])
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let name_entries = fixture_names()
+        let import_entries = fixture_imports()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_writer.len()
+
+        let summary_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_writer,
+            libuasset.package.summary.PackageSummary { package_name: package_name.clone() })?
+        let summary_size = summary_writer.len()
+
+        let import_writer = libuasset.format.binary.Writer.new()
+        for import_entry in import_entries {
+            libuasset.package.tables.write_import_entry(mut import_writer, import_entry,
+                UE4_CURRENT, UE5_CURRENT)
+        }
+        let import_size = import_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(
+            UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_entry_size * exports.len()
+
+        let payload_offsets: Vec<u64> = []
+        let payload_sizes: Vec<u64> = []
+        let payload_total = libuasset.format.binary.Writer.new()
+        for export in exports {
+            let offset = payload_total.len()
+            payload_total.write_bytes(export.stream.view_of())
+            let extra_marker_bytes: u64 = if export.has_trailing_marker {
+                LAZY_MARKER_DWORD_BYTES
+            } else {
+                0
+            }
+            if export.has_trailing_marker {
+                let marker = libuasset.format.binary.Writer.new()
+                marker.write_u32(LAZY_MARKER_FALSE)
+                payload_total.write_bytes(marker.view())
+            }
+            payload_offsets.push(offset)
+            payload_sizes.push(export.stream.len() + extra_marker_bytes)
+        }
+        let payload_bytes = payload_total.take_bytes().into_vec()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: package_name.clone(),
+            name_count: name_entries.len().to_i32(),
+            name_offset: names_offset.to_i32(),
+            export_count: exports.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            import_count: import_entries.len().to_i32(),
+            import_offset: import_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: name_entries.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        out.write_bytes(import_writer.view())
+        for index in 0..exports.len() {
+            let export = exports[index]
+            let script_end = if export.has_custom_script_end {
+                export.script_end
+            } else {
+                export.stream.len().to_i64()
+            }
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: export.class_index,
+                super_index: 0,
+                object_name: name_ref(export.object_name),
+                outer_index: export.outer_index,
+                serial_offset: (header_limit + payload_offsets[index]).to_i64(),
+                serial_size: payload_sizes[index].to_i64(),
+                script_serialization_start_offset: export.script_start,
+                script_serialization_end_offset: script_end,
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+                UE5_CURRENT)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_bytes(payload_bytes.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn valid_ownership_package() -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    build_package(PACKAGE_NAME, [
+        world_export(EXPORT_LEVEL),
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_EXPORT_NAME,
+            outer_index: EXPORT_WORLD, stream: level_stream(EXPORT_SETTINGS) },
+        ExportSpec { class_index: IMPORT_WORLD_SETTINGS, object_name: SETTINGS_EXPORT_NAME,
+            outer_index: EXPORT_LEVEL, stream: empty_stream() },
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_A_NAME,
+            outer_index: EXPORT_LEVEL, stream: actor_stream(EXPORT_COMPONENT, EXPORT_COMPONENT) },
+        ExportSpec { class_index: IMPORT_ACTOR_COMPONENT, object_name: COMPONENT_EXPORT_NAME,
+            outer_index: EXPORT_ACTOR_A, stream: empty_stream() },
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_B_NAME,
+            outer_index: EXPORT_LEVEL, stream: actor_stream(NULL_REF, NULL_REF) },
+        ExportSpec { class_index: IMPORT_ASSET_USER_DATA, object_name: USER_DATA_EXPORT_NAME,
+            outer_index: EXPORT_LEVEL, stream: empty_stream() },
+    ])
+}
+
+test "data layer CVar state mapping accepts only documented 0..2" {
+    assert data_layer_runtime_state_from_cvar(0)? == .Unloaded
+    assert data_layer_runtime_state_from_cvar(1)? == .Loaded
+    assert data_layer_runtime_state_from_cvar(2)? == .Activated
+    assert data_layer_runtime_state_code(.Unloaded) == 0
+    assert data_layer_runtime_state_code(.Activated) == 2
+    assert is_valid_data_layer_runtime_cvar(0)
+    assert is_valid_data_layer_runtime_cvar(2)
+    assert !is_valid_data_layer_runtime_cvar(DATA_LAYER_CVAR_INVALID_HIGH)
+    assert !is_valid_data_layer_runtime_cvar(DATA_LAYER_CVAR_INVALID_LOW)
+    match data_layer_runtime_state_from_cvar(DATA_LAYER_CVAR_INVALID_HIGH) {
+        .Ok(_) => assert false
+        .Err(error) => {
+            assert error.code == .InvalidArgument
+            assert error.section == DATA_LAYERS_SECTION
+        }
+    }
+}
+
+test "data layer membership validates duplicate set members and root membership" {
+    let clean = validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [1, 2], has_root_external_data_layer: true,
+        root_external_data_layer_ref: 1,
+    }, PURE_TABLE_COUNTS)?
+    assert clean.issue_flags == 0
+    assert clean.instance_count == 2 && clean.unique_instance_count == 2
+    assert clean.export_instance_ref_count == 2
+    assert clean.duplicate_instance_ref_count == 0
+    assert clean.root_is_valid && !clean.root_is_null && clean.root_in_instances
+    assert clean.root_reference_kind == .Export
+
+    let duplicate = validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [1, 1], has_root_external_data_layer: true,
+        root_external_data_layer_ref: 1,
+    }, PURE_TABLE_COUNTS)?
+    assert duplicate.issue_flags == WORLD_DATA_LAYERS_ISSUE_DUPLICATE_INSTANCE_REF
+    assert duplicate.unique_instance_count == 1
+    assert duplicate.duplicate_instance_ref_count == 1
+
+    let missing_root = validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [1], has_root_external_data_layer: true,
+        root_external_data_layer_ref: 2,
+    }, PURE_TABLE_COUNTS)?
+    assert missing_root.issue_flags == WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES
+    assert missing_root.root_is_valid && !missing_root.root_is_null
+    assert !missing_root.root_in_instances
+
+    let null_and_import = validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [0, -1], has_root_external_data_layer: true,
+        root_external_data_layer_ref: 0,
+    }, PURE_TABLE_COUNTS)?
+    assert null_and_import.issue_flags == 0
+    assert null_and_import.null_instance_ref_count == 1
+    assert null_and_import.import_instance_ref_count == 1
+    assert null_and_import.root_reference_kind == .Null
+    assert null_and_import.root_is_valid && null_and_import.root_is_null
+    assert null_and_import.root_in_instances
+
+    let no_root = validate_data_layer_membership(DataLayerMembershipRefs {}, PURE_TABLE_COUNTS)?
+    assert !no_root.has_root_external_data_layer
+    assert no_root.instance_count == 0
+    assert no_root.issue_flags == 0
+}
+
+test "data layer membership rejects out-of-table references" {
+    match validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [1, BAD_REF],
+    }, PURE_TABLE_COUNTS) {
+        .Ok(_) => assert false
+        .Err(error) => {
+            assert error.code == .MalformedProperty
+            assert error.section == DATA_LAYERS_SECTION
+        }
+    }
+    match validate_data_layer_membership(DataLayerMembershipRefs {
+        data_layer_instances: [1], has_root_external_data_layer: true,
+        root_external_data_layer_ref: BAD_REF,
+    }, PURE_TABLE_COUNTS) {
+        .Ok(_) => assert false
+        .Err(error) => assert error.code == .MalformedProperty
+    }
+}
+
+test "data layer membership package wrapper and soft path predicates" {
+    let package = valid_ownership_package()?
+    let membership = validate_package_data_layer_membership(package,
+        DataLayerMembershipRefs { data_layer_instances: [2] })?
+    assert membership.has_data_layer_instances
+    assert membership.instance_count == 1
+    assert membership.export_instance_ref_count == 1
+
+    assert package_component_from_path("/Game/Map/Asset.Asset") == "/Game/Map/Asset"
+    assert package_component_from_path("/Game/Map/Asset:Sub") == "/Game/Map/Asset"
+    assert package_component_from_path("/Game/Map/Asset") == "/Game/Map/Asset"
+    assert package_component_from_path("") == ""
+
+    let local_flags = actor_data_layer_asset_unresolved_flags(
+        "/Game/Test.Asset", PACKAGE_NAME)
+    assert local_flags == DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED
+    let external_flags = actor_data_layer_asset_unresolved_flags(
+        "/Game/Other.Asset", PACKAGE_NAME)
+    assert (external_flags & DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) != 0
+    let empty_flags = actor_data_layer_asset_unresolved_flags("", PACKAGE_NAME)
+    assert (empty_flags & DATA_LAYER_MEMBERSHIP_UNRESOLVED_NO_LOCAL_NAME) != 0
+    assert data_layer_membership_source_kind_code(.WorldDataLayersInstance) == 1
+    assert data_layer_membership_source_kind_code(.RuntimeCell) == 4
+}
+
+test "finding kind codes match the public C API enum" {
+    assert finding_kind_code(.OuterReferenceInvalid) == 1
+    assert finding_kind_code(.ReferenceInvalid) == 3
+    assert finding_kind_code(.UnresolvedExternalReference) == 4
+    assert finding_kind_code(.WorldPersistentLevelMissing) == 5
+    assert finding_kind_code(.LevelWorldSettingsClassMismatch) == 8
+    assert finding_kind_code(.ComponentOuterNotActor) == 10
+    assert finding_kind_code(.ComponentAssetUserDataClassMismatch) == 13
+}
+
+test "valid ownership package reports counts and no findings" {
+    let package = valid_ownership_package()?
+    let validation = validate_package_world_ownership(package)
+    assert validation.report.finding_count() == 0
+    let summary = validation.report.summary
+    assert summary.export_count == 7
+    assert summary.import_count == 7
+    assert summary.world_export_count == 1
+    assert summary.level_export_count == 1
+    assert summary.actor_export_count == 2
+    assert summary.actor_component_export_count == 1
+    assert summary.finding_count == 0
+    assert summary.outer_chain_finding_count == 0
+    assert summary.unresolved_external_finding_count == 0
+    assert summary.relationship_finding_count == 0
+    assert !summary.package_is_external_actor_package
+    assert validation.checks.outer_chains == .Executed
+    assert validation.checks.world_persistent_level == .Executed
+    assert validation.checks.level_world_settings == .Executed
+    assert validation.checks.actor_outer_placement == .Executed
+    assert validation.checks.actor_root_parent_references == .Executed
+    assert validation.checks.component_outer_chain == .Executed
+    assert validation.checks.actor_children_references == .SkippedUnavailable
+    assert validation.checks.actor_component_array_references == .SkippedUnavailable
+    assert validation.checks.component_asset_user_data == .SkippedUnavailable
+}
+
+test "unresolved external references and external actor package placement" {
+    let package = build_package(PACKAGE_NAME, [world_export(NULL_REF)])?
+    // World payload has null PersistentLevel.
+    let world_only = validate_package_world_ownership(package)
+    assert world_only.report.finding_count() == 1
+    assert world_only.report.findings[0].kind == .WorldPersistentLevelMissing
+    assert world_only.report.findings[0].source_export_index == 0
+    assert world_only.report.findings[0].source_package_index == 1
+    assert world_only.report.summary.relationship_finding_count == 1
+    assert world_only.report.summary.has_relationship_findings
+
+    let external_result = build_package(EXTERNAL_ACTOR_PACKAGE, [
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_A_NAME, outer_index: 0,
+            stream: actor_stream(NULL_REF, NULL_REF) },
+        ExportSpec { class_index: IMPORT_ACTOR_COMPONENT, object_name: COMPONENT_EXPORT_NAME,
+            outer_index: 0, stream: empty_stream() },
+    ])
+    match external_result {
+        .Ok(external_package) => {
+            let external = validate_package_world_ownership(external_package)
+            assert external.report.summary.package_is_external_actor_package
+            let saw_actor_outer = false
+            for entry in external.report.findings {
+                if entry.kind == .ActorOuterUnexpected { saw_actor_outer = true }
+            }
+            assert !saw_actor_outer
+        }
+        .Err(error) => {
+            dbg(error.message)
+            assert false
+        }
+    }
+}
+
+test "pure world persistent level findings cover invalid null import and mismatch" {
+    let invalid = OwnershipReport.new()
+    invalid.add_world_persistent_level_findings(0, PURE_RAW_INVALID, PURE_TABLE_COUNTS, true)
+    assert invalid.finding_count() == 1
+    assert invalid.findings[0].kind == .ReferenceInvalid
+    assert invalid.findings[0].detail.contains("PersistentLevel")
+    assert invalid.summary.relationship_finding_count == 1
+
+    let missing = OwnershipReport.new()
+    missing.add_world_persistent_level_findings(0, NULL_REF, PURE_TABLE_COUNTS, true)
+    assert missing.findings[0].kind == .WorldPersistentLevelMissing
+    assert missing.findings[0].source_export_index == 0
+    assert missing.findings[0].source_package_index == 1
+    assert missing.findings[0].target_package_index == 0
+
+    let external = OwnershipReport.new()
+    external.add_world_persistent_level_findings(0, PURE_RAW_IMPORT_ONE, PURE_TABLE_COUNTS, true)
+    assert external.findings[0].kind == .UnresolvedExternalReference
+    assert external.findings[0].is_unresolved_external
+    assert external.summary.unresolved_external_finding_count == 1
+    assert external.summary.has_unresolved_external_findings
+    assert external.summary.relationship_finding_count == 0
+
+    let mismatch = OwnershipReport.new()
+    mismatch.add_world_persistent_level_findings(0, PURE_RAW_EXPORT_ONE, PURE_TABLE_COUNTS,
+        false)
+    assert mismatch.findings[0].kind == .WorldPersistentLevelClassMismatch
+    assert mismatch.findings[0].target_export_index == 0
+    assert mismatch.findings[0].target_package_index == PURE_RAW_EXPORT_ONE
+
+    let matched = OwnershipReport.new()
+    matched.add_world_persistent_level_findings(0, PURE_RAW_EXPORT_ONE, PURE_TABLE_COUNTS, true)
+    assert matched.finding_count() == 0
+}
+
+test "pure level export findings cover outer and WorldSettings classes" {
+    let invalid_outer = OwnershipReport.new()
+    invalid_outer.add_level_export_findings(0, PURE_RAW_INVALID, false, false, 0, false,
+        PURE_TABLE_COUNTS)
+    assert invalid_outer.finding_count() == 0
+
+    let null_outer = OwnershipReport.new()
+    null_outer.add_level_export_findings(0, NULL_REF, false, false, 0, false,
+        PURE_TABLE_COUNTS)
+    assert null_outer.findings[0].kind == .LevelOuterNotWorld
+    assert null_outer.findings[0].detail.contains("null")
+
+    let import_outer = OwnershipReport.new()
+    import_outer.add_level_export_findings(0, PURE_RAW_IMPORT_ONE, false, false, 0, false,
+        PURE_TABLE_COUNTS)
+    assert import_outer.findings[0].kind == .UnresolvedExternalReference
+    assert import_outer.findings[0].is_unresolved_external
+
+    let wrong_outer = OwnershipReport.new()
+    wrong_outer.add_level_export_findings(0, PURE_RAW_EXPORT_ONE, false, false, 0, false,
+        PURE_TABLE_COUNTS)
+    assert wrong_outer.findings[0].kind == .LevelOuterNotWorld
+    assert wrong_outer.findings[0].detail.contains("not a UWorld")
+
+    let matched_outer = OwnershipReport.new()
+    matched_outer.add_level_export_findings(0, PURE_RAW_EXPORT_ONE, true, false, 0, false,
+        PURE_TABLE_COUNTS)
+    assert matched_outer.finding_count() == 0
+
+    let invalid_settings = OwnershipReport.new()
+    invalid_settings.add_level_export_findings(0, NULL_REF, false, true, PURE_RAW_INVALID, false,
+        PURE_TABLE_COUNTS)
+    assert invalid_settings.finding_count() == 2
+    assert invalid_settings.findings[1].kind == .ReferenceInvalid
+    assert invalid_settings.findings[1].detail.contains("WorldSettings")
+
+    let null_settings = OwnershipReport.new()
+    null_settings.add_level_export_findings(0, NULL_REF, false, true, NULL_REF, false,
+        PURE_TABLE_COUNTS)
+    assert null_settings.finding_count() == 1
+
+    let import_settings = OwnershipReport.new()
+    import_settings.add_level_export_findings(0, NULL_REF, false, true, PURE_RAW_IMPORT_ONE,
+        false, PURE_TABLE_COUNTS)
+    assert import_settings.findings[1].kind == .UnresolvedExternalReference
+    assert import_settings.findings[1].is_unresolved_external
+
+    let settings_mismatch = OwnershipReport.new()
+    settings_mismatch.add_level_export_findings(0, NULL_REF, false, true, PURE_RAW_EXPORT_ONE,
+        false, PURE_TABLE_COUNTS)
+    assert settings_mismatch.findings[1].kind == .LevelWorldSettingsClassMismatch
+    assert settings_mismatch.findings[1].target_export_index == 0
+}
+
+test "pure actor export findings cover outer placement and members" {
+    let inner = OwnershipTarget { raw_reference: PURE_RAW_EXPORT_TWO, target_matches_class: false }
+    let valid_import = OwnershipTarget {
+        raw_reference: PURE_RAW_IMPORT_ONE,
+        target_matches_class: false,
+    }
+
+    let invalid_nested = OwnershipReport.new()
+    let nested_members = ActorMemberTargets {
+        children: [inner],
+        instance_components: [inner],
+        blueprint_created_components: [inner],
+    }
+    invalid_nested.add_actor_export_findings(0, false, NULL_REF, false, .Some(inner),
+        .Some(valid_import), nested_members, PURE_TABLE_COUNTS)
+    let kinds: Vec<OwnershipFindingKind> = []
+    for finding in invalid_nested.findings {
+        kinds.push(finding.kind)
+    }
+    assert kinds.contains(.ActorOuterUnexpected)
+    assert kinds.contains(.ActorComponentNotComponent)
+    assert kinds.contains(.ActorChildNotActor)
+    assert kinds.contains(.UnresolvedExternalReference)
+    let not_component_count: u64 = 0
+    for kind in kinds {
+        if kind == .ActorComponentNotComponent { not_component_count += 1 }
+    }
+    assert not_component_count == 3
+
+    let external_ok = OwnershipReport.new()
+    external_ok.add_actor_export_findings(0, true, NULL_REF, false, .None, .None,
+        ActorMemberTargets {}, PURE_TABLE_COUNTS)
+    assert external_ok.finding_count() == 0
+
+    let non_external_top = OwnershipReport.new()
+    non_external_top.add_actor_export_findings(0, false, NULL_REF, false, .None, .None,
+        ActorMemberTargets {}, PURE_TABLE_COUNTS)
+    assert non_external_top.findings[0].kind == .ActorOuterUnexpected
+
+    let proven_members = OwnershipReport.new()
+    let proven_target = OwnershipTarget {
+        raw_reference: PURE_RAW_EXPORT_ONE,
+        target_matches_class: true,
+    }
+    let proven_member_targets = ActorMemberTargets {
+        children: [proven_target],
+        instance_components: [proven_target],
+        blueprint_created_components: [proven_target],
+    }
+    proven_members.add_actor_export_findings(0, true, NULL_REF, false,
+        .Some(proven_target), .Some(proven_target), proven_member_targets, PURE_TABLE_COUNTS)
+    assert proven_members.finding_count() == 0
+}
+
+test "pure component export findings cover outer chains and AssetUserData" {
+    let inner = OwnershipTarget { raw_reference: PURE_RAW_EXPORT_TWO, target_matches_class: false }
+
+    let reached_actor = OwnershipReport.new()
+    reached_actor.add_component_export_findings(0, PURE_RAW_EXPORT_ONE, .ReachesActor, [],
+        PURE_TABLE_COUNTS)
+    assert reached_actor.finding_count() == 0
+
+    let external_chain = OwnershipReport.new()
+    external_chain.add_component_export_findings(0, PURE_RAW_EXPORT_ONE,
+        .ReachesExternal { package_index: PURE_RAW_IMPORT_ONE }, [], PURE_TABLE_COUNTS)
+    assert external_chain.findings[0].kind == .UnresolvedExternalReference
+    assert external_chain.findings[0].target_package_index == PURE_RAW_IMPORT_ONE
+
+    let no_actor = OwnershipReport.new()
+    no_actor.add_component_export_findings(0, PURE_RAW_EXPORT_ONE, .NoActor, [],
+        PURE_TABLE_COUNTS)
+    assert no_actor.findings[0].kind == .ComponentOuterNotActor
+    assert no_actor.findings[0].detail.contains("does not reach")
+
+    let null_outer = OwnershipReport.new()
+    null_outer.add_component_export_findings(0, NULL_REF, .NoActor, [], PURE_TABLE_COUNTS)
+    assert null_outer.findings[0].kind == .ComponentOuterNotActor
+    assert null_outer.findings[0].detail.contains("null")
+
+    let import_outer = OwnershipReport.new()
+    import_outer.add_component_export_findings(0, PURE_RAW_IMPORT_ONE, .NoActor, [],
+        PURE_TABLE_COUNTS)
+    assert import_outer.findings[0].kind == .UnresolvedExternalReference
+
+    let invalid_outer = OwnershipReport.new()
+    invalid_outer.add_component_export_findings(0, PURE_RAW_INVALID, .NoActor, [],
+        PURE_TABLE_COUNTS)
+    assert invalid_outer.finding_count() == 0
+
+    let user_data = OwnershipReport.new()
+    let invalid_target = OwnershipTarget {
+        raw_reference: PURE_RAW_INVALID,
+        target_matches_class: false,
+    }
+    let import_target = OwnershipTarget {
+        raw_reference: PURE_RAW_IMPORT_ONE,
+        target_matches_class: false,
+    }
+    let null_target = OwnershipTarget { raw_reference: NULL_REF, target_matches_class: false }
+    let proven_target = OwnershipTarget {
+        raw_reference: PURE_RAW_EXPORT_ONE,
+        target_matches_class: true,
+    }
+    user_data.add_component_export_findings(0, PURE_RAW_EXPORT_ONE, .ReachesActor,
+        [invalid_target, inner, import_target, null_target, proven_target], PURE_TABLE_COUNTS)
+    assert user_data.finding_count() == 3
+    assert user_data.findings[0].kind == .ReferenceInvalid
+    assert user_data.findings[0].detail.contains("AssetUserData")
+    assert user_data.findings[1].kind == .ComponentAssetUserDataClassMismatch
+    assert user_data.findings[2].kind == .UnresolvedExternalReference
+    assert user_data.findings[2].is_unresolved_external
+}
+
+test "package chain walk accepts valid chains and rejects out-of-table starts" {
+    let valid_package = valid_ownership_package()?
+    assert !package_outer_chain_has_problem(valid_package, EXPORT_COMPONENT)
+    assert !package_outer_chain_has_problem(valid_package, EXPORT_LEVEL)
+    assert !package_outer_chain_has_problem(valid_package, 0)
+    assert package_outer_chain_has_problem(valid_package, PURE_RAW_INVALID)
+}
+
+test "external reference findings classify imports as unresolved external" {
+    let package = build_package(PACKAGE_NAME, [
+        ExportSpec { class_index: IMPORT_LEVEL, object_name: LEVEL_EXPORT_NAME,
+            outer_index: IMPORT_WORLD, stream: empty_stream() },
+        ExportSpec { class_index: IMPORT_ACTOR, object_name: ACTOR_A_NAME,
+            outer_index: IMPORT_LEVEL, stream: actor_stream(0, 0) },
+        ExportSpec { class_index: IMPORT_ACTOR_COMPONENT, object_name: COMPONENT_EXPORT_NAME,
+            outer_index: IMPORT_ACTOR, stream: empty_stream() },
+    ])?
+    let validation = validate_package_world_ownership(package)
+    assert validation.report.summary.unresolved_external_finding_count >= 3
+    assert validation.report.summary.has_unresolved_external_findings
+    for finding in validation.report.findings {
+        if finding.kind == .UnresolvedExternalReference {
+            assert finding.is_unresolved_external
+        }
+    }
+}
+
+test "report merge applies severity policy ordering and section" {
+    let findings: Vec<OwnershipFinding> = []
+    findings.push(OwnershipFinding {
+        kind: .WorldPersistentLevelMissing,
+        source_export_index: 0,
+        source_package_index: 1,
+        detail: "first",
+    })
+    findings.push(OwnershipFinding {
+        kind: .UnresolvedExternalReference,
+        source_export_index: 1,
+        source_package_index: 2,
+        target_package_index: -1,
+        is_unresolved_external: true,
+        detail: "second",
+    })
+    let lenient = libuasset.validation.report.ValidationReport.new(.Lenient)
+    merge_findings_into_report(mut lenient, findings.view_of(),
+        libuasset.validation.report.Severity.Warning, .MalformedStructure)
+    assert lenient.count() == 2
+    assert lenient.warning_count() == 2
+    assert lenient.entries[0].message == "first"
+    assert lenient.entries[1].message == "second"
+    assert lenient.entries[0].section == SECTION
+    assert lenient.entries[0].severity == libuasset.validation.report.Severity.Warning
+    assert lenient.entries[0].category == .MalformedStructure
+
+    let strict = libuasset.validation.report.ValidationReport.new(.Strict)
+    merge_findings_into_report(mut strict, findings.view_of(),
+        libuasset.validation.report.Severity.Error, .MalformedStructure)
+    assert strict.count() == 2
+    assert strict.error_count() == 2
+    let strict_entry = finding_to_validation_entry(findings[0],
+        libuasset.validation.report.Severity.Warning, .MalformedStructure)
+    assert strict_entry.severity == libuasset.validation.report.Severity.Warning
+    assert strict_entry.section == SECTION
+    let strict_warning = libuasset.validation.report.ValidationReport.new(.Strict)
+    strict_warning.add_diagnostic(strict_entry)
+    assert strict_warning.warning_count() == 1
+    assert strict_warning.error_count() == 0
+
+    let suppressed = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
+    merge_findings_into_report(mut suppressed, findings.view_of(),
+        libuasset.validation.report.Severity.Warning, .MalformedStructure)
+    assert suppressed.count() == 2
+    assert suppressed.warning_count() == 2
+
+    let capped_options = libuasset.validation.report.ReportOptions { max_diagnostics: 1 }
+    let capped = libuasset.validation.report.ValidationReport.new_with_options(capped_options)
+    merge_findings_into_report(mut capped, findings.view_of(),
+        libuasset.validation.report.Severity.Error, .MalformedStructure)
+    assert capped.count() == 1
+    assert capped.overflow_count == 1
+    assert capped.entries[0].message == "first"
+}

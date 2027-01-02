@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset
+
+/// Collects an owned dependency snapshot from an open package.
+@export("uasset_package_read_dependencies")
+pub fn uasset_package_read_dependencies(handle: u64, mut out_snapshot: u64,
+    mut message: [u8]) -> u32 {
+    let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
+        write_bounded(mut message, "Invalid package handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let collected = libuasset.package.dependencies.collect_package_dependencies(package)
+    if !put_package(handle, move package) {
+        write_bounded(mut message, "Package handle changed during query")
+        return STATUS_INTERNAL
+    }
+    match collected {
+        .Ok(set) => {
+            let names = libuasset.package.dependencies.project_package_dependencies(set)
+            match std.hot.try_box_new_shared<libuasset.package.dependencies.PackageDependencyNames>(
+                names) {
+                .Ok(snapshot_handle) => {
+                    out_snapshot = snapshot_handle
+                    write_bounded(mut message, "")
+                    STATUS_OK
+                }
+                .Err(_) => {
+                    write_bounded(mut message, "Failed to allocate dependency snapshot handle")
+                    STATUS_INTERNAL
+                }
+            }
+        }
+        .Err(error) => {
+            let status = status_of_error(error.code)
+            write_bounded(mut message, error_detail(error))
+            status
+        }
+    }
+}
+
+/// Releases a dependency snapshot handle.
+@export("uasset_dependency_snapshot_release")
+pub fn uasset_dependency_snapshot_release(handle: u64) {
+    let dropped = std.hot.try_box_drop<libuasset.package.dependencies.PackageDependencyNames>(handle)
+    if dropped { return }
+}
+
+/// Returns the dependency count for a snapshot category; zero for an invalid handle or category.
+@export("uasset_dependency_snapshot_count")
+pub fn uasset_dependency_snapshot_count(handle: u64, category: u32) -> u32 {
+    let count = std.hot.try_with_box<libuasset.package.dependencies.PackageDependencyNames, u32>(
+        handle, { names => dependency_category_count(names, category) })
+    count ?? 0
+}
+
+/// Writes one dependency name into a caller-provided NUL-terminated buffer.
+@export("uasset_dependency_snapshot_get")
+pub fn uasset_dependency_snapshot_get(handle: u64, category: u32, index: u32,
+    mut buffer: [u8], mut out_length: u64, mut message: [u8]) -> u32 {
+    let lookup = std.hot.try_with_box<libuasset.package.dependencies.PackageDependencyNames,
+        Option<str>>(handle, {
+        names => dependency_name_at(names, category, index)
+    })
+    let .Some(found) = lookup else {
+        write_bounded(mut message, "Invalid dependency snapshot handle")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let .Some(name) = found else {
+        write_bounded(mut message, "Dependency category or index is invalid")
+        return STATUS_INVALID_ARGUMENT
+    }
+    let resolved: Result<str, libuasset.core.error.Error> = .Ok(name)
+    write_resolved(mut buffer, mut out_length, mut message, resolved)
+}

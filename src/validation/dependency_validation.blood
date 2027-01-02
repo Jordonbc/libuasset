@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-only dependency validation helpers mirroring
+// src/validation/soft_dependency_validation.{h,cpp},
+// src/validation/validation_report.cpp dependency checks
+// (append_strict_depends_map_checks, append_semantic_checks) and
+// src/package/package_validation.cpp validate_preload_dependencies.
+// Every parseable dependency section is validated structurally through the
+// shared dependencies module before semantic soft dependency findings are
+// collected. External packages are never loaded or guessed.
+
+namespace libuasset.validation.dependency_validation
+
+pub const SECTION_DEPENDS_MAP: str = "depends-map"
+
+/// Finding kind for structural DependsMap null-package-index warnings.
+/// Soft dependency finding kinds (non-zero) mirror
+/// uasset_soft_dependency_finding_kind via libuasset.validation.semantic.
+pub const KIND_DEPENDS_MAP_NULL: u32 = 0
+
+const MESSAGE_DEPENDS_NULL_INDEX: str = "DependsMap contains a null package index"
+const DEPENDS_MAP_ABSENT_OFFSET: i32 = 0
+const NULL_PACKAGE_INDEX: i32 = 0
+const OBJECT_COUNT_ZERO: u64 = 0
+const DEPENDS_WORD_BYTES: u64 = 4
+
+/// Checks not performed by this package-only helper.
+pub const SKIPPED_EXTERNAL_PACKAGE_RESOLUTION: str = "external-package-resolution"
+pub const SKIPPED_DEPENDS_MAP_EFFECTIVE_COUNT: str = "depends-map-effective-count"
+
+/// One dependency validation finding.
+///
+/// Fields match libuasset.validation.semantic.SemanticFinding plus optional
+/// byte-offset context for structural dependency diagnostics.
+@derive(Eq)
+pub struct DependencyFinding {
+    pub severity: libuasset.validation.report.Severity = .Warning
+    pub category: libuasset.core.error.ErrorCode = .MalformedStructure
+    pub section: str = ""
+    pub message: str = ""
+    pub offset: u64 = 0
+    pub has_offset: bool = false
+    pub path: str = ""
+    pub limit: str = ""
+    pub kind: u32 = KIND_DEPENDS_MAP_NULL
+    pub source_flags: u32 = 0
+    pub entry_index: u32 = 0
+    pub package_name: str = ""
+    pub detail: str = ""
+}
+
+/// Complete dependency validation result for one package.
+@derive(Eq)
+pub struct DependencyValidationResult {
+    pub findings: Vec<DependencyFinding> = []
+    pub skipped: Vec<str> = []
+}
+
+/// Builds a section-attributed malformed-structure error for defensive bounds.
+priv fn malformed_error(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.with_offset(
+        libuasset.core.error.Error.with_section(
+            libuasset.core.error.Error.new(.MalformedStructure, message), SECTION_DEPENDS_MAP),
+        offset)
+}
+
+/// Collects lenient DependsMap null-package-index warnings from package bytes.
+///
+/// Mirrors DependsMap::read in src/package/package_references.cpp: each zero
+/// package index emits one warning with the section-relative dependency offset.
+priv fn collect_depends_null_findings(package: libuasset.package.Package)
+    -> Result<Vec<DependencyFinding>, libuasset.core.error.Error> {
+    try {
+        let findings: Vec<DependencyFinding> = []
+        let offset_i32 = package.summary.depends_offset
+        if offset_i32 == DEPENDS_MAP_ABSENT_OFFSET || package.exports.len() == OBJECT_COUNT_ZERO {
+            return .Ok(findings)
+        }
+        if offset_i32 < 0 {
+            fail malformed_error("DependsOffset is negative", 0)
+        }
+        let offset = offset_i32.to_u64()
+        let header_limit = package.header_limit
+        if offset >= package.original_bytes.len() || offset >= header_limit {
+            fail malformed_error("depends-map offset is outside the header", offset)
+        }
+        let available = header_limit - offset
+        if available > package.original_bytes.len() - offset {
+            fail malformed_error("depends-map extends past end of input", offset)
+        }
+        let slice = package.original_bytes.view_of()[offset..offset + available]
+        let reader = libuasset.format.binary.Reader.from_bytes(slice)
+        libuasset.format.binary.Reader.set_byte_swapped(mut reader, package.byte_swapped)
+        let minimum_rows = package.exports.len() * DEPENDS_WORD_BYTES
+        if minimum_rows > reader.remaining() {
+            fail malformed_error("depends-map minimum size exceeds remaining header", offset)
+        }
+        for _export_index in 0..package.exports.len() {
+            let row_offset = reader.position()
+            let dependency_count = try {
+                reader.read_i32()?
+            } catch {
+                error => fail libuasset.core.error.Error.with_offset(
+                    libuasset.core.error.Error.with_section(error, SECTION_DEPENDS_MAP),
+                    offset + row_offset)
+            }
+            if dependency_count < 0 {
+                fail malformed_error("Dependency array count is negative", offset + row_offset)
+            }
+            for _dependency_index in 0..dependency_count.to_u64() {
+                let entry_offset = reader.position()
+                let dependency = try {
+                    reader.read_i32()?
+                } catch {
+                    error => fail libuasset.core.error.Error.with_offset(
+                        libuasset.core.error.Error.with_section(error, SECTION_DEPENDS_MAP),
+                        offset + entry_offset)
+                }
+                if dependency == NULL_PACKAGE_INDEX {
+                    findings.push(DependencyFinding {
+                        severity: .Warning,
+                        category: .MalformedStructure,
+                        section: SECTION_DEPENDS_MAP,
+                        message: MESSAGE_DEPENDS_NULL_INDEX,
+                        offset: entry_offset,
+                        has_offset: true,
+                        path: "",
+                        limit: "",
+                        kind: KIND_DEPENDS_MAP_NULL,
+                        source_flags: 0,
+                        entry_index: 0,
+                        package_name: "",
+                        detail: MESSAGE_DEPENDS_NULL_INDEX,
+                    })
+                }
+            }
+        }
+        .Ok(findings)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Converts one semantic soft dependency finding into a dependency finding.
+priv fn from_semantic_finding(finding: libuasset.validation.semantic.SemanticFinding)
+    -> DependencyFinding {
+    DependencyFinding {
+        severity: finding.severity,
+        category: finding.category,
+        section: finding.section.clone(),
+        message: finding.message.clone(),
+        offset: 0,
+        has_offset: false,
+        path: finding.path.clone(),
+        limit: finding.limit.clone(),
+        kind: finding.kind,
+        source_flags: finding.source_flags,
+        entry_index: finding.entry_index,
+        package_name: finding.package_name.clone(),
+        detail: finding.detail.clone(),
+    }
+}
+
+/// Validation checks that cannot be answered from package tables and bytes alone.
+priv fn unavailable_checks() -> Vec<str> {
+    let skipped: Vec<str> = []
+    skipped.push(SKIPPED_EXTERNAL_PACKAGE_RESOLUTION.clone())
+    skipped.push(SKIPPED_DEPENDS_MAP_EFFECTIVE_COUNT.clone())
+    skipped
+}
+
+/// Validates dependency sections and collects soft dependency findings.
+///
+/// Structural dependency errors from DependsMap, preload dependency fields and
+/// arrays, soft package references, soft object paths and asset registry
+/// dependencies propagate as the first Error from the shared dependencies
+/// module. On success, structural DependsMap null-index warnings are ordered
+/// before semantic soft dependency findings.
+pub fn validate_package_dependencies(package: libuasset.package.Package)
+    -> Result<DependencyValidationResult, libuasset.core.error.Error> {
+    let result = DependencyValidationResult {
+        findings: [],
+        skipped: unavailable_checks(),
+    }
+    let _dependencies = libuasset.package.dependencies.collect_package_dependencies(package)?
+    let soft = libuasset.validation.semantic.collect_soft_dependency_findings(package)?
+    let nulls = collect_depends_null_findings(package)?
+    for finding in nulls {
+        result.findings.push(finding.clone())
+    }
+    for finding in soft {
+        result.findings.push(from_semantic_finding(finding))
+    }
+    Result.Ok(result)
+}
+
+/// Converts one dependency finding into a report entry.
+priv fn entry_from_finding(finding: DependencyFinding)
+    -> libuasset.validation.report.ValidationEntry {
+    let entry = libuasset.validation.report.ValidationEntry.new(
+        .Structural, finding.severity, finding.category, finding.message)
+        .with_section(finding.section)
+        .with_context(finding.path, finding.limit)
+    if finding.has_offset {
+        return entry.with_offset(finding.offset)
+    }
+    entry
+}
+
+/// Merges dependency findings into a layered report using report policy.
+///
+/// Lenient mode keeps warnings, strict mode escalates semantic warnings and
+/// suppresses unresolved soft targets when requested, suppress-warnings mode
+/// drops semantic warnings. DependsMap null-index warnings are structural:
+/// strict mode keeps the load-time warning and adds the structural error
+/// mirroring validation_report.cpp append_strict_depends_map_checks.
+pub fn merge_dependency_findings(mut report: libuasset.validation.report.ValidationReport,
+    result: DependencyValidationResult, options: libuasset.validation.report.ReportOptions)
+    -> libuasset.validation.report.ValidationReport {
+    let suppress_unresolved = options.mode == .Strict &&
+        options.suppress_unresolved_external_soft_dependencies
+    let saw_structural = false
+    for finding in result.findings {
+        let keep_unresolved = finding.section == libuasset.validation.semantic.SECTION_SOFT_DEPENDENCIES &&
+            finding.kind == libuasset.validation.semantic.KIND_UNRESOLVED_TARGET &&
+            suppress_unresolved
+        let is_depends_null = finding.section == SECTION_DEPENDS_MAP &&
+            finding.kind == KIND_DEPENDS_MAP_NULL
+        if is_depends_null {
+            saw_structural = true
+        }
+        let entry = entry_from_finding(finding)
+        if keep_unresolved {
+            entry.layer = .SemanticSchema
+            report.add_entry(entry)
+            continue
+        }
+        report.add_diagnostic(entry)
+        if is_depends_null && options.mode == .Strict {
+            let strict_entry = libuasset.validation.report.ValidationEntry.new(
+                .Structural, .Error, .MalformedStructure, MESSAGE_DEPENDS_NULL_INDEX)
+                .with_section(SECTION_DEPENDS_MAP)
+            strict_entry.no_output = true
+            report.add_entry(strict_entry)
+        }
+    }
+    if saw_structural {
+        report.record_layer_result(.Structural, true)
+    }
+    report.record_layer_result(.SemanticSchema, true)
+    report.clone()
+}

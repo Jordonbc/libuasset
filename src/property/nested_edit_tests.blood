@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.property.nested_edit
+
+const UE4_CURRENT_TEST: i32 = 522
+const UE5_CURRENT_TEST: i32 = 1018
+const UE5_COMPLETE_TYPE_GATE: i32 = 1012
+
+const INT32_FIELD_VALUE: i64 = 5
+const INT32_EDIT_VALUE: i64 = 77
+const UINT64_EDIT_VALUE: u64 = 0x1122334455667788
+const INT64_EDIT_VALUE: i64 = 0x0102030405060708
+const DOUBLE_THREE_HALF_BITS: u64 = 0x400C000000000000
+const DOUBLE_THREE_HALF: f64 = 3.5
+const OUT_OF_RANGE_INT8_VALUE: i64 = 128
+const OUT_OF_RANGE_INT32_VALUE: i64 = 2_147_483_648
+const OUT_OF_RANGE_INT16_VALUE: i64 = 32_768
+const NAME_PREFIX_BYTES: u64 = 16
+
+const INT32_FIVE_BYTES: [u8; 4] = b"\x05\x00\x00\x00"
+const INT32_EDIT_BYTES: [u8; 4] = b"\x4D\x00\x00\x00"
+const UINT64_ONE_BYTES: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const UINT64_EDIT_BYTES: [u8; 8] = b"\x88\x77\x66\x55\x44\x33\x22\x11"
+const INT64_ONE_BYTES: [u8; 8] = b"\x01\x00\x00\x00\x00\x00\x00\x00"
+const DOUBLE_TWO_BYTES: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x40"
+const DOUBLE_THREE_HALF_BYTES: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x0C\x40"
+const FLOAT_ONE_BYTES: [u8; 4] = b"\x00\x00\x80\x3F"
+const FLOAT_THREE_HALF_BYTES: [u8; 4] = b"\x00\x00\x60\x40"
+const SWAPPED_INT32_BYTES: [u8; 4] = b"\x00\x00\x00\x05"
+const SWAPPED_INT32_EDIT_BYTES: [u8; 4] = b"\x00\x00\x00\x4D"
+const RAW_BODY_BYTES: [u8; 8] = b"\x00\x00\x00\x00\x00\x00\x00\x00"
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn sample_names() -> Result<libuasset.package.tables.NameTable,
+    libuasset.core.error.Error> {
+    try {
+        let entries: Vec<libuasset.package.tables.NameEntry> = []
+        entries.push(name_entry("None"))
+        entries.push(name_entry("Data"))
+        entries.push(name_entry("MyStruct"))
+        entries.push(name_entry("/Game/Test"))
+        entries.push(name_entry("Value"))
+        entries.push(name_entry("IntProperty"))
+        entries.push(name_entry("Total"))
+        entries.push(name_entry("UInt64Property"))
+        entries.push(name_entry("Ratio"))
+        entries.push(name_entry("DoubleProperty"))
+        entries.push(name_entry("Scale"))
+        entries.push(name_entry("FloatProperty"))
+        entries.push(name_entry("Label"))
+        entries.push(name_entry("NameProperty"))
+        entries.push(name_entry("Flag"))
+        entries.push(name_entry("BoolProperty"))
+        entries.push(name_entry("StructProperty"))
+        entries.push(name_entry("Inner"))
+        entries.push(name_entry("Child"))
+        entries.push(name_entry("Int64Property"))
+        entries.push(name_entry("Value_2"))
+        entries.push(name_entry("Big"))
+        entries.push(name_entry("/Script/CoreUObject"))
+        entries.push(name_entry("CoreStruct"))
+        entries.push(name_entry("00000000000000000000000000000000"))
+        entries.push(name_entry("NotGuid"))
+        entries.push(name_entry("Other"))
+        entries.push(name_entry("Huge"))
+        entries.push(name_entry("ArrayProperty"))
+
+        let writer = libuasset.format.binary.Writer.new()
+        for _prefix in 0..NAME_PREFIX_BYTES { writer.write_u8(0) }
+        libuasset.package.tables.write_name_table(mut writer, entries.view_of(),
+            UE4_CURRENT_TEST)?
+        let bytes = writer.take_bytes()
+        let size = bytes.len()
+        let reader = libuasset.format.binary.Reader.from_vec(bytes.into_vec())
+        .Ok(libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+            NAME_PREFIX_BYTES, UE4_CURRENT_TEST, size)?)
+    } catch {
+        parse_error => .Err(parse_error)
+    }
+}
+
+priv fn name_ref_for(names: libuasset.package.tables.NameTable, wanted: str)
+    -> libuasset.format.binary.NameRef {
+    let index: u32 = 0
+    for entry in names.entries() {
+        if entry.name == wanted {
+            return libuasset.format.binary.NameRef { index, number: 0 }
+        }
+        index += 1
+    }
+    libuasset.format.binary.NameRef {}
+}
+
+priv fn write_type_node(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, type_name: str, child_count: i32) {
+    writer.write_fname(name_ref_for(names, type_name))
+    writer.write_i32(child_count)
+}
+
+priv fn write_simple_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, prop_name: str, type_name: str,
+    value: [u8], bool_true: bool) {
+    writer.write_fname(name_ref_for(names, prop_name))
+    write_type_node(mut writer, names, type_name, 0)
+    if bool_true {
+        writer.write_i32(0)
+        writer.write_u8(libuasset.property.tags.TAG_FLAG_BOOL_TRUE)
+        return
+    }
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(0)
+    writer.write_bytes(value)
+}
+
+priv fn write_struct_root_tag(mut writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, prop_name: str, struct_name: str,
+    owner_name: str, value: [u8]) {
+    writer.write_fname(name_ref_for(names, prop_name))
+    write_type_node(mut writer, names, "StructProperty", 1)
+    write_type_node(mut writer, names, struct_name, 1)
+    write_type_node(mut writer, names, owner_name, 0)
+    writer.write_i32(value.len().to_i32())
+    writer.write_u8(0)
+    writer.write_bytes(value)
+}
+
+priv fn write_terminator(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(libuasset.format.binary.NameRef { index: 0, number: 0 })
+}
+
+priv fn build_struct_stream(names: libuasset.package.tables.NameTable, byte_swapped: bool)
+    -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+    let value_bytes: [u8] = if byte_swapped {
+        SWAPPED_INT32_BYTES
+    } else {
+        INT32_FIVE_BYTES
+    }
+    write_simple_tag(mut writer, names, "Value", "IntProperty", value_bytes, false)
+    write_simple_tag(mut writer, names, "Total", "UInt64Property", UINT64_ONE_BYTES, false)
+    write_simple_tag(mut writer, names, "Ratio", "DoubleProperty", DOUBLE_TWO_BYTES, false)
+    write_simple_tag(mut writer, names, "Flag", "BoolProperty", b"", true)
+    write_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn build_root_payload(names: libuasset.package.tables.NameTable, byte_swapped: bool)
+    -> Vec<u8> {
+    let body = build_struct_stream(names, byte_swapped)
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(byte_swapped)
+    write_struct_root_tag(mut writer, names, "Data", "MyStruct", "/Game/Test",
+        body.view_of())
+    write_terminator(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn proof(byte_swapped: bool) -> NestedEditFrameProof {
+    NestedEditFrameProof.ordinary(UE4_CURRENT_TEST, UE5_CURRENT_TEST, byte_swapped)
+}
+
+priv fn read_snapshot(payload: [u8], names: libuasset.package.tables.NameTable,
+    byte_swapped: bool) -> Result<libuasset.property.snapshot.PropertySnapshot,
+    libuasset.core.error.Error> {
+    libuasset.property.snapshot.read_property_snapshot(payload, false, names,
+        UE4_CURRENT_TEST, UE5_CURRENT_TEST, byte_swapped,
+        libuasset.property.values.ValueDecodeLimits.new())
+}
+
+priv fn decode_limits(byte_swapped: bool)
+    -> libuasset.property.values.ValueDecodeLimits {
+    let limits = libuasset.property.values.ValueDecodeLimits.new()
+    limits.byte_swapped = byte_swapped
+    limits
+}
+
+priv fn decode_root(payload: [u8], names: libuasset.package.tables.NameTable,
+    byte_swapped: bool) -> Result<libuasset.property.values.ValueTree,
+    libuasset.core.error.Error> {
+    let snapshot = read_snapshot(payload, names, byte_swapped)?
+    libuasset.property.snapshot.decode_property(snapshot, 0, names,
+        libuasset.core.versioning.PackageFileVersion {}, decode_limits(byte_swapped))
+}
+
+priv fn raw_body_vector() -> Vec<u8> {
+    let output: Vec<u8> = []
+    for byte_value in RAW_BODY_BYTES { output.push(byte_value) }
+    output
+}
+
+priv fn patch_bytes(source: [u8], offset: u64, replacement: [u8]) -> Vec<u8> {
+    let output: Vec<u8> = []
+    for byte_value in source { output.push(byte_value) }
+    for byte_index in 0..replacement.len() {
+        output[offset + byte_index] = replacement[byte_index]
+    }
+    output
+}
+
+priv fn apply_edit(snapshot: libuasset.property.snapshot.PropertySnapshot,
+    payload_bytes: [u8], root_ordinal: u32, tree: libuasset.property.values.ValueTree,
+    node_index: u32, replacement: libuasset.property.snapshot.NumericValue,
+    names: libuasset.package.tables.NameTable, proof_value: NestedEditFrameProof)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    apply_edit(NestedEditRequest {
+        snapshot,
+        payload_bytes,
+        root_ordinal,
+        tree,
+        node_index,
+        replacement,
+        names,
+        proof: proof_value,
+    })
+}
+
+priv fn edit_error_code(result: Result<Vec<u8>, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn shape_error_code(result: Result<TaggedStructShape, libuasset.core.error.Error>)
+    -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn convert_error_code(result: Result<libuasset.property.snapshot.NumericValue,
+    libuasset.core.error.Error>) -> libuasset.core.error.ErrorCode {
+    match result {
+        .Ok(_) => .Internal
+        .Err(error_value) => error_value.code
+    }
+}
+
+priv fn first_child_index(tree: libuasset.property.values.ValueTree,
+    property_name: str) -> u32 {
+    let node_index = tree.nodes[0].first_child
+    while node_index != libuasset.property.values.NO_NODE_INDEX {
+        if tree.nodes[node_index.to_u64()].property_name == property_name {
+            return node_index
+        }
+        node_index = tree.nodes[node_index.to_u64()].next_sibling
+    }
+    libuasset.property.values.NO_NODE_INDEX
+}
+
+test "nested numeric edit patches only the struct field bytes" {
+    let names = sample_names()?
+    let payload = build_root_payload(names, false)
+    let snapshot = read_snapshot(payload.view_of(), names, false)?
+    let tree = decode_root(payload.view_of(), names, false)?
+    assert tree.nodes.len() == 5
+    assert tree.nodes[0].category == .Struct
+    assert tree.nodes[0].role == .Root
+
+    let value_index = first_child_index(tree, "Value")
+    assert value_index != libuasset.property.values.NO_NODE_INDEX
+    let value_offset = snapshot.frame.parsed.properties[0].value_offset +
+        tree.nodes[value_index.to_u64()].value_offset
+    let edited = apply_edit(snapshot, payload.view_of(), 0, tree, value_index,
+        .Int64(INT32_EDIT_VALUE), names, proof(false))?
+    assert edited.len() == payload.len()
+    assert edited == patch_bytes(payload.view_of(), value_offset, INT32_EDIT_BYTES)
+    let reparsed = read_snapshot(edited.view_of(), names, false)?
+    let edited_tree = libuasset.property.snapshot.decode_property(reparsed, 0, names,
+        libuasset.core.versioning.PackageFileVersion {}, decode_limits(false))?
+    let edited_value = edited_tree.nodes[value_index.to_u64()]
+    assert edited_value.signed_value == INT32_EDIT_VALUE
+    assert edited_tree.nodes[0].value_size == tree.nodes[0].value_size
+    let ratio_index = first_child_index(tree, "Ratio")
+    assert edited_tree.nodes[ratio_index.to_u64()].float_value == 2.0
+    assert edited_tree.nodes[first_child_index(tree, "Total").to_u64()].unsigned_value ==
+        UINT64_ONE_BYTES[0].to_u64()
+    assert edited_tree.nodes[first_child_index(tree, "Flag").to_u64()].bool_value
+
+    let total_index = first_child_index(tree, "Total")
+    let unsigned_edit = apply_edit(snapshot, payload.view_of(), 0, tree,
+        total_index, .UInt64(UINT64_EDIT_VALUE), names, proof(false))?
+    let root_value_offset = snapshot.frame.parsed.properties[0].value_offset
+    assert unsigned_edit == patch_bytes(payload.view_of(),
+        root_value_offset + tree.nodes[total_index.to_u64()].value_offset, UINT64_EDIT_BYTES)
+
+    let double_edit = apply_edit(snapshot, payload.view_of(), 0, tree,
+        ratio_index, .Float64Bits(DOUBLE_THREE_HALF_BITS), names, proof(false))?
+    assert double_edit == patch_bytes(payload.view_of(),
+        root_value_offset + tree.nodes[ratio_index.to_u64()].value_offset,
+        DOUBLE_THREE_HALF_BYTES)
+    let double_snapshot = read_snapshot(double_edit.view_of(), names, false)?
+    let double_tree = libuasset.property.snapshot.decode_property(double_snapshot, 0, names,
+        libuasset.core.versioning.PackageFileVersion {}, decode_limits(false))?
+    assert double_tree.nodes[ratio_index.to_u64()].float_value == DOUBLE_THREE_HALF
+
+    let flag_index = first_child_index(tree, "Flag")
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        flag_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) ==
+        .UnsupportedOperation
+
+    assert first_child_index(tree, "Label") == libuasset.property.values.NO_NODE_INDEX
+}
+
+test "nested edits support swapped frames, floats and nested structs" {
+    let names = sample_names()?
+    let payload = build_root_payload(names, true)
+    let snapshot = read_snapshot(payload.view_of(), names, true)?
+    let tree = decode_root(payload.view_of(), names, true)?
+    let value_index = first_child_index(tree, "Value")
+    let swapped_edit = apply_edit(snapshot, payload.view_of(), 0, tree,
+        value_index, .Int64(INT32_EDIT_VALUE), names, proof(true))?
+    assert swapped_edit == patch_bytes(payload.view_of(),
+        snapshot.frame.parsed.properties[0].value_offset +
+            tree.nodes[value_index.to_u64()].value_offset, SWAPPED_INT32_EDIT_BYTES)
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        value_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .InvalidArgument
+
+    let float_body_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut float_body_writer, names, "Scale", "FloatProperty",
+        FLOAT_ONE_BYTES, false)
+    write_terminator(mut float_body_writer)
+    let float_body = float_body_writer.take_bytes().into_vec()
+    let float_root_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut float_root_writer, names, "Data", "MyStruct", "/Game/Test",
+        float_body.view_of())
+    write_terminator(mut float_root_writer)
+    let float_payload = float_root_writer.take_bytes().into_vec()
+    let float_snapshot = read_snapshot(float_payload.view_of(), names, false)?
+    let float_tree = decode_root(float_payload.view_of(), names, false)?
+    let scale_index = first_child_index(float_tree, "Scale")
+    let float_edit = apply_edit(float_snapshot, float_payload.view_of(), 0,
+        float_tree, scale_index, .Float64Bits(DOUBLE_THREE_HALF_BITS), names,
+        proof(false))?
+    assert float_edit == patch_bytes(float_payload.view_of(),
+        float_snapshot.frame.parsed.properties[0].value_offset +
+            float_tree.nodes[scale_index.to_u64()].value_offset,
+        FLOAT_THREE_HALF_BYTES)
+    let float_edit_tree = decode_root(float_edit.view_of(), names, false)?
+    assert float_edit_tree.nodes[scale_index.to_u64()].float_value == DOUBLE_THREE_HALF
+
+    // Nested custom struct with one Int64 leaf.
+    let inner_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut inner_writer, names, "Inner", "MyStruct", "/Game/Test",
+        b"")
+    write_terminator(mut inner_writer)
+    let inner_body_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut inner_body_writer, names, "Child", "StructProperty", b"", false)
+    write_terminator(mut inner_body_writer)
+    let outer_body_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut outer_body_writer, names, "Big", "Int64Property",
+        INT64_ONE_BYTES, false)
+    write_terminator(mut outer_body_writer)
+    let inner_body = outer_body_writer.take_bytes().into_vec()
+    let nested_tag_writer = libuasset.format.binary.Writer.new()
+    nested_tag_writer.write_fname(name_ref_for(names, "Child"))
+    write_type_node(mut nested_tag_writer, names, "StructProperty", 1)
+    write_type_node(mut nested_tag_writer, names, "Inner", 1)
+    write_type_node(mut nested_tag_writer, names, "/Game/Test", 0)
+    nested_tag_writer.write_i32(inner_body.len().to_i32())
+    nested_tag_writer.write_u8(0)
+    nested_tag_writer.write_bytes(inner_body.view_of())
+    let nested_body_writer = libuasset.format.binary.Writer.new()
+    nested_body_writer.write_bytes(nested_tag_writer.view())
+    write_terminator(mut nested_body_writer)
+    let nested_body = nested_body_writer.take_bytes().into_vec()
+    let nested_root_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut nested_root_writer, names, "Data", "MyStruct",
+        "/Game/Test", nested_body.view_of())
+    write_terminator(mut nested_root_writer)
+    let nested_payload = nested_root_writer.take_bytes().into_vec()
+    let nested_snapshot = read_snapshot(nested_payload.view_of(), names, false)?
+    let nested_tree = decode_root(nested_payload.view_of(), names, false)?
+    let child_index = nested_tree.nodes[0].first_child
+    assert child_index != libuasset.property.values.NO_NODE_INDEX
+    assert nested_tree.nodes[child_index.to_u64()].role == .Field
+    assert edit_error_code(apply_edit(nested_snapshot,
+        nested_payload.view_of(), 0, nested_tree, child_index, .Int64(INT64_EDIT_VALUE),
+        names, proof(false))) == .UnsupportedOperation
+    assert inner_body[0] == name_ref_for(names, "Big").index.to_u8()
+}
+
+test "nested edits reject wrong kind, node and stale or malformed input" {
+    let names = sample_names()?
+    let payload = build_root_payload(names, false)
+    let snapshot = read_snapshot(payload.view_of(), names, false)?
+    let tree = decode_root(payload.view_of(), names, false)?
+    let value_index = first_child_index(tree, "Value")
+    let total_index = first_child_index(tree, "Total")
+    let value_node = tree.nodes[value_index.to_u64()]
+
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        value_index, .UInt64(UINT64_EDIT_VALUE), names, proof(false))) ==
+        .InvalidArgument
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        total_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .InvalidArgument
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        0, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .UnsupportedOperation
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        999, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .UnsupportedOperation
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        value_index, .Int64(OUT_OF_RANGE_INT32_VALUE), names, proof(false))) ==
+        .InvalidArgument
+    assert convert_error_code(replacement_for_target(.Int8(0),
+        .Int64(OUT_OF_RANGE_INT8_VALUE))) == .InvalidArgument
+    assert convert_error_code(replacement_for_target(.Int16(0),
+        .Int64(OUT_OF_RANGE_INT16_VALUE))) == .InvalidArgument
+
+    let stale = patch_bytes(payload.view_of(), value_node.value_offset, INT32_EDIT_BYTES)
+    assert edit_error_code(apply_edit(snapshot, stale.view_of(), 0, tree,
+        value_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .Preservation
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 9, tree,
+        value_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) == .InvalidArgument
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0, tree,
+        value_index, .Int64(INT32_EDIT_VALUE), names,
+        NestedEditFrameProof {})) == .UnsupportedOperation
+
+    // Tree decoded from a different root value is not the snapshot root value.
+    let other_tree = libuasset.property.values.ValueTree {
+        nodes: tree.nodes.clone(),
+        value_bytes: raw_body_vector(),
+    }
+    assert edit_error_code(apply_edit(snapshot, payload.view_of(), 0,
+        other_tree, value_index, .Int64(INT32_EDIT_VALUE), names, proof(false))) ==
+        .Preservation
+
+    // Root ordinal selecting a non-struct property is a preservation mismatch.
+    let scalar_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut scalar_writer, names, "Value", "IntProperty",
+        INT32_FIVE_BYTES, false)
+    write_terminator(mut scalar_writer)
+    let scalar_payload = scalar_writer.take_bytes().into_vec()
+    let scalar_snapshot = read_snapshot(scalar_payload.view_of(), names, false)?
+    let scalar_tree = decode_root(scalar_payload.view_of(), names, false)?
+    assert edit_error_code(apply_edit(scalar_snapshot,
+        scalar_payload.view_of(), 0, tree, value_index, .Int64(INT32_EDIT_VALUE),
+        names, proof(false))) == .Preservation
+    assert scalar_tree.nodes[0].category == .Integer
+
+    // Struct body with a trailing byte is malformed.
+    let bad_body_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut bad_body_writer, names, "Value", "IntProperty",
+        INT32_FIVE_BYTES, false)
+    write_terminator(mut bad_body_writer)
+    bad_body_writer.write_u8(0)
+    let bad_body = bad_body_writer.take_bytes().into_vec()
+    let bad_root_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut bad_root_writer, names, "Data", "MyStruct", "/Game/Test",
+        bad_body.view_of())
+    write_terminator(mut bad_root_writer)
+    let bad_payload = bad_root_writer.take_bytes().into_vec()
+    assert shape_error_code(inspect_known_tagged_struct_value(names,
+        read_snapshot(bad_payload.view_of(), names, false)?.frame.parsed.properties[0],
+        bad_body.view_of(), proof(false))) == .MalformedProperty
+
+    // Struct body missing its terminator is rejected by the root snapshot parser.
+    let missing_term_body_writer = libuasset.format.binary.Writer.new()
+    write_simple_tag(mut missing_term_body_writer, names, "Value", "IntProperty",
+        INT32_FIVE_BYTES, false)
+    let missing_term_body = missing_term_body_writer.take_bytes().into_vec()
+    let missing_root_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut missing_root_writer, names, "Data", "MyStruct",
+        "/Game/Test", missing_term_body.view_of())
+    write_terminator(mut missing_root_writer)
+    let missing_payload = missing_root_writer.take_bytes().into_vec()
+    let missing_reader = libuasset.format.binary.Reader.from_bytes(missing_term_body.view_of())
+    assert libuasset.property.tags.parse_tagged_property_stream(mut missing_reader, names,
+        UE4_CURRENT_TEST, UE5_CURRENT_TEST, false,
+        libuasset.property.tags.MAX_PROPERTY_TAGS).is_err()
+    assert missing_payload.len() > 0
+
+    // Core stock struct owner and struct GUID metadata gates.
+    let empty_body_writer = libuasset.format.binary.Writer.new()
+    write_terminator(mut empty_body_writer)
+    let empty_body = empty_body_writer.take_bytes().into_vec()
+    let core_root_writer = libuasset.format.binary.Writer.new()
+    write_struct_root_tag(mut core_root_writer, names, "Data", "CoreStruct",
+        "/Script/CoreUObject", empty_body.view_of())
+    write_terminator(mut core_root_writer)
+    let core_payload = core_root_writer.take_bytes().into_vec()
+    assert shape_error_code(inspect_known_tagged_struct_value(names,
+        read_snapshot(core_payload.view_of(), names, false)?.frame.parsed.properties[0],
+        empty_body.view_of(), proof(false))) == .UnsupportedOperation
+
+    let zero_guid_writer = libuasset.format.binary.Writer.new()
+    zero_guid_writer.write_fname(name_ref_for(names, "Data"))
+    write_type_node(mut zero_guid_writer, names, "StructProperty", 2)
+    write_type_node(mut zero_guid_writer, names, "MyStruct", 1)
+    write_type_node(mut zero_guid_writer, names, "/Game/Test", 0)
+    write_type_node(mut zero_guid_writer, names,
+        "00000000000000000000000000000000", 0)
+    zero_guid_writer.write_i32(empty_body.len().to_i32())
+    zero_guid_writer.write_u8(0)
+    zero_guid_writer.write_bytes(empty_body.view_of())
+    write_terminator(mut zero_guid_writer)
+    let zero_guid_payload = zero_guid_writer.take_bytes().into_vec()
+    assert shape_error_code(inspect_known_tagged_struct_value(names,
+        read_snapshot(zero_guid_payload.view_of(), names, false)?.frame.parsed.properties[0],
+        empty_body.view_of(), proof(false))) == .UnsupportedOperation
+
+    let pre_complete_proof = NestedEditFrameProof.ordinary(UE4_CURRENT_TEST,
+        UE5_COMPLETE_TYPE_GATE - 1, false)
+    assert shape_error_code(inspect_known_tagged_struct_value(names,
+        snapshot.frame.parsed.properties[0], tree.value_bytes.view_of(),
+        pre_complete_proof)) == .UnsupportedVersion
+}

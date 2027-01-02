@@ -103,6 +103,15 @@ pub enum PropertyKind {
     VerseRestValue
 }
 
+/// Node role numeric values matching uasset_schema_node_role.
+pub const ROLE_ROOT: u32 = 0
+pub const ROLE_PROPERTY: u32 = 1
+pub const ROLE_METADATA: u32 = 2
+pub const ROLE_INNER: u32 = 3
+pub const ROLE_KEY: u32 = 4
+pub const ROLE_VALUE: u32 = 5
+pub const ROLE_UNDERLYING: u32 = 6
+
 /// Trailing extras wire shape of a property kind.
 @derive(Copy, Eq)
 pub enum ExtrasShape {
@@ -162,6 +171,11 @@ pub struct SchemaNode {
     pub has_verse_flags: bool = false
     /// Metadata value text; empty for non-metadata nodes.
     pub metadata_value: str = ""
+    /// Decoded external field extras in wire order; empty for built-in field types.
+    pub extras: Vec<libuasset.schema.registry.SchemaExtraRecord> =
+        Vec.new<libuasset.schema.registry.SchemaExtraRecord>()
+    /// True when this node was decoded through a registered external field layout.
+    pub external_field: bool = false
 }
 
 /// Decoded schema property list with its consumed byte count.
@@ -195,6 +209,22 @@ pub fn SchemaList.type_name_text(list: SchemaList, index: u64) -> str {
 pub fn SchemaList.name_text(list: SchemaList, index: u64) -> str {
     if index >= list.nodes.len() { return "" }
     list.nodes[index].name_text.clone()
+}
+
+/// Number of decoded external extras on one node; zero for built-in nodes or out-of-range.
+pub fn SchemaList.node_extra_count(list: SchemaList, index: u64) -> u32 {
+    if index >= list.nodes.len() { return 0 }
+    list.nodes[index].extras.len().to_u32()
+}
+
+/// One decoded external extra by index; InvalidArgument when the index is out of range.
+pub fn SchemaList.get_node_extra(list: SchemaList, node_index: u64, extra_index: u64)
+    -> Result<libuasset.schema.registry.SchemaExtraRecord, libuasset.core.error.Error> {
+    if node_index >= list.nodes.len() || extra_index >= list.nodes[node_index].extras.len() {
+        return .Err(libuasset.core.error.Error.new(.InvalidArgument,
+            "Invalid schema external extra index").with_section(SECTION))
+    }
+    .Ok(list.nodes[node_index].extras[extra_index])
 }
 
 /// Child node indices of one node in sibling order.
@@ -361,6 +391,16 @@ pub fn parse_schema_list(reader: libuasset.format.binary.Reader,
     limits: libuasset.core.parse_limits.ParseLimits,
     gate: SchemaListGate)
     -> Result<SchemaList, libuasset.core.error.Error> {
+    parse_schema_list_with_registry(reader, names, limits, gate, .None)
+}
+
+/// Parses a schema list using built-in types plus registered external field layouts.
+pub fn parse_schema_list_with_registry(reader: libuasset.format.binary.Reader,
+    names: libuasset.package.tables.NameTable,
+    limits: libuasset.core.parse_limits.ParseLimits,
+    gate: SchemaListGate,
+    move registry: Option<libuasset.schema.registry.SchemaRegistry>)
+    -> Result<SchemaList, libuasset.core.error.Error> {
     try {
         if !gate.editor_metadata {
             fail libuasset.core.error.Error.new(.UnsupportedOperation,
@@ -381,6 +421,7 @@ pub fn parse_schema_list(reader: libuasset.format.binary.Reader,
             gate,
             nodes: Vec.new<SchemaNode>(),
             last_child: Vec.new<u32>(),
+            registry,
         }
         let list = parser.parse_list()?
         .Ok(list)
@@ -397,6 +438,8 @@ struct Parser {
     gate: SchemaListGate
     nodes: Vec<SchemaNode>
     last_child: Vec<u32>
+    registry: Option<libuasset.schema.registry.SchemaRegistry>
+    current_field_index: u32 = 0
 }
 
 priv fn malformed(message: str, offset: u64) -> libuasset.core.error.Error {
@@ -577,9 +620,7 @@ fn Parser.parse_field(mut parser: Parser, parent: u32, role: SchemaRole, depth: 
     }
     let type_text = parser.resolve(type_reference)
     let kind = kind_from_type_name(type_text)
-    if kind == .Unknown {
-        fail malformed("Unknown schema field type name", entry_start)
-    }
+    let external = parser.resolve_external(type_reference, type_text, kind, entry_start)?
     let info = SchemaNode {
         kind: .Field,
         role,
@@ -589,12 +630,32 @@ fn Parser.parse_field(mut parser: Parser, parent: u32, role: SchemaRole, depth: 
         byte_offset: entry_start,
     }
     let index = parser.add_node(parent, move info)?
-    parser.parse_field_body(index, kind, depth)?
+    parser.parse_field_body(index, kind, depth, external)?
     parser.nodes[index].byte_size = parser.reader.position() - entry_start
     index
 }
 
-fn Parser.parse_field_body(mut parser: Parser, field_index: u32, kind: PropertyKind, depth: u64)
+/// External layout for an unknown built-in type name (exact match, instance number zero).
+fn Parser.resolve_external(parser: Parser, type_reference: libuasset.format.binary.NameRef,
+    type_text: str, kind: PropertyKind, entry_start: u64)
+    -> Option<libuasset.schema.registry.ExternalFieldSpec> fails { libuasset.core.error.Error } {
+    if kind != .Unknown { return .None }
+    if type_reference.number != 0 {
+        fail malformed("Unknown schema field type name", entry_start)
+    }
+    let registry = match parser.registry {
+        .Some(found) => found
+        .None => fail malformed("Unknown schema field type name", entry_start)
+    }
+    let spec = match registry.find(type_text) {
+        .Some(found) => found
+        .None => fail malformed("Unknown schema field type name", entry_start)
+    }
+    .Some(spec)
+}
+
+fn Parser.parse_field_body(mut parser: Parser, field_index: u32, kind: PropertyKind, depth: u64,
+    external: Option<libuasset.schema.registry.ExternalFieldSpec>)
     -> () fails { libuasset.core.error.Error } {
     let name_ref = parser.read_name_ref("field NamePrivate")?
     parser.nodes[field_index].name = name_ref
@@ -613,7 +674,11 @@ fn Parser.parse_field_body(mut parser: Parser, field_index: u32, kind: PropertyK
         parser.parse_metadata_map(field_index)?
     }
     parser.parse_fproperty_base(field_index)?
-    parser.parse_extras(field_index, kind, depth)?
+    if external is .Some(spec) {
+        parser.parse_registered_extras(field_index, spec, depth)?
+    } else {
+        parser.parse_extras(field_index, kind, depth)?
+    }
 }
 
 fn Parser.parse_fproperty_base(mut parser: Parser, field_index: u32) -> () fails { libuasset.core.error.Error } {
@@ -778,4 +843,168 @@ fn Parser.parse_extras(mut parser: Parser, field_index: u32, kind: PropertyKind,
         .VerseClass => parser.parse_class_extras(field_index, true)?
         .None => ()
     }
+}
+
+/// Parses declarative extras for a registry-provided external field layout.
+fn Parser.parse_registered_extras(mut parser: Parser, field_index: u32,
+    spec: libuasset.schema.registry.ExternalFieldSpec, depth: u64)
+    -> () fails { libuasset.core.error.Error } {
+    let extras = Vec.with_capacity<libuasset.schema.registry.SchemaExtraRecord>(spec.extras.len())
+    parser.nodes[field_index].extras = extras
+    parser.nodes[field_index].external_field = true
+    parser.current_field_index = field_index
+    for extra_index in 0..spec.extras.len() {
+        let descriptor = spec.extras[extra_index]
+        let record = parser.parse_registered_extra(descriptor, depth)?
+        parser.nodes[field_index].extras.push(record)
+    }
+}
+
+fn Parser.parse_registered_extra(mut parser: Parser,
+    descriptor: libuasset.schema.registry.SchemaExtraDescriptor, depth: u64)
+    -> libuasset.schema.registry.SchemaExtraRecord fails { libuasset.core.error.Error } {
+    let record = libuasset.schema.registry.SchemaExtraRecord {
+        kind: descriptor.kind,
+        role: descriptor.role,
+    }
+    match descriptor.kind {
+        .Uint8 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u8() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int16 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i16() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint16 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u16() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int32 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint32 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int64 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_i64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.signed_value = value
+        }
+        .Uint64 => {
+            let offset = parser.reader.position()
+            let value = parser.reader.read_u64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.unsigned_value = value
+        }
+        .Float32 => {
+            let offset = parser.reader.position()
+            let bits = parser.reader.read_u32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.floating_value = std.f32.to_f64(std.f32.from_bits(bits))
+        }
+        .Float64 => {
+            let offset = parser.reader.position()
+            let bits = parser.reader.read_u64() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.floating_value = std.f64.from_bits(bits)
+        }
+        .Bool32 => {
+            let offset = parser.reader.position()
+            let value = read_ext_bool32(mut parser.reader) catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", offset)
+            }
+            record.bool_value = value
+            record.unsigned_value = if value { 1 } else { 0 }
+        }
+        .Fname => {
+            let field_offset = parser.reader.position()
+            let reference = parser.reader.read_fname() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", field_offset)
+            }
+            if !parser.names.is_valid_index(reference.index.to_i32()) {
+                fail malformed("External extra FName index is out of range", field_offset)
+            }
+            record.name = reference
+            record.has_name = true
+        }
+        .PackageRef => {
+            let field_offset = parser.reader.position()
+            let reference = parser.reader.read_i32() catch { error =>
+                fail extra_read_error(error, "External field extra is truncated", field_offset)
+            }
+            let classification = libuasset.package.paths.classify_reference(reference,
+                parser.gate.export_count, parser.gate.import_count)
+            if !classification.valid {
+                fail malformed("External extra package index is out of range", field_offset)
+            }
+            record.package_ref = reference
+            record.has_package_ref = true
+            record.signed_value = reference.to_i64()
+            match descriptor.slot {
+                .Primary => {
+                    parser.nodes[parser.current_field_index].object_ref = reference
+                    parser.nodes[parser.current_field_index].has_object_ref = true
+                }
+                .Secondary => {
+                    parser.nodes[parser.current_field_index].secondary_object_ref = reference
+                    parser.nodes[parser.current_field_index].has_secondary_object_ref = true
+                }
+                .Generic => ()
+            }
+        }
+        .NestedField => {
+            let role = libuasset.schema.registry.role_from_value(descriptor.role) ?? .Underlying
+            let child = parser.parse_field(parser.current_field_index, role,
+                depth + NESTING_DEPTH_STEP, true)?
+            record.child_node_index = child
+        }
+    }
+    record
+}
+
+/// Maps an extra read failure to a malformed-property error at the reader offset.
+priv fn extra_read_error(error: libuasset.core.error.Error, fallback_message: str, offset: u64)
+    -> libuasset.core.error.Error {
+    let at = if error.has_offset { error.offset } else { offset }
+    let message = if error.code == .MalformedStructure {
+        fallback_message
+    } else if error.code == .MalformedProperty {
+        error.message
+    } else {
+        "${error.message}"
+    }
+    malformed(message, at)
+}
+
+priv fn read_ext_bool32(mut reader: libuasset.format.binary.Reader) -> bool
+    fails { libuasset.core.error.Error } {
+    let raw = reader.read_u32()?
+    if raw > BOOL32_TRUE {
+        fail libuasset.core.error.Error.new(.MalformedProperty,
+            "Generic 32-bit boolean has invalid value")
+    }
+    raw == BOOL32_TRUE
 }

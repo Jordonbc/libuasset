@@ -98,6 +98,20 @@ const IMPORT_TOP_ENGINE: i32 = -2
 const CLASS_ED_GRAPH_REF: i32 = -3
 const CLASS_ED_GRAPH_NODE_REF: i32 = -4
 const CLASS_ED_GRAPH_SCHEMA_REF: i32 = -5
+const CLASS_CORE_CLASS_REF: i32 = -6
+const CLASS_ACTOR_REF: i32 = -7
+const CLASS_K2NODE_REF: i32 = -9
+const NAME_BLUEPRINT_GRAPH: u32 = 24
+const NAME_K2NODE: u32 = 25
+const NAME_K2NODE_FAKE: u32 = 26
+const NAME_ACTOR: u32 = 27
+const NAME_DERIVED_GRAPH: u32 = 28
+const NAME_DERIVED_NODE: u32 = 29
+const K2NODE_CLASS_NAME: str = "K2Node_CallFunction"
+const FAKE_K2NODE_CLASS_NAME: str = "K2Node_Fake"
+const ACTOR_CLASS_NAME: str = "Actor"
+const DERIVED_GRAPH_NAME: str = "DerivedGraph"
+const DERIVED_NODE_NAME: str = "DerivedNode"
 
 const MODE_ABSENT: i32 = 0
 const MODE_PRESENT: i32 = 1
@@ -116,6 +130,7 @@ const LINK_INDEX_TWO: u64 = 2
 
 priv struct ExportSpec {
     pub class_index: i32 = 0
+    pub super_index: i32 = 0
     pub object_name: u32 = 0
     pub payload: Vec<u8> = []
     pub script_end: u64 = 0
@@ -156,6 +171,12 @@ priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
     entries.push(name_entry("SubCategory"))
     entries.push(name_entry("exec"))
     entries.push(name_entry("MemberName"))
+    entries.push(name_entry("/Script/BlueprintGraph"))
+    entries.push(name_entry(K2NODE_CLASS_NAME.clone()))
+    entries.push(name_entry(FAKE_K2NODE_CLASS_NAME.clone()))
+    entries.push(name_entry(ACTOR_CLASS_NAME.clone()))
+    entries.push(name_entry(DERIVED_GRAPH_NAME.clone()))
+    entries.push(name_entry(DERIVED_NODE_NAME.clone()))
     entries
 }
 
@@ -184,6 +205,27 @@ priv fn fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
     entries.push(libuasset.package.tables.ImportEntry {
         class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
         outer_index: IMPORT_TOP_ENGINE, object_name: name_ref(NAME_ED_GRAPH_SCHEMA),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: IMPORT_TOP_NONE, object_name: name_ref(NAME_CLASS),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: IMPORT_TOP_ENGINE, object_name: name_ref(NAME_ACTOR),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_BLUEPRINT_GRAPH),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    let graph_module_top = -(entries.len().to_i64()).to_i32()
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: graph_module_top, object_name: name_ref(NAME_K2NODE),
         package_name: name_ref(NAME_NONE), import_optional: false,
     })
     entries
@@ -432,8 +474,10 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
 
         let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
         for spec in exports.view_of() {
-            measure_exports.push(make_export_entry(spec.class_index, spec.object_name, 0, 0, 0,
-                spec.object_flags))
+            let entry = make_export_entry(spec.class_index, spec.object_name, 0, 0, 0,
+                spec.object_flags)
+            entry.super_index = spec.super_index
+            measure_exports.push(entry)
         }
         let measure_export_writer = libuasset.format.binary.Writer.new()
         libuasset.package.tables.write_export_table(mut measure_export_writer,
@@ -447,9 +491,11 @@ priv fn build_package(exports: Vec<ExportSpec>) -> Result<Vec<u8>,
         let payload_offset = header_size
         let export_entries: Vec<libuasset.package.tables.ExportEntry> = []
         for spec in exports.view_of() {
-            export_entries.push(make_export_entry(spec.class_index, spec.object_name,
+            let entry = make_export_entry(spec.class_index, spec.object_name,
                 spec.payload.len().to_i64(), payload_offset.to_i64(),
-                spec.script_end.to_i64(), spec.object_flags))
+                spec.script_end.to_i64(), spec.object_flags)
+            entry.super_index = spec.super_index
+            export_entries.push(entry)
             payload_offset += spec.payload.len()
         }
         let end_tag_offset = payload_offset
@@ -822,4 +868,397 @@ test "malformed node payload, pins and non-local references stay per-node" {
     let empty_refs_blank: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
     let no_pins_payload = node_payload(NODE_GUID_A, empty_refs_blank.view_of())
     assert no_pins_payload.0.len() > 0
+}
+
+priv fn class_export(object_name: u32, super_index: i32) -> ExportSpec {
+    ExportSpec {
+        class_index: CLASS_CORE_CLASS_REF,
+        super_index,
+        object_name,
+        payload: [ROOT_CONTROL_EMPTY, 0],
+    }
+}
+
+test "derived graph and K2Node node classes decode pins" {
+    let node_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
+    let node_export_pins = node_payload(NODE_GUID_A, node_pins.view_of())
+    let exports: Vec<ExportSpec> = [
+        // Export 0: local DerivedNode class (raw ref 1).
+        class_export(NAME_DERIVED_NODE, CLASS_ED_GRAPH_NODE_REF),
+        // Export 1: local DerivedGraph class (raw ref 2).
+        class_export(NAME_DERIVED_GRAPH, CLASS_ED_GRAPH_REF),
+        // Export 2: node instance of DerivedNode class.
+        ExportSpec {
+            class_index: 1, object_name: NAME_NODE_A,
+            payload: node_export_pins.0, script_end: node_export_pins.1,
+        },
+        // Export 3: graph instance of DerivedGraph class referencing export 2.
+        graph_export([EXPECTED_EXPORT_THREE], MODE_PRESENT),
+    ]
+    exports[3].class_index = 2
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, 3, test_format())?
+    assert network.nodes.len() == COUNT_ONE
+    assert network.nodes[0].state == .Decoded
+    assert network.nodes[0].export_index == EXPECTED_EXPORT_TWO_INDEX
+    assert network.nodes[0].has_node_guid
+}
+
+test "K2Node fallback admits verified BlueprintGraph and rejects unrelated" {
+    let node_pins: Vec<libuasset.blueprint.pins.PinArrayEntry> = []
+    let built = node_payload(NODE_GUID_A, node_pins.view_of())
+    let exports: Vec<ExportSpec> = [
+        // Export 0: verified native K2Node_CallFunction class import.
+        ExportSpec {
+            class_index: CLASS_K2NODE_REF, object_name: NAME_NODE_A,
+            payload: built.0.clone(), script_end: built.1,
+        },
+        // Export 1: local K2Node_Fake class derived from Actor (incompatible).
+        ExportSpec {
+            class_index: CLASS_CORE_CLASS_REF, super_index: CLASS_ACTOR_REF,
+            object_name: NAME_K2NODE_FAKE, payload: [ROOT_CONTROL_EMPTY, 0],
+        },
+        // Export 2: node instance of local K2Node_Fake class (raw ref 2).
+        ExportSpec {
+            class_index: 2, object_name: NAME_NODE_B,
+            payload: built.0, script_end: built.1,
+        },
+        graph_export([EXPECTED_EXPORT_ONE, EXPECTED_EXPORT_THREE], MODE_PRESENT),
+    ]
+    exports[3].class_index = CLASS_ED_GRAPH_REF
+    let package = open_fixture(exports)?
+    let network = decode_graph_network(package, 3, test_format())?
+    assert network.count_state(.Decoded) == COUNT_ONE
+    assert network.count_state(.UnsupportedClass) == COUNT_ONE
+    assert network.nodes[0].state == .Decoded
+    assert network.nodes[1].state == .UnsupportedClass
+}
+
+test "derived graph class with wrong root class is unsupported" {
+    let exports: Vec<ExportSpec> = [
+        class_export(NAME_DERIVED_GRAPH, CLASS_ACTOR_REF),
+        graph_export([], MODE_ABSENT),
+    ]
+    exports[1].class_index = 1
+    let package = open_fixture(exports)?
+    let result = decode_graph_network(package, 1, test_format())
+    assert error_code(result) == .UnsupportedOperation
+}
+
+const NAME_K2_DYNAMIC_CAST: u32 = 30
+const NAME_K2_BITMASK: u32 = 31
+const NAME_K2_EDITABLE: u32 = 32
+const NAME_K2_CAST_PATCH: u32 = 33
+const NAME_NEW_PIN: u32 = 34
+const NAME_OTHER_PIN: u32 = 35
+const NAME_CATEGORY_BOOL: u32 = 36
+const NAME_K2_GAMEPLAY: u32 = 37
+const CLASS_K2_CALL_DIRECT_REF: i32 = -12
+const CLASS_K2_DYNAMIC_CAST_REF: i32 = -13
+const CLASS_K2_BITMASK_REF: i32 = -14
+const CLASS_K2_EDITABLE_REF: i32 = -15
+const CLASS_K2_CAST_PATCH_REF: i32 = -16
+const CLASS_K2_GAMEPLAY_REF: i32 = -17
+const PAYLOAD_TRIGGER_INDEX: u64 = 11
+const DYNAMIC_CAST_PURE_STATE: u8 = 3
+const USER_PIN_DIRECTION_INPUT: u8 = 0
+const USER_PIN_DIRECTION_OUTPUT: u8 = 1
+const PRE_MODERN_PIN_TYPE_UE4: i32 = libuasset.blueprint.pins.UE4_SERIALIZE_PIN_TYPE_CONST - 1
+const TRAILING_BYTE: u8 = 0xEE
+const OPAQUE_BYTE_A: u8 = 0xAA
+const OPAQUE_BYTE_B: u8 = 0xBB
+const CLASS_TOP_REF: i32 = -1
+
+fn payload_fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries = fixture_names()
+    let appended_names: Vec<str> = [
+        "K2Node_DynamicCast", "K2Node_BitmaskLiteral", "K2Node_EditablePinBase",
+        "DEPRECATED_K2Node_CastPatchToType", "NewPin", "OtherPin", "bool",
+        "K2Node_GameplayCueEvent",
+    ]
+    for appended_name in appended_names {
+        entries.push(name_entry(appended_name.clone()))
+    }
+    entries
+}
+
+fn payload_fixture_imports() -> Vec<libuasset.package.tables.ImportEntry> {
+    let entries = fixture_imports()
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+        outer_index: CLASS_TOP_REF, object_name: name_ref(NAME_CLASS),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    entries.push(libuasset.package.tables.ImportEntry {
+        class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_PACKAGE),
+        outer_index: 0, object_name: name_ref(NAME_BLUEPRINT_GRAPH),
+        package_name: name_ref(NAME_NONE), import_optional: false,
+    })
+    let graph_module_top = -(entries.len().to_i64()).to_i32()
+    let appended_classes: Vec<u32> = [
+        NAME_K2NODE, NAME_K2_DYNAMIC_CAST, NAME_K2_BITMASK, NAME_K2_EDITABLE, NAME_K2_CAST_PATCH,
+        NAME_K2_GAMEPLAY,
+    ]
+    for class_name in appended_classes {
+        entries.push(libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE), class_name: name_ref(NAME_CLASS),
+            outer_index: graph_module_top, object_name: name_ref(class_name),
+            package_name: name_ref(NAME_NONE), import_optional: false,
+        })
+    }
+    entries
+}
+
+fn payload_fixture(exports: Vec<ExportSpec>) -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+    let names_entries = payload_fixture_names()
+    let name_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_name_table(mut name_writer, names_entries.view_of(),
+        TEST_UE4)?
+    let names_blob = name_writer.take_bytes().into_vec()
+
+    let import_entries = payload_fixture_imports()
+    let import_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_import_table(mut import_writer, import_entries.view_of(),
+        TEST_UE4, TEST_UE5)
+    let imports_blob = import_writer.take_bytes().into_vec()
+
+    let template_summary = make_summary(names_entries.len(), import_entries.len(),
+        exports.len(), 0, 0, 0, 0, 0)
+    let measure_summary = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut measure_summary, template_summary)?
+    let summary_length = measure_summary.len()
+
+    let measure_exports: Vec<libuasset.package.tables.ExportEntry> = []
+    for spec in exports.view_of() {
+        let entry = make_export_entry(spec.class_index, spec.object_name, 0, 0, 0,
+            spec.object_flags)
+        entry.super_index = spec.super_index
+        measure_exports.push(entry)
+    }
+    let measure_export_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut measure_export_writer,
+        measure_exports.view_of(), TEST_UE4, TEST_UE5)?
+    let exports_length = measure_export_writer.len()
+
+    let name_offset = summary_length
+    let import_offset = name_offset + names_blob.len()
+    let export_offset = import_offset + imports_blob.len()
+    let header_size = export_offset + exports_length
+    let payload_offset = header_size
+    let export_entries: Vec<libuasset.package.tables.ExportEntry> = []
+    for spec in exports.view_of() {
+        let entry = make_export_entry(spec.class_index, spec.object_name,
+            spec.payload.len().to_i64(), payload_offset.to_i64(), spec.script_end.to_i64(),
+            spec.object_flags)
+        entry.super_index = spec.super_index
+        export_entries.push(entry)
+        payload_offset += spec.payload.len()
+    }
+    let end_tag_offset = payload_offset
+
+    let export_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.tables.write_export_table(mut export_writer, export_entries.view_of(),
+        TEST_UE4, TEST_UE5)?
+    let exports_blob = export_writer.take_bytes().into_vec()
+
+    let final_summary = make_summary(names_entries.len(), import_entries.len(),
+        exports.len(), name_offset.to_i32(), import_offset.to_i32(), export_offset.to_i32(),
+        header_size.to_i32(), end_tag_offset.to_i64())
+    let summary_writer = libuasset.format.binary.Writer.new()
+    libuasset.package.summary.write_summary(mut summary_writer, final_summary)?
+    let summary_blob = summary_writer.take_bytes().into_vec()
+
+    let out = libuasset.format.binary.Writer.new()
+    out.write_bytes(summary_blob.view_of())
+    out.write_bytes(names_blob.view_of())
+    out.write_bytes(imports_blob.view_of())
+    out.write_bytes(exports_blob.view_of())
+    for spec in exports.view_of() {
+        out.write_bytes(spec.payload.view_of())
+    }
+    out.write_u32(libuasset.core.versioning.FILE_TAG)
+    .Ok(out.take_bytes().into_vec())
+    } catch {
+        error => .Err(error)
+    }
+}
+
+fn user_pin_info_bytes(pin_name_index: u32, direction: u8, default_value: str) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_fname(name_ref(pin_name_index))
+    libuasset.blueprint.pins.write_pin_type(mut writer, test_format(),
+        libuasset.blueprint.pins.PinType {
+            category: libuasset.blueprint.pins.PinNameField {
+                ref: name_ref(NAME_MEMBER_NAME), is_fname: true },
+            sub_category: libuasset.blueprint.pins.PinNameField {
+                ref: name_ref(NAME_SUB_CATEGORY), is_fname: true },
+            has_member_reference: true,
+            member_name: name_ref(NAME_MEMBER_NAME),
+            member_guid: sample_guid(MEMBER_GUID_A, MEMBER_GUID_B, MEMBER_GUID_C,
+                MEMBER_GUID_D),
+        }) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_u8(direction)
+    writer.write_fstring(default_value) catch {
+        _error => { assert false; return [] }
+    }
+    writer.take_bytes().into_vec()
+}
+
+fn payload_node_export(class_index: i32, object_name: u32,
+    native_tail: [u8]) -> ExportSpec {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_EMPTY)
+    write_guid_tag(mut writer, NAME_NODE_GUID,
+        sample_guid(NODE_GUID_A, NODE_GUID_WORD_B, NODE_GUID_WORD_C, NODE_GUID_WORD_D))
+    write_terminator(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer)
+    writer.write_bytes(native_tail)
+    ExportSpec {
+        class_index,
+        object_name,
+        payload: writer.take_bytes().into_vec(),
+        script_end,
+    }
+}
+
+/// Builds a native tail with an empty Pins array and caller-supplied payload bytes.
+fn native_tail(payload_bytes: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    libuasset.blueprint.pins.write_pin_array(mut writer, test_format(), []) catch {
+        _error => { assert false; return [] }
+    }
+    writer.write_bytes(payload_bytes)
+    writer.take_bytes().into_vec()
+}
+
+fn user_pin_native_tail(pin_count: i32, entries: [Vec<u8>], trailing: [u8]) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(pin_count)
+    for entry_position in 0..entries.len() {
+        writer.write_bytes(entries[entry_position].view_of())
+    }
+    writer.write_bytes(trailing)
+    let payload_bytes = writer.take_bytes().into_vec()
+    native_tail(payload_bytes.view_of())
+}
+
+test "native class payloads decode user pins, pure state, opaque tail and trailing rejection" {
+    let two_pins: Vec<Vec<u8>> = [
+        user_pin_info_bytes(NAME_NEW_PIN, USER_PIN_DIRECTION_INPUT, "DefaultA"),
+        user_pin_info_bytes(NAME_OTHER_PIN, USER_PIN_DIRECTION_OUTPUT, "DefaultB"),
+    ]
+    let one_pin: Vec<Vec<u8>> = [
+        user_pin_info_bytes(NAME_NEW_PIN, USER_PIN_DIRECTION_INPUT, "DefaultA"),
+    ]
+    let editable_tail = user_pin_native_tail(2, two_pins.view_of(), [])
+    let cast_patch_tail = user_pin_native_tail(1, one_pin.view_of(), [])
+    let editable_trailing = user_pin_native_tail(1, one_pin.view_of(), [TRAILING_BYTE])
+    let cast_patch_trailing = user_pin_native_tail(1, one_pin.view_of(), [TRAILING_BYTE])
+    let dynamic_tail = native_tail([DYNAMIC_CAST_PURE_STATE])
+    let dynamic_trailing = native_tail([DYNAMIC_CAST_PURE_STATE, TRAILING_BYTE])
+    let empty_tail = native_tail([])
+    let bitmask_trailing = native_tail([TRAILING_BYTE])
+    let opaque_call_tail = native_tail([OPAQUE_BYTE_A, OPAQUE_BYTE_B])
+    let exact_trailing = native_tail([TRAILING_BYTE])
+    let exports: Vec<ExportSpec> = [
+        payload_node_export(CLASS_K2_EDITABLE_REF, NAME_NODE_A, editable_tail.view_of()),
+        payload_node_export(CLASS_K2_CAST_PATCH_REF, NAME_NODE_B, cast_patch_tail.view_of()),
+        payload_node_export(CLASS_K2_DYNAMIC_CAST_REF, NAME_NODE_C, dynamic_tail.view_of()),
+        payload_node_export(CLASS_K2_BITMASK_REF, NAME_K2_BITMASK, empty_tail.view_of()),
+        payload_node_export(CLASS_K2_GAMEPLAY_REF, NAME_K2_GAMEPLAY, empty_tail.view_of()),
+        payload_node_export(CLASS_K2_CALL_DIRECT_REF, NAME_K2_CAST_PATCH, opaque_call_tail.view_of()),
+        payload_node_export(CLASS_ED_GRAPH_NODE_REF, NAME_PIN_CATEGORY, exact_trailing.view_of()),
+        payload_node_export(CLASS_K2_EDITABLE_REF, NAME_PIN_SUB_CATEGORY,
+            editable_trailing.view_of()),
+        payload_node_export(CLASS_K2_CAST_PATCH_REF, NAME_SUB_CATEGORY,
+            cast_patch_trailing.view_of()),
+        payload_node_export(CLASS_K2_DYNAMIC_CAST_REF, NAME_EXEC, dynamic_trailing.view_of()),
+        payload_node_export(CLASS_K2_BITMASK_REF, NAME_STRUCT_PROPERTY,
+            bitmask_trailing.view_of()),
+    ]
+    let refs: Vec<i32> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    let exports_with_graph = exports
+    exports_with_graph.push(graph_export(refs.view_of(), MODE_PRESENT))
+    let bytes = payload_fixture(exports_with_graph)?
+    let package = libuasset.package.open_package_memory(bytes,
+        libuasset.package.OpenOptions.new())?
+    let network = decode_graph_network(package, PAYLOAD_TRIGGER_INDEX, test_format())?
+    assert network.nodes.len() == 11
+
+    let editable_node = network.nodes[0]
+    assert editable_node.state == .Decoded
+    assert editable_node.documented_native && !editable_node.exact
+    assert editable_node.class_payload.kind == .EditablePinBase
+    assert editable_node.class_payload.user_pins.len() == 2
+    assert !editable_node.class_payload.has_pure_state
+    assert editable_node.opaque_tail.len() == 0
+    assert editable_node.pins.len() == 0
+    let first_info = editable_node.class_payload.user_pins[0]
+    assert first_info.pin_name == "NewPin"
+    assert first_info.pin_name_is_fname
+    assert first_info.pin_name_ref.index == NAME_NEW_PIN
+    assert first_info.direction == USER_PIN_DIRECTION_INPUT
+    assert first_info.pin_default_value == "DefaultA"
+    assert first_info.pin_type.category.ref.index == NAME_MEMBER_NAME
+    let second_info = editable_node.class_payload.user_pins[1]
+    assert second_info.pin_name == "OtherPin"
+    assert second_info.direction == USER_PIN_DIRECTION_OUTPUT
+    assert second_info.pin_default_value == "DefaultB"
+
+    let cast_patch_node = network.nodes[1]
+    assert cast_patch_node.state == .Decoded
+    assert cast_patch_node.class_payload.kind == .CastPatchToType
+    assert cast_patch_node.class_payload.user_pins.len() == 1
+    assert cast_patch_node.class_payload.user_pins[0].pin_default_value == "DefaultA"
+
+    let dynamic_node = network.nodes[2]
+    assert dynamic_node.state == .Decoded
+    assert dynamic_node.class_payload.kind == .DynamicCastNode
+    assert dynamic_node.class_payload.has_pure_state
+    assert dynamic_node.class_payload.pure_state == DYNAMIC_CAST_PURE_STATE
+    assert dynamic_node.opaque_tail.len() == 0
+
+    let bitmask_node = network.nodes[3]
+    assert bitmask_node.state == .Decoded
+    assert bitmask_node.class_payload.kind == .BitmaskLiteral
+    assert bitmask_node.opaque_tail.len() == 0
+
+    let gameplay_node = network.nodes[4]
+    assert gameplay_node.state == .Decoded
+    assert gameplay_node.class_payload.kind == .GameplayCueEvent
+    assert gameplay_node.opaque_tail.len() == 0
+
+    let call_node = network.nodes[5]
+    assert call_node.state == .Decoded
+    assert call_node.documented_native
+    assert call_node.class_payload.kind == .None
+    assert call_node.opaque_tail.len() == 2
+    assert call_node.opaque_tail[0] == OPAQUE_BYTE_A
+    assert call_node.opaque_tail[1] == OPAQUE_BYTE_B
+
+    for position in 6..11 {
+        assert network.nodes[position].state == .Malformed
+    }
+    assert network.pin_count() == 0
+
+    let old_format = libuasset.blueprint.format.BlueprintFormat {
+        byte_swapped: false,
+        file_version_ue4: PRE_MODERN_PIN_TYPE_UE4,
+        blueprints_object_version: TEST_BLUEPRINTS_VERSION,
+        framework_object_version: TEST_FRAMEWORK_VERSION,
+        release_object_version: TEST_RELEASE_VERSION,
+        ue5_main_stream_version: TEST_UE5_MAIN,
+        ue5_release_stream_version: TEST_UE5_RELEASE,
+        has_editor_only_data: true,
+    }
+    let old_network = decode_graph_network(package, PAYLOAD_TRIGGER_INDEX, old_format)?
+    assert old_network.nodes[0].state == .PinsUnavailable
+    assert old_network.nodes[1].state == .PinsUnavailable
+    assert old_network.nodes[2].state == .Decoded
+    assert old_network.nodes[2].class_payload.has_pure_state
+    assert old_network.nodes[5].state == .Decoded
 }

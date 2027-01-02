@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace libuasset.schema.registry
+
+const TEST_TABLE_PREFIX_SIZE: u64 = 16
+const TEST_TABLE_PREFIX_BYTE: u8 = 0xAA
+const TEST_SAMPLE_U16_A: u16 = 0x1111
+const TEST_SAMPLE_U16_B: u16 = 0x2222
+const TEST_EXPORT_COUNT: i64 = 1
+const TEST_IMPORT_COUNT: i64 = 2
+const TEST_PRIMARY_REF: i32 = 1
+const TEST_SECONDARY_REF: i32 = -1
+const TEST_OUT_OF_RANGE_REF: i32 = 2
+const TEST_NAME_BAD_INDEX: u32 = 99
+const TEST_UINT8_VALUE: u8 = 7
+const TEST_UINT32_VALUE: u32 = 0x12345678
+const TEST_INT16_VALUE: i16 = -2
+const TEST_FLOAT32_VALUE: f32 = 1.5
+const TEST_BOOL32_INVALID: u32 = 2
+const ROLE_INNER: u32 = libuasset.schema.schema_list.ROLE_INNER
+const ROLE_KEY: u32 = libuasset.schema.schema_list.ROLE_KEY
+
+const NAME_NONE: u32 = 0
+const NAME_PLUGIN_PROPERTY: u32 = 1
+const NAME_FIELD_A: u32 = 2
+const NAME_SOME_NAME: u32 = 3
+const NAME_INT_PROPERTY: u32 = 4
+const NAME_NESTED_FIELD: u32 = 5
+const NAME_PLUGIN_PROPERTY_ZERO: u32 = 6
+const NAME_FIELD_B: u32 = 7
+const NAME_COUNT: u64 = 8
+
+fn test_names() -> libuasset.package.tables.NameTable fails { libuasset.core.error.Error } {
+    let writer = libuasset.format.binary.Writer.new()
+    for _prefix_index in 0..TEST_TABLE_PREFIX_SIZE {
+        writer.write_u8(TEST_TABLE_PREFIX_BYTE)
+    }
+    let texts: Vec<str> = []
+    texts.push("None")
+    texts.push("MyPluginProperty")
+    texts.push("FieldA")
+    texts.push("SomeName")
+    texts.push("IntProperty")
+    texts.push("NestedField")
+    texts.push("MyPluginProperty_0")
+    texts.push("FieldB")
+    assert texts.len() == NAME_COUNT
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    for text in texts.view_of() {
+        entries.push(libuasset.package.tables.NameEntry {
+            name: text.clone(), non_case_hash: TEST_SAMPLE_U16_A, case_hash: TEST_SAMPLE_U16_B,
+        })
+    }
+    libuasset.package.tables.write_name_table(mut writer, entries.view_of(),
+        libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED)?
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    let total_size = reader.size()
+    let result = libuasset.package.tables.read_name_table(mut reader, entries.len().to_i64(),
+        TEST_TABLE_PREFIX_SIZE, libuasset.core.versioning.UE4_NAME_HASHES_SERIALIZED, total_size)
+    match result {
+        .Ok(table) => table
+        .Err(error) => fail error
+    }
+}
+
+fn test_descriptor(kind: u32, role: u32, slot: u32) -> SchemaExtraDescriptorInput {
+    SchemaExtraDescriptorInput { kind, role, slot }
+}
+
+/// Descriptor list of tests/c/schema/schema_registry_tests.c test_registered_field.
+fn plugin_extras() -> Vec<SchemaExtraDescriptorInput> {
+    let extras: Vec<SchemaExtraDescriptorInput> = []
+    extras.push(test_descriptor(extra_kind_value(.Uint8), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.Uint32), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.Int16), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.Float32), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.Bool32), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.Fname), 0, 0))
+    extras.push(test_descriptor(extra_kind_value(.PackageRef), 0, SLOT_GENERIC))
+    extras.push(test_descriptor(extra_kind_value(.PackageRef), 0, SLOT_PRIMARY))
+    extras.push(test_descriptor(extra_kind_value(.PackageRef), 0, SLOT_SECONDARY))
+    extras.push(test_descriptor(extra_kind_value(.NestedField), ROLE_INNER, 0))
+    extras
+}
+
+fn registration_for(type_name: str, move extras: Vec<SchemaExtraDescriptorInput>)
+    -> SchemaFieldRegistration {
+    SchemaFieldRegistration {
+        struct_size: REGISTRATION_STRUCT_SIZE,
+        field_type_name: type_name.clone(),
+        extras,
+    }
+}
+
+fn registered_plugin() -> SchemaRegistry fails { libuasset.core.error.Error } {
+    let registry = create()
+    let registration = registration_for("MyPluginProperty", plugin_extras())
+    registry.register_field(registration)?
+    registry
+}
+
+fn wire_name(mut writer: libuasset.format.binary.Writer, index: u32, number: u32) {
+    writer.write_fname(libuasset.format.binary.NameRef { index, number })
+}
+
+fn wire_minimal_body(mut writer: libuasset.format.binary.Writer, name: u32, element_size: i32) {
+    wire_name(mut writer, name, 0)
+    writer.write_u32(0)
+    writer.write_u32(0)
+    writer.write_i32(1)
+    writer.write_i32(element_size)
+    writer.write_u64(0)
+    writer.write_u16(0)
+    wire_name(mut writer, NAME_NONE, 0)
+    writer.write_u8(0)
+}
+
+fn wire_plugin_wire(mut writer: libuasset.format.binary.Writer, name: u32) {
+    wire_name(mut writer, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut writer, name, 4)
+    writer.write_u8(TEST_UINT8_VALUE)
+    writer.write_u32(TEST_UINT32_VALUE)
+    writer.write_i16(TEST_INT16_VALUE)
+    writer.write_u32(std.f32.to_bits(TEST_FLOAT32_VALUE))
+    writer.write_u32(1)
+    wire_name(mut writer, NAME_SOME_NAME, 0)
+    writer.write_i32(TEST_SECONDARY_REF)
+    writer.write_i32(TEST_PRIMARY_REF)
+    writer.write_i32(TEST_SECONDARY_REF)
+    wire_name(mut writer, NAME_INT_PROPERTY, 0)
+    wire_minimal_body(mut writer, NAME_NESTED_FIELD, 4)
+}
+
+fn plugin_gate() -> libuasset.schema.schema_list.SchemaListGate {
+    libuasset.schema.schema_list.SchemaListGate {
+        editor_metadata: true, core_fproperties_supported: true, filtered_package: false,
+        export_count: TEST_EXPORT_COUNT, import_count: TEST_IMPORT_COUNT,
+    }
+}
+
+fn decode_plugin(move writer: libuasset.format.binary.Writer,
+    names: libuasset.package.tables.NameTable, move registry: SchemaRegistry)
+    -> Result<libuasset.schema.schema_list.SchemaList, libuasset.core.error.Error> {
+    let bytes = writer.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    libuasset.schema.schema_list.parse_schema_list_with_registry(reader, names,
+        libuasset.core.parse_limits.ParseLimits.new(), plugin_gate(), .Some(move registry))
+}
+
+fn expect_register_error(base: SchemaRegistry, registration: SchemaFieldRegistration,
+    expected: libuasset.core.error.ErrorCode) -> bool {
+    let registry = base.clone()
+    match registry.register_field(registration) {
+        .Ok(_) => false
+        .Err(error) => error.code == expected
+    }
+}
+
+test "registered external field parse mirrors C++ fixture" {
+    let names = test_names()?
+    let registry = registered_plugin()?
+    assert registry.len() == 1
+    let found = registry.find("MyPluginProperty")
+    assert found.is_some()
+    match found {
+        .Some(spec) => {
+            assert spec.extras.len() == 10
+            assert spec.extras[0].kind == .Uint8
+            assert spec.extras[9].kind == .NestedField && spec.extras[9].role == ROLE_INNER
+        }
+        .None => assert false
+    }
+    assert registry.find("Other").is_none()
+
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(1)
+    wire_plugin_wire(mut writer, NAME_FIELD_A)
+
+    let list = decode_plugin(writer, names, registry)?
+    assert list.len() == 3
+    let field = list.node_at(1)?
+    assert field.property_kind == .Unknown
+    assert field.external_field
+    assert field.name.index == NAME_FIELD_A && field.type_name.index == NAME_PLUGIN_PROPERTY
+    assert field.has_object_ref && field.object_ref == TEST_PRIMARY_REF
+    assert field.has_secondary_object_ref && field.secondary_object_ref == TEST_SECONDARY_REF
+    assert list.node_extra_count(1) == 10
+    let extras = field.extras
+    assert extras[0].kind == .Uint8 && extras[0].unsigned_value == TEST_UINT8_VALUE.to_u64()
+    assert extras[1].kind == .Uint32 && extras[1].unsigned_value == TEST_UINT32_VALUE.to_u64()
+    assert extras[2].kind == .Int16 && extras[2].signed_value == TEST_INT16_VALUE.to_i64()
+    assert extras[3].kind == .Float32 && extras[3].floating_value == 1.5
+    assert extras[4].kind == .Bool32 && extras[4].bool_value && extras[4].unsigned_value == 1
+    assert extras[5].kind == .Fname && extras[5].has_name
+    assert extras[5].name.index == NAME_SOME_NAME
+    assert extras[6].kind == .PackageRef && extras[6].has_package_ref
+    assert extras[6].package_ref == TEST_SECONDARY_REF
+    assert extras[7].kind == .PackageRef && extras[7].package_ref == TEST_PRIMARY_REF
+    assert extras[8].kind == .PackageRef && extras[8].package_ref == TEST_SECONDARY_REF
+    assert extras[9].kind == .NestedField && extras[9].role == ROLE_INNER
+    assert extras[9].child_node_index == 2
+    let nested = list.node_at(2)?
+    assert nested.role == .Inner && nested.property_kind == .Int32
+    assert nested.name.index == NAME_NESTED_FIELD
+    assert list.get_node_extra(1, 10).is_err()
+    assert list.node_extra_count(0) == 0
+
+    // Without registry the same bytes fail as an unregistered type.
+    let writer_without = libuasset.format.binary.Writer.new()
+    writer_without.write_i32(1)
+    wire_plugin_wire(mut writer_without, NAME_FIELD_A)
+    let bytes = writer_without.take_bytes().into_vec()
+    let reader = libuasset.format.binary.Reader.from_vec(bytes)
+    let bare = libuasset.schema.schema_list.parse_schema_list_with_registry(reader, names,
+        libuasset.core.parse_limits.ParseLimits.new(), plugin_gate(), .None)
+    assert bare.is_err()
+    match bare {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+}
+
+test "registration validation rejects bad descriptors" {
+    let registry = create()
+    let duplicate = registration_for("MyPluginProperty", plugin_extras())
+    registry.register_field(duplicate)?
+    assert expect_register_error(registry,
+        registration_for("MyPluginProperty", []), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("IntProperty", []), .InvalidArgument)
+
+    let wrong_size = SchemaFieldRegistration {
+        struct_size: REGISTRATION_STRUCT_SIZE - 1, field_type_name: "BadSize",
+        extras: [],
+    }
+    assert expect_register_error(registry, wrong_size, .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("", []), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadSkip", [test_descriptor(0, 0, 0)]), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadSkipHigh", [test_descriptor(99, 0, 0)]), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadRole",
+            [test_descriptor(extra_kind_value(.Uint8), ROLE_INNER, 0)]), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadNestedRole",
+            [test_descriptor(extra_kind_value(.NestedField), 9, 0)]), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadNestedSlot",
+            [test_descriptor(extra_kind_value(.NestedField), ROLE_INNER, SLOT_PRIMARY)]),
+        .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("BadSlot",
+            [test_descriptor(extra_kind_value(.PackageRef), 0, 3)]), .InvalidArgument)
+    assert expect_register_error(registry,
+        registration_for("SlotOnScalar",
+            [test_descriptor(extra_kind_value(.Uint8), 0, SLOT_GENERIC + 1)]), .InvalidArgument)
+
+    let oversized: Vec<SchemaExtraDescriptorInput> = []
+    for _index in 0..(MAX_EXTERNAL_EXTRAS.to_u64() + 1) {
+        oversized.push(test_descriptor(extra_kind_value(.Uint8), 0, 0))
+    }
+    assert expect_register_error(registry,
+        registration_for("TooMany", oversized), .InvalidArgument)
+}
+
+test "external extras wire errors" {
+    let names = test_names()?
+    let registry = registered_plugin()?
+
+    let wrong_bool = libuasset.format.binary.Writer.new()
+    wrong_bool.write_i32(1)
+    wire_name(mut wrong_bool, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut wrong_bool, NAME_FIELD_A, 4)
+    wrong_bool.write_u8(TEST_UINT8_VALUE)
+    wrong_bool.write_u32(TEST_UINT32_VALUE)
+    wrong_bool.write_i16(TEST_INT16_VALUE)
+    wrong_bool.write_u32(std.f32.to_bits(TEST_FLOAT32_VALUE))
+    wrong_bool.write_u32(TEST_BOOL32_INVALID)
+    let bad_bool = decode_plugin(wrong_bool, names, registry.clone())
+    assert bad_bool.is_err()
+    match bad_bool {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+
+    // Scalar prefix then bad FName index, then bad package index, then truncated nested field.
+    let bad_fname = libuasset.format.binary.Writer.new()
+    bad_fname.write_i32(1)
+    wire_name(mut bad_fname, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut bad_fname, NAME_FIELD_A, 4)
+    bad_fname.write_u8(TEST_UINT8_VALUE)
+    bad_fname.write_u32(TEST_UINT32_VALUE)
+    bad_fname.write_i16(TEST_INT16_VALUE)
+    bad_fname.write_u32(std.f32.to_bits(TEST_FLOAT32_VALUE))
+    bad_fname.write_u32(1)
+    wire_name(mut bad_fname, TEST_NAME_BAD_INDEX, 0)
+    let fname_result = decode_plugin(bad_fname, names, registry.clone())
+    assert fname_result.is_err()
+    match fname_result {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+
+    let bad_ref = libuasset.format.binary.Writer.new()
+    bad_ref.write_i32(1)
+    wire_name(mut bad_ref, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut bad_ref, NAME_FIELD_A, 4)
+    bad_ref.write_u8(TEST_UINT8_VALUE)
+    bad_ref.write_u32(TEST_UINT32_VALUE)
+    bad_ref.write_i16(TEST_INT16_VALUE)
+    bad_ref.write_u32(std.f32.to_bits(TEST_FLOAT32_VALUE))
+    bad_ref.write_u32(1)
+    wire_name(mut bad_ref, NAME_SOME_NAME, 0)
+    bad_ref.write_i32(TEST_OUT_OF_RANGE_REF)
+    let ref_result = decode_plugin(bad_ref, names, registry.clone())
+    assert ref_result.is_err()
+    match ref_result {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+
+    let truncated = libuasset.format.binary.Writer.new()
+    truncated.write_i32(1)
+    wire_name(mut truncated, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut truncated, NAME_FIELD_A, 4)
+    let truncated_result = decode_plugin(truncated, names, registry)
+    assert truncated_result.is_err()
+    match truncated_result {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+}
+
+test "nested external role and registration without extras" {
+    let names = test_names()?
+    let registry = create()
+    let nested_extras: Vec<SchemaExtraDescriptorInput> = []
+    nested_extras.push(test_descriptor(extra_kind_value(.NestedField), ROLE_KEY, 0))
+    registry.register_field(registration_for("MyPluginProperty", nested_extras))?
+    let empty_extras: Vec<SchemaExtraDescriptorInput> = []
+    registry.register_field(registration_for("PlainProperty", empty_extras))?
+    assert registry.len() == 2
+
+    // NESTED_FIELD role KEY with a null nested field (None type FName only).
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(1)
+    wire_name(mut writer, NAME_PLUGIN_PROPERTY, 0)
+    wire_minimal_body(mut writer, NAME_FIELD_A, 4)
+    wire_name(mut writer, NAME_NONE, 0)
+    let list = decode_plugin(writer, names, registry.clone())?
+    let field = list.node_at(1)?
+    assert field.external_field && list.node_extra_count(1) == 1
+    let extra = list.get_node_extra(1, 0)?
+    assert extra.role == ROLE_KEY && extra.child_node_index == 2
+    let nested = list.node_at(2)?
+    assert nested.role == .Key && nested.property_kind == .Unknown
+
+    // Registered type name with a nonzero FName instance number does not resolve.
+    let numbered = libuasset.format.binary.Writer.new()
+    numbered.write_i32(1)
+    wire_name(mut numbered, NAME_PLUGIN_PROPERTY, 1)
+    wire_minimal_body(mut numbered, NAME_FIELD_A, 4)
+    let numbered_result = decode_plugin(numbered, names, registry)
+    assert numbered_result.is_err()
+    match numbered_result {
+        .Err(error) => assert error.code == .MalformedProperty
+        .Ok(_) => assert false
+    }
+}

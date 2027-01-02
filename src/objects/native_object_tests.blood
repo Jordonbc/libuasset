@@ -1,0 +1,773 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for native UStruct-family classification and header decoding
+// using synthetic uncooked editor packages.
+
+namespace libuasset.objects.native_object
+
+const UE4_CURRENT: i32 = 522
+const UE4_BEFORE_INTERFACES: i32 = 360
+const UE4_AT_INTERFACES: i32 = 361
+const UE5_CURRENT: i32 = 1018
+const UE5_SCRIPT_OFFSETS_UNSET: i32 = 1005
+const UE5_SCRIPT_OFFSETS_UNVALIDATED: i32 = 1012
+const UE5_BEFORE_INITIAL: i32 = 0
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const CORE_FPROPERTIES_VERSION: i32 = 4
+const LEGACY_CORE_VERSION: i32 = 3
+
+const NAME_NONE: u32 = 0
+const NAME_CORE: u32 = 1
+const NAME_PACKAGE: u32 = 2
+const NAME_CLASS: u32 = 3
+const NAME_OBJECT: u32 = 4
+const NAME_ASSET: u32 = 5
+const NAME_SCRIPT_STRUCT: u32 = 6
+const NAME_FUNCTION: u32 = 7
+const NAME_INT_PROPERTY: u32 = 8
+const NAME_FIELD_A: u32 = 9
+const NAME_REP_NOTIFY: u32 = 10
+const NAME_FUNC_NAME: u32 = 11
+const NAME_CONFIG_NAME: u32 = 12
+const NAME_ENGINE: u32 = 13
+const NAME_BLUEPRINT_GENERATED_CLASS: u32 = 14
+const NAME_FIELD: u32 = 15
+const NAME_TABLE_COUNT: u64 = 16
+
+const IMPORT_CORE_PACKAGE_REF: i32 = -1
+const IMPORT_CLASS_REF: i32 = -2
+const EXPORT_CLASS_INDEX_ZERO: i32 = 0
+const NULL_REF: i32 = 0
+const EXPORT_INDEX_OUT_OF_RANGE: u64 = 5
+const CDO_FLAG: u32 = 0x00000010
+const TEST_FUNCTION_FLAG_NET: u32 = 0x00000040
+const STRUCT_FLAGS_SAMPLE: u32 = 0x12345678
+const CLASS_FLAGS_SAMPLE: u32 = 0xABCD
+const FUNC_MAP_REF: i32 = 1
+const INTERFACE_REF: i32 = 1
+const INTERFACE_POINTER_OFFSET: i32 = 8
+const EVENT_GRAPH_FUNCTION_REF: i32 = 1
+const EVENT_GRAPH_CALL_OFFSET: i32 = 3
+const REP_OFFSET_SAMPLE: i16 = -2
+const CHILD_REF_SAMPLE: i32 = 1
+const INVALID_REF: i32 = 99
+const INVALID_NAME_INDEX: u32 = 99
+const SCRIPT_BYTECODE_SIZE_SAMPLE: i32 = 5
+const SCHEMA_INT_ARRAY_DIM: i32 = 1
+const SCHEMA_INT_ELEMENT_SIZE: i32 = 4
+
+const GUID_WORD_A: u32 = 0x11111111
+const GUID_WORD_B: u32 = 0x22222222
+const GUID_WORD_C: u32 = 0x33333333
+const GUID_WORD_D: u32 = 0x44444444
+const BOOL32_FALSE: u32 = 0
+const TEST_BOOL32_TRUE: u32 = 1
+const BOOL32_INVALID: u32 = 2
+const LAZY_MARKER_FALSE_BYTES: u64 = 4
+const LAZY_MARKER_GUID_BYTES: u64 = 20
+const TRAILING_BYTE_A: u8 = 0xAA
+const TRAILING_BYTE_B: u8 = 0xBB
+const TRAILING_BYTE_C: u8 = 0xCC
+const TRAILING_FIELD_BYTE: u8 = 0x5A
+
+const CLASS_PATH_TEXT: str = "/Script/CoreUObject.Class"
+const FIELD_PATH_TEXT: str = "/Script/CoreUObject.Field"
+const SCRIPT_STRUCT_PATH_TEXT: str = "/Script/CoreUObject.ScriptStruct"
+const FUNCTION_PATH_TEXT: str = "/Script/CoreUObject.Function"
+const BLUEPRINT_GENERATED_CLASS_PATH_TEXT: str = "/Script/Engine.BlueprintGeneratedClass"
+const INT_PROPERTY_PATH_TEXT: str = "/Script/CoreUObject.IntProperty"
+const UNSUPPORTED_CLASS_MESSAGE: str =
+    "Export class does not have a verified supported native object layout"
+const CDO_MESSAGE: str = "CDO bodies do not use the UStruct-family native object layout"
+const PRE_UE5_MESSAGE: str = "Native UStruct-family decoding requires a supported UE5 package"
+const MISSING_OFFSETS_MESSAGE: str =
+    "Native object decoding requires authoritative UE5 script offsets"
+const EXACT_BOUNDS_MESSAGE: str = "Exact UClass export has unexpected script bounds"
+const ZERO_GUID_MESSAGE: str = "Lazy GUID annotation is zero"
+const BAD_MARKER_MESSAGE: str = "Missing or malformed lazy GUID marker"
+const SCRIPT_BOUNDS_MESSAGE: str = "Export script offsets are out of range"
+const LEGACY_SCHEMA_MESSAGE: str = "Legacy pre-FProperties UStruct schema layout is unsupported"
+
+/// Synthetic package configuration without long positional parameter lists.
+pub struct FixtureConfig {
+    pub payload: Vec<u8> = []
+    pub class_name: u32 = NAME_SCRIPT_STRUCT
+    pub declared_class_name: u32 = NAME_CLASS
+    pub package_segment: u32 = NAME_CORE
+    pub exact_uclass: bool = false
+    pub script_start: i64 = 0
+    pub script_end: i64 = 0
+    pub object_flags: u32 = 0
+    pub ue4: i32 = UE4_CURRENT
+    pub ue5: i32 = UE5_CURRENT
+    pub core_version: i32 = CORE_FPROPERTIES_VERSION
+    pub byte_swapped: bool = false
+}
+
+priv fn default_fixture(move payload: Vec<u8>) -> FixtureConfig {
+    FixtureConfig { payload }
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn name_entry(move text: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name: text, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("/Script/CoreUObject"))
+    entries.push(name_entry("Package"))
+    entries.push(name_entry("Class"))
+    entries.push(name_entry("Object"))
+    entries.push(name_entry("Asset"))
+    entries.push(name_entry("ScriptStruct"))
+    entries.push(name_entry("Function"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("FieldA"))
+    entries.push(name_entry("RepNotify"))
+    entries.push(name_entry("FuncName"))
+    entries.push(name_entry("ConfigName"))
+    entries.push(name_entry("/Script/Engine"))
+    entries.push(name_entry("BlueprintGeneratedClass"))
+    entries.push(name_entry("Field"))
+    entries
+}
+
+priv fn write_none_stream(mut writer: libuasset.format.binary.Writer) {
+    writer.write_u8(BOOL32_FALSE.to_u8())
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+priv fn write_lazy_marker(mut writer: libuasset.format.binary.Writer, with_guid: bool) {
+    if !with_guid {
+        writer.write_u32(BOOL32_FALSE)
+        return
+    }
+    writer.write_u32(TEST_BOOL32_TRUE)
+    writer.write_u32(GUID_WORD_A)
+    writer.write_u32(GUID_WORD_B)
+    writer.write_u32(GUID_WORD_C)
+    writer.write_u32(GUID_WORD_D)
+}
+
+priv fn write_zero_lazy_guid(mut writer: libuasset.format.binary.Writer) {
+    writer.write_u32(TEST_BOOL32_TRUE)
+    writer.write_u32(0)
+    writer.write_u32(0)
+    writer.write_u32(0)
+    writer.write_u32(0)
+}
+
+priv fn write_struct_base(mut writer: libuasset.format.binary.Writer, child_refs: [i32],
+    with_schema_field: bool, bytecode_size: i32, bytecode: [u8]) {
+    writer.write_i32(NULL_REF)
+    writer.write_i32(child_refs.len().to_i32())
+    for reference in child_refs {
+        writer.write_i32(reference)
+    }
+    if with_schema_field {
+        writer.write_i32(1)
+        writer.write_fname(name_ref(NAME_INT_PROPERTY))
+        writer.write_fname(name_ref(NAME_FIELD_A))
+        writer.write_u32(0)
+        writer.write_u32(BOOL32_FALSE)
+        writer.write_i32(SCHEMA_INT_ARRAY_DIM)
+        writer.write_i32(SCHEMA_INT_ELEMENT_SIZE)
+        writer.write_u64(0)
+        writer.write_u16(0)
+        writer.write_fname(name_ref(NAME_REP_NOTIFY))
+        writer.write_u8(BOOL32_FALSE.to_u8())
+    } else {
+        writer.write_i32(0)
+    }
+    writer.write_i32(bytecode_size)
+    writer.write_i32(bytecode.len().to_i32())
+    writer.write_bytes(bytecode)
+}
+
+priv fn write_class_fields(mut writer: libuasset.format.binary.Writer, with_interfaces: bool,
+    with_cooked: bool) {
+    writer.write_i32(1)
+    writer.write_fname(name_ref(NAME_FUNC_NAME))
+    writer.write_i32(FUNC_MAP_REF)
+    writer.write_u32(CLASS_FLAGS_SAMPLE)
+    writer.write_i32(NULL_REF)
+    writer.write_fname(name_ref(NAME_CONFIG_NAME))
+    if with_interfaces {
+        writer.write_i32(1)
+        writer.write_i32(INTERFACE_REF)
+        writer.write_i32(INTERFACE_POINTER_OFFSET)
+        writer.write_u32(TEST_BOOL32_TRUE)
+    }
+    writer.write_i32(NULL_REF)
+    writer.write_u32(TEST_BOOL32_TRUE)
+    writer.write_fname(name_ref(NAME_NONE))
+    if with_cooked {
+        writer.write_u32(TEST_BOOL32_TRUE)
+    }
+    writer.write_i32(CHILD_REF_SAMPLE)
+}
+
+priv fn build_package(move config: FixtureConfig)
+    -> Result<libuasset.package.Package, libuasset.core.error.Error> {
+    try {
+        let swapped = config.byte_swapped
+        let name_entries = fixture_names()
+        let names_probe = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
+            UE4_CURRENT)?
+        let names_size = names_probe.len()
+
+        let summary_probe_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        let versions = libuasset.core.versioning.PackageFileVersion {
+            ue4: config.ue4,
+            ue5: config.ue5,
+        }
+        let probe_custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
+        probe_custom_versions.set(libuasset.core.versioning.CORE_OBJECT_VERSION_KEY,
+            config.core_version)
+        libuasset.package.summary.write_summary(mut summary_probe_writer,
+            libuasset.package.summary.PackageSummary {
+                versions: versions.clone(), custom_versions: probe_custom_versions,
+            })?
+        let custom_versions = libuasset.core.versioning.CustomVersionContainer.new()
+        custom_versions.set(libuasset.core.versioning.CORE_OBJECT_VERSION_KEY, config.core_version)
+        let summary_size = summary_probe_writer.len()
+
+        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT, UE5_CURRENT) * 2
+        let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT, UE5_CURRENT)
+        let names_offset = summary_size
+        let import_offset = names_offset + names_size
+        let export_offset = import_offset + import_size
+        let header_limit = export_offset + export_size
+
+        let entry = libuasset.package.tables.ExportEntry {
+            class_index: if config.exact_uclass { EXPORT_CLASS_INDEX_ZERO } else { IMPORT_CLASS_REF },
+            object_name: name_ref(if config.exact_uclass { NAME_CLASS } else { NAME_ASSET }),
+            outer_index: 0,
+            object_flags: config.object_flags,
+            serial_offset: header_limit.to_i64(),
+            serial_size: config.payload.len().to_i64(),
+            forced_export: false,
+            not_for_client: false,
+            not_for_server: false,
+            package_flags: 0,
+            not_always_loaded_for_editor_game: false,
+            is_asset: false,
+            generate_public_hash: false,
+            first_export_dependency: -1,
+            serialization_before_serialization_dependencies: 0,
+            create_before_serialization_dependencies: 0,
+            serialization_before_create_dependencies: 0,
+            create_before_create_dependencies: 0,
+            script_serialization_start_offset: config.script_start,
+            script_serialization_end_offset: config.script_end,
+        }
+
+        let out = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.summary.write_summary(mut out,
+            libuasset.package.summary.PackageSummary {
+                versions,
+                custom_versions,
+                package_name: "/Game/NativeTest",
+                name_count: name_entries.len().to_i32(),
+                name_offset: names_offset.to_i32(),
+                import_count: 2,
+                import_offset: import_offset.to_i32(),
+                export_count: 1,
+                export_offset: export_offset.to_i32(),
+                total_header_size: header_limit.to_i32(),
+                names_referenced_from_export_data_count: name_entries.len().to_i32(),
+            })?
+        let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
+            UE4_CURRENT)?
+        out.write_bytes(names_writer.view())
+
+        let root_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE),
+            class_name: name_ref(NAME_PACKAGE),
+            outer_index: 0,
+            object_name: name_ref(config.package_segment),
+            package_name: name_ref(NAME_NONE),
+            import_optional: false,
+        }
+        libuasset.package.tables.write_import_entry(mut out, root_import, UE4_CURRENT, UE5_CURRENT)
+
+        let class_import = libuasset.package.tables.ImportEntry {
+            class_package: name_ref(NAME_CORE),
+            class_name: name_ref(config.declared_class_name),
+            outer_index: IMPORT_CORE_PACKAGE_REF,
+            object_name: name_ref(config.class_name),
+            package_name: name_ref(NAME_NONE),
+            import_optional: false,
+        }
+        libuasset.package.tables.write_import_entry(mut out, class_import, UE4_CURRENT, UE5_CURRENT)
+
+        let export_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+        libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_CURRENT,
+            UE5_CURRENT)?
+        out.write_bytes(export_writer.view())
+        out.write_bytes(config.payload.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn expect_error(result: Result<NativeObjectInfo, libuasset.core.error.Error>,
+    code: libuasset.core.error.ErrorCode, message: str) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == code && error.message == message &&
+            error.section == G_SECTION
+    }
+}
+
+priv fn expect_classification_error(
+    result: Result<NativeExportClassification, libuasset.core.error.Error>,
+    code: libuasset.core.error.ErrorCode, message: str) -> bool {
+    match result {
+        .Ok(_) => false
+        .Err(error) => error.code == code && error.message == message &&
+            error.section == G_SECTION
+    }
+}
+
+priv fn struct_payload(swapped: bool) -> (Vec<u8>, u64) {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_none_stream(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer, false)
+    write_struct_base(mut writer, [CHILD_REF_SAMPLE], true, SCRIPT_BYTECODE_SIZE_SAMPLE, b"ABC")
+    writer.write_u32(STRUCT_FLAGS_SAMPLE)
+    (writer.take_bytes().into_vec(), script_end)
+}
+
+priv fn function_payload(with_duplicate_fields: bool, swapped: bool) -> (Vec<u8>, u64) {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_none_stream(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer, false)
+    write_struct_base(mut writer, [], false, 0, [])
+    writer.write_u32(TEST_FUNCTION_FLAG_NET)
+    writer.write_i16(REP_OFFSET_SAMPLE)
+    writer.write_i32(EVENT_GRAPH_FUNCTION_REF)
+    writer.write_i32(EVENT_GRAPH_CALL_OFFSET)
+    if with_duplicate_fields {
+        writer.write_i32(2)
+        writer.write_i32(16)
+        writer.write_i32(8)
+        writer.write_i32(CHILD_REF_SAMPLE)
+    }
+    (writer.take_bytes().into_vec(), script_end)
+}
+
+priv fn class_payload(with_interfaces: bool, with_cooked: bool, with_guid: bool,
+    with_trailing: bool, swapped: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
+    write_none_stream(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer, with_guid)
+    write_struct_base(mut writer, [], false, 0, [])
+    write_class_fields(mut writer, with_interfaces, with_cooked)
+    if with_trailing {
+        writer.write_u8(TRAILING_BYTE_A)
+        writer.write_u8(TRAILING_BYTE_B)
+        writer.write_u8(TRAILING_BYTE_C)
+    }
+    let _unused_script_end = script_end
+    writer.take_bytes().into_vec()
+}
+
+test "classification recognizes exact native classes and rejects unsupported classes" {
+    let payload: Vec<u8> = []
+    let config = default_fixture(payload)
+    config.class_name = NAME_CLASS
+    let package = build_package(config)?
+    let exact = classify_native_export(package, 0)?
+    assert exact.kind == .ClassType && exact.exact_uclass
+    assert exact.class_path == CLASS_PATH_TEXT && !exact.legacy_property
+
+    config = default_fixture([])
+    config.class_name = NAME_SCRIPT_STRUCT
+    let struct_package = build_package(config)?
+    let struct_class = classify_native_export(struct_package, 0)?
+    assert struct_class.kind == .StructType && !struct_class.exact_uclass
+    assert struct_class.class_path == SCRIPT_STRUCT_PATH_TEXT
+
+    config = default_fixture([])
+    config.class_name = NAME_FUNCTION
+    let function_package = build_package(config)?
+    let function_class = classify_native_export(function_package, 0)?
+    assert function_class.kind == .Function && function_class.class_path == FUNCTION_PATH_TEXT
+
+    config = default_fixture([])
+    config.class_name = NAME_FIELD
+    let field_package = build_package(config)?
+    let field_class = classify_native_export(field_package, 0)?
+    assert field_class.kind == .Field && field_class.class_path == FIELD_PATH_TEXT
+
+    config = default_fixture([])
+    config.class_name = NAME_BLUEPRINT_GENERATED_CLASS
+    config.package_segment = NAME_ENGINE
+    let bp_package = build_package(config)?
+    let bp_class = classify_native_export(bp_package, 0)?
+    assert bp_class.kind == .ClassType && !bp_class.exact_uclass
+    assert bp_class.class_path == BLUEPRINT_GENERATED_CLASS_PATH_TEXT
+
+    config = default_fixture([])
+    config.exact_uclass = true
+    let null_class_package = build_package(config)?
+    let null_class = classify_native_export(null_class_package, 0)?
+    assert null_class.kind == .ClassType && null_class.exact_uclass && null_class.class_path == ""
+
+    config = default_fixture([])
+    config.class_name = NAME_OBJECT
+    let unsupported_package = build_package(config)?
+    assert expect_classification_error(classify_native_export(unsupported_package, 0),
+        .UnsupportedOperation, UNSUPPORTED_CLASS_MESSAGE)
+    assert expect_classification_error(classify_native_export(package, EXPORT_INDEX_OUT_OF_RANGE),
+        .InvalidArgument, "Export index is out of range")
+
+    config = default_fixture([])
+    config.class_name = NAME_CLASS
+    config.declared_class_name = NAME_FUNCTION
+    let wrong_identity_package = build_package(config)?
+    assert expect_classification_error(classify_native_export(wrong_identity_package, 0),
+        .UnsupportedOperation, UNSUPPORTED_CLASS_MESSAGE)
+}
+
+test "classification gates legacy property classes and rejects them on decode" {
+    let payload: Vec<u8> = []
+    let config = default_fixture(payload)
+    config.class_name = NAME_INT_PROPERTY
+    config.core_version = LEGACY_CORE_VERSION
+    let legacy = build_package(config)?
+    let classification = classify_native_export(legacy, 0)?
+    assert classification.kind == .Property && classification.legacy_property
+    assert classification.class_path == INT_PROPERTY_PATH_TEXT
+    assert expect_error(decode_native_object_header(legacy, 0, false), .UnsupportedOperation,
+        "Legacy UProperty native layout is unsupported")
+
+    config.core_version = CORE_FPROPERTIES_VERSION
+    let modern = build_package(config)?
+    assert expect_classification_error(classify_native_export(modern, 0),
+        .UnsupportedOperation, UNSUPPORTED_CLASS_MESSAGE)
+}
+
+test "non-exact struct header decodes script, marker, schema and bytecode" {
+    let result = struct_payload(false)
+    let payload = result.0
+    let script_end = result.1
+    let payload_size = payload.len().to_u64()
+    let config = default_fixture(payload)
+    config.class_name = NAME_SCRIPT_STRUCT
+    config.script_end = script_end.to_i64()
+    let package = build_package(config)?
+    let info = decode_native_object_header(package, 0, false)?
+    assert info.kind == .StructType && !info.exact_uclass && !info.has_lazy_guid
+    assert info.native_tail_offset == script_end + LAZY_MARKER_FALSE_BYTES
+    assert info.trailing_offset == payload_size && info.trailing_size == 0
+    assert info.super_struct == NULL_REF && info.child_count == 1
+    assert info.has_schema_list && info.property_count == 1 && info.schema.len() == 2
+    assert info.has_script_bytecode && info.script_bytecode_size == SCRIPT_BYTECODE_SIZE_SAMPLE.to_u32()
+    assert info.serialized_script_size == 3
+    assert info.has_struct_flags && info.struct_flags == STRUCT_FLAGS_SAMPLE
+    assert child_at(info, 0)? == CHILD_REF_SAMPLE
+    assert child_at(info, 1).is_err()
+}
+
+test "exact UClass decodes lazy GUID, class fields, interfaces and trailing bytes" {
+    let payload = class_payload(true, true, true, true, false)
+    let payload_size = payload.len().to_u64()
+    let config = default_fixture(payload)
+    config.class_name = NAME_CLASS
+    config.exact_uclass = true
+    config.script_start = 0
+    config.script_end = 0
+    let package = build_package(config)?
+    let info = decode_native_object_header(package, 0, false)?
+    assert info.kind == .ClassType && info.exact_uclass
+    assert info.native_tail_offset == LAZY_MARKER_GUID_BYTES
+    assert info.has_lazy_guid && info.lazy_guid_words[0] == GUID_WORD_A &&
+        info.lazy_guid_words[3] == GUID_WORD_D
+    assert info.func_map_count == 1 && info.class_flags == CLASS_FLAGS_SAMPLE
+    assert info.class_config_name.index == NAME_CONFIG_NAME && info.interface_count == 1
+    assert info.has_class_generated_by && info.class_generated_by == NULL_REF
+    assert info.has_deprecated_force_script_order && info.deprecated_force_script_order
+    assert info.has_is_cooked && info.is_cooked && info.has_class_default_object
+    assert info.class_default_object == CHILD_REF_SAMPLE && info.has_cdo_body
+    assert info.trailing_offset + info.trailing_size == payload_size
+    assert info.trailing_offset == payload_size - 3 && info.trailing_size == 3
+    let func_entry = func_map_entry_at(info, 0)?
+    assert func_entry.name.index == NAME_FUNC_NAME && func_entry.function_ref == FUNC_MAP_REF
+    let interface_entry = interface_entry_at(info, 0)?
+    assert interface_entry.interface_class_ref == INTERFACE_REF &&
+        interface_entry.pointer_offset == INTERFACE_POINTER_OFFSET &&
+        interface_entry.implemented_by_k2
+    assert interface_entry_at(info, 1).is_err()
+}
+
+test "class interfaces and cooked flag follow UE4 version gates" {
+    let payload = class_payload(false, false, false, false, false)
+    let config = default_fixture(payload)
+    config.class_name = NAME_CLASS
+    config.exact_uclass = true
+    config.ue4 = UE4_BEFORE_INTERFACES
+    let before_gate = build_package(config)?
+    let before_info = decode_native_object_header(before_gate, 0, false)?
+    assert before_info.interface_count == 0 && !before_info.has_is_cooked
+    assert before_info.class_flags == CLASS_FLAGS_SAMPLE &&
+        before_info.class_default_object == CHILD_REF_SAMPLE
+
+    let payload_again = class_payload(true, true, false, false, false)
+    config = default_fixture(payload_again)
+    config.class_name = NAME_CLASS
+    config.exact_uclass = true
+    config.ue4 = UE4_AT_INTERFACES
+    let at_gate = build_package(config)?
+    let at_info = decode_native_object_header(at_gate, 0, false)?
+    assert at_info.interface_count == 1 && at_info.has_is_cooked
+    assert !at_info.has_lazy_guid && !at_info.has_cdo_body && at_info.trailing_size == 0
+}
+
+test "function header decodes net offset, event graph and duplication fields" {
+    let result = function_payload(false, false)
+    let payload = result.0
+    let script_end = result.1
+    let config = default_fixture(payload)
+    config.class_name = NAME_FUNCTION
+    config.script_end = script_end.to_i64()
+    let package = build_package(config)?
+    let info = decode_native_object_header(package, 0, false)?
+    assert info.kind == .Function && info.has_function_flags
+    assert info.function_flags == TEST_FUNCTION_FLAG_NET && info.has_rep_offset &&
+        info.rep_offset == REP_OFFSET_SAMPLE
+    assert info.has_event_graph && info.event_graph_function == EVENT_GRAPH_FUNCTION_REF &&
+        info.event_graph_call_offset == EVENT_GRAPH_CALL_OFFSET
+    assert !info.has_duplicate_fields && info.trailing_size == 0
+
+    let duplicate_result = function_payload(true, false)
+    let duplicate_payload = duplicate_result.0
+    let duplicate_script_end = duplicate_result.1
+    config = default_fixture(duplicate_payload)
+    config.class_name = NAME_FUNCTION
+    config.script_end = duplicate_script_end.to_i64()
+    let duplicate_package = build_package(config)?
+    let duplicate_info = decode_native_object_header(duplicate_package, 0, true)?
+    assert duplicate_info.has_duplicate_fields && duplicate_info.num_parms == 2 &&
+        duplicate_info.parms_size == 16 && duplicate_info.return_value_offset == 8
+    assert duplicate_info.first_property_to_init == CHILD_REF_SAMPLE
+    assert duplicate_info.trailing_size == 0
+}
+
+test "field header decodes with and without trailing bytes" {
+    let writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut writer)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer, false)
+    let payload = writer.take_bytes().into_vec()
+    let payload_size = payload.len().to_u64()
+    let config = default_fixture(payload.clone())
+    config.class_name = NAME_FIELD
+    config.script_end = script_end.to_i64()
+    let package = build_package(config)?
+    let info = decode_native_object_header(package, 0, false)?
+    assert info.kind == .Field && !info.has_schema_list && !info.has_script_bytecode
+    assert info.native_tail_offset == payload_size && info.trailing_offset == payload_size &&
+        info.trailing_size == 0
+    assert info.trailing_offset == script_end + LAZY_MARKER_FALSE_BYTES
+
+    let second_writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut second_writer)
+    let second_end = second_writer.len()
+    write_lazy_marker(mut second_writer, false)
+    second_writer.write_u8(TRAILING_FIELD_BYTE)
+    config = default_fixture(second_writer.take_bytes().into_vec())
+    config.class_name = NAME_FIELD
+    config.script_end = second_end.to_i64()
+    let trailing_package = build_package(config)?
+    let trailing_info = decode_native_object_header(trailing_package, 0, false)?
+    assert trailing_info.trailing_size == 1 && trailing_info.trailing_offset == payload_size
+}
+
+test "byte swapped payload decodes identically" {
+    let result = struct_payload(true)
+    let payload = result.0
+    let script_end = result.1
+    let config = default_fixture(payload)
+    config.class_name = NAME_SCRIPT_STRUCT
+    config.script_end = script_end.to_i64()
+    config.byte_swapped = true
+    let package = build_package(config)?
+    assert package.byte_swapped
+    let info = decode_native_object_header(package, 0, false)?
+    assert info.kind == .StructType && info.struct_flags == STRUCT_FLAGS_SAMPLE
+    assert info.child_count == 1 && info.has_schema_list && info.property_count == 1
+    assert info.has_script_bytecode && info.serialized_script_size == 3
+    assert info.trailing_size == 0
+}
+
+priv fn single_config(move payload: Vec<u8>, class_name: u32, script_end: u64)
+    -> FixtureConfig {
+    let config = default_fixture(payload)
+    config.class_name = class_name
+    config.script_end = script_end.to_i64()
+    config
+}
+
+test "rejects CDO, missing version gates and malformed framing" {
+    let (payload, script_end) = struct_payload(false)
+    let payload_size = payload.len().to_u64()
+    let config = single_config(payload.clone(), NAME_SCRIPT_STRUCT, script_end)
+    config.object_flags = CDO_FLAG
+    let cdo_package = build_package(config)?
+    assert expect_error(decode_native_object_header(cdo_package, 0, false),
+        .UnsupportedOperation, CDO_MESSAGE)
+
+    config = single_config(payload.clone(), NAME_SCRIPT_STRUCT, script_end)
+    config.ue5 = UE5_BEFORE_INITIAL
+    let pre_ue5_package = build_package(config)?
+    assert expect_error(decode_native_object_header(pre_ue5_package, 0, false),
+        .UnsupportedOperation, PRE_UE5_MESSAGE)
+
+    config = single_config(payload.clone(), NAME_SCRIPT_STRUCT, script_end)
+    config.ue5 = UE5_SCRIPT_OFFSETS_UNSET
+    let missing_gate_package = build_package(config)?
+    assert expect_error(decode_native_object_header(missing_gate_package, 0, false),
+        .UnsupportedOperation, MISSING_OFFSETS_MESSAGE)
+
+    config = single_config(payload.clone(), NAME_SCRIPT_STRUCT, script_end)
+    config.ue5 = UE5_SCRIPT_OFFSETS_UNVALIDATED
+    let unvalidated_package = build_package(config)?
+    let unvalidated = decode_native_object_header(unvalidated_package, 0, false)?
+    assert unvalidated.kind == .StructType
+
+    config = single_config(payload, NAME_SCRIPT_STRUCT, payload_size)
+    let bad_bounds_package = build_package(config)?
+    assert expect_error(decode_native_object_header(bad_bounds_package, 0, false),
+        .MalformedProperty, SCRIPT_BOUNDS_MESSAGE)
+
+    assert expect_error(decode_native_object_header(cdo_package, EXPORT_INDEX_OUT_OF_RANGE, false),
+        .InvalidArgument, "Export index is out of range")
+}
+
+test "exact UClass rejects script bounds, invalid markers and zero GUID" {
+    let payload = class_payload(false, false, false, false, false)
+    let config = default_fixture(payload.clone())
+    config.class_name = NAME_CLASS
+    config.exact_uclass = true
+    config.script_end = LAZY_MARKER_FALSE_BYTES.to_i64()
+    let bounds_package = build_package(config)?
+    assert expect_error(decode_native_object_header(bounds_package, 0, false),
+        .MalformedProperty, EXACT_BOUNDS_MESSAGE)
+
+    let marker_writer = libuasset.format.binary.Writer.new()
+    marker_writer.write_u32(BOOL32_INVALID)
+    marker_writer.write_bytes(payload.view_of())
+    let bad_marker_package = build_package({
+        let config = default_fixture(marker_writer.take_bytes().into_vec())
+        config.class_name = NAME_CLASS
+        config.exact_uclass = true
+        config
+    })?
+    assert expect_error(decode_native_object_header(bad_marker_package, 0, false),
+        .MalformedProperty, BAD_MARKER_MESSAGE)
+
+    let zero_writer = libuasset.format.binary.Writer.new()
+    write_zero_lazy_guid(mut zero_writer)
+    zero_writer.write_bytes(payload.view_of())
+    let zero_guid_package = build_package({
+        let config = default_fixture(zero_writer.take_bytes().into_vec())
+        config.class_name = NAME_CLASS
+        config.exact_uclass = true
+        config
+    })?
+    assert expect_error(decode_native_object_header(zero_guid_package, 0, false),
+        .MalformedProperty, ZERO_GUID_MESSAGE)
+}
+
+test "non-exact script stream must end at None and legacy schema is rejected" {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(BOOL32_FALSE.to_u8())
+    writer.write_fname(name_ref(NAME_NONE))
+    writer.write_u8(TRAILING_FIELD_BYTE)
+    let script_end = writer.len()
+    write_lazy_marker(mut writer, false)
+    let bad_stream = build_package(single_config(writer.take_bytes().into_vec(), NAME_FIELD,
+        script_end))?
+    assert expect_error(decode_native_object_header(bad_stream, 0, false),
+        .MalformedProperty, "Export script stream does not end at None")
+
+    let base_writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut base_writer)
+    let base_end = base_writer.len()
+    write_lazy_marker(mut base_writer, false)
+    write_struct_base(mut base_writer, [], false, 0, [])
+    base_writer.write_u32(STRUCT_FLAGS_SAMPLE)
+    let legacy_package = build_package({
+        let config = single_config(base_writer.take_bytes().into_vec(),
+            NAME_SCRIPT_STRUCT, base_end)
+        config.core_version = LEGACY_CORE_VERSION
+        config
+    })?
+    assert expect_error(decode_native_object_header(legacy_package, 0, false),
+        .UnsupportedOperation, LEGACY_SCHEMA_MESSAGE)
+}
+
+test "malformed native fields report malformed property" {
+    let base_writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut base_writer)
+    let script_end = base_writer.len()
+    write_lazy_marker(mut base_writer, false)
+    base_writer.write_i32(NULL_REF)
+    base_writer.write_i32(1)
+    base_writer.write_i32(INVALID_REF)
+    let bad_ref_package = build_package(single_config(base_writer.take_bytes().into_vec(),
+        NAME_SCRIPT_STRUCT, script_end))?
+    assert expect_error(decode_native_object_header(bad_ref_package, 0, false),
+        .MalformedProperty, "UStruct Children reference package index is out of range")
+
+    let negative_writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut negative_writer)
+    let negative_end = negative_writer.len()
+    write_lazy_marker(mut negative_writer, false)
+    negative_writer.write_i32(NULL_REF)
+    negative_writer.write_i32(-1)
+    negative_writer.write_i32(0)
+    let negative_package = build_package(single_config(negative_writer.take_bytes().into_vec(),
+        NAME_SCRIPT_STRUCT, negative_end))?
+    assert expect_error(decode_native_object_header(negative_package, 0, false),
+        .MalformedProperty, "UStruct Children count is negative")
+
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    write_none_stream(mut truncated_writer)
+    let truncated_end = truncated_writer.len()
+    write_lazy_marker(mut truncated_writer, false)
+    write_struct_base(mut truncated_writer, [], false, 0, [])
+    let truncated_package = build_package(single_config(truncated_writer.take_bytes().into_vec(),
+        NAME_SCRIPT_STRUCT, truncated_end))?
+    assert expect_error(decode_native_object_header(truncated_package, 0, false),
+        .MalformedProperty, "UScriptStruct StructFlags is truncated")
+
+    let bad_name_writer = libuasset.format.binary.Writer.new()
+    write_lazy_marker(mut bad_name_writer, false)
+    write_struct_base(mut bad_name_writer, [], false, 0, [])
+    bad_name_writer.write_i32(1)
+    bad_name_writer.write_fname(name_ref(INVALID_NAME_INDEX))
+    let bad_name_package = build_package({
+        let config = default_fixture(bad_name_writer.take_bytes().into_vec())
+        config.class_name = NAME_CLASS
+        config.exact_uclass = true
+        config
+    })?
+    assert expect_error(decode_native_object_header(bad_name_package, 0, false),
+        .MalformedProperty, "UClass FuncMap name name index is out of range")
+}

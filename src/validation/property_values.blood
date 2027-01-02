@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Package-level property stream semantic findings mirroring
+// src/package/package_validation.cpp validate_semantic_property_constraints
+// (duplicate serialized property slots, duplicate map keys/set elements,
+// semantic decode failures and duplicate lazy-object GUID annotations).
+// Property GUID schema conflict checks from
+// src/validation/property_guid_schema_validation.cpp are reported as deferred:
+// they need generated-class ownership classification and authoritative
+// PropertyGuids map extraction with native FGuid struct decoding, which the
+// current Blood value/Schema layer does not provide.
+
+namespace libuasset.validation.property_values
+
+const SECTION_PROPERTY_VALUES: str = "property-values"
+const SECTION_OBJECT_GRAPH: str = "object-graph"
+
+const LIMIT_UNIQUE_PROPERTY_SLOT: str = "unique-property-slot"
+const LIMIT_UNIQUE_MAP_KEY: str = "unique-map-key"
+const LIMIT_UNIQUE_SET_ELEMENT: str = "unique-set-element"
+const LIMIT_SEMANTIC_DECODE: str = "semantic-decode"
+const LIMIT_UNIQUE_LAZY_GUID: str = "unique-lazy-guid"
+
+/// Deferred check identifiers (not findings).
+pub const DEFERRED_PROPERTY_GUID_SCHEMA: str = "property-guid-schema"
+
+/// Mirror of package_validation.cpp semantic scan budgets.
+const MAX_SEMANTIC_SCRIPT_BYTES: u64 = 256 * 1024
+const MAX_SEMANTIC_VALUE_TAGS_PER_STREAM: u64 = 256
+const MAX_SEMANTIC_DECODED_VALUE_BYTES: u64 = 64 * 1024
+const MAX_SEMANTIC_SCRIPT_BYTES_PER_PACKAGE: u64 = 4 * 1024 * 1024
+const MAX_SEMANTIC_VALUE_TAGS_PER_PACKAGE: u64 = 4096
+const MAX_SEMANTIC_DECODED_VALUE_BYTES_PER_PACKAGE: u64 = 4 * 1024 * 1024
+
+/// Wire and version constants shared with the C++ validator.
+const EXPORT_SCRIPT_OFFSETS_GATE: i32 = 1010
+const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const DEFAULT_PROPERTY_ARRAY_INDEX: i32 = 0
+const BOOL32_BYTES: u64 = 4
+const GUID_BYTES: u64 = 16
+const BOOL32_FALSE: u32 = 0
+const BOOL32_TRUE: u32 = 1
+const ZERO_BYTE: u8 = 0
+const HEX_SHIFT: u8 = 4
+const HEX_MASK: u8 = 0x0F
+const EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY: i32 = 32
+
+/// One semantic warning produced by property stream validation.
+@derive(Eq)
+pub struct PropertyValuesFinding {
+    pub severity: libuasset.validation.report.Severity = .Warning
+    pub category: libuasset.core.error.ErrorCode = .MalformedProperty
+    pub section: str = SECTION_PROPERTY_VALUES
+    pub message: str = ""
+    pub has_offset: bool = false
+    pub offset: u64 = 0
+    pub path: str = ""
+    pub limit: str = ""
+}
+
+/// Findings plus deferred check identifiers for one package scan.
+pub struct PropertyValuesResult {
+    pub findings: Vec<PropertyValuesFinding> = []
+    pub skipped: Vec<str> = []
+}
+
+priv fn warning(section: str, message: str, offset: u64, path: str, limit: str)
+    -> PropertyValuesFinding {
+    PropertyValuesFinding {
+        severity: .Warning,
+        category: .MalformedProperty,
+        section: section.clone(),
+        message: message.clone(),
+        has_offset: true,
+        offset,
+        path: path.clone(),
+        limit: limit.clone(),
+    }
+}
+
+/// Builds package-derived value decode limits mirroring the C++ decode gates.
+priv fn value_decode_limits(package: libuasset.package.Package)
+    -> libuasset.property.values.ValueDecodeLimits {
+    let view = libuasset.core.versioning.VersionView.new(package.summary.versions,
+        package.summary.custom_versions.clone())
+    let limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
+        libuasset.core.parse_limits.ParseLimits.new())
+    limits.byte_swapped = package.byte_swapped
+    limits.ftext_serialize_dev_notes = view.add_dev_notes_to_ftext() &&
+        !package.summary.is_filter_editor_only()
+    limits.ftext_culture_invariant_marker_serialized = view.editor_at_least(
+        EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY)
+    limits.soft_path_utf8_subpaths = view.soft_object_path_utf8_subpaths()
+    limits.soft_path_trailing_nuls_maintained = view.soft_object_path_trailing_nuls_maintained()
+    limits.field_path_owner_serialized = view.field_path_owner_serialized()
+    limits.delegate_payload_version = view.delegate_payload_version()
+    limits.export_count = package.exports.len().to_i64()
+    limits.import_count = package.imports.len().to_i64()
+    limits
+}
+
+priv fn effective_array_index(tag: libuasset.property.tags.PropertyTag) -> i32 {
+    if tag.modern &&
+        (tag.flags & libuasset.property.tags.TAG_FLAG_HAS_ARRAY_INDEX) == ZERO_BYTE {
+        return DEFAULT_PROPERTY_ARRAY_INDEX
+    }
+    tag.array_index
+}
+
+priv fn category_tag(category: libuasset.property.values.ValueCategory) -> u8 {
+    match category {
+        .None => 0
+        .Bool => 1
+        .Integer => 2
+        .Unsigned => 3
+        .Float => 4
+        .String => 5
+        .Name => 6
+        .Enum => 7
+        .Text => 8
+        .Reference => 9
+        .Delegate => 10
+        .FieldPath => 11
+        .Struct => 12
+        .Array => 13
+        .Set => 14
+        .Map => 15
+        .MapEntry => 16
+        .Optional => 17
+        .ByteArray => 18
+        .Unknown => 19
+    }
+}
+
+priv fn push_hex_byte(mut out: std.bytes.Bytes, value: u8) {
+    let digits = std.bytes.of_str("0123456789abcdef")
+    out.push_byte(digits[((value >> HEX_SHIFT) & HEX_MASK).to_u64()])
+    out.push_byte(digits[(value & HEX_MASK).to_u64()])
+}
+
+/// Conservative equality key matching C++ value_node_key: category plus raw
+/// value window bytes, with bool folded to its boolean value.
+priv fn value_node_key(tree: libuasset.property.values.ValueTree, node_index: u32) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(category_tag(tree.nodes[node_index].category))
+    if tree.nodes[node_index].category == .Bool {
+        if tree.nodes[node_index].bool_value {
+            out.push_byte(1)
+        } else {
+            out.push_byte(0)
+        }
+    } else if tree.nodes[node_index].value_offset <= tree.value_bytes.len() &&
+        tree.nodes[node_index].value_size <=
+            tree.value_bytes.len() - tree.nodes[node_index].value_offset {
+        let start = tree.nodes[node_index].value_offset
+        let end = start + tree.nodes[node_index].value_size
+        let slice = tree.value_bytes.view_of()[start..end]
+        for byte_value in slice {
+            push_hex_byte(mut out, byte_value)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// Reports duplicate map keys and set elements inside one decoded property value.
+priv fn check_container_duplicates(mut findings: Vec<PropertyValuesFinding>,
+    tree: libuasset.property.values.ValueTree, tag_name: str, export_index: u64,
+    wire_offset: u64) {
+    let path = "export[${export_index}].${tag_name}"
+    for node_index in 0..tree.nodes.len() {
+        let category = tree.nodes[node_index].category
+        if category == .Set {
+            let seen: Map<str, bool> = Map.new<str, bool>()
+            let child = tree.nodes[node_index].first_child
+            while child != libuasset.property.values.NO_NODE_INDEX {
+                let element = tree.nodes[child]
+                let next = element.next_sibling
+                if element.role == .SetElement {
+                    let key = value_node_key(tree, child)
+                    if seen.contains(key) {
+                        findings.push(warning(SECTION_PROPERTY_VALUES,
+                            "Duplicate set element preserved in property '${tag_name}'",
+                            wire_offset, path, LIMIT_UNIQUE_SET_ELEMENT))
+                    } else {
+                        seen.insert(key, true)
+                    }
+                }
+                child = next
+            }
+        } else if category == .Map {
+            let seen: Map<str, bool> = Map.new<str, bool>()
+            let child = tree.nodes[node_index].first_child
+            while child != libuasset.property.values.NO_NODE_INDEX {
+                let pair = tree.nodes[child]
+                let next = pair.next_sibling
+                if pair.category == .MapEntry && pair.role == .MapEntry &&
+                    pair.first_child != libuasset.property.values.NO_NODE_INDEX {
+                    let key = value_node_key(tree, pair.first_child)
+                    if seen.contains(key) {
+                        findings.push(warning(SECTION_PROPERTY_VALUES,
+                            "Duplicate map key preserved in property '${tag_name}'",
+                            wire_offset, path, LIMIT_UNIQUE_MAP_KEY))
+                    } else {
+                        seen.insert(key, true)
+                    }
+                }
+                child = next
+            }
+        }
+    }
+}
+
+priv fn guid_is_zero(guid: libuasset.format.binary.Guid) -> bool {
+    guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0
+}
+
+priv fn guid_key(guid: libuasset.format.binary.Guid) -> str {
+    "${guid.a}:${guid.b}:${guid.c}:${guid.d}"
+}
+
+/// Checks the lazy-object GUID marker trailing the export script range.
+/// Invalid marker framing is ignored (matching C++), while repeated non-zero
+/// GUIDs report one warning on the later export.
+priv fn check_lazy_marker(mut findings: Vec<PropertyValuesFinding>, mut seen: Map<str, str>,
+    payload: [u8], script_end: u64, export_index: u64, byte_swapped: bool) {
+    let path = "export[${export_index}].lazy-guid"
+    if payload.len() - script_end < BOOL32_BYTES {
+        return
+    }
+    let reader = libuasset.format.binary.Reader.from_bytes(
+        payload[script_end..payload.len()])
+    reader.set_byte_swapped(byte_swapped)
+    let has_guid_raw = reader.read_u32() catch {
+        libuasset.core.error.Error { .. } => return
+    }
+    if has_guid_raw > BOOL32_TRUE || has_guid_raw == BOOL32_FALSE {
+        return
+    }
+    if reader.remaining() < GUID_BYTES {
+        return
+    }
+    let guid = reader.read_guid() catch {
+        libuasset.core.error.Error { .. } => return
+    }
+    if guid_is_zero(guid) {
+        return
+    }
+    let key = guid_key(guid)
+    match seen.lookup(key) {
+        .Some(first_path) => {
+            findings.push(warning(SECTION_OBJECT_GRAPH,
+                "Duplicate lazy-object GUID annotation preserved (also used at ${first_path})",
+                script_end, path, LIMIT_UNIQUE_LAZY_GUID))
+        }
+        .None => {
+            seen.insert(key, path)
+        }
+    }
+}
+
+/// Collects all package-level property stream findings in deterministic order.
+/// Exports without authoritative script offsets or inside package/stream budgets
+/// are skipped silently, matching validate_semantic_property_constraints.
+pub fn collect_property_values_findings(package: libuasset.package.Package)
+    -> PropertyValuesResult {
+    let result = PropertyValuesResult {}
+    let value_limits = value_decode_limits(package)
+    let parse_limits = libuasset.core.parse_limits.ParseLimits.new()
+    let seen_lazy_guids: Map<str, str> = Map.new<str, str>()
+    let has_script_offsets = package.summary.versions.ue5_at_least(EXPORT_SCRIPT_OFFSETS_GATE)
+    let source_bytes = package.original_bytes.view_of()
+    let package_script_bytes: u64 = 0
+    let package_decoded_tags: u64 = 0
+    let package_decoded_bytes: u64 = 0
+
+    for export_index in 0..package.exports.len() {
+        let entry = package.exports.entries()[export_index]
+        if !has_script_offsets || entry.script_serialization_start_offset < 0 ||
+            entry.script_serialization_end_offset <=
+                entry.script_serialization_start_offset {
+            continue
+        }
+        if entry.serial_offset < 0 || entry.serial_size < 0 {
+            continue
+        }
+        let payload_offset = entry.serial_offset.to_u64()
+        let payload_size = entry.serial_size.to_u64()
+        if payload_offset > source_bytes.len() ||
+            payload_size > source_bytes.len() - payload_offset {
+            continue
+        }
+        let payload = source_bytes[payload_offset..payload_offset + payload_size]
+        let start = entry.script_serialization_start_offset.to_u64()
+        let end = entry.script_serialization_end_offset.to_u64()
+        if end > payload.len() {
+            continue
+        }
+        let script = payload[start..end]
+        let script_size = script.len()
+        if script_size > MAX_SEMANTIC_SCRIPT_BYTES ||
+            package_script_bytes > MAX_SEMANTIC_SCRIPT_BYTES_PER_PACKAGE - script_size {
+            continue
+        }
+        package_script_bytes += script_size
+
+        let reader = libuasset.format.binary.Reader.from_bytes(script)
+        reader.set_byte_swapped(package.byte_swapped)
+        let parsed = match libuasset.property.tags.parse_tagged_property_stream(mut reader,
+            package.names, package.summary.versions.ue4, package.summary.versions.ue5,
+            true, parse_limits.max_property_tags) {
+            .Ok(stream) => stream
+            .Err(_) => continue
+        }
+        if parsed.consumed_size != script_size {
+            continue
+        }
+
+        let seen_slots: Map<str, bool> = Map.new<str, bool>()
+        let decoded_tags: u64 = 0
+        let decoded_bytes: u64 = 0
+        for tag_index in 0..parsed.properties.len() {
+            let tag = parsed.properties[tag_index]
+            if tag.terminator {
+                continue
+            }
+            let path = "export[${export_index}].${tag.name_text}"
+            let array_index = effective_array_index(tag)
+            let slot_key =
+                "${tag.name_ref.index}:${tag.name_ref.number}:${array_index}"
+            if seen_slots.contains(slot_key) {
+                result.findings.push(warning(SECTION_PROPERTY_VALUES,
+                    "Duplicate serialized property slot preserved for property '${tag.name_text}' array index ${array_index}",
+                    start + tag.tag_offset, path, LIMIT_UNIQUE_PROPERTY_SLOT))
+            } else {
+                seen_slots.insert(slot_key, true)
+            }
+
+            if !tag.has_value_bytes || tag.value_offset > script.len() ||
+                tag.value_size > script.len() - tag.value_offset {
+                continue
+            }
+            if decoded_tags >= MAX_SEMANTIC_VALUE_TAGS_PER_STREAM ||
+                decoded_bytes > MAX_SEMANTIC_DECODED_VALUE_BYTES ||
+                tag.value_size > MAX_SEMANTIC_DECODED_VALUE_BYTES - decoded_bytes ||
+                package_decoded_tags >= MAX_SEMANTIC_VALUE_TAGS_PER_PACKAGE ||
+                package_decoded_bytes > MAX_SEMANTIC_DECODED_VALUE_BYTES_PER_PACKAGE ||
+                tag.value_size >
+                    MAX_SEMANTIC_DECODED_VALUE_BYTES_PER_PACKAGE - package_decoded_bytes {
+                continue
+            }
+            decoded_tags += 1
+            package_decoded_tags += 1
+            decoded_bytes += tag.value_size
+            package_decoded_bytes += tag.value_size
+            let value_slice =
+                script[tag.value_offset..tag.value_offset + tag.value_size]
+            let decoded = libuasset.property.values.decode_property_value(tag,
+                value_slice, package.names, package.summary.versions.ue4,
+                package.summary.versions.ue5, value_limits)
+            match decoded {
+                .Ok(tree) => {
+                    check_container_duplicates(mut result.findings, tree,
+                        tag.name_text, export_index,
+                        start + tag.value_offset)
+                }
+                .Err(error) => {
+                    // C++ decode reports malformed_property/schema_unresolved
+                    // failures; other lower-level structural errors stay skipped.
+                    let is_property_error = error.code == .MalformedProperty ||
+                        error.code == .SchemaUnresolved
+                    if is_property_error {
+                        result.findings.push(warning(SECTION_PROPERTY_VALUES,
+                            "Property value semantic decode failed (${error.message}); raw bytes preserved",
+                            start + tag.value_offset, path, LIMIT_SEMANTIC_DECODE))
+                    }
+                }
+            }
+        }
+
+        let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
+        if !is_cdo && payload.len() - end >= BOOL32_BYTES {
+            check_lazy_marker(mut result.findings, mut seen_lazy_guids, payload, end,
+                export_index, package.byte_swapped)
+        }
+    }
+
+    result.skipped.push(DEFERRED_PROPERTY_GUID_SCHEMA.clone())
+    result
+}
+
+priv fn entry_from_finding(finding: PropertyValuesFinding)
+    -> libuasset.validation.report.ValidationEntry {
+    let entry = libuasset.validation.report.ValidationEntry.new(.SemanticSchema,
+        finding.severity, finding.category, finding.message)
+        .with_section(finding.section)
+        .with_context(finding.path, finding.limit)
+    if finding.has_offset {
+        return entry.with_offset(finding.offset)
+    }
+    entry
+}
+
+priv fn error_from_finding(finding: PropertyValuesFinding)
+    -> libuasset.core.error.Error {
+    let entry = libuasset.validation.report.escalate_semantic_entry(
+        entry_from_finding(finding))
+    libuasset.core.error.Error {
+        code: entry.category,
+        message: entry.message,
+        section: entry.section,
+        offset: entry.offset,
+        has_offset: entry.has_offset,
+        no_output: true,
+    }
+}
+
+/// Runs package property stream validation under the C++ validation mode:
+/// strict returns the first anomaly as a no-output Error, lenient returns all
+/// findings, and suppress returns the findings retained for later reports.
+pub fn validate_property_values(package: libuasset.package.Package,
+    mode: libuasset.validation.report.ValidationMode)
+    -> Result<PropertyValuesResult, libuasset.core.error.Error> {
+    let result = collect_property_values_findings(package)
+    if mode == .Strict {
+        for finding in result.findings {
+            if finding.severity == .Warning &&
+                libuasset.validation.report.is_semantic_section(finding.section) {
+                return .Err(error_from_finding(finding))
+            }
+        }
+    }
+    .Ok(result)
+}
+
+/// Merges property values findings into a layered report through report policy.
+pub fn merge_property_values_findings(
+    mut report: libuasset.validation.report.ValidationReport,
+    result: PropertyValuesResult)
+    -> libuasset.validation.report.ValidationReport {
+    for finding in result.findings {
+        report.add_diagnostic(entry_from_finding(finding))
+    }
+    report.record_layer_result(.SemanticSchema, true)
+    report.clone()
+}

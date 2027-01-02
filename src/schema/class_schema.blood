@@ -1,0 +1,942 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Declarative external class native-field layout registry and decoder,
+// mirroring include/libuasset/advanced/schema/class_schema.h,
+// src/schema/class_schema.{h,cpp} and the C ABI validation in
+// src/api/advanced/schema/c_api_class_schema.cpp.
+
+namespace libuasset.schema.class_schema
+
+const SECTION: str = "class-schema"
+
+/// Maximum field descriptors accepted in one registered layout.
+pub const MAX_LAYOUT_FIELDS: u64 = 128
+/// Maximum registered layout name length in bytes.
+pub const MAX_LAYOUT_NAME_BYTES: u64 = 256
+/// Maximum fixed field repetition count.
+pub const MAX_REPEAT_COUNT: u32 = 1024
+/// Maximum decoded field nodes including nested layout nodes.
+pub const MAX_DECODED_NODES: u64 = 4096
+/// Maximum recursive nested layout depth.
+pub const MAX_NESTED_DEPTH: u64 = 16
+/// Canonical sizeof(uasset_class_layout_registration) on a 64-bit target:
+/// uint32 struct_size, two pointers, two int32 bounds, four uint8 flags/padding.
+pub const REGISTRATION_STRUCT_SIZE: u32 = 40
+
+/// Sentinel parent index for top-level decoded field nodes.
+pub const NO_NODE: u32 = 0xFFFFFFFF
+/// First supported numeric field kind value (UASSET_CLASS_FIELD_UINT8).
+const FIRST_SUPPORTED_KIND_VALUE: u32 = 1
+/// Last supported numeric field kind value (UASSET_CLASS_FIELD_NESTED_LAYOUT).
+const LAST_SUPPORTED_KIND_VALUE: u32 = 16
+
+const CLASS_PATH_UCLASS: str = "/Script/CoreUObject.Class"
+const CLASS_PATH_OBJECT: str = "/Script/CoreUObject.Object"
+const CLASS_PATH_FIELD: str = "/Script/CoreUObject.Field"
+const CLASS_PATH_STRUCT: str = "/Script/CoreUObject.ScriptStruct"
+const CLASS_PATH_FUNCTION: str = "/Script/CoreUObject.Function"
+const CLASS_PATH_ENUM: str = "/Script/CoreUObject.Enum"
+const CLASS_PATH_BLUEPRINT_CLASS: str = "/Script/Engine.BlueprintGeneratedClass"
+const CLASS_PATH_USER_ENUM: str = "/Script/Engine.UserDefinedEnum"
+const CLASS_NAME_ENUM_SUFFIX: str = ".Enum"
+const CLASS_NAME_USER_ENUM_SUFFIX: str = ".UserDefinedEnum"
+
+const CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const LAZY_MARKER_FALSE: u32 = 0
+const LAZY_MARKER_TRUE: u32 = 1
+const BOOL32_TRUE: u32 = 1
+const FNAME_WIRE_BYTES: u64 = 8
+const PACKAGE_REF_WIRE_BYTES: u64 = 4
+const BOOL32_WIRE_BYTES: u64 = 4
+const VERSION_UNBOUNDED: i32 = 0
+const ZERO_OFFSET: u64 = 0
+const I32_MINIMUM: i32 = -2_147_483_648
+const I32_MAXIMUM: i32 = 2_147_483_647
+
+/// Semantic kind of one declarative native field (C++ ClassFieldKind ordinals).
+@derive(Copy, Eq, Show)
+pub enum ClassFieldKind {
+    Unknown
+    Uint8
+    Int8
+    Uint16
+    Int16
+    Uint32
+    Int32
+    Uint64
+    Int64
+    Float32
+    Float64
+    Bool32
+    Fname
+    Fstring
+    PackageRef
+    TaggedStreamBoundary
+    NestedLayout
+}
+
+/// Generic object payload family classification (C++ ObjectPayloadFamily ordinals).
+@derive(Copy, Eq, Show)
+pub enum ObjectPayloadFamily {
+    Unknown
+    Object
+    ExactUclass
+    ClassType
+    StructType
+    Function
+    EnumType
+    Field
+}
+
+/// Caller-supplied layout field descriptor matching the C registration shape.
+pub struct ClassLayoutField {
+    pub name: str = ""
+    pub kind: u32 = 0
+    pub repeat_count: u32 = 0
+    pub nested_layout_name: str = ""
+}
+
+/// Caller-supplied class dispatch registration matching the C registration shape.
+pub struct ClassLayoutRegistration {
+    pub struct_size: u32 = 0
+    pub class_path: str = ""
+    pub layout_name: str = ""
+    pub min_ue5: i32 = 0
+    pub max_ue5: i32 = 0
+    pub allow_opaque_prefix: bool = false
+    pub allow_opaque_tail: bool = false
+}
+
+/// Validated field descriptor stored in a registered layout.
+@derive(Eq)
+pub struct ClassFieldSpec {
+    pub name: str = ""
+    pub kind: ClassFieldKind = .Unknown
+    pub repeat_count: u32 = 0
+    pub nested_layout_name: str = ""
+}
+
+/// Named registered layout.
+@derive(Eq)
+pub struct ClassLayoutSpec {
+    pub name: str = ""
+    pub fields: Vec<ClassFieldSpec> = []
+}
+
+/// One registered class-path/version-range dispatch entry.
+@derive(Eq)
+pub struct ClassRegistrationSpec {
+    pub class_path: str = ""
+    pub layout_name: str = ""
+    pub min_ue5: i32 = 0
+    pub max_ue5: i32 = 0
+    pub allow_opaque_prefix: bool = false
+    pub allow_opaque_tail: bool = false
+}
+
+/// Owned registry of declared class layouts and class dispatch entries.
+@derive(Eq)
+pub struct ClassSchemaRegistry {
+    layouts: Vec<ClassLayoutSpec> = []
+    classes: Vec<ClassRegistrationSpec> = []
+}
+
+/// Validated object payload frame of one export.
+pub struct PayloadFrame {
+    pub class_ref: i32 = 0
+    pub object_flags: u32 = 0
+    pub family: ObjectPayloadFamily = .Unknown
+    pub is_class_default_object: bool = false
+    pub payload: Vec<u8> = []
+    pub prefix_offset: u64 = 0
+    pub prefix_size: u64 = 0
+    pub script_offset: u64 = 0
+    pub script_size: u64 = 0
+    pub marker_offset: u64 = 0
+    pub marker_size: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub native_tail_size: u64 = 0
+    pub has_script_block: bool = false
+    pub has_lazy_marker: bool = false
+    pub has_lazy_guid: bool = false
+    pub lazy_guid_words: [u32; 4] = [0; 4]
+}
+
+/// Decoded summary of one class layout result.
+pub struct ClassDecodeInfo {
+    pub export_index: u64 = 0
+    pub class_ref: i32 = 0
+    pub object_flags: u32 = 0
+    pub family: ObjectPayloadFamily = .Unknown
+    pub field_count: u32 = 0
+    pub version_ue5: u32 = 0
+    pub min_ue5: i32 = 0
+    pub max_ue5: i32 = 0
+    pub payload_size: u64 = 0
+    pub script_offset: u64 = 0
+    pub script_size: u64 = 0
+    pub native_tail_offset: u64 = 0
+    pub native_tail_size: u64 = 0
+    pub opaque_prefix_offset: u64 = 0
+    pub opaque_prefix_size: u64 = 0
+    pub opaque_tail_offset: u64 = 0
+    pub opaque_tail_size: u64 = 0
+    pub lazy_guid_words: [u32; 4] = [0; 4]
+    pub has_script_block: bool = false
+    pub has_lazy_marker: bool = false
+    pub has_lazy_guid: bool = false
+    pub is_class_default_object: bool = false
+    pub allow_opaque_tail: bool = false
+    pub allow_opaque_prefix: bool = false
+}
+
+/// One decoded native field occurrence.
+pub struct ClassFieldRecord {
+    pub kind: ClassFieldKind = .Unknown
+    pub field_index: u32 = 0
+    pub parent_field: u32 = NO_NODE
+    pub depth: u32 = 0
+    pub repeat_index: u32 = 0
+    pub package_ref: i32 = 0
+    pub offset: u64 = 0
+    pub size: u64 = 0
+    pub unsigned_value: u64 = 0
+    pub signed_value: i64 = 0
+    pub floating_value: f64 = 0.0
+    pub name_ref: libuasset.format.binary.NameRef = libuasset.format.binary.NameRef {}
+    pub bool_value: bool = false
+    pub has_name_ref: bool = false
+    pub has_package_ref: bool = false
+    pub has_string: bool = false
+    pub name: str = ""
+    pub string_value: str = ""
+}
+
+/// Owned decoded result of one export with a matched declarative layout.
+pub struct ClassDecodeSnapshot {
+    pub info: ClassDecodeInfo = ClassDecodeInfo {}
+    pub class_path: str = ""
+    pub layout_name: str = ""
+    pub fields: Vec<ClassFieldRecord> = []
+}
+
+priv fn malformed(message: str, offset: u64) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.MalformedProperty, message).with_section(SECTION).with_offset(offset)
+}
+
+priv fn invalid_argument(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.InvalidArgument, message).with_section(SECTION)
+}
+
+priv fn unsupported_operation(message: str) -> libuasset.core.error.Error {
+    libuasset.core.error.Error.new(.UnsupportedOperation, message).with_section(SECTION)
+}
+
+priv fn minimum_u64(left: u64, right: u64) -> u64 {
+    if left < right { left } else { right }
+}
+
+/// Numeric C ABI value of a field kind (UASSET_CLASS_FIELD_*).
+pub fn field_kind_value(kind: ClassFieldKind) -> u32 {
+    match kind {
+        .Unknown => 0
+        .Uint8 => 1
+        .Int8 => 2
+        .Uint16 => 3
+        .Int16 => 4
+        .Uint32 => 5
+        .Int32 => 6
+        .Uint64 => 7
+        .Int64 => 8
+        .Float32 => 9
+        .Float64 => 10
+        .Bool32 => 11
+        .Fname => 12
+        .Fstring => 13
+        .PackageRef => 14
+        .TaggedStreamBoundary => 15
+        .NestedLayout => 16
+    }
+}
+
+/// Converts a numeric field kind; None when outside the supported range.
+pub fn field_kind_from_value(value: u32) -> Option<ClassFieldKind> {
+    match value {
+        1 => .Some(.Uint8)
+        2 => .Some(.Int8)
+        3 => .Some(.Uint16)
+        4 => .Some(.Int16)
+        5 => .Some(.Uint32)
+        6 => .Some(.Int32)
+        7 => .Some(.Uint64)
+        8 => .Some(.Int64)
+        9 => .Some(.Float32)
+        10 => .Some(.Float64)
+        11 => .Some(.Bool32)
+        12 => .Some(.Fname)
+        13 => .Some(.Fstring)
+        14 => .Some(.PackageRef)
+        15 => .Some(.TaggedStreamBoundary)
+        16 => .Some(.NestedLayout)
+        _ => .None
+    }
+}
+
+/// Numeric C ABI value of a payload family (UASSET_OBJECT_PAYLOAD_*).
+pub fn payload_family_value(family: ObjectPayloadFamily) -> u32 {
+    match family {
+        .Unknown => 0
+        .Object => 1
+        .ExactUclass => 2
+        .ClassType => 3
+        .StructType => 4
+        .Function => 5
+        .EnumType => 6
+        .Field => 7
+    }
+}
+
+/// Creates an empty class schema registry.
+pub fn create() -> ClassSchemaRegistry {
+    ClassSchemaRegistry { layouts: Vec.new<ClassLayoutSpec>(),
+        classes: Vec.new<ClassRegistrationSpec>() }
+}
+
+/// Number of registered layouts.
+pub fn ClassSchemaRegistry.layout_count(registry: ClassSchemaRegistry) -> u64 {
+    registry.layouts.len()
+}
+
+/// Number of registered class dispatch entries.
+pub fn ClassSchemaRegistry.class_count(registry: ClassSchemaRegistry) -> u64 {
+    registry.classes.len()
+}
+
+/// Finds a registered layout by exact name.
+pub fn ClassSchemaRegistry.find_layout(registry: ClassSchemaRegistry, name: str)
+    -> Option<ClassLayoutSpec> {
+    for layout in registry.layouts.view_of() {
+        if layout.name == name {
+            return .Some(layout.clone())
+        }
+    }
+    .None
+}
+
+/// Registers one named declarative layout; validates names, kinds and bounds.
+pub fn ClassSchemaRegistry.register_layout(mut registry: ClassSchemaRegistry, layout_name: str,
+    fields: Vec<ClassLayoutField>) -> Result<(), libuasset.core.error.Error> {
+    if layout_name.is_empty() {
+        return .Err(invalid_argument("Invalid layout name, fields or field count"))
+    }
+    if layout_name.len() > MAX_LAYOUT_NAME_BYTES {
+        return .Err(invalid_argument("Layout name is too long or already registered"))
+    }
+    if fields.len() > MAX_LAYOUT_FIELDS {
+        return .Err(invalid_argument("Invalid layout name, fields or field count"))
+    }
+    if registry.find_layout(layout_name).is_some() {
+        return .Err(invalid_argument("Layout name is too long or already registered"))
+    }
+    let specs = Vec.with_capacity<ClassFieldSpec>(fields.len())
+    let named_fields: Vec<str> = []
+    for field_index in 0..fields.len() {
+        let field = fields[field_index]
+        if field.kind < FIRST_SUPPORTED_KIND_VALUE || field.kind > LAST_SUPPORTED_KIND_VALUE {
+            return .Err(invalid_argument("Invalid class layout field kind"))
+        }
+        if field.repeat_count == 0 || field.repeat_count > MAX_REPEAT_COUNT {
+            return .Err(invalid_argument("Invalid class layout repeat count"))
+        }
+        let kind = match field_kind_from_value(field.kind) {
+            .Some(found) => found
+            .None => return .Err(invalid_argument("Invalid class layout field kind"))
+        }
+        let spec = ClassFieldSpec { kind, repeat_count: field.repeat_count }
+        if kind == .TaggedStreamBoundary {
+            if field.repeat_count != 1 {
+                return .Err(invalid_argument("Tagged stream boundary cannot repeat"))
+            }
+        } else {
+            if field.name.is_empty() {
+                return .Err(invalid_argument("Class layout field name is required"))
+            }
+            if named_fields.contains(field.name) {
+                return .Err(invalid_argument("Class layout field name is duplicated"))
+            }
+            named_fields.push(field.name.clone())
+            spec.name = field.name.clone()
+        }
+        if kind == .NestedLayout {
+            if field.nested_layout_name.is_empty() {
+                return .Err(invalid_argument("Nested layout name is required"))
+            }
+            spec.nested_layout_name = field.nested_layout_name.clone()
+        }
+        specs.push(spec)
+    }
+    registry.layouts.push(ClassLayoutSpec { name: layout_name.clone(), fields: specs })
+    .Ok(())
+}
+
+/// Registers a class-path/version-range dispatch entry for a registered layout.
+pub fn ClassSchemaRegistry.register_class(mut registry: ClassSchemaRegistry,
+    registration: ClassLayoutRegistration) -> Result<(), libuasset.core.error.Error> {
+    if registration.struct_size != REGISTRATION_STRUCT_SIZE {
+        return .Err(invalid_argument("Invalid class layout registration"))
+    }
+    if registration.class_path.is_empty() || registration.layout_name.is_empty() {
+        return .Err(invalid_argument("Invalid class layout registration"))
+    }
+    if registration.min_ue5 > 0 && registration.max_ue5 > 0 &&
+        registration.min_ue5 > registration.max_ue5 {
+        return .Err(invalid_argument("Class layout version range is inverted"))
+    }
+    if registry.find_layout(registration.layout_name).is_none() {
+        return .Err(invalid_argument("Class registration references an unknown layout"))
+    }
+    let lower = if registration.min_ue5 > 0 {
+        registration.min_ue5
+    } else {
+        I32_MINIMUM
+    }
+    let upper = if registration.max_ue5 > 0 {
+        registration.max_ue5
+    } else {
+        I32_MAXIMUM
+    }
+    for existing in registry.classes.view_of() {
+        if existing.class_path != registration.class_path {
+            continue
+        }
+        let existing_lower = if existing.min_ue5 > 0 { existing.min_ue5 } else { I32_MINIMUM }
+        let existing_upper = if existing.max_ue5 > 0 { existing.max_ue5 } else { I32_MAXIMUM }
+        if lower <= existing_upper && existing_lower <= upper {
+            return .Err(invalid_argument("Class layout version ranges overlap"))
+        }
+    }
+    registry.classes.push(ClassRegistrationSpec {
+        class_path: registration.class_path.clone(),
+        layout_name: registration.layout_name.clone(),
+        min_ue5: registration.min_ue5,
+        max_ue5: registration.max_ue5,
+        allow_opaque_prefix: registration.allow_opaque_prefix,
+        allow_opaque_tail: registration.allow_opaque_tail,
+    })
+    .Ok(())
+}
+
+priv fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let copied = Vec.with_capacity<u8>(bytes.len())
+    for byte_value in bytes {
+        copied.push(byte_value)
+    }
+    copied
+}
+
+priv fn copy_export_payload(package: libuasset.package.Package, export_index: u64)
+    -> Result<Vec<u8>, libuasset.core.error.Error> {
+    try {
+        let entry = package.exports.entries()[export_index]
+        if entry.serial_offset < 0 || entry.serial_size < 0 {
+            fail malformed("Export serial offset or size is negative", 0)
+        }
+        let payload_offset = entry.serial_offset.to_u64()
+        let payload_size = entry.serial_size.to_u64()
+        let source_bytes = package.original_bytes.view_of()
+        if payload_offset > source_bytes.len() ||
+            payload_size > source_bytes.len() - payload_offset {
+            fail malformed("Export payload range exceeds package bounds", 0)
+        }
+        .Ok(copy_bytes(source_bytes[payload_offset..payload_offset + payload_size]))
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Classifies the documented payload family by resolved class path.
+///
+/// shortcut: exact CoreUObject import/native-class verification is not done;
+/// add import table identity proof when native family behavior depends on it.
+priv fn classify_family(class_path: str) -> ObjectPayloadFamily {
+    if class_path == CLASS_PATH_OBJECT { return .Object }
+    if class_path == CLASS_PATH_UCLASS { return .ExactUclass }
+    if class_path == CLASS_PATH_FIELD { return .Field }
+    if class_path == CLASS_PATH_STRUCT { return .StructType }
+    if class_path == CLASS_PATH_FUNCTION { return .Function }
+    if class_path == CLASS_PATH_ENUM { return .EnumType }
+    if class_path == CLASS_PATH_BLUEPRINT_CLASS { return .ClassType }
+    if class_path == CLASS_PATH_USER_ENUM { return .EnumType }
+    if class_path.ends_with(CLASS_NAME_ENUM_SUFFIX) ||
+        class_path.ends_with(CLASS_NAME_USER_ENUM_SUFFIX) {
+        return .EnumType
+    }
+    .Unknown
+}
+
+struct LazyMarkerRead {
+    pub end_offset: u64 = 0
+    pub has_guid: bool = false
+    pub words: [u32; 4] = [0; 4]
+}
+
+/// Reads the strict 32-bit lazy marker and optional nonzero 16-byte GUID.
+priv fn read_lazy_marker(payload: [u8], offset: u64, byte_swapped: bool)
+    -> Result<LazyMarkerRead, libuasset.core.error.Error> {
+    try {
+        if offset > payload.len() || BOOL32_WIRE_BYTES > payload.len() - offset {
+            fail malformed("Missing or malformed lazy GUID marker", offset)
+        }
+        let reader = libuasset.format.binary.Reader.from_bytes(payload)
+        reader.set_byte_swapped(byte_swapped)
+        reader.seek(offset)?
+        let raw = reader.read_u32() catch {
+            _ => fail malformed("Missing or malformed lazy GUID marker", offset)
+        }
+        if raw != LAZY_MARKER_FALSE && raw != LAZY_MARKER_TRUE {
+            fail malformed("Missing or malformed lazy GUID marker", offset)
+        }
+        if raw == LAZY_MARKER_FALSE {
+            return .Ok(LazyMarkerRead {
+                end_offset: reader.position(), has_guid: false, words: [0; 4],
+            })
+        }
+        let guid = reader.read_guid() catch {
+            _ => fail malformed("Truncated lazy GUID annotation", offset)
+        }
+        if guid.a == 0 && guid.b == 0 && guid.c == 0 && guid.d == 0 {
+            fail malformed("Lazy GUID annotation is zero", offset)
+        }
+        let marker_words: [u32; 4] = [guid.a, guid.b, guid.c, guid.d]
+        .Ok(LazyMarkerRead {
+            end_offset: reader.position(), has_guid: true, words: marker_words,
+        })
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Decodes the object payload frame of one export.
+///
+/// shortcut: only UE5 >= 1010 authoritative script-offset frames and exact
+/// UClass marker frames are decoded; legacy pre-1010 frames and uploaded
+/// payload archive hooks are deferred.
+pub fn decode_payload_frame(package: libuasset.package.Package, export_index: u64)
+    -> Result<PayloadFrame, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail invalid_argument("Export index is out of range")
+        }
+        if package.summary.versions.ue5 < libuasset.core.versioning.UE5_INITIAL {
+            fail libuasset.core.error.Error.new(.UnsupportedVersion,
+                "Object payload framing requires a supported UE5 package").with_section(SECTION)
+        }
+        let entry = package.exports.entries()[export_index].clone()
+        let class_path = if entry.class_index == 0 {
+            CLASS_PATH_UCLASS
+        } else {
+            libuasset.package.resolve_object_path(package, entry.class_index)?
+        }
+        let family = classify_family(class_path)
+        let is_cdo = (entry.object_flags & CLASS_DEFAULT_OBJECT_FLAG) != 0
+        let payload = copy_export_payload(package, export_index)?
+        let frame = PayloadFrame {
+            class_ref: entry.class_index,
+            object_flags: entry.object_flags,
+            family,
+            is_class_default_object: is_cdo,
+            payload: payload.clone(),
+        }
+        if package.summary.versions.ue5 <
+            libuasset.world.property_access.UE5_SCRIPT_SERIALIZATION_OFFSET {
+            fail unsupported_operation(
+                "No authoritative bounds or provable legacy native UObject frame")
+        }
+        let empty_range = entry.script_serialization_start_offset == 0 &&
+            entry.script_serialization_end_offset == 0
+        if family == .ExactUclass && !is_cdo {
+            if !empty_range {
+                fail malformed("Exact UClass export must not record a script range", 0)
+            }
+            let marker = read_lazy_marker(payload.view_of(), ZERO_OFFSET, package.byte_swapped)?
+            frame.marker_offset = ZERO_OFFSET
+            frame.marker_size = marker.end_offset
+            frame.has_lazy_marker = true
+            frame.has_lazy_guid = marker.has_guid
+            frame.lazy_guid_words = marker.words
+            frame.native_tail_offset = marker.end_offset
+            frame.native_tail_size = payload.len() - marker.end_offset
+            return .Ok(frame)
+        }
+        if is_cdo && empty_range {
+            frame.native_tail_offset = ZERO_OFFSET
+            frame.native_tail_size = payload.len()
+            return .Ok(frame)
+        }
+        let accessor = libuasset.world.property_access.open_export_properties(package,
+            export_index)?
+        frame.script_offset = accessor.stream_offset
+        frame.script_size = accessor.stream_length
+        frame.prefix_size = accessor.stream_offset
+        frame.has_script_block = true
+        let stream_end = accessor.stream_offset + accessor.stream_length
+        if is_cdo {
+            frame.native_tail_offset = stream_end
+            frame.native_tail_size = payload.len() - stream_end
+            return .Ok(frame)
+        }
+        let marker = read_lazy_marker(payload.view_of(), stream_end, package.byte_swapped)?
+        frame.marker_offset = stream_end
+        frame.marker_size = marker.end_offset - stream_end
+        frame.has_lazy_marker = true
+        frame.has_lazy_guid = marker.has_guid
+        frame.lazy_guid_words = marker.words
+        frame.native_tail_offset = marker.end_offset
+        frame.native_tail_size = payload.len() - marker.end_offset
+        .Ok(frame)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+/// Selects the first registered class entry matching path and FileVersionUE5.
+priv fn select_registration(registry: ClassSchemaRegistry, class_path: str, version_ue5: i32)
+    -> Option<ClassRegistrationSpec> {
+    for registration in registry.classes.view_of() {
+        if registration.class_path != class_path {
+            continue
+        }
+        if registration.min_ue5 > VERSION_UNBOUNDED && version_ue5 < registration.min_ue5 {
+            continue
+        }
+        if registration.max_ue5 > VERSION_UNBOUNDED && version_ue5 > registration.max_ue5 {
+            continue
+        }
+        return .Some(registration.clone())
+    }
+    .None
+}
+
+/// Mutable decode state mirroring C++ LayoutDecoder.
+struct LayoutDecoder {
+    package: libuasset.package.Package
+    registry: ClassSchemaRegistry
+    payload: Vec<u8>
+    reader: libuasset.format.binary.Reader
+    frame: PayloadFrame
+    allow_opaque_prefix: bool = false
+    allow_opaque_tail: bool = false
+    export_index: u64 = 0
+    limit: u64 = 0
+    boundary_seen: bool = false
+    max_nodes: u64 = 0
+    max_depth: u64 = 0
+    max_string_characters: u64 = 0
+    snapshot: ClassDecodeSnapshot = ClassDecodeSnapshot {}
+}
+
+fn LayoutDecoder.add_node(mut decoder: LayoutDecoder, move record: ClassFieldRecord)
+    -> u32 fails { libuasset.core.error.Error } {
+    if decoder.snapshot.fields.len() >= decoder.max_nodes {
+        fail malformed("Decoded class field node budget exceeded", decoder.reader.position())
+    }
+    decoder.snapshot.fields.push(move record)
+    (decoder.snapshot.fields.len() - 1).to_u32()
+}
+
+priv fn field_read_error(error: libuasset.core.error.Error, field: str, fallback: u64)
+    -> libuasset.core.error.Error {
+    let offset = if error.has_offset { error.offset } else { fallback }
+    malformed("$field is truncated or malformed", offset)
+}
+
+priv fn has_top_level_boundary(layout: ClassLayoutSpec) -> bool {
+    for field in layout.fields.view_of() {
+        if field.kind == .TaggedStreamBoundary {
+            return true
+        }
+    }
+    false
+}
+
+fn LayoutDecoder.decode_layout(mut decoder: LayoutDecoder, layout: ClassLayoutSpec, depth: u32,
+    parent_node: u32) -> () fails { libuasset.core.error.Error } {
+    if depth.to_u64() > decoder.max_depth {
+        fail malformed("Nested class layout depth exceeds limit", decoder.reader.position())
+    }
+    for field_index in 0..layout.fields.len() {
+        let field = layout.fields[field_index]
+        if field.kind == .TaggedStreamBoundary {
+            if depth != 0 || decoder.boundary_seen {
+                fail malformed("Tagged stream boundary is invalid here", decoder.reader.position())
+            }
+            let position = decoder.reader.position()
+            if position > decoder.frame.prefix_size {
+                fail malformed("Native prefix fields consumed beyond prefix size", position)
+            }
+            let gap = decoder.frame.prefix_size - position
+            if gap != 0 && !decoder.allow_opaque_prefix {
+                fail malformed("Unexplained native prefix bytes", position)
+            }
+            decoder.snapshot.info.opaque_prefix_offset = position
+            decoder.snapshot.info.opaque_prefix_size = gap
+            decoder.reader.seek(decoder.frame.native_tail_offset) catch {
+                _ => fail malformed("Frame native tail offset is invalid", position)
+            }
+            decoder.boundary_seen = true
+            decoder.limit = decoder.payload.len()
+            continue
+        }
+        if field.kind == .Unknown {
+            fail malformed("Unsupported class field kind", decoder.reader.position())
+        }
+        let repeat_total = field.repeat_count.to_u64()
+        for repeat in 0..repeat_total {
+            decoder.decode_field(field, field_index.to_u32(), repeat.to_u32(), depth, parent_node)?
+        }
+    }
+}
+
+fn LayoutDecoder.decode_field(mut decoder: LayoutDecoder, field: ClassFieldSpec,
+    field_index: u32, repeat_index: u32, depth: u32, parent_node: u32)
+    -> () fails { libuasset.core.error.Error } {
+    let start = decoder.reader.position()
+    let record = ClassFieldRecord {
+        kind: field.kind,
+        field_index,
+        parent_field: parent_node,
+        depth,
+        repeat_index,
+        offset: start,
+        name: field.name.clone(),
+    }
+    if field.kind == .NestedLayout {
+        let nested = match decoder.registry.find_layout(field.nested_layout_name) {
+            .Some(found) => found
+            .None => fail unsupported_operation("Nested class layout is not registered")
+        }
+        let node_index = decoder.add_node(record)?
+        decoder.decode_layout(nested, depth + 1, node_index)?
+        decoder.snapshot.fields[node_index].size = decoder.reader.position() - start
+        if decoder.reader.position() > decoder.limit {
+            fail malformed("Nested layout exceeded field region", decoder.reader.position())
+        }
+        return
+    }
+    match field.kind {
+        .Uint8 => {
+            let value = decoder.reader.read_u8() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int8 => {
+            let value = decoder.reader.read_i8() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint16 => {
+            let value = decoder.reader.read_u16() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int16 => {
+            let value = decoder.reader.read_i16() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint32 => {
+            let value = decoder.reader.read_u32() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.unsigned_value = value.to_u64()
+        }
+        .Int32 => {
+            let value = decoder.reader.read_i32() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.signed_value = value.to_i64()
+        }
+        .Uint64 => {
+            let value = decoder.reader.read_u64() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.unsigned_value = value
+        }
+        .Int64 => {
+            let value = decoder.reader.read_i64() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.signed_value = value
+        }
+        .Float32 => {
+            let bits = decoder.reader.read_u32() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.floating_value = std.f32.to_f64(std.f32.from_bits(bits))
+        }
+        .Float64 => {
+            let bits = decoder.reader.read_u64() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            record.floating_value = std.f64.from_bits(bits)
+        }
+        .Bool32 => {
+            let raw = decoder.reader.read_u32() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            if raw > BOOL32_TRUE {
+                fail malformed("Class layout field is truncated or malformed",
+                    decoder.reader.position())
+            }
+            record.bool_value = raw == BOOL32_TRUE
+            record.unsigned_value = if record.bool_value { 1 } else { 0 }
+        }
+        .Fname => {
+            let reference = decoder.reader.read_fname() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            if reference.index.to_u64() >= decoder.package.names.len() {
+                fail malformed("FName field index is out of range",
+                    decoder.reader.position() - FNAME_WIRE_BYTES)
+            }
+            record.name_ref = reference
+            record.has_name_ref = true
+        }
+        .Fstring => {
+            let wire = libuasset.property.fstring.read_fstring(mut decoder.reader,
+                decoder.max_string_characters) catch { error =>
+                fail field_read_error(error, "FString field", decoder.reader.position())
+            }
+            record.string_value = wire.text
+            record.has_string = true
+        }
+        .PackageRef => {
+            let reference = decoder.reader.read_i32() catch { error =>
+                fail field_read_error(error, "Class layout field", decoder.reader.position())
+            }
+            let classification = libuasset.package.classify_reference(decoder.package, reference)
+            if !classification.valid {
+                fail malformed("Package reference is out of range",
+                    decoder.reader.position() - PACKAGE_REF_WIRE_BYTES)
+            }
+            record.package_ref = reference
+            record.signed_value = reference.to_i64()
+            record.has_package_ref = true
+        }
+        .Unknown => fail malformed("Unsupported class field kind", start)
+        .TaggedStreamBoundary => fail malformed("Unsupported class field kind", start)
+        .NestedLayout => ()
+    }
+    if decoder.reader.position() > decoder.limit {
+        fail malformed("Class layout field exceeds region limit", decoder.reader.position())
+    }
+    record.size = decoder.reader.position() - start
+    let _node_index = decoder.add_node(record)?
+}
+
+/// Dispatches by resolved class path and FileVersionUE5 and decodes the layout.
+///
+/// shortcut: parse-limit overrides are not carried by the Blood Package; the
+/// default ParseLimits budgets are clamped to the class layout caps.
+pub fn decode_class_layout(package: libuasset.package.Package, registry: ClassSchemaRegistry,
+    export_index: u64) -> Result<ClassDecodeSnapshot, libuasset.core.error.Error> {
+    try {
+        if export_index >= package.exports.len() {
+            fail invalid_argument("Export index is out of range")
+        }
+        let entry = package.exports.entries()[export_index]
+        let class_path = if entry.class_index == 0 {
+            CLASS_PATH_UCLASS
+        } else {
+            libuasset.package.resolve_object_path(package, entry.class_index)?
+        }
+        let version_ue5 = package.summary.versions.ue5
+        let selected = match select_registration(registry, class_path, version_ue5) {
+            .Some(found) => found
+            .None => fail unsupported_operation(
+                "No registered class layout matches class path and FileVersionUE5")
+        }
+        let layout = match registry.find_layout(selected.layout_name) {
+            .Some(found) => found
+            .None => fail unsupported_operation("Registered class layout is missing")
+        }
+        let frame = decode_payload_frame(package, export_index)?
+        let payload = frame.payload.clone()
+        let reader = libuasset.format.binary.Reader.from_bytes(payload.view_of())
+        reader.set_byte_swapped(package.byte_swapped)
+        let limits = libuasset.core.parse_limits.ParseLimits.new()
+        let max_nodes = minimum_u64(
+            libuasset.core.parse_limits.effective_max_value_nodes(limits), MAX_DECODED_NODES)
+        let max_depth = minimum_u64(
+            libuasset.core.parse_limits.effective_max_nesting_depth(limits), MAX_NESTED_DEPTH)
+        let snapshot = ClassDecodeSnapshot {
+            info: ClassDecodeInfo {
+                export_index,
+                class_ref: frame.class_ref,
+                object_flags: frame.object_flags,
+                family: frame.family,
+                version_ue5: version_ue5.to_u32(),
+                min_ue5: selected.min_ue5,
+                max_ue5: selected.max_ue5,
+                payload_size: payload.len(),
+                script_offset: frame.script_offset,
+                script_size: frame.script_size,
+                native_tail_offset: frame.native_tail_offset,
+                native_tail_size: frame.native_tail_size,
+                has_script_block: frame.has_script_block,
+                has_lazy_marker: frame.has_lazy_marker,
+                has_lazy_guid: frame.has_lazy_guid,
+                lazy_guid_words: frame.lazy_guid_words,
+                is_class_default_object: frame.is_class_default_object,
+                allow_opaque_tail: selected.allow_opaque_tail,
+                allow_opaque_prefix: selected.allow_opaque_prefix,
+            },
+            class_path: class_path.clone(),
+            layout_name: layout.name.clone(),
+        }
+        let max_string_characters = limits.max_string_characters
+        let decoder = LayoutDecoder {
+            package: package.clone(),
+            registry: registry.clone(),
+            payload: payload.clone(),
+            reader,
+            frame,
+            allow_opaque_prefix: selected.allow_opaque_prefix,
+            allow_opaque_tail: selected.allow_opaque_tail,
+            export_index,
+            limit: 0,
+            boundary_seen: false,
+            max_nodes,
+            max_depth,
+            max_string_characters,
+            snapshot,
+        }
+        decoder.limit = if has_top_level_boundary(layout) {
+            decoder.frame.prefix_size
+        } else {
+            decoder.payload.len()
+        }
+        if decoder.limit > decoder.payload.len() {
+            fail malformed("Native prefix size exceeds payload", 0)
+        }
+        decoder.decode_layout(layout, 0, NO_NODE)?
+        let end_position = decoder.reader.position()
+        if end_position > decoder.payload.len() {
+            fail malformed("Layout consumed beyond payload", end_position)
+        }
+        let remaining = decoder.payload.len() - end_position
+        decoder.snapshot.info.opaque_tail_offset = end_position
+        decoder.snapshot.info.opaque_tail_size = remaining
+        if remaining != 0 && !decoder.allow_opaque_tail {
+            fail malformed("Layout does not consume trailing payload bytes", end_position)
+        }
+        decoder.snapshot.info.field_count = decoder.snapshot.fields.len().to_u32()
+        .Ok(decoder.snapshot)
+    } catch {
+        error => .Err(error)
+    }
+}

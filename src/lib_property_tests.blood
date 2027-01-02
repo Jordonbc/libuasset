@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset
+
+test "read_properties exposes snapshot count and property info" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    assert open_status == TEST_STATUS_OK
+    assert package_handle != 0
+
+    let snapshot_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+    assert snapshot_handle != 0
+    assert snapshot_handle != TEST_OUT_LENGTH_SENTINEL
+    assert read_message[0] == TEST_NUL_BYTE
+    assert uasset_property_snapshot_count(snapshot_handle) == PROPERTY_ENTRY_COUNT
+
+    let name_buffer: [u8; 64] = [0; 64]
+    let type_buffer: [u8; 64] = [0; 64]
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let out_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let info_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut info_message) == TEST_STATUS_OK
+    assert info_message[0] == TEST_NUL_BYTE
+    assert out_ordinal == PROPERTY_ORDINAL_FIRST_COUNT
+    assert out_array_index == PROPERTY_ARRAY_INDEX_ZERO
+    assert out_has_array_index == PROPERTY_HAS_INDEX_NO
+    assert name_length == PROPERTY_COUNT_TEXT.len()
+    assert type_length == PROPERTY_INT_TYPE_TEXT.len()
+    assert buffer_equals_text(name_buffer, PROPERTY_COUNT_TEXT)
+    assert buffer_equals_text(type_buffer, PROPERTY_INT_TYPE_TEXT)
+
+    let indexed_name_buffer: [u8; 64] = [0; 64]
+    let indexed_type_buffer: [u8; 64] = [0; 64]
+    let indexed_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let indexed_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let indexed_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let indexed_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let indexed_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_INDEXED_COUNT,
+        mut indexed_ordinal, mut indexed_array_index, mut indexed_has_array_index,
+        mut indexed_name_buffer, mut indexed_name_length, mut indexed_type_buffer,
+        mut indexed_type_length, mut info_message) == TEST_STATUS_OK
+    assert indexed_ordinal == PROPERTY_ORDINAL_INDEXED_COUNT
+    assert indexed_array_index == PROPERTY_ARRAY_INDEX_TWO
+    assert indexed_has_array_index == PROPERTY_HAS_INDEX_YES
+    assert indexed_name_length == PROPERTY_COUNT_TEXT.len()
+    assert indexed_type_length == PROPERTY_INT_TYPE_TEXT.len()
+    assert buffer_equals_text(indexed_name_buffer, PROPERTY_COUNT_TEXT)
+    assert buffer_equals_text(indexed_type_buffer, PROPERTY_INT_TYPE_TEXT)
+
+    let label_name_buffer: [u8; 64] = [0; 64]
+    let label_type_buffer: [u8; 64] = [0; 64]
+    let label_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let label_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let label_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let label_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let label_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_LABEL,
+        mut label_ordinal, mut label_array_index, mut label_has_array_index,
+        mut label_name_buffer, mut label_name_length, mut label_type_buffer,
+        mut label_type_length, mut info_message) == TEST_STATUS_OK
+    assert label_ordinal == PROPERTY_ORDINAL_LABEL
+    assert label_array_index == PROPERTY_ARRAY_INDEX_ZERO
+    assert label_has_array_index == PROPERTY_HAS_INDEX_NO
+    assert label_name_length == PROPERTY_LABEL_TEXT.len()
+    assert label_type_length == PROPERTY_STR_TYPE_TEXT.len()
+    assert buffer_equals_text(label_name_buffer, PROPERTY_LABEL_TEXT)
+    assert buffer_equals_text(label_type_buffer, PROPERTY_STR_TYPE_TEXT)
+
+    let invalid_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let invalid_read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(TEST_INVALID_HANDLE, PROPERTY_EXPORT_INDEX,
+        mut invalid_snapshot, mut invalid_read_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert invalid_read_message[0] != TEST_NUL_BYTE
+    let out_of_range_snapshot: u64 = TEST_OUT_LENGTH_SENTINEL
+    let range_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_OUT_OF_RANGE,
+        mut out_of_range_snapshot, mut range_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_of_range_snapshot == TEST_OUT_LENGTH_SENTINEL
+    assert range_message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    assert uasset_property_snapshot_count(snapshot_handle) == 0
+    uasset_package_release(package_handle)
+}
+
+test "property snapshot find reports found, absent, ambiguous and array index" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    let out_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut out_result, mut out_ordinal,
+        mut out_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_AMBIGUOUS
+    assert out_ordinal == PROPERTY_ORDINAL_FIRST_COUNT
+    assert out_match_count == PROPERTY_MATCH_COUNT_THREE
+    assert message[0] == TEST_NUL_BYTE
+
+    let indexed_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let indexed_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let indexed_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_YES,
+        PROPERTY_ARRAY_INDEX_TWO, mut indexed_result, mut indexed_ordinal,
+        mut indexed_match_count, mut message) == TEST_STATUS_OK
+    assert indexed_result == TEST_LOOKUP_FOUND
+    assert indexed_ordinal == PROPERTY_ORDINAL_INDEXED_COUNT
+    assert indexed_match_count == PROPERTY_MATCH_COUNT_ONE
+
+    let label_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let label_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let label_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Label", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut label_result, mut label_ordinal,
+        mut label_match_count, mut message) == TEST_STATUS_OK
+    assert label_result == TEST_LOOKUP_FOUND
+    assert label_ordinal == PROPERTY_ORDINAL_LABEL
+    assert label_match_count == PROPERTY_MATCH_COUNT_ONE
+
+    let missing_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let missing_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Missing", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut out_result, mut missing_ordinal,
+        mut missing_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_ABSENT
+    assert missing_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert missing_match_count == PROPERTY_MATCH_COUNT_NONE
+
+    let absent_index_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let absent_index_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    assert uasset_property_snapshot_find(snapshot_handle, c"Count", PROPERTY_HAS_INDEX_YES,
+        PROPERTY_ARRAY_INDEX_ABSENT, mut out_result, mut absent_index_ordinal,
+        mut absent_index_match_count, mut message) == TEST_STATUS_OK
+    assert out_result == TEST_LOOKUP_ABSENT
+    assert absent_index_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert absent_index_match_count == PROPERTY_MATCH_COUNT_NONE
+
+    let invalid_result: u8 = TEST_OUT_RESULT_SENTINEL
+    let invalid_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let invalid_match_count: u32 = TEST_OUT_FLAG_SENTINEL
+    let invalid_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_find(TEST_INVALID_HANDLE, c"Count", PROPERTY_HAS_INDEX_NO,
+        PROPERTY_ARRAY_INDEX_ZERO, mut invalid_result, mut invalid_ordinal,
+        mut invalid_match_count, mut invalid_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert invalid_result == TEST_OUT_RESULT_SENTINEL
+    assert invalid_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert invalid_match_count == TEST_OUT_FLAG_SENTINEL
+    assert invalid_message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_package_release(package_handle)
+}
+
+test "property snapshot accessors reject invalid handles, ordinals and small buffers atomically" {
+    let fixture_bytes = property_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    assert uasset_property_snapshot_count(TEST_INVALID_HANDLE) == 0
+    assert uasset_property_snapshot_count(0) == 0
+
+    let name_buffer: [u8; 64] = [0; 64]
+    let type_buffer: [u8; 64] = [0; 64]
+    let out_ordinal: u32 = TEST_OUT_FLAG_SENTINEL
+    let out_array_index: i32 = TEST_OUT_UE_SENTINEL
+    let out_has_array_index: u8 = TEST_OUT_RESULT_SENTINEL
+    let name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(TEST_INVALID_HANDLE,
+        PROPERTY_ORDINAL_FIRST_COUNT, mut out_ordinal, mut out_array_index,
+        mut out_has_array_index, mut name_buffer, mut name_length, mut type_buffer,
+        mut type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert out_array_index == TEST_OUT_UE_SENTINEL
+    assert out_has_array_index == TEST_OUT_RESULT_SENTINEL
+    assert name_length == TEST_OUT_LENGTH_SENTINEL
+    assert type_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_OUT_OF_RANGE,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert name_length == TEST_OUT_LENGTH_SENTINEL
+    assert type_length == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    let small_name: [u8; 3] = [PROPERTY_BUFFER_FILL; 3]
+    let untouched_type: [u8; 64] = [PROPERTY_BUFFER_FILL; 64]
+    let small_name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let small_type_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut small_name, mut small_name_length, mut untouched_type,
+        mut small_type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert small_name_length == TEST_OUT_LENGTH_SENTINEL
+    assert small_type_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..PROPERTY_SMALL_BUFFER_SIZE {
+        assert small_name[position] == PROPERTY_BUFFER_FILL
+        assert untouched_type[position] == PROPERTY_BUFFER_FILL
+    }
+    assert message[0] != TEST_NUL_BYTE
+
+    let untouched_name: [u8; 64] = [PROPERTY_BUFFER_FILL; 64]
+    let small_type: [u8; 3] = [PROPERTY_BUFFER_FILL; 3]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut untouched_name, mut small_name_length, mut small_type,
+        mut small_type_length, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert out_ordinal == TEST_OUT_FLAG_SENTINEL
+    assert small_name_length == TEST_OUT_LENGTH_SENTINEL
+    assert small_type_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..PROPERTY_SMALL_BUFFER_SIZE {
+        assert untouched_name[position] == PROPERTY_BUFFER_FILL
+        assert small_type[position] == PROPERTY_BUFFER_FILL
+    }
+    assert message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_property_snapshot_release(0)
+    assert uasset_property_snapshot_count(snapshot_handle) == 0
+
+    let released_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_get_info(snapshot_handle, PROPERTY_ORDINAL_FIRST_COUNT,
+        mut out_ordinal, mut out_array_index, mut out_has_array_index,
+        mut name_buffer, mut name_length, mut type_buffer, mut type_length,
+        mut released_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert released_message[0] != TEST_NUL_BYTE
+    uasset_package_release(package_handle)
+}

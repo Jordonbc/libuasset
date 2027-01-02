@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Memory-only tests for package-level property stream validation findings:
+// duplicate slots, duplicate container entries, semantic decode failures,
+// duplicate lazy-object GUID markers and report policy merging.
+
+namespace libuasset.validation.property_values
+
+const UE4_TEST: i32 = 522
+const UE5_TEST: i32 = 1018
+const TABLE_OFFSET: u64 = 16
+
+const NAME_NONE: u32 = 0
+const NAME_INT_PROPERTY: u32 = 1
+const NAME_MAP_PROPERTY: u32 = 2
+const NAME_SET_PROPERTY: u32 = 3
+const NAME_PROP: u32 = 4
+const NAME_MAP: u32 = 5
+const NAME_SET: u32 = 6
+const NAME_GUID: u32 = 7
+const NAME_STRUCT_PROPERTY: u32 = 8
+const NAME_OTHER_PROP: u32 = 9
+const NAME_PROPERTY_VALUES: u32 = 10
+
+const ROOT_CONTROL_NONE: u8 = 0
+const INNER_COUNT_NONE: i32 = 0
+const INNER_COUNT_MAP: i32 = 2
+const INNER_COUNT_SET: i32 = 1
+const INT_VALUE: i32 = 42
+const INT_VALUE_SIZE: i32 = 4
+const MAP_SIZE: i32 = 24
+const SET_SIZE: i32 = 16
+const MAP_ENTRY_COUNT: i32 = 2
+const SET_ELEMENT_COUNT: i32 = 2
+const DUPLICATE_KEY: i32 = 7
+const DUPLICATE_VALUE: i32 = 8
+const FIRST_KEY: i32 = 1
+const FIRST_VALUE: i32 = 2
+const SECOND_VALUE: i32 = 3
+const BAD_MAP_REMOVAL_COUNT: i32 = -2
+const FLAGS_NONE: u8 = 0
+const FLAGS_HAS_GUID: u8 = 0x02
+const MARKER_HAS_GUID: u32 = 1
+const MARKER_NO_GUID: u32 = 0
+const GUID_SEED_A: u32 = 0x100
+const GUID_SEED_B: u32 = 0x200
+const GUID_WORD_STEP: u32 = 1
+const GUID_WORD_COUNT: u32 = 4
+const TEST_CLASS_DEFAULT_OBJECT_FLAG: u32 = 0x00000010
+const PACKAGE_FILE_TAG: u32 = libuasset.core.versioning.FILE_TAG
+const PACKAGE_NAME: str = "/Game/Test"
+const SCRIPT_END_AFTER_EMPTY: u64 = 9
+
+const FINDING_ZERO: u64 = 0
+const FINDING_ONE: u64 = 1
+const FINDING_TWO: u64 = 2
+const EXPECTED_ONE_WARNING: u64 = 1
+const EXPECTED_ZERO: u64 = 0
+const MAP_DIAGNOSTIC_OFFSET: u64 = 50
+
+priv fn name_entry(move name: str) -> libuasset.package.tables.NameEntry {
+    libuasset.package.tables.NameEntry { name, non_case_hash: 0, case_hash: 0 }
+}
+
+priv fn name_ref(index: u32) -> libuasset.format.binary.NameRef {
+    libuasset.format.binary.NameRef { index, number: 0 }
+}
+
+priv fn fixture_names() -> Vec<libuasset.package.tables.NameEntry> {
+    let entries: Vec<libuasset.package.tables.NameEntry> = []
+    entries.push(name_entry("None"))
+    entries.push(name_entry("IntProperty"))
+    entries.push(name_entry("MapProperty"))
+    entries.push(name_entry("SetProperty"))
+    entries.push(name_entry("Prop"))
+    entries.push(name_entry("Map"))
+    entries.push(name_entry("Set"))
+    entries.push(name_entry("Guid"))
+    entries.push(name_entry("StructProperty"))
+    entries.push(name_entry("OtherProp"))
+    entries.push(name_entry("PropertyValues"))
+    entries
+}
+
+priv fn write_none_tag(mut writer: libuasset.format.binary.Writer) {
+    writer.write_fname(name_ref(NAME_NONE))
+}
+
+priv fn write_modern_tag(mut writer: libuasset.format.binary.Writer, name_index: u32,
+    type_name: str, type_children: [str], value_bytes: [u8], flags: u8,
+    array_index: Option<i32>, guid: Option<libuasset.format.binary.Guid>) {
+    writer.write_fname(name_ref(name_index))
+    writer.write_fname(name_ref(name_ref_index(type_name)))
+    writer.write_i32(type_children.len().to_i32())
+    for child in type_children {
+        writer.write_fname(name_ref(name_ref_index(child)))
+        writer.write_i32(INNER_COUNT_NONE)
+    }
+    writer.write_i32(value_bytes.len().to_i32())
+    writer.write_u8(flags)
+    if array_index is .Some(value) {
+        writer.write_i32(value)
+    }
+    if guid is .Some(value) {
+        writer.write_guid(value)
+    }
+    writer.write_bytes(value_bytes)
+}
+
+priv fn name_ref_index(name: str) -> u32 {
+    let names = fixture_names()
+    let index: u32 = 0
+    for entry in names {
+        if entry.name == name { return index }
+        index += 1
+    }
+    NAME_NONE
+}
+
+priv fn write_guid_seed(mut writer: libuasset.format.binary.Writer, seed: u32) {
+    for word_offset in 0..GUID_WORD_COUNT {
+        writer.write_u32(seed + word_offset)
+    }
+}
+
+priv fn build_stream(build_duplicate_slot: bool, build_duplicate_map: bool,
+    build_duplicate_set: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    if build_duplicate_slot {
+        let int_bytes = write_i32_bytes(INT_VALUE)
+        let empty_types: [str] = []
+        write_modern_tag(mut writer, NAME_PROP, "IntProperty", empty_types, int_bytes.view_of(),
+            FLAGS_NONE, .None, .None)
+        write_modern_tag(mut writer, NAME_PROP, "IntProperty", empty_types, int_bytes.view_of(),
+            FLAGS_NONE, .None, .None)
+    }
+    if build_duplicate_map {
+        let map_value = write_duplicate_map_value()
+        let map_children: [str] = ["IntProperty", "IntProperty"]
+        write_modern_tag(mut writer, NAME_MAP, "MapProperty", map_children,
+            map_value.view_of(), FLAGS_NONE, .None, .None)
+    }
+    if build_duplicate_set {
+        let set_value = write_duplicate_set_value()
+        let set_children: [str] = ["IntProperty"]
+        write_modern_tag(mut writer, NAME_SET, "SetProperty", set_children,
+            set_value.view_of(), FLAGS_NONE, .None, .None)
+    }
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_i32_bytes(value: i32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(value)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_duplicate_map_value() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    writer.write_i32(MAP_ENTRY_COUNT)
+    writer.write_i32(FIRST_KEY)
+    writer.write_i32(FIRST_VALUE)
+    writer.write_i32(FIRST_KEY)
+    writer.write_i32(SECOND_VALUE)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_duplicate_set_value() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(0)
+    writer.write_i32(SET_ELEMENT_COUNT)
+    writer.write_i32(DUPLICATE_KEY)
+    writer.write_i32(DUPLICATE_KEY)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_malformed_value_stream() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    let map_value = write_bad_map_value()
+    let map_children: [str] = ["IntProperty", "IntProperty"]
+    write_modern_tag(mut writer, NAME_MAP, "MapProperty", map_children,
+        map_value.view_of(), FLAGS_NONE, .None, .None)
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_bad_map_value() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_i32(BAD_MAP_REMOVAL_COUNT)
+    writer.write_i32(0)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_unterminated_stream() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    writer.write_fname(name_ref(NAME_PROP))
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_lazy_marker_stream() -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+priv fn write_guid_tag_stream(guid_seed: u32) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    writer.write_u8(ROOT_CONTROL_NONE)
+    let int_bytes = write_i32_bytes(INT_VALUE)
+    writer.write_fname(name_ref(NAME_PROP))
+    writer.write_fname(name_ref(NAME_INT_PROPERTY))
+    writer.write_i32(INNER_COUNT_NONE)
+    writer.write_i32(INT_VALUE_SIZE)
+    writer.write_u8(FLAGS_HAS_GUID)
+    write_guid_seed(mut writer, guid_seed)
+    writer.write_bytes(int_bytes.view_of())
+    write_none_tag(mut writer)
+    writer.take_bytes().into_vec()
+}
+
+struct StreamSpec {
+    pub stream: Vec<u8> = []
+    pub script_size: u64 = 0
+    pub tail_bytes: Vec<u8> = []
+    pub object_flags: u32 = 0
+}
+
+priv fn build_package(streams: [StreamSpec]) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    try {
+        let names = fixture_names()
+        let names_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.tables.write_name_table(mut names_writer, names.view_of(), UE4_TEST)?
+        let names_size = names_writer.len()
+        let summary_probe_writer = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut summary_probe_writer,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
+        let summary_size = summary_probe_writer.len()
+        let export_entry_size = libuasset.package.tables.export_entry_minimum_size(UE4_TEST,
+            UE5_TEST)
+        let export_offset = summary_size + names_size
+        let header_limit = export_offset + export_entry_size * streams.len()
+
+        let payload_writer = libuasset.format.binary.Writer.new()
+        let payload_offsets: Vec<u64> = []
+        let payload_sizes: Vec<u64> = []
+        for spec in streams {
+            payload_offsets.push(payload_writer.len())
+            payload_writer.write_bytes(spec.stream.view_of())
+            payload_writer.write_bytes(spec.tail_bytes.view_of())
+            payload_sizes.push(spec.stream.len() + spec.tail_bytes.len())
+        }
+        let payload_bytes = payload_writer.take_bytes().into_vec()
+
+        let summary = libuasset.package.summary.PackageSummary {
+            package_name: PACKAGE_NAME,
+            name_count: names.len().to_i32(),
+            name_offset: summary_size.to_i32(),
+            export_count: streams.len().to_i32(),
+            export_offset: export_offset.to_i32(),
+            total_header_size: header_limit.to_i32(),
+            names_referenced_from_export_data_count: names.len().to_i32(),
+        }
+        let out = libuasset.format.binary.Writer.new()
+        libuasset.package.summary.write_summary(mut out, summary)?
+        out.write_bytes(names_writer.view())
+        for index in 0..streams.len() {
+            let spec = streams[index]
+            let entry = libuasset.package.tables.ExportEntry {
+                class_index: 0,
+                object_name: name_ref(NAME_PROPERTY_VALUES),
+                object_flags: spec.object_flags,
+                serial_offset: (header_limit + payload_offsets[index]).to_i64(),
+                serial_size: payload_sizes[index].to_i64(),
+                first_export_dependency: -1,
+                script_serialization_start_offset: 0,
+                script_serialization_end_offset: spec.script_size.to_i64(),
+            }
+            let export_writer = libuasset.format.binary.Writer.new()
+            libuasset.package.tables.write_export_entry(mut export_writer, entry, UE4_TEST,
+                UE5_TEST)?
+            out.write_bytes(export_writer.view())
+        }
+        out.write_bytes(payload_bytes.view_of())
+        out.write_u32(PACKAGE_FILE_TAG)
+        .Ok(libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+            libuasset.package.OpenOptions.new())?)
+    } catch {
+        error => .Err(error)
+    }
+}
+
+priv fn package_with_stream(stream: Vec<u8>) -> Result<libuasset.package.Package,
+    libuasset.core.error.Error> {
+    let size = stream.len()
+    build_package([StreamSpec { stream: stream.clone(), script_size: size }])
+}
+
+priv fn marker_tail(seed: u32, has_guid: bool) -> Vec<u8> {
+    let writer = libuasset.format.binary.Writer.new()
+    if has_guid {
+        writer.write_u32(MARKER_HAS_GUID)
+        write_guid_seed(mut writer, seed)
+    } else {
+        writer.write_u32(MARKER_NO_GUID)
+    }
+    writer.take_bytes().into_vec()
+}
+
+test "valid property stream produces no findings and reports deferred schema check" {
+    let package = package_with_stream(build_stream(false, false, false))?
+    let result = collect_property_values_findings(package)
+    assert result.findings.len() == EXPECTED_ZERO
+    assert result.skipped.len() == EXPECTED_ONE_WARNING
+    assert result.skipped[0] == DEFERRED_PROPERTY_GUID_SCHEMA
+}
+
+test "duplicate property slot reports ordered warning with exact context" {
+    let stream = build_stream(true, false, false)
+    let package = package_with_stream(stream)?
+    let result = collect_property_values_findings(package)
+    assert result.findings.len() == EXPECTED_ONE_WARNING
+    let finding = result.findings[0]
+    assert finding.severity == .Warning
+    assert finding.category == .MalformedProperty
+    assert finding.section == "property-values"
+    assert finding.path == "export[0].Prop"
+    assert finding.limit == "unique-property-slot"
+    assert finding.has_offset
+    assert finding.message ==
+        "Duplicate serialized property slot preserved for property 'Prop' array index 0"
+}
+
+test "duplicate map key and set element warnings keep tag order and offsets" {
+    let stream = build_stream(false, true, true)
+    let package = package_with_stream(stream)?
+    let result = collect_property_values_findings(package)
+    assert result.findings.len() == FINDING_TWO
+    let map_finding = result.findings[FINDING_ZERO]
+    assert map_finding.message == "Duplicate map key preserved in property 'Map'"
+    assert map_finding.section == "property-values"
+    assert map_finding.path == "export[0].Map"
+    assert map_finding.limit == "unique-map-key"
+    assert map_finding.offset == MAP_DIAGNOSTIC_OFFSET
+    let set_finding = result.findings[FINDING_ONE]
+    assert set_finding.message == "Duplicate set element preserved in property 'Set'"
+    assert set_finding.section == "property-values"
+    assert set_finding.path == "export[0].Set"
+    assert set_finding.limit == "unique-set-element"
+}
+
+test "malformed known value reports semantic decode warning while malformed stream skips" {
+    let malformed_value = package_with_stream(write_malformed_value_stream())?
+    let result = collect_property_values_findings(malformed_value)
+    assert result.findings.len() == EXPECTED_ONE_WARNING
+    let finding = result.findings[0]
+    assert finding.section == "property-values"
+    assert finding.path == "export[0].Map"
+    assert finding.limit == "semantic-decode"
+    assert finding.message.contains("Property value semantic decode failed")
+    assert finding.message.contains("raw bytes preserved")
+
+    let malformed_stream = package_with_stream(write_unterminated_stream())?
+    let skipped_result = collect_property_values_findings(malformed_stream)
+    assert skipped_result.findings.len() == EXPECTED_ZERO
+    assert skipped_result.skipped[0] == DEFERRED_PROPERTY_GUID_SCHEMA
+}
+
+test "duplicate lazy guid marker reports on later export and ignores cdo" {
+    let stream = write_lazy_marker_stream()
+    let marker = marker_tail(GUID_SEED_A, true)
+    let package = build_package([
+        StreamSpec { stream: stream.clone(), script_size: SCRIPT_END_AFTER_EMPTY,
+            tail_bytes: marker.clone() },
+        StreamSpec { stream: stream.clone(), script_size: SCRIPT_END_AFTER_EMPTY,
+            tail_bytes: marker.clone() },
+    ])?
+    let result = collect_property_values_findings(package)
+    assert result.findings.len() == EXPECTED_ONE_WARNING
+    let finding = result.findings[0]
+    assert finding.section == "object-graph"
+    assert finding.category == .MalformedProperty
+    assert finding.path == "export[1].lazy-guid"
+    assert finding.limit == "unique-lazy-guid"
+    assert finding.offset == SCRIPT_END_AFTER_EMPTY
+    assert finding.message ==
+        "Duplicate lazy-object GUID annotation preserved (also used at export[0].lazy-guid)"
+
+    let cdo_package = build_package([
+        StreamSpec { stream: stream.clone(), script_size: SCRIPT_END_AFTER_EMPTY,
+            tail_bytes: marker.clone(), object_flags: TEST_CLASS_DEFAULT_OBJECT_FLAG },
+        StreamSpec { stream: stream.clone(), script_size: SCRIPT_END_AFTER_EMPTY,
+            tail_bytes: marker },
+    ])?
+    let cdo_result = collect_property_values_findings(cdo_package)
+    assert cdo_result.findings.len() == EXPECTED_ZERO
+}
+
+test "property guid tags without authoritative schema do not report conflicts" {
+    let package = build_package([
+        StreamSpec { stream: write_guid_tag_stream(GUID_SEED_A),
+            script_size: write_guid_tag_stream(GUID_SEED_A).len() },
+        StreamSpec { stream: write_guid_tag_stream(GUID_SEED_B),
+            script_size: write_guid_tag_stream(GUID_SEED_B).len() },
+    ])?
+    let result = collect_property_values_findings(package)
+    assert result.findings.len() == EXPECTED_ZERO
+}
+
+test "validate_property_values maps strict first warning to no-output error" {
+    let stream = build_stream(false, true, false)
+    let package = package_with_stream(stream)?
+    match validate_property_values(package, .Strict) {
+        .Ok(_) => assert false
+        .Err(error) => {
+            assert error.code == .MalformedProperty
+            assert error.section == "property-values"
+            assert error.has_offset
+            assert error.no_output
+            assert error.message == "Duplicate map key preserved in property 'Map'"
+        }
+    }
+    let package_again = package_with_stream(build_stream(false, true, false))?
+    match validate_property_values(package_again, .Lenient) {
+        .Ok(result) => assert result.findings.len() == EXPECTED_ONE_WARNING
+        .Err(_) => assert false
+    }
+    let package_suppress = package_with_stream(build_stream(false, true, false))?
+    match validate_property_values(package_suppress, .SuppressWarnings) {
+        .Ok(result) => assert result.findings.len() == EXPECTED_ONE_WARNING
+        .Err(_) => assert false
+    }
+}
+
+test "merge_property_values_findings applies lenient strict and suppress modes" {
+    let package = package_with_stream(build_stream(false, true, false))?
+    let result = collect_property_values_findings(package)
+
+    let lenient_report = libuasset.validation.report.ValidationReport.new(.Lenient)
+    let merged = merge_property_values_findings(mut lenient_report, result)
+    assert merged.count() == EXPECTED_ONE_WARNING
+    assert merged.warning_count() == EXPECTED_ONE_WARNING
+    assert merged.error_count() == EXPECTED_ZERO
+    assert merged.layer_info(.SemanticSchema).finding_count == EXPECTED_ONE_WARNING
+    assert !merged.layer_info(.SemanticSchema).is_skipped()
+    let warning_entry = merged.entries[0]
+    assert warning_entry.layer == .SemanticSchema
+    assert warning_entry.severity == .Warning
+    assert warning_entry.category == .MalformedProperty
+    assert warning_entry.section == "property-values"
+    assert warning_entry.path == "export[0].Map"
+    assert warning_entry.limit == "unique-map-key"
+    assert warning_entry.has_offset
+    assert !warning_entry.no_output
+
+    let strict_report = libuasset.validation.report.ValidationReport.new(.Strict)
+    let strict_merged = merge_property_values_findings(mut strict_report, result)
+    assert strict_merged.error_count() == EXPECTED_ONE_WARNING
+    assert strict_merged.warning_count() == EXPECTED_ZERO
+    let error_entry = strict_merged.entries[0]
+    assert error_entry.severity == .Error
+    assert error_entry.no_output
+    assert error_entry.path == "export[0].Map"
+    assert error_entry.limit == "unique-map-key"
+    assert strict_merged.layer_info(.SemanticSchema).outcome == .Error
+
+    let suppress_report = libuasset.validation.report.ValidationReport.new(.SuppressWarnings)
+    let suppress_merged = merge_property_values_findings(mut suppress_report, result)
+    assert suppress_merged.count() == EXPECTED_ZERO
+    assert !suppress_merged.layer_info(.SemanticSchema).is_skipped()
+}

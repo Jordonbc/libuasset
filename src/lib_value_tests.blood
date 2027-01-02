@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: MPL-2.0
+
+namespace libuasset
+
+test "value tree decode exposes scalar, string and name nodes" {
+    let fixture_bytes = value_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    assert uasset_property_snapshot_count(snapshot_handle) == VALUE_ORDINAL_SUMMARY +
+        1
+
+    let tree_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_SCALAR, mut tree_handle, mut message) == TEST_STATUS_OK
+    assert tree_handle != 0
+    assert tree_handle != TEST_OUT_LENGTH_SENTINEL
+    assert message[0] == TEST_NUL_BYTE
+    assert uasset_value_tree_node_count(tree_handle) == VALUE_NODE_COUNT_SCALAR
+
+    let node_category: u32 = VALUE_SENTINEL_CATEGORY
+    let node_role: u32 = VALUE_SENTINEL_ROLE
+    let node_parent: u32 = VALUE_SENTINEL_INDEX
+    let node_first_child: u32 = VALUE_SENTINEL_INDEX
+    let node_next_sibling: u32 = VALUE_SENTINEL_INDEX
+    let node_child_count: u32 = VALUE_SENTINEL_INDEX
+    let node_struct_size: u32 = VALUE_SENTINEL_INDEX
+    let node_array_index: i32 = -77
+    let node_element_count: u64 = VALUE_SENTINEL_ELEMENT_COUNT
+    let node_boolean: u8 = VALUE_SENTINEL_BYTE
+    let node_has_array_index: u8 = VALUE_SENTINEL_BYTE
+    let node_signed: i64 = VALUE_SENTINEL_SIGNED
+    let node_unsigned: u64 = VALUE_SENTINEL_UNSIGNED
+    let node_float: f64 = VALUE_SENTINEL_FLOAT
+    let node_message: [u8; 256] = [0; 256]
+    assert uasset_value_tree_get_node(tree_handle, VALUE_NODE_INDEX_ROOT,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_OK
+    assert node_struct_size == TEST_VALUE_NODE_STRUCT_SIZE
+    assert node_category == VALUE_CATEGORY_INTEGER
+    assert node_role == VALUE_ROLE_ROOT
+    assert node_parent == VALUE_NODE_NO_INDEX
+    assert node_first_child == VALUE_NODE_NO_INDEX
+    assert node_next_sibling == VALUE_NODE_NO_INDEX
+    assert node_child_count == 0
+    assert node_array_index == 0
+    assert node_element_count == 0
+    assert node_boolean == TEST_NUL_BYTE
+    assert node_has_array_index == TEST_NUL_BYTE
+    assert node_signed == VALUE_INT_VALUE.to_i64()
+    assert node_unsigned == 0
+    assert node_float == 0.0
+    assert node_message[0] == TEST_NUL_BYTE
+
+    let text_buffer: [u8; 64] = [0; 64]
+    let text_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let text_message: [u8; 256] = [0; 256]
+    assert uasset_value_tree_get_text(tree_handle, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_FIELD_NAME, mut text_buffer, mut text_length,
+        mut text_message) == TEST_STATUS_OK
+    assert text_length == VALUE_SCALAR_TEXT.len()
+    assert buffer_equals_text(text_buffer, VALUE_SCALAR_TEXT)
+
+    let string_tree: u64 = 0
+    let string_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_LABEL, mut string_tree, mut string_message) == TEST_STATUS_OK
+    assert uasset_value_tree_node_count(string_tree) == VALUE_NODE_COUNT_SCALAR
+    assert uasset_value_tree_get_node(string_tree, VALUE_NODE_INDEX_ROOT,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_OK
+    assert node_category == VALUE_CATEGORY_STRING
+    let string_buffer: [u8; 64] = [0; 64]
+    let string_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_value_tree_get_text(string_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_STRING, mut string_buffer, mut string_length,
+        mut text_message) == TEST_STATUS_OK
+    assert string_length == VALUE_LABEL_VALUE.len()
+    assert buffer_equals_text(string_buffer, VALUE_LABEL_VALUE)
+    assert uasset_value_tree_get_text(string_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_NAME, mut string_buffer, mut string_length,
+        mut text_message) == VALUE_STATUS_UNSUPPORTED_OPERATION
+
+    let name_tree: u64 = 0
+    let name_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_TAG, mut name_tree, mut name_message) == TEST_STATUS_OK
+    assert uasset_value_tree_get_node(name_tree, VALUE_NODE_INDEX_ROOT,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_OK
+    assert node_category == VALUE_CATEGORY_NAME
+    let name_buffer: [u8; 64] = [0; 64]
+    let name_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_value_tree_get_text(name_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_NAME, mut name_buffer, mut name_length,
+        mut text_message) == TEST_STATUS_OK
+    assert name_length == VALUE_TAG_TEXT.len()
+    assert buffer_equals_text(name_buffer, VALUE_TAG_TEXT)
+
+    assert uasset_value_tree_get_text(name_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_FIELD_NAME, mut name_buffer, mut name_length,
+        mut text_message) == TEST_STATUS_OK
+    assert buffer_equals_text(name_buffer, VALUE_TAG_TEXT)
+
+    let reference_tree: u64 = 0
+    let reference_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_REFERENCE, mut reference_tree, mut reference_message) ==
+        TEST_STATUS_OK
+    assert uasset_value_tree_get_node(reference_tree, VALUE_NODE_INDEX_ROOT,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_OK
+    assert node_category == VALUE_CATEGORY_REFERENCE
+    let reference_buffer: [u8; 64] = [0; 64]
+    let reference_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_value_tree_get_text(reference_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_REFERENCE, mut reference_buffer, mut reference_length,
+        mut text_message) == TEST_STATUS_OK
+    assert reference_length == 0
+    assert reference_buffer[0] == TEST_NUL_BYTE
+
+    uasset_value_tree_release(tree_handle)
+    uasset_value_tree_release(string_tree)
+    uasset_value_tree_release(name_tree)
+    uasset_value_tree_release(reference_tree)
+    assert uasset_value_tree_node_count(tree_handle) == 0
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_package_release(package_handle)
+}
+
+test "value tree decode exposes array, struct child and field text" {
+    let fixture_bytes = value_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    let array_tree: u64 = 0
+    let array_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_ITEMS, mut array_tree, mut array_message) == TEST_STATUS_OK
+    assert array_message[0] == TEST_NUL_BYTE
+    assert uasset_value_tree_node_count(array_tree) == VALUE_NODE_COUNT_ARRAY
+
+    let root_category: u32 = VALUE_SENTINEL_CATEGORY
+    let root_role: u32 = VALUE_SENTINEL_ROLE
+    let root_parent: u32 = VALUE_SENTINEL_INDEX
+    let root_first_child: u32 = VALUE_SENTINEL_INDEX
+    let root_next_sibling: u32 = VALUE_SENTINEL_INDEX
+    let root_child_count: u32 = VALUE_SENTINEL_INDEX
+    let root_struct_size: u32 = VALUE_SENTINEL_INDEX
+    let root_array_index: i32 = -77
+    let root_element_count: u64 = VALUE_SENTINEL_ELEMENT_COUNT
+    let root_boolean: u8 = VALUE_SENTINEL_BYTE
+    let root_has_array_index: u8 = VALUE_SENTINEL_BYTE
+    let root_signed: i64 = VALUE_SENTINEL_SIGNED
+    let root_unsigned: u64 = VALUE_SENTINEL_UNSIGNED
+    let root_float: f64 = VALUE_SENTINEL_FLOAT
+    let node_message: [u8; 256] = [0; 256]
+    assert uasset_value_tree_get_node(array_tree, VALUE_NODE_INDEX_ROOT,
+        mut root_struct_size, mut root_category, mut root_role, mut root_parent,
+        mut root_first_child, mut root_next_sibling, mut root_child_count,
+        mut root_array_index, mut root_element_count, mut root_boolean,
+        mut root_has_array_index, mut root_signed, mut root_unsigned, mut root_float,
+        mut node_message) == TEST_STATUS_OK
+    assert root_category == VALUE_CATEGORY_ARRAY
+    assert root_role == VALUE_ROLE_ROOT
+    assert root_child_count == VALUE_ARRAY_COUNT.to_u32()
+    assert root_element_count == VALUE_ARRAY_COUNT.to_u64()
+    assert root_first_child == VALUE_NODE_INDEX_FIRST_ELEMENT
+    assert root_parent == VALUE_NODE_NO_INDEX
+
+    let child_category: u32 = VALUE_SENTINEL_CATEGORY
+    let child_role: u32 = VALUE_SENTINEL_ROLE
+    let child_parent: u32 = VALUE_SENTINEL_INDEX
+    let child_first_child: u32 = VALUE_SENTINEL_INDEX
+    let child_next_sibling: u32 = VALUE_SENTINEL_INDEX
+    let child_child_count: u32 = VALUE_SENTINEL_INDEX
+    let child_struct_size: u32 = VALUE_SENTINEL_INDEX
+    let child_array_index: i32 = -77
+    let child_element_count: u64 = VALUE_SENTINEL_ELEMENT_COUNT
+    let child_boolean: u8 = VALUE_SENTINEL_BYTE
+    let child_has_array_index: u8 = VALUE_SENTINEL_BYTE
+    let child_signed: i64 = VALUE_SENTINEL_SIGNED
+    let child_unsigned: u64 = VALUE_SENTINEL_UNSIGNED
+    let child_float: f64 = VALUE_SENTINEL_FLOAT
+    assert uasset_value_tree_get_node(array_tree, VALUE_NODE_INDEX_FIRST_ELEMENT,
+        mut child_struct_size, mut child_category, mut child_role, mut child_parent,
+        mut child_first_child, mut child_next_sibling, mut child_child_count,
+        mut child_array_index, mut child_element_count, mut child_boolean,
+        mut child_has_array_index, mut child_signed, mut child_unsigned, mut child_float,
+        mut node_message) == TEST_STATUS_OK
+    assert child_struct_size == TEST_VALUE_NODE_STRUCT_SIZE
+    assert child_category == VALUE_CATEGORY_INTEGER
+    assert child_role == VALUE_ROLE_ELEMENT
+    assert child_parent == VALUE_NODE_INDEX_ROOT
+    assert child_next_sibling == VALUE_NODE_INDEX_SECOND_ELEMENT
+    assert child_signed == VALUE_FIRST_ELEMENT.to_i64()
+
+    let second_signed: i64 = VALUE_SENTINEL_SIGNED
+    assert uasset_value_tree_get_node(array_tree, VALUE_NODE_INDEX_SECOND_ELEMENT,
+        mut child_struct_size, mut child_category, mut child_role, mut child_parent,
+        mut child_first_child, mut child_next_sibling, mut child_child_count,
+        mut child_array_index, mut child_element_count, mut child_boolean,
+        mut child_has_array_index, mut second_signed, mut child_unsigned, mut child_float,
+        mut node_message) == TEST_STATUS_OK
+    assert second_signed == VALUE_SECOND_ELEMENT.to_i64()
+    assert child_next_sibling == VALUE_NODE_NO_INDEX
+
+    let struct_tree: u64 = 0
+    let struct_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_SUMMARY, mut struct_tree, mut struct_message) == TEST_STATUS_OK
+    assert uasset_value_tree_node_count(struct_tree) == VALUE_NODE_COUNT_STRUCT
+    assert uasset_value_tree_get_node(struct_tree, VALUE_NODE_INDEX_ROOT,
+        mut root_struct_size, mut root_category, mut root_role, mut root_parent,
+        mut root_first_child, mut root_next_sibling, mut root_child_count,
+        mut root_array_index, mut root_element_count, mut root_boolean,
+        mut root_has_array_index, mut root_signed, mut root_unsigned, mut root_float,
+        mut node_message) == TEST_STATUS_OK
+    assert root_category == VALUE_CATEGORY_STRUCT
+    assert root_child_count == 1
+    assert root_first_child == VALUE_NODE_INDEX_STRUCT_FIELD
+    assert uasset_value_tree_get_node(struct_tree, VALUE_NODE_INDEX_STRUCT_FIELD,
+        mut child_struct_size, mut child_category, mut child_role, mut child_parent,
+        mut child_first_child, mut child_next_sibling, mut child_child_count,
+        mut child_array_index, mut child_element_count, mut child_boolean,
+        mut child_has_array_index, mut child_signed, mut child_unsigned, mut child_float,
+        mut node_message) == TEST_STATUS_OK
+    assert child_category == VALUE_CATEGORY_STRING
+    assert child_role == VALUE_ROLE_FIELD
+    assert child_parent == VALUE_NODE_INDEX_ROOT
+
+    let field_buffer: [u8; 64] = [0; 64]
+    let field_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let text_message: [u8; 256] = [0; 256]
+    assert uasset_value_tree_get_text(struct_tree, VALUE_NODE_INDEX_STRUCT_FIELD,
+        VALUE_TEXT_FIELD_FIELD_NAME, mut field_buffer, mut field_length,
+        mut text_message) == TEST_STATUS_OK
+    assert field_length == VALUE_SECTION_FIELD_TEXT.len()
+    assert buffer_equals_text(field_buffer, VALUE_SECTION_FIELD_TEXT)
+    let value_buffer: [u8; 64] = [0; 64]
+    let value_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_value_tree_get_text(struct_tree, VALUE_NODE_INDEX_STRUCT_FIELD,
+        VALUE_TEXT_FIELD_STRING, mut value_buffer, mut value_length,
+        mut text_message) == TEST_STATUS_OK
+    assert value_length == VALUE_SECTION_NAME_VALUE.len()
+    assert buffer_equals_text(value_buffer, VALUE_SECTION_NAME_VALUE)
+
+    uasset_value_tree_release(array_tree)
+    uasset_value_tree_release(struct_tree)
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_package_release(package_handle)
+}
+
+test "value tree accessors reject invalid handles, indices, fields and buffers" {
+    let fixture_bytes = value_fixture_package_bytes()?
+    let package_handle: u64 = 0
+    let open_status: u32 = TEST_OUT_FLAG_SENTINEL
+    let open_message: [u8; 256] = [0; 256]
+    assert uasset_package_open_memory(fixture_bytes.view_of(), TEST_VERIFY_OFF,
+        TEST_VALIDATION_LENIENT, mut package_handle, mut open_status, mut open_message) ==
+        TEST_STATUS_OK
+    let snapshot_handle: u64 = 0
+    let read_message: [u8; 256] = [0; 256]
+    assert uasset_package_read_properties(package_handle, PROPERTY_EXPORT_INDEX,
+        mut snapshot_handle, mut read_message) == TEST_STATUS_OK
+
+    assert uasset_value_tree_node_count(TEST_INVALID_HANDLE) == 0
+    assert uasset_value_tree_node_count(0) == 0
+    uasset_value_tree_release(TEST_INVALID_HANDLE)
+    uasset_value_tree_release(0)
+
+    let tree_handle: u64 = TEST_OUT_LENGTH_SENTINEL
+    let message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(TEST_INVALID_HANDLE, snapshot_handle,
+        VALUE_ORDINAL_SCALAR, mut tree_handle, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert tree_handle == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    assert uasset_property_snapshot_decode(package_handle, TEST_INVALID_HANDLE,
+        VALUE_ORDINAL_SCALAR, mut tree_handle, mut message) == TEST_STATUS_INVALID_ARGUMENT
+    assert tree_handle == TEST_OUT_LENGTH_SENTINEL
+
+    let decoded_tree: u64 = TEST_OUT_LENGTH_SENTINEL
+    let decode_message: [u8; 256] = [0; 256]
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_LABEL, mut decoded_tree, mut decode_message) == TEST_STATUS_OK
+    assert decoded_tree != 0
+
+    assert uasset_property_snapshot_decode(package_handle, snapshot_handle,
+        VALUE_ORDINAL_SUMMARY + 1, mut tree_handle, mut message) ==
+        TEST_STATUS_INVALID_ARGUMENT
+    assert tree_handle == TEST_OUT_LENGTH_SENTINEL
+    assert message[0] != TEST_NUL_BYTE
+
+    let node_struct_size: u32 = VALUE_SENTINEL_INDEX
+    let node_category: u32 = VALUE_SENTINEL_CATEGORY
+    let node_role: u32 = VALUE_SENTINEL_ROLE
+    let node_parent: u32 = VALUE_SENTINEL_INDEX
+    let node_first_child: u32 = VALUE_SENTINEL_INDEX
+    let node_next_sibling: u32 = VALUE_SENTINEL_INDEX
+    let node_child_count: u32 = VALUE_SENTINEL_INDEX
+    let node_array_index: i32 = -77
+    let node_element_count: u64 = VALUE_SENTINEL_ELEMENT_COUNT
+    let node_boolean: u8 = VALUE_SENTINEL_BYTE
+    let node_has_array_index: u8 = VALUE_SENTINEL_BYTE
+    let node_signed: i64 = VALUE_SENTINEL_SIGNED
+    let node_unsigned: u64 = VALUE_SENTINEL_UNSIGNED
+    let node_float: f64 = VALUE_SENTINEL_FLOAT
+    let node_message: [u8; 256] = [0; 256]
+
+    assert uasset_value_tree_get_node(TEST_INVALID_HANDLE, VALUE_NODE_INDEX_ROOT,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert node_struct_size == VALUE_SENTINEL_INDEX
+    assert node_category == VALUE_SENTINEL_CATEGORY
+    assert node_signed == VALUE_SENTINEL_SIGNED
+    assert node_message[0] != TEST_NUL_BYTE
+
+    assert uasset_value_tree_get_node(decoded_tree, VALUE_NODE_INDEX_OUT_OF_RANGE,
+        mut node_struct_size, mut node_category, mut node_role, mut node_parent,
+        mut node_first_child, mut node_next_sibling, mut node_child_count,
+        mut node_array_index, mut node_element_count, mut node_boolean,
+        mut node_has_array_index, mut node_signed, mut node_unsigned, mut node_float,
+        mut node_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert node_category == VALUE_SENTINEL_CATEGORY
+    assert node_signed == VALUE_SENTINEL_SIGNED
+    assert node_message[0] != TEST_NUL_BYTE
+
+    let text_buffer: [u8; 64] = [0; 64]
+    let text_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    let text_message: [u8; 256] = [0; 256]
+    assert uasset_value_tree_get_text(TEST_INVALID_HANDLE, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_STRING, mut text_buffer, mut text_length,
+        mut text_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert text_length == TEST_OUT_LENGTH_SENTINEL
+    assert text_message[0] != TEST_NUL_BYTE
+
+    assert uasset_value_tree_get_text(decoded_tree, VALUE_NODE_INDEX_OUT_OF_RANGE,
+        VALUE_TEXT_FIELD_STRING, mut text_buffer, mut text_length,
+        mut text_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert text_length == TEST_OUT_LENGTH_SENTINEL
+
+    assert uasset_value_tree_get_text(decoded_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_INVALID, mut text_buffer, mut text_length,
+        mut text_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert text_length == TEST_OUT_LENGTH_SENTINEL
+    assert text_message[0] != TEST_NUL_BYTE
+
+    let small_text: [u8; 3] = [PROPERTY_BUFFER_FILL; 3]
+    let small_length: u64 = TEST_OUT_LENGTH_SENTINEL
+    assert uasset_value_tree_get_text(decoded_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_STRING, mut small_text, mut small_length,
+        mut text_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert small_length == TEST_OUT_LENGTH_SENTINEL
+    for position in 0..PROPERTY_SMALL_BUFFER_SIZE {
+        assert small_text[position] == PROPERTY_BUFFER_FILL
+    }
+    assert text_message[0] != TEST_NUL_BYTE
+
+    uasset_value_tree_release(decoded_tree)
+    uasset_value_tree_release(decoded_tree)
+    uasset_value_tree_release(0)
+    assert uasset_value_tree_node_count(decoded_tree) == 0
+    assert uasset_value_tree_get_text(decoded_tree, VALUE_NODE_INDEX_ROOT,
+        VALUE_TEXT_FIELD_STRING, mut text_buffer, mut text_length,
+        mut text_message) == TEST_STATUS_INVALID_ARGUMENT
+    assert text_message[0] != TEST_NUL_BYTE
+
+    uasset_property_snapshot_release(snapshot_handle)
+    uasset_package_release(package_handle)
+}

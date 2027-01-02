@@ -37,6 +37,15 @@ const OBJECT_KIND_EXPORT: u8 = 2
 const DEPENDENCY_CATEGORY_HARD: u32 = 0
 const DEPENDENCY_CATEGORY_SOFT: u32 = 1
 
+const EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY: i32 = 32
+
+const VALUE_TEXT_FIELD_STRING: u32 = 0
+const VALUE_TEXT_FIELD_NAME: u32 = 1
+const VALUE_TEXT_FIELD_REFERENCE: u32 = 2
+const VALUE_TEXT_FIELD_FIELD_NAME: u32 = 3
+
+const VALUE_NODE_STRUCT_SIZE: u32 = 64
+
 const NUL_BYTE: u8 = 0
 const BOOL_FALSE: u8 = 0
 const BOOL_TRUE: u8 = 1
@@ -57,22 +66,22 @@ pub fn uasset_version_string() -> std.ffi.CStr {
 @export("uasset_status_name")
 pub fn uasset_status_name(status: u32) -> std.ffi.CStr {
     match status {
-        0 => c"ok",
-        1 => c"invalid-argument",
-        2 => c"io-error",
-        3 => c"unsupported-version",
-        4 => c"unsupported-cooked",
-        5 => c"unsupported-segment",
-        6 => c"unsupported-unversioned",
-        7 => c"unsupported-container",
-        8 => c"unsupported-text-format",
-        9 => c"unsupported-compression",
-        10 => c"malformed-structure",
-        11 => c"malformed-property",
-        12 => c"schema-unresolved",
-        13 => c"hash-mismatch",
-        14 => c"preservation-error",
-        15 => c"unsupported-operation",
+        STATUS_OK => c"ok",
+        STATUS_INVALID_ARGUMENT => c"invalid-argument",
+        STATUS_IO => c"io-error",
+        STATUS_UNSUPPORTED_VERSION => c"unsupported-version",
+        STATUS_UNSUPPORTED_COOKED => c"unsupported-cooked",
+        STATUS_UNSUPPORTED_SEGMENT => c"unsupported-segment",
+        STATUS_UNSUPPORTED_UNVERSIONED => c"unsupported-unversioned",
+        STATUS_UNSUPPORTED_CONTAINER => c"unsupported-container",
+        STATUS_UNSUPPORTED_TEXT_FORMAT => c"unsupported-text-format",
+        STATUS_UNSUPPORTED_COMPRESSION => c"unsupported-compression",
+        STATUS_MALFORMED_STRUCTURE => c"malformed-structure",
+        STATUS_MALFORMED_PROPERTY => c"malformed-property",
+        STATUS_SCHEMA_UNRESOLVED => c"schema-unresolved",
+        STATUS_HASH_MISMATCH => c"hash-mismatch",
+        STATUS_PRESERVATION => c"preservation-error",
+        STATUS_UNSUPPORTED_OPERATION => c"unsupported-operation",
         _ => c"internal-error",
     }
 }
@@ -101,22 +110,22 @@ priv fn read_cstr(value: std.ffi.CStr) -> str {
 /// Maps one Blood error code to a public uasset_status value.
 priv fn status_of_error(code: libuasset.core.error.ErrorCode) -> u32 {
     match code {
-        .InvalidArgument => 1,
-        .Io => 2,
-        .UnsupportedVersion => 3,
-        .UnsupportedCooked => 4,
-        .UnsupportedSegment => 5,
-        .UnsupportedUnversioned => 6,
-        .UnsupportedContainer => 7,
-        .UnsupportedTextFormat => 8,
-        .UnsupportedCompression => 9,
-        .MalformedStructure => 10,
-        .MalformedProperty => 11,
-        .SchemaUnresolved => 12,
-        .HashMismatch => 13,
-        .Preservation => 14,
-        .UnsupportedOperation => 15,
-        .Internal => 16,
+        .InvalidArgument => STATUS_INVALID_ARGUMENT,
+        .Io => STATUS_IO,
+        .UnsupportedVersion => STATUS_UNSUPPORTED_VERSION,
+        .UnsupportedCooked => STATUS_UNSUPPORTED_COOKED,
+        .UnsupportedSegment => STATUS_UNSUPPORTED_SEGMENT,
+        .UnsupportedUnversioned => STATUS_UNSUPPORTED_UNVERSIONED,
+        .UnsupportedContainer => STATUS_UNSUPPORTED_CONTAINER,
+        .UnsupportedTextFormat => STATUS_UNSUPPORTED_TEXT_FORMAT,
+        .UnsupportedCompression => STATUS_UNSUPPORTED_COMPRESSION,
+        .MalformedStructure => STATUS_MALFORMED_STRUCTURE,
+        .MalformedProperty => STATUS_MALFORMED_PROPERTY,
+        .SchemaUnresolved => STATUS_SCHEMA_UNRESOLVED,
+        .HashMismatch => STATUS_HASH_MISMATCH,
+        .Preservation => STATUS_PRESERVATION,
+        .UnsupportedOperation => STATUS_UNSUPPORTED_OPERATION,
+        .Internal => STATUS_INTERNAL,
     }
 }
 
@@ -163,6 +172,45 @@ priv fn write_resolved(mut buffer: [u8], mut out_length: u64, mut message: [u8],
     }
 }
 
+/// Reads one decoded value node by index from a boxed tree.
+priv fn value_tree_node_at(handle: u64, node_index: u32)
+    -> Option<Option<libuasset.property.values.ValueNode>> {
+    let looked = std.hot.try_with_box<DecodedValueTree,
+        Option<libuasset.property.values.ValueNode>>(handle, { decoded => {
+            if node_index.to_u64() >= decoded.tree.nodes.len() {
+                return .None
+            }
+            .Some(decoded.tree.nodes[node_index.to_u64()].clone())
+        } })
+    match looked {
+        .Some(found) => .Some(found)
+        .None => .None
+    }
+}
+
+/// Copies the structural description of one decoded node into C outputs.
+priv fn write_value_node(node: libuasset.property.values.ValueNode,
+    mut out_struct_size: u32, mut out_category: u32, mut out_role: u32,
+    mut out_parent_index: u32, mut out_first_child: u32, mut out_next_sibling: u32,
+    mut out_child_count: u32, mut out_array_index: i32, mut out_element_count: u64,
+    mut out_boolean: u8, mut out_has_array_index: u8, mut out_signed_integer: i64,
+    mut out_unsigned_integer: u64, mut out_floating_point: f64) {
+    out_struct_size = VALUE_NODE_STRUCT_SIZE
+    out_category = value_category_id(node.category)
+    out_role = value_role_id(node.role)
+    out_parent_index = node.parent_index
+    out_first_child = node.first_child
+    out_next_sibling = node.next_sibling
+    out_child_count = node.child_count
+    out_array_index = node.array_index
+    out_element_count = node.element_count
+    out_boolean = if node.bool_value { BOOL_TRUE } else { BOOL_FALSE }
+    out_has_array_index = if value_node_has_array_index(node) { BOOL_TRUE } else { BOOL_FALSE }
+    out_signed_integer = node.signed_value
+    out_unsigned_integer = node.unsigned_value
+    out_floating_point = node.float_value
+}
+
 /// Writes the first object lookup match and total match count into C outputs.
 priv fn write_object_lookup(mut out_result: u8, mut out_kind: u8, mut out_index: u64,
     mut out_match_count: u64, mut message: [u8],
@@ -194,8 +242,8 @@ priv fn write_object_lookup(mut out_result: u8, mut out_kind: u8, mut out_index:
 
 /// Turns a public validation mode value into the package option.
 priv fn validation_mode_of(raw: u8) -> libuasset.package.ValidationMode {
-    if raw == 1 { return .Strict }
-    if raw == 2 { return .SuppressWarnings }
+    if raw == VALIDATION_MODE_STRICT { return .Strict }
+    if raw == VALIDATION_MODE_SUPPRESS_WARNINGS { return .SuppressWarnings }
     .Lenient
 }
 
@@ -277,6 +325,35 @@ priv fn property_entry_info(snapshot: libuasset.property.snapshot.PropertySnapsh
     })
 }
 
+/// Decodes one snapshot ordinal through snapshot.decode_property using package context.
+priv fn decode_snapshot_ordinal(handle: u64, snapshot_handle: u64, ordinal: u32)
+    -> Option<Result<DecodedValueTree, libuasset.core.error.Error>> {
+    let decoded = std.hot.try_with_box<libuasset.package.Package,
+        Result<libuasset.property.values.ValueTree, libuasset.core.error.Error>>(handle, {
+        package => {
+            let context = snapshot_context(package)
+            let names = package.names
+            let versions = libuasset.core.versioning.PackageFileVersion {
+                ue4: context.ue4,
+                ue5: context.ue5,
+            }
+            let from_snapshot = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot,
+                Result<libuasset.property.values.ValueTree, libuasset.core.error.Error>>(
+                snapshot_handle, { snapshot => libuasset.property.snapshot.decode_property(
+                    snapshot, ordinal, names, versions, context.limits) })
+            match from_snapshot {
+                .Some(result) => result
+                .None => .Err(libuasset.core.error.Error.new(.InvalidArgument,
+                    "Invalid property snapshot handle"))
+            }
+        } })
+    let .Some(tree_result) = decoded else { return .None }
+    match tree_result {
+        .Ok(tree) => .Some(.Ok(DecodedValueTree { tree }))
+        .Err(error) => .Some(.Err(error))
+    }
+}
+
 /// Matches a property name and optional static array index in a snapshot.
 priv fn property_lookup(snapshot: libuasset.property.snapshot.PropertySnapshot, name: str,
     has_array_index: u8, array_index: i32)
@@ -287,6 +364,111 @@ priv fn property_lookup(snapshot: libuasset.property.snapshot.PropertySnapshot, 
         .None
     }
     libuasset.property.snapshot.find_property(snapshot, name, wanted_index)
+}
+
+/// Owned, package-independent decoded property value tree.
+priv struct DecodedValueTree {
+    pub tree: libuasset.property.values.ValueTree = libuasset.property.values.ValueTree {}
+}
+
+/// Framing context needed to decode one property from an originating package.
+priv struct SnapshotContext {
+    pub ue4: i32 = 0
+    pub ue5: i32 = 0
+    pub limits: libuasset.property.values.ValueDecodeLimits =
+        libuasset.property.values.ValueDecodeLimits {}
+}
+
+/// Maps a Blood value category to the public uasset_value_category value.
+priv fn value_category_id(category: libuasset.property.values.ValueCategory) -> u32 {
+    match category {
+        .None => 0
+        .Bool => 1
+        .Integer => 2
+        .Unsigned => 3
+        .Float => 4
+        .String => 5
+        .Name => 6
+        .Enum => 7
+        .Text => 8
+        .Reference => 9
+        .Delegate => 10
+        .FieldPath => 11
+        .Struct => 12
+        .Array => 13
+        .Set => 14
+        .Map => 15
+        .MapEntry => 16
+        .Optional => 17
+        .ByteArray => 18
+        .Unknown => 19
+    }
+}
+
+/// Maps a Blood value node role to the public uasset_value_node_role value.
+priv fn value_role_id(role: libuasset.property.values.ValueRole) -> u32 {
+    match role {
+        .Root => 0
+        .Element => 1
+        .SetRemoval => 2
+        .SetElement => 3
+        .MapRemoval => 4
+        .MapEntry => 5
+        .MapKey => 6
+        .MapValue => 7
+        .OptionalValue => 8
+        .Field => 9
+        .TextField => 10
+        .DelegateField => 11
+        .OverrideReplaced => 12
+        .OverrideRemoved => 13
+        .OverrideModified => 14
+        .OverrideShadowed => 15
+        .OverrideAdded => 16
+        .PathSegment => 17
+    }
+}
+
+/// True when the node category exposes resolved name text (NAME, ENUM, DELEGATE).
+priv fn value_node_has_name_text(category: libuasset.property.values.ValueCategory) -> bool {
+    category == libuasset.property.values.ValueCategory.Name ||
+        category == libuasset.property.values.ValueCategory.Enum ||
+        category == libuasset.property.values.ValueCategory.Delegate
+}
+
+/// True when the node carries a formally serialized static array index.
+priv fn value_node_has_array_index(node: libuasset.property.values.ValueNode) -> bool {
+    node.array_index != 0
+}
+
+/// Builds package-derived value decode limits mirroring the C++ decode gates.
+priv fn value_decode_limits(package: libuasset.package.Package)
+    -> libuasset.property.values.ValueDecodeLimits {
+    let view = libuasset.core.versioning.VersionView.new(package.summary.versions,
+        package.summary.custom_versions.clone())
+    let limits = libuasset.property.values.ValueDecodeLimits.from_parse_limits(
+        libuasset.core.parse_limits.ParseLimits.new())
+    limits.byte_swapped = package.byte_swapped
+    limits.ftext_serialize_dev_notes = view.add_dev_notes_to_ftext() &&
+        !package.summary.is_filter_editor_only()
+    limits.ftext_culture_invariant_marker_serialized = view.editor_at_least(
+        EDITOR_CULTURE_INVARIANT_TEXT_KEY_STABILITY)
+    limits.soft_path_utf8_subpaths = view.soft_object_path_utf8_subpaths()
+    limits.soft_path_trailing_nuls_maintained = view.soft_object_path_trailing_nuls_maintained()
+    limits.field_path_owner_serialized = view.field_path_owner_serialized()
+    limits.delegate_payload_version = view.delegate_payload_version()
+    limits.export_count = package.exports.len().to_i64()
+    limits.import_count = package.imports.len().to_i64()
+    limits
+}
+
+/// Snapshot framing context derived from the originating package.
+priv fn snapshot_context(package: libuasset.package.Package) -> SnapshotContext {
+    SnapshotContext {
+        ue4: package.summary.versions.ue4,
+        ue5: package.summary.versions.ue5,
+        limits: value_decode_limits(package),
+    }
 }
 
 /// Opens and parses a package from an in-memory buffer.
@@ -303,14 +485,14 @@ pub fn uasset_package_open_memory(data: [u8], verify_saved_hash: u8, validation_
             match std.hot.try_box_new_shared<libuasset.package.Package>(package) {
                 .Ok(handle) => {
                     out_handle = handle
-                    out_status = 0
+                    out_status = STATUS_OK
                     write_bounded(mut message, "")
-                    0
+                    STATUS_OK
                 }
                 .Err(_) => {
-                    out_status = 16
+                    out_status = STATUS_INTERNAL
                     write_bounded(mut message, "Failed to allocate package handle")
-                    16
+                    STATUS_INTERNAL
                 }
             }
         }
@@ -365,11 +547,11 @@ pub fn uasset_package_find_name(handle: u64, name: std.ffi.CStr, mut out_result:
     }
     let match_result = libuasset.package.find_name(package, read_cstr(name))
     out_result = if match_result.match_count == 0 {
-        0
+        LOOKUP_ABSENT
     } else if match_result.match_count == 1 {
-        1
+        LOOKUP_FOUND
     } else {
-        2
+        LOOKUP_AMBIGUOUS
     }
     out_match_count = match_result.match_count.to_u32()
     if match_result.match_count > 0 {
@@ -549,188 +731,4 @@ pub fn uasset_package_resolve_export_path(handle: u64, export_index: u64,
         return STATUS_INTERNAL
     }
     write_resolved(mut buffer, mut out_length, mut message, resolved)
-}
-
-/// Collects an owned dependency snapshot from an open package.
-@export("uasset_package_read_dependencies")
-pub fn uasset_package_read_dependencies(handle: u64, mut out_snapshot: u64,
-    mut message: [u8]) -> u32 {
-    let .Some(package) = std.hot.try_box_take<libuasset.package.Package>(handle) else {
-        write_bounded(mut message, "Invalid package handle")
-        return STATUS_INVALID_ARGUMENT
-    }
-    let collected = libuasset.package.dependencies.collect_package_dependencies(package)
-    if !put_package(handle, move package) {
-        write_bounded(mut message, "Package handle changed during query")
-        return STATUS_INTERNAL
-    }
-    match collected {
-        .Ok(set) => {
-            let names = libuasset.package.dependencies.project_package_dependencies(set)
-            match std.hot.try_box_new_shared<libuasset.package.dependencies.PackageDependencyNames>(
-                names) {
-                .Ok(snapshot_handle) => {
-                    out_snapshot = snapshot_handle
-                    write_bounded(mut message, "")
-                    STATUS_OK
-                }
-                .Err(_) => {
-                    write_bounded(mut message, "Failed to allocate dependency snapshot handle")
-                    STATUS_INTERNAL
-                }
-            }
-        }
-        .Err(error) => {
-            let status = status_of_error(error.code)
-            write_bounded(mut message, error_detail(error))
-            status
-        }
-    }
-}
-
-/// Releases a dependency snapshot handle.
-@export("uasset_dependency_snapshot_release")
-pub fn uasset_dependency_snapshot_release(handle: u64) {
-    let dropped = std.hot.try_box_drop<libuasset.package.dependencies.PackageDependencyNames>(handle)
-    if dropped { return }
-}
-
-/// Returns the dependency count for a snapshot category; zero for an invalid handle or category.
-@export("uasset_dependency_snapshot_count")
-pub fn uasset_dependency_snapshot_count(handle: u64, category: u32) -> u32 {
-    let count = std.hot.try_with_box<libuasset.package.dependencies.PackageDependencyNames, u32>(
-        handle, { names => dependency_category_count(names, category) })
-    count ?? 0
-}
-
-/// Writes one dependency name into a caller-provided NUL-terminated buffer.
-@export("uasset_dependency_snapshot_get")
-pub fn uasset_dependency_snapshot_get(handle: u64, category: u32, index: u32,
-    mut buffer: [u8], mut out_length: u64, mut message: [u8]) -> u32 {
-    let lookup = std.hot.try_with_box<libuasset.package.dependencies.PackageDependencyNames,
-        Option<str>>(handle, {
-        names => dependency_name_at(names, category, index)
-    })
-    let .Some(found) = lookup else {
-        write_bounded(mut message, "Invalid dependency snapshot handle")
-        return STATUS_INVALID_ARGUMENT
-    }
-    let .Some(name) = found else {
-        write_bounded(mut message, "Dependency category or index is invalid")
-        return STATUS_INVALID_ARGUMENT
-    }
-    let resolved: Result<str, libuasset.core.error.Error> = .Ok(name)
-    write_resolved(mut buffer, mut out_length, mut message, resolved)
-}
-
-/// Reads one export's top-level tagged property frame into an owned snapshot handle.
-@export("uasset_package_read_properties")
-pub fn uasset_package_read_properties(handle: u64, export_index: u32,
-    mut out_snapshot: u64, mut message: [u8]) -> u32 {
-    let built = std.hot.try_with_box<libuasset.package.Package,
-        Result<libuasset.property.snapshot.PropertySnapshot, libuasset.core.error.Error>>(
-        handle, { package => read_export_property_snapshot(package, export_index) })
-    let .Some(read_result) = built else {
-        write_bounded(mut message, "Invalid package handle")
-        return STATUS_INVALID_ARGUMENT
-    }
-    match read_result {
-        .Ok(snapshot) => {
-            match std.hot.try_box_new_shared<libuasset.property.snapshot.PropertySnapshot>(
-                snapshot) {
-                .Ok(snapshot_handle) => {
-                    out_snapshot = snapshot_handle
-                    write_bounded(mut message, "")
-                    STATUS_OK
-                }
-                .Err(_) => {
-                    write_bounded(mut message, "Failed to allocate property snapshot handle")
-                    STATUS_INTERNAL
-                }
-            }
-        }
-        .Err(error) => {
-            let status = status_of_error(error.code)
-            write_bounded(mut message, error_detail(error))
-            status
-        }
-    }
-}
-
-/// Releases a property snapshot handle.
-@export("uasset_property_snapshot_release")
-pub fn uasset_property_snapshot_release(handle: u64) {
-    let dropped = std.hot.try_box_drop<libuasset.property.snapshot.PropertySnapshot>(handle)
-    if dropped { return }
-}
-
-/// Returns the top-level property count for a snapshot; zero for an invalid handle.
-@export("uasset_property_snapshot_count")
-pub fn uasset_property_snapshot_count(handle: u64) -> u32 {
-    let count = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot, u32>(
-        handle, { snapshot => snapshot.entries.len().to_u32() })
-    count ?? 0
-}
-
-/// Copies one property descriptor into C outputs and caller-provided text buffers.
-@export("uasset_property_snapshot_get_info")
-pub fn uasset_property_snapshot_get_info(handle: u64, ordinal: u32,
-    mut out_ordinal: u32, mut out_array_index: i32, mut out_has_array_index: u8,
-    mut name_buffer: [u8], mut name_length: u64,
-    mut type_buffer: [u8], mut type_length: u64, mut message: [u8]) -> u32 {
-    let info = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot,
-        Option<PropertyInfo>>(handle, { snapshot => property_entry_info(snapshot, ordinal) })
-    let .Some(maybe_info) = info else {
-        write_bounded(mut message, "Invalid property snapshot handle")
-        return STATUS_INVALID_ARGUMENT
-    }
-    let .Some(entry) = maybe_info else {
-        write_bounded(mut message, "Property ordinal is out of range")
-        return STATUS_INVALID_ARGUMENT
-    }
-    if entry.name_text.len() >= name_buffer.len() ||
-        entry.type_text.len() >= type_buffer.len() {
-        write_bounded(mut message, "Output buffer is too small")
-        return STATUS_INVALID_ARGUMENT
-    }
-    let name_written = write_exact(mut name_buffer, entry.name_text)
-    let type_written = write_exact(mut type_buffer, entry.type_text)
-    if !name_written || !type_written {
-        write_bounded(mut message, "Output buffer is too small")
-        return STATUS_INVALID_ARGUMENT
-    }
-    out_ordinal = entry.ordinal
-    out_array_index = entry.array_index
-    out_has_array_index = if entry.has_array_index { BOOL_TRUE } else { BOOL_FALSE }
-    name_length = entry.name_text.len()
-    type_length = entry.type_text.len()
-    write_bounded(mut message, "")
-    STATUS_OK
-}
-
-/// Finds a top-level property by exact name and optional static array index.
-@export("uasset_property_snapshot_find")
-pub fn uasset_property_snapshot_find(handle: u64, name: std.ffi.CStr, has_array_index: u8,
-    array_index: i32, mut out_result: u8, mut out_ordinal: u32,
-    mut out_match_count: u32, mut message: [u8]) -> u32 {
-    let wanted_name = read_cstr(name)
-    let lookup = std.hot.try_with_box<libuasset.property.snapshot.PropertySnapshot,
-        libuasset.property.snapshot.PropertyLookupResult>(handle, {
-        snapshot => property_lookup(snapshot, wanted_name, has_array_index, array_index)
-    })
-    let .Some(result) = lookup else {
-        write_bounded(mut message, "Invalid property snapshot handle")
-        return STATUS_INVALID_ARGUMENT
-    }
-    match result.state {
-        .Absent => { out_result = LOOKUP_ABSENT }
-        .Found => { out_result = LOOKUP_FOUND }
-        .Ambiguous => { out_result = LOOKUP_AMBIGUOUS }
-    }
-    out_match_count = result.match_count
-    if result.match_count > 0 {
-        out_ordinal = result.ordinal
-    }
-    write_bounded(mut message, "")
-    STATUS_OK
 }
