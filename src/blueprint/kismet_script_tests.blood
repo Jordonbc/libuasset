@@ -2,6 +2,7 @@
 //
 // Memory-only vectors ported from tests/unit/blueprint/kismet_instruction_tests.cpp,
 // tests/c/blueprint/kismet_bytecode_tests.c and Bytecode.md §8.
+// Shared vector builders and constants live in kismet_script_test_support.blood.
 
 namespace libuasset.blueprint.kismet_script
 
@@ -13,18 +14,36 @@ const ZERO_I32: i32 = 0
 const ONE_I32: i32 = 1
 const TWO_I32: i32 = 2
 const THREE_I32: i32 = 3
+const FOUR_I32: i32 = 4
 const FIVE_I32: i32 = 5
+const SIX_I32: i32 = 6
 const SEVEN_I32: i32 = 7
+const EIGHT_I32: i32 = 8
 const NINE_I32: i32 = 9
+const TEN_I32: i32 = 10
+const ELEVEN_I32: i32 = 11
+const THIRTEEN_I32: i32 = 13
+const FIFTEEN_I32: i32 = 15
+const SIXTEEN_I32: i32 = 16
+const TWENTY_THREE_I32: i32 = 23
+const TWENTY_FOUR_I32: i32 = 24
 const NEGATIVE_ONE_I32: i32 = -1
+const NEGATIVE_THREE_I32: i32 = -3
 const NEGATIVE_FIVE_I32: i32 = -5
 const ZERO_U32: u32 = 0
 const ONE_U32: u32 = 1
 const TWO_U32: u32 = 2
 const THREE_U32: u32 = 3
+const FOUR_U32: u32 = 4
 const FIVE_U32: u32 = 5
+const SIX_U32: u32 = 6
 const SEVEN_U32: u32 = 7
 const NINE_U32: u32 = 9
+const TEN_U32: u32 = 10
+const THIRTEEN_U32: u32 = 13
+const FOURTEEN_U32: u32 = 14
+const SEVENTEEN_U32: u32 = 17
+const ZERO_U64: u64 = 0
 const WORKED_SCRIPT_SIZE: u32 = 7
 const WORKED_CONST_VALUE: u32 = 0x2A
 const FIRST_SEGMENT_INDEX: i32 = 7
@@ -48,49 +67,11 @@ const CONTEXT_SCRIPT_SIZE: i32 = 15
 const CONTEXT_SKIP_LENGTH: u32 = 1
 const SET_ARRAY_SCRIPT_SIZE: i32 = 3
 const LEGACY_SET_ARRAY_SCRIPT_SIZE: i32 = 10
-
-priv fn modern_options(script_size: i32, archive_size: i32) -> ScriptCodecOptions {
-    ScriptCodecOptions {
-        ue4: libuasset.core.versioning.CURRENT_UE4,
-        ue5: libuasset.core.versioning.CURRENT_UE5,
-        licensee: libuasset.core.versioning.CURRENT_LICENSEE,
-        owner_gate: true,
-        script_bytecode_size: script_size,
-        serialized_script_size: archive_size,
-        limits: libuasset.core.parse_limits.ParseLimits {},
-    }
-}
-
-priv fn unwrap_script(move result: Result<DecodedScript, KismetError>)
-    -> DecodedScript fails { KismetError } {
-    match result {
-        .Ok(script) => script
-        .Err(error) => fail error
-    }
-}
-
-priv fn unwrap_error(move result: Result<DecodedScript, KismetError>) -> KismetError {
-    match result {
-        .Ok(_) => {
-            assert false
-            KismetError {}
-        }
-        .Err(error) => error
-    }
-}
-
 const PRE_LWC_UE5: i32 = 1003
 const LWC_UE5: i32 = 1004
-const EIGHT_I32: i32 = 8
-const FIFTEEN_I32: i32 = 15
-const SIXTEEN_I32: i32 = 16
-const TWENTY_THREE_I32: i32 = 23
-const TWENTY_FOUR_I32: i32 = 24
 const OVERSIZED_CONTAINER_COUNT: i32 = 64
 const UNRESOLVED_CODE_OFFSET: u32 = 0xFFFFFFFF
 const TEXT_KIND_COUNT: u8 = 6
-const ZERO_U64: u64 = 0
-const NEGATIVE_THREE_I32: i32 = -3
 const ASSERT_LINE: u16 = 12
 const ASSERT_MODE: u8 = 3
 const BITFIELD_VALUE: u8 = 5
@@ -113,43 +94,7 @@ const GEOMETRY_LEGACY_TRANSFORM_SIZE: i32 = 41
 const INSTRUMENTATION_INLINE_IMAGE_SIZE: i32 = 11
 const INSTRUMENTATION_SUSPEND_IMAGE_SIZE: i32 = 7
 const INSTRUMENTATION_TRUNCATED_IMAGE_SIZE: i32 = 3
-const INSTRUMENTATION_SCRIPT_IMAGE_OFFSET: u32 = 2
 const RTFM_SCRIPT_SIZE: i32 = 15
-
-priv fn write_field_path(mut writer: libuasset.format.binary.Writer, segments: [i32],
-    owner: i32, with_owner: bool) -> () {
-    writer.write_i32(segments.len().to_i32())
-    for segment in segments {
-        writer.write_i32(segment)
-        writer.write_i32(ZERO_I32)
-    }
-    if with_owner {
-        writer.write_i32(owner)
-    }
-}
-
-priv fn write_c_string(mut writer: libuasset.format.binary.Writer, text: str) -> () {
-    let bytes = std.bytes.of_str(text)
-    for value in bytes.view_of() {
-        writer.write_u8(value)
-    }
-    writer.write_u8(ZERO_U8)
-}
-
-priv fn write_wide_c_string(mut writer: libuasset.format.binary.Writer, text: str) -> () {
-    for codepoint in text.chars() {
-        writer.write_u16(codepoint.to_u16())
-    }
-    writer.write_u16(ZERO_U32.to_u16())
-}
-
-priv fn version_options(script_size: i32, archive_size: i32, ue5: i32, swapped: bool)
-    -> ScriptCodecOptions {
-    let options = modern_options(script_size, archive_size)
-    options.ue5 = ue5
-    options.byte_swapped = swapped
-    options
-}
 
 test "constants gates and error mapping mirror the C++ codec" {
     assert G_LAST_ASSIGNED_TOKEN == 0x73
@@ -220,8 +165,8 @@ test "worked example IntZero Return IntConst 42 decodes losslessly" {
     let return_node = script.nodes[script.roots[1]]
     let int_const = script.nodes[return_node.children[0]]
     assert int_zero.token == TOKEN_INT_ZERO
-    assert int_zero.script_offset == NO_OFFSET
-    assert int_zero.archive_offset == NO_OFFSET
+    assert int_zero.script_offset == ZERO_U32
+    assert int_zero.archive_offset == ZERO_U32
     assert int_zero.script_size == ONE_U32
     assert int_zero.archive_size == ONE_U32
     assert return_node.token == TOKEN_RETURN
@@ -242,7 +187,7 @@ test "empty script and size mismatch prechecks report exact classes" {
     let empty = unwrap_script(decode_script([], modern_options(ZERO_I32, ZERO_I32)))?
     assert empty.roots.is_empty()
     assert empty.nodes.is_empty()
-    assert empty.walked_script_bytes == NO_OFFSET
+    assert empty.walked_script_bytes == ZERO_U32
     let writer = libuasset.format.binary.Writer.new()
     writer.write_u8(TOKEN_INT_ZERO)
     writer.write_u8(TOKEN_RETURN)
@@ -280,18 +225,6 @@ test "empty script and size mismatch prechecks report exact classes" {
     assert leftover_error.script_offset == TWO_U32
     assert leftover_error.archive_offset == TWO_U32
 }
-
-const SIX_I32: i32 = 6
-const SIX_U32: u32 = 6
-const FOUR_I32: i32 = 4
-const TEN_I32: i32 = 10
-const ELEVEN_I32: i32 = 11
-const SEVENTEEN_U32: u32 = 17
-const THIRTEEN_U32: u32 = 13
-const THIRTEEN_I32: i32 = 13
-const FOURTEEN_U32: u32 = 14
-const TEN_U32: u32 = 10
-const FOUR_U32: u32 = 4
 
 test "minimum script VM gate and legacy set array override" {
     let writer = libuasset.format.binary.Writer.new()
@@ -334,8 +267,8 @@ test "JumpIfNot and Jump control-flow targets require expression boundaries" {
     assert bad_error.error_class == .BoundaryMismatch
     assert bad_error.message ==
         "Control-flow target 9 is outside ScriptBytecodeSize ${SEVEN_U32}"
-    assert bad_error.script_offset == NO_OFFSET
-    assert bad_error.archive_offset == NO_OFFSET
+    assert bad_error.script_offset == ZERO_U32
+    assert bad_error.archive_offset == ZERO_U32
     let non_boundary_writer = libuasset.format.binary.Writer.new()
     non_boundary_writer.write_u8(TOKEN_JUMP_IF_NOT)
     non_boundary_writer.write_u32(FOUR_U32)
@@ -381,8 +314,8 @@ test "unknown gap and out-of-range tokens report malformed with hex byte and off
             modern_options(TWO_I32, archive.len().to_i32())))
         assert error.error_class == .Malformed
         assert error.message == "Unknown Kismet expression token ${hex_byte(unknown_token)}"
-        assert error.script_offset == NO_OFFSET
-        assert error.archive_offset == NO_OFFSET
+        assert error.script_offset == ZERO_U32
+        assert error.archive_offset == ZERO_U32
     }
     let writer = libuasset.format.binary.Writer.new()
     writer.write_u8(TOKEN_INT_ZERO)
@@ -522,8 +455,6 @@ test "FieldPath owner gate name refs and object references" {
         .Malformed
 }
 
-
-
 test "PrimitiveCast accepts kinds 0..4 and 0xFF and rejects 5" {
     let valid_kinds = [ZERO_U8, ONE_U8, TWO_U8, THREE_U32.to_u8(), FOUR_U32.to_u8(), 0xFF]
     for kind in valid_kinds {
@@ -595,7 +526,6 @@ test "final math and virtual function calls parse argument terminators" {
     assert error.message == "Missing terminator for EndFunctionParms"
 }
 
-
 test "context layout validates relative skip end against boundaries" {
     let writer = libuasset.format.binary.Writer.new()
     writer.write_u8(TOKEN_CONTEXT)
@@ -623,7 +553,6 @@ test "context layout validates relative skip end against boundaries" {
     assert error.error_class == .BoundaryMismatch
     assert error.message == "Context skip length does not reach the context expression end"
 }
-
 
 test "scalar widths inline strings and byte-swapped operands" {
     let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
@@ -674,7 +603,6 @@ test "scalar widths inline strings and byte-swapped operands" {
     assert limited_error.message == "Inline string exceeds configured limit"
 }
 
-
 test "Let and SetArray modern and legacy forms" {
     let let_writer = libuasset.format.binary.Writer.new()
     let_writer.write_u8(TOKEN_LET)
@@ -709,672 +637,4 @@ test "Let and SetArray modern and legacy forms" {
     let legacy_script = unwrap_script(decode_script(legacy_archive.view_of(), legacy_options))?
     assert legacy_script.nodes[legacy_script.roots[0]].field_paths.len() == ONE_U32.to_u64()
     assert legacy_script.nodes[legacy_script.roots[0]].children.len() == ONE_U32.to_u64()
-}
-
-test "TextConst all literal kinds decode with expected children" {
-    for kind_index in 0..TEXT_KIND_COUNT {
-        let kind = kind_index
-        let writer = libuasset.format.binary.Writer.new()
-        writer.write_u8(TOKEN_TEXT_CONST)
-        writer.write_u8(kind)
-        if kind == TEXT_KIND_LOCALIZED_TEXT {
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "src")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "key")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "ns")
-        } else if kind == TEXT_KIND_LOCALIZED_TEXT_WITH_NOTES {
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "src")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "key")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "ns")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "notes")
-        } else if kind == TEXT_KIND_INVARIANT_TEXT || kind == TEXT_KIND_LITERAL_STRING {
-            writer.write_u8(TOKEN_UNICODE_STRING_CONST)
-            write_wide_c_string(mut writer, "Hello")
-        } else if kind == TEXT_KIND_STRING_TABLE_ENTRY {
-            writer.write_i32(NEGATIVE_THREE_I32)
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "tableid")
-            writer.write_u8(TOKEN_STRING_CONST)
-            write_c_string(mut writer, "key")
-        }
-        let archive = writer.take_bytes().into_vec()
-        let script_size = archive.len().to_i32() +
-            (if kind == TEXT_KIND_STRING_TABLE_ENTRY { FOUR_I32 } else { ZERO_I32 })
-        let script = unwrap_script(decode_script(archive.view_of(),
-            modern_options(script_size, archive.len().to_i32())))?
-        assert script.roots.len() == ONE_U32.to_u64()
-        let node = script.nodes[script.roots[0]]
-        assert node.text_kind == kind
-        let expected_children: u64 = if kind == TEXT_KIND_EMPTY {
-            0
-        } else if kind == TEXT_KIND_LOCALIZED_TEXT {
-            LOCALIZED_TEXT_EXPR_COUNT
-        } else if kind == TEXT_KIND_LOCALIZED_TEXT_WITH_NOTES {
-            LOCALIZED_TEXT_WITH_NOTES_EXPR_COUNT
-        } else if kind == TEXT_KIND_STRING_TABLE_ENTRY {
-            STRING_TABLE_ENTRY_EXPR_COUNT
-        } else {
-            1
-        }
-        assert node.children.len() == expected_children
-        if kind == TEXT_KIND_STRING_TABLE_ENTRY {
-            assert node.object_refs.len() == ONE_U32.to_u64()
-            assert node.object_refs[0] == NEGATIVE_THREE_I32
-            assert archive.len().to_i32() + FOUR_I32 == script_size
-        }
-    }
-}
-
-test "TextConst truncation unknown kind and byte-swapped table refs" {
-    let bad_writer = libuasset.format.binary.Writer.new()
-    bad_writer.write_u8(TOKEN_TEXT_CONST)
-    bad_writer.write_u8(TEXT_BAD_KIND)
-    let bad_archive = bad_writer.take_bytes().into_vec()
-    let bad_error = unwrap_error(decode_script(bad_archive.view_of(),
-        modern_options(TWO_I32, TWO_I32)))
-    assert bad_error.error_class == .Malformed
-    assert bad_error.message == "Unknown TextConst literal kind ${decimal(TEXT_BAD_KIND.to_u32())}"
-    assert bad_error.script_offset == TWO_U32
-    assert bad_error.archive_offset == TWO_U32
-    let truncated_writer = libuasset.format.binary.Writer.new()
-    truncated_writer.write_u8(TOKEN_TEXT_CONST)
-    truncated_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
-    let truncated_prefix: [u8] = [0xFD, 0xFF]
-    for prefix_byte in truncated_prefix {
-        truncated_writer.write_u8(prefix_byte)
-    }
-    let truncated_archive = truncated_writer.take_bytes().into_vec()
-    let truncated_error = unwrap_error(decode_script(truncated_archive.view_of(),
-        modern_options(SIX_I32, FOUR_I32)))
-    assert truncated_error.error_class == .Malformed
-    assert truncated_error.message == "Truncated TextConst StringTableEntry table"
-    let missing_writer = libuasset.format.binary.Writer.new()
-    missing_writer.write_u8(TOKEN_TEXT_CONST)
-    missing_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
-    missing_writer.write_i32(ZERO_I32)
-    missing_writer.write_u8(TOKEN_STRING_CONST)
-    write_c_string(mut missing_writer, "tableid")
-    let missing_archive = missing_writer.take_bytes().into_vec()
-    let missing_script = missing_archive.len().to_i32() + FOUR_I32
-    let missing_error = unwrap_error(decode_script(missing_archive.view_of(),
-        modern_options(missing_script, missing_archive.len().to_i32())))
-    assert missing_error.error_class == .Malformed
-    for table_ref in [ZERO_I32, NEGATIVE_THREE_I32, TWO_I32] {
-        let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
-        swapped_writer.write_u8(TOKEN_TEXT_CONST)
-        swapped_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
-        swapped_writer.write_i32(table_ref)
-        swapped_writer.write_u8(TOKEN_STRING_CONST)
-        write_c_string(mut swapped_writer, "tableid")
-        swapped_writer.write_u8(TOKEN_STRING_CONST)
-        write_c_string(mut swapped_writer, "key")
-        let swapped_archive = swapped_writer.take_bytes().into_vec()
-        let swapped_script = swapped_archive.len().to_i32() + FOUR_I32
-        let options = version_options(swapped_script, swapped_archive.len().to_i32(),
-            LWC_UE5, true)
-        let script = unwrap_script(decode_script(swapped_archive.view_of(), options))?
-        let node = script.nodes[script.roots[0]]
-        assert node.object_refs[0] == table_ref
-        assert node.children.len() == TWO_U32.to_u64()
-        assert node.script_size == swapped_script.to_u32()
-        assert node.archive_size == swapped_archive.len().to_u32()
-    }
-}
-
-test "SwitchValue valid layout and offset validation" {
-    let writer = libuasset.format.binary.Writer.new()
-    writer.write_u8(TOKEN_SWITCH_VALUE)
-    writer.write_u16(ONE_U32.to_u16())
-    writer.write_u32(SWITCH_TO_END)
-    writer.write_u8(TOKEN_INT_ZERO)
-    writer.write_u8(TOKEN_INT_ZERO)
-    writer.write_u32(SWITCH_TO_NEXT)
-    writer.write_u8(TOKEN_NOTHING)
-    writer.write_u8(TOKEN_NOTHING)
-    let archive = writer.take_bytes().into_vec()
-    let script = unwrap_script(decode_script(archive.view_of(),
-        modern_options(SWITCH_SCRIPT_SIZE, archive.len().to_i32())))?
-    let node = script.nodes[script.roots[0]]
-    assert node.scalar32.len() == ONE_U32.to_u64()
-    assert node.scalar32[0] == ONE_U32
-    assert node.code_offsets.len() == TWO_U32.to_u64()
-    assert node.code_offsets[0] == SWITCH_TO_END
-    assert node.code_offsets[1] == SWITCH_TO_NEXT
-    assert node.children.len() == FOUR_U32.to_u64()
-    let bad_end_writer = libuasset.format.binary.Writer.new()
-    bad_end_writer.write_u8(TOKEN_SWITCH_VALUE)
-    bad_end_writer.write_u16(ONE_U32.to_u16())
-    bad_end_writer.write_u32(SWITCH_BAD_TO_END)
-    bad_end_writer.write_u8(TOKEN_INT_ZERO)
-    bad_end_writer.write_u8(TOKEN_INT_ZERO)
-    bad_end_writer.write_u32(SWITCH_TO_NEXT)
-    bad_end_writer.write_u8(TOKEN_NOTHING)
-    bad_end_writer.write_u8(TOKEN_NOTHING)
-    let bad_end_archive = bad_end_writer.take_bytes().into_vec()
-    let bad_end_error = unwrap_error(decode_script(bad_end_archive.view_of(),
-        modern_options(SWITCH_SCRIPT_SIZE, bad_end_archive.len().to_i32())))
-    assert bad_end_error.error_class == .BoundaryMismatch
-    assert bad_end_error.message == "SwitchValue OffsetToEnd does not target the default/end"
-    let bad_next_writer = libuasset.format.binary.Writer.new()
-    bad_next_writer.write_u8(TOKEN_SWITCH_VALUE)
-    bad_next_writer.write_u16(ONE_U32.to_u16())
-    bad_next_writer.write_u32(SWITCH_TO_END)
-    bad_next_writer.write_u8(TOKEN_INT_ZERO)
-    bad_next_writer.write_u8(TOKEN_INT_ZERO)
-    bad_next_writer.write_u32(SWITCH_BAD_TO_NEXT)
-    bad_next_writer.write_u8(TOKEN_NOTHING)
-    bad_next_writer.write_u8(TOKEN_NOTHING)
-    let bad_next_archive = bad_next_writer.take_bytes().into_vec()
-    let bad_next_error = unwrap_error(decode_script(bad_next_archive.view_of(),
-        modern_options(SWITCH_SCRIPT_SIZE, bad_next_archive.len().to_i32())))
-    assert bad_next_error.error_class == .BoundaryMismatch
-    assert bad_next_error.message ==
-        "SwitchValue OffsetToNextCase does not target the next case"
-    let oversized_writer = libuasset.format.binary.Writer.new()
-    oversized_writer.write_u8(TOKEN_SWITCH_VALUE)
-    oversized_writer.write_u16(SWITCH_CASE_COUNT_TWO)
-    oversized_writer.write_u32(ZERO_U32)
-    oversized_writer.write_u8(TOKEN_INT_ZERO)
-    oversized_writer.write_u8(TOKEN_INT_ZERO)
-    let oversized_archive = oversized_writer.take_bytes().into_vec()
-    let oversized_error = unwrap_error(decode_script(oversized_archive.view_of(),
-        modern_options(SWITCH_PRECHECK_SCRIPT_SIZE, oversized_archive.len().to_i32())))
-    assert oversized_error.error_class == .Malformed
-    assert oversized_error.message == "SwitchValue case count exceeds remaining wire bounds"
-}
-
-test "container counts terminators and map pair shapes" {
-    let set_writer = libuasset.format.binary.Writer.new()
-    set_writer.write_u8(TOKEN_SET_SET)
-    set_writer.write_u8(TOKEN_INT_ZERO)
-    set_writer.write_i32(TWO_I32)
-    set_writer.write_u8(TOKEN_INT_ZERO)
-    set_writer.write_u8(TOKEN_INT_ONE)
-    set_writer.write_u8(TOKEN_END_SET)
-    let set_archive = set_writer.take_bytes().into_vec()
-    let set_script = unwrap_script(decode_script(set_archive.view_of(),
-        modern_options(NINE_I32, set_archive.len().to_i32())))?
-    let set_node = set_script.nodes[set_script.roots[0]]
-    assert set_node.children.len() == FOUR_U32.to_u64()
-    assert set_node.scalar32[0] == TWO_U32
-    let mismatch_writer = libuasset.format.binary.Writer.new()
-    mismatch_writer.write_u8(TOKEN_SET_SET)
-    mismatch_writer.write_u8(TOKEN_INT_ZERO)
-    mismatch_writer.write_i32(ONE_I32)
-    mismatch_writer.write_u8(TOKEN_INT_ZERO)
-    mismatch_writer.write_u8(TOKEN_INT_ONE)
-    mismatch_writer.write_u8(TOKEN_END_SET)
-    let mismatch_archive = mismatch_writer.take_bytes().into_vec()
-    let mismatch_error = unwrap_error(decode_script(mismatch_archive.view_of(),
-        modern_options(NINE_I32, mismatch_archive.len().to_i32())))
-    assert mismatch_error.error_class == .Malformed
-    assert mismatch_error.message ==
-        "Container count disagrees with parsed entries for container terminator"
-    let negative_writer = libuasset.format.binary.Writer.new()
-    negative_writer.write_u8(TOKEN_SET_SET)
-    negative_writer.write_u8(TOKEN_INT_ZERO)
-    negative_writer.write_i32(NEGATIVE_ONE_I32)
-    negative_writer.write_u8(TOKEN_END_SET)
-    let negative_archive = negative_writer.take_bytes().into_vec()
-    let negative_error = unwrap_error(decode_script(negative_archive.view_of(),
-        modern_options(SEVEN_I32, negative_archive.len().to_i32())))
-    assert negative_error.error_class == .Malformed
-    assert negative_error.message == "Negative entry count for container terminator"
-    let oversized_writer = libuasset.format.binary.Writer.new()
-    oversized_writer.write_u8(TOKEN_SET_SET)
-    oversized_writer.write_u8(TOKEN_INT_ZERO)
-    oversized_writer.write_i32(OVERSIZED_CONTAINER_COUNT)
-    oversized_writer.write_u8(TOKEN_END_SET)
-    let oversized_archive = oversized_writer.take_bytes().into_vec()
-    let oversized_error = unwrap_error(decode_script(oversized_archive.view_of(),
-        modern_options(SEVEN_I32, oversized_archive.len().to_i32())))
-    assert oversized_error.error_class == .Malformed
-    assert oversized_error.message ==
-        "Container count exceeds remaining wire bounds for container terminator"
-    let missing_terminator_writer = libuasset.format.binary.Writer.new()
-    missing_terminator_writer.write_u8(TOKEN_SET_SET)
-    missing_terminator_writer.write_u8(TOKEN_INT_ZERO)
-    missing_terminator_writer.write_i32(ZERO_I32)
-    let missing_terminator_archive = missing_terminator_writer.take_bytes().into_vec()
-    let missing_terminator_error = unwrap_error(decode_script(missing_terminator_archive.view_of(),
-        modern_options(SIX_I32, missing_terminator_archive.len().to_i32())))
-    assert missing_terminator_error.error_class == .Malformed
-    assert missing_terminator_error.message == "Missing terminator for container terminator"
-    let map_writer = libuasset.format.binary.Writer.new()
-    map_writer.write_u8(TOKEN_SET_MAP)
-    map_writer.write_u8(TOKEN_INT_ZERO)
-    map_writer.write_i32(ONE_I32)
-    map_writer.write_u8(TOKEN_INT_ZERO)
-    map_writer.write_u8(TOKEN_INT_ONE)
-    map_writer.write_u8(TOKEN_END_MAP)
-    let map_archive = map_writer.take_bytes().into_vec()
-    let map_script = unwrap_script(decode_script(map_archive.view_of(),
-        modern_options(NINE_I32, map_archive.len().to_i32())))?
-    assert map_script.nodes[map_script.roots[0]].children.len() == FOUR_U32.to_u64()
-    let odd_writer = libuasset.format.binary.Writer.new()
-    odd_writer.write_u8(TOKEN_SET_MAP)
-    odd_writer.write_u8(TOKEN_INT_ZERO)
-    odd_writer.write_i32(ONE_I32)
-    odd_writer.write_u8(TOKEN_INT_ZERO)
-    odd_writer.write_u8(TOKEN_END_MAP)
-    let odd_archive = odd_writer.take_bytes().into_vec()
-    let odd_error = unwrap_error(decode_script(odd_archive.view_of(),
-        modern_options(EIGHT_I32, odd_archive.len().to_i32())))
-    assert odd_error.error_class == .Malformed
-    assert odd_error.message == "Missing terminator for container terminator"
-    let const_writer = libuasset.format.binary.Writer.new()
-    const_writer.write_u8(TOKEN_ARRAY_CONST)
-    write_field_path(mut const_writer, [TWO_I32], ZERO_I32, true)
-    const_writer.write_i32(TWO_I32)
-    const_writer.write_u8(TOKEN_INT_ZERO)
-    const_writer.write_u8(TOKEN_INT_ONE)
-    const_writer.write_u8(TOKEN_END_ARRAY_CONST)
-    let const_archive = const_writer.take_bytes().into_vec()
-    let const_script = unwrap_script(decode_script(const_archive.view_of(),
-        modern_options(SIXTEEN_I32, const_archive.len().to_i32())))?
-    let const_node = const_script.nodes[const_script.roots[0]]
-    assert const_node.field_paths.len() == ONE_U32.to_u64()
-    assert const_node.children.len() == THREE_U32.to_u64()
-    let const_mismatch_writer = libuasset.format.binary.Writer.new()
-    const_mismatch_writer.write_u8(TOKEN_ARRAY_CONST)
-    write_field_path(mut const_mismatch_writer, [TWO_I32], ZERO_I32, true)
-    const_mismatch_writer.write_i32(ONE_I32)
-    const_mismatch_writer.write_u8(TOKEN_INT_ZERO)
-    const_mismatch_writer.write_u8(TOKEN_INT_ONE)
-    const_mismatch_writer.write_u8(TOKEN_END_ARRAY_CONST)
-    let const_mismatch_archive = const_mismatch_writer.take_bytes().into_vec()
-    let const_mismatch_error = unwrap_error(decode_script(const_mismatch_archive.view_of(),
-        modern_options(SIXTEEN_I32, const_mismatch_archive.len().to_i32())))
-    assert const_mismatch_error.error_class == .Malformed
-    let map_const_writer = libuasset.format.binary.Writer.new()
-    map_const_writer.write_u8(TOKEN_MAP_CONST)
-    write_field_path(mut map_const_writer, [TWO_I32], ZERO_I32, true)
-    write_field_path(mut map_const_writer, [THREE_I32], ZERO_I32, true)
-    map_const_writer.write_i32(ONE_I32)
-    map_const_writer.write_u8(TOKEN_INT_ZERO)
-    map_const_writer.write_u8(TOKEN_INT_ONE)
-    map_const_writer.write_u8(TOKEN_END_MAP_CONST)
-    let map_const_archive = map_const_writer.take_bytes().into_vec()
-    let map_const_script = unwrap_script(decode_script(map_const_archive.view_of(),
-        modern_options(TWENTY_FOUR_I32, map_const_archive.len().to_i32())))?
-    let map_const_node = map_const_script.nodes[map_const_script.roots[0]]
-    assert map_const_node.field_paths.len() == TWO_U32.to_u64()
-    assert map_const_node.children.len() == THREE_U32.to_u64()
-    let missing_value_writer = libuasset.format.binary.Writer.new()
-    missing_value_writer.write_u8(TOKEN_MAP_CONST)
-    write_field_path(mut missing_value_writer, [TWO_I32], ZERO_I32, true)
-    write_field_path(mut missing_value_writer, [THREE_I32], ZERO_I32, true)
-    missing_value_writer.write_i32(ONE_I32)
-    missing_value_writer.write_u8(TOKEN_INT_ZERO)
-    missing_value_writer.write_u8(TOKEN_END_MAP_CONST)
-    let missing_value_archive = missing_value_writer.take_bytes().into_vec()
-    let missing_value_error = unwrap_error(decode_script(missing_value_archive.view_of(),
-        modern_options(TWENTY_THREE_I32, missing_value_archive.len().to_i32())))
-    assert missing_value_error.error_class == .Malformed
-}
-
-test "InstrumentationEvent archive and script-buffer image layouts" {
-    let archive_writer = libuasset.format.binary.Writer.new()
-    archive_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    archive_writer.write_u8(TOKEN_NOTHING)
-    let archive_bytes = archive_writer.take_bytes().into_vec()
-    let archive_script = unwrap_script(decode_script(archive_bytes.view_of(),
-        modern_options(THREE_I32, archive_bytes.len().to_i32())))?
-    assert archive_script.roots.len() == TWO_U32.to_u64()
-    assert archive_script.nodes[archive_script.roots[0]].token == TOKEN_INSTRUMENTATION_EVENT
-    assert archive_script.nodes[archive_script.roots[0]].script_size == TWO_U32
-    assert archive_script.nodes[archive_script.roots[0]].archive_size == ONE_U32
-    assert !archive_script.nodes[archive_script.roots[0]].has_inline_script_name
-    let only_writer = libuasset.format.binary.Writer.new()
-    only_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    let only_bytes = only_writer.take_bytes().into_vec()
-    let only_script = unwrap_script(decode_script(only_bytes.view_of(),
-        modern_options(TWO_I32, only_bytes.len().to_i32())))?
-    assert only_script.roots.len() == ONE_U32.to_u64()
-    let ambiguous_writer = libuasset.format.binary.Writer.new()
-    ambiguous_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    ambiguous_writer.write_u8(TOKEN_END_OF_SCRIPT)
-    let ambiguous_bytes = ambiguous_writer.take_bytes().into_vec()
-    let ambiguous_error = unwrap_error(decode_script(ambiguous_bytes.view_of(),
-        modern_options(FOUR_I32, ambiguous_bytes.len().to_i32())))
-    assert ambiguous_error.error_class == .Unsupported
-    assert ambiguous_error.message ==
-        "InstrumentationEvent archive/script layout is ambiguous; raw bytes are preserved"
-    let mismatch_error = unwrap_error(decode_script(ambiguous_bytes.view_of(),
-        modern_options(TWO_I32, ambiguous_bytes.len().to_i32())))
-    assert mismatch_error.error_class == .Unsupported
-    let too_short_error = unwrap_error(decode_script(only_bytes.view_of(),
-        modern_options(ONE_I32, only_bytes.len().to_i32())))
-    assert too_short_error.error_class == .Unsupported
-    let inline_writer = libuasset.format.binary.Writer.new()
-    inline_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    inline_writer.write_u8(INSTRUMENTATION_INLINE_EVENT)
-    inline_writer.write_u64(ZERO_U64)
-    inline_writer.write_u8(TOKEN_NOTHING)
-    let inline_bytes = inline_writer.take_bytes().into_vec()
-    let inline_options = version_options(INSTRUMENTATION_INLINE_IMAGE_SIZE,
-        inline_bytes.len().to_i32(), LWC_UE5, false)
-    inline_options.script_buffer_image = true
-    let inline_script = unwrap_script(decode_script(inline_bytes.view_of(), inline_options))?
-    assert inline_script.roots.len() == TWO_U32.to_u64()
-    let inline_node = inline_script.nodes[inline_script.roots[0]]
-    assert inline_node.second_byte == INSTRUMENTATION_INLINE_EVENT
-    assert inline_node.has_inline_script_name
-    assert !inline_node.has_suspend_skip
-    let suspend_writer = libuasset.format.binary.Writer.new()
-    suspend_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    suspend_writer.write_u8(INSTRUMENTATION_SUSPEND_STATE)
-    suspend_writer.write_u32(ZERO_U32)
-    suspend_writer.write_u8(TOKEN_NOTHING)
-    let suspend_bytes = suspend_writer.take_bytes().into_vec()
-    let suspend_options = version_options(INSTRUMENTATION_SUSPEND_IMAGE_SIZE,
-        suspend_bytes.len().to_i32(), LWC_UE5, false)
-    suspend_options.script_buffer_image = true
-    let suspend_script = unwrap_script(decode_script(suspend_bytes.view_of(),
-        suspend_options))?
-    let suspend_node = suspend_script.nodes[suspend_script.roots[0]]
-    assert suspend_node.second_byte == INSTRUMENTATION_SUSPEND_STATE
-    assert suspend_node.has_suspend_skip
-    assert !suspend_node.has_inline_script_name
-    assert suspend_node.code_offsets.is_empty()
-    let truncated_writer = libuasset.format.binary.Writer.new()
-    truncated_writer.write_u8(TOKEN_INSTRUMENTATION_EVENT)
-    truncated_writer.write_u8(INSTRUMENTATION_INLINE_EVENT)
-    truncated_writer.write_u8(ZERO_U8)
-    let truncated_bytes = truncated_writer.take_bytes().into_vec()
-    let truncated_options = version_options(INSTRUMENTATION_TRUNCATED_IMAGE_SIZE,
-        truncated_bytes.len().to_i32(), LWC_UE5, false)
-    truncated_options.script_buffer_image = true
-    let truncated_error = unwrap_error(decode_script(truncated_bytes.view_of(),
-        truncated_options))
-    assert truncated_error.error_class == .Malformed
-    assert truncated_error.message == "Truncated InstrumentationEvent inline script name"
-}
-
-test "geometry constants honor the LWC gate" {
-    for ue5 in [PRE_LWC_UE5, LWC_UE5] {
-        let lwc = ue5 >= LARGE_WORLD_COORDINATES_UE5
-        for token in [TOKEN_ROTATION_CONST, TOKEN_VECTOR_CONST] {
-            let writer = libuasset.format.binary.Writer.new()
-            writer.write_u8(token)
-            for component_index in 0..VECTOR_COMPONENT_COUNT {
-                if lwc {
-                    writer.write_u64(LWC_COMPONENT_BITS)
-                } else if token == TOKEN_ROTATION_CONST {
-                    writer.write_i32((component_index + 1).to_i32())
-                } else {
-                    writer.write_u32(FLOAT_COMPONENT_BITS)
-                }
-            }
-            let archive = writer.take_bytes().into_vec()
-            let expected_size = if lwc {
-                GEOMETRY_LWC_VECTOR_SIZE
-            } else {
-                GEOMETRY_LEGACY_VECTOR_SIZE
-            }
-            let script = unwrap_script(decode_script(archive.view_of(),
-                version_options(expected_size, archive.len().to_i32(), ue5, false)))?
-            let node = script.nodes[script.roots[0]]
-            if lwc {
-                assert node.scalar64.len() == THREE_U32.to_u64()
-                assert node.scalar64[0] == LWC_COMPONENT_BITS
-                assert node.scalar32.is_empty()
-            } else {
-                assert node.scalar32.len() == THREE_U32.to_u64()
-                assert node.scalar64.is_empty()
-                if token == TOKEN_ROTATION_CONST {
-                    assert node.scalar32[0] == ONE_U32
-                } else {
-                    assert node.scalar32[0] == FLOAT_COMPONENT_BITS
-                }
-            }
-        }
-        let transform_writer = libuasset.format.binary.Writer.new()
-        transform_writer.write_u8(TOKEN_TRANSFORM_CONST)
-        for _component in 0..TRANSFORM_COMPONENT_COUNT {
-            if lwc {
-                transform_writer.write_u64(LWC_COMPONENT_BITS)
-            } else {
-                transform_writer.write_u32(FLOAT_COMPONENT_BITS)
-            }
-        }
-        let transform_archive = transform_writer.take_bytes().into_vec()
-        let transform_size = if lwc {
-            GEOMETRY_LWC_TRANSFORM_SIZE
-        } else {
-            GEOMETRY_LEGACY_TRANSFORM_SIZE
-        }
-        let transform_script = unwrap_script(decode_script(transform_archive.view_of(),
-            version_options(transform_size, transform_archive.len().to_i32(), ue5, false)))?
-        let transform_node = transform_script.nodes[transform_script.roots[0]]
-        if lwc {
-            assert transform_node.scalar64.len() == TEN_U32.to_u64()
-            assert transform_node.scalar64[0] == LWC_COMPONENT_BITS
-        } else {
-            assert transform_node.scalar32.len() == TEN_U32.to_u64()
-            assert transform_node.scalar32[0] == FLOAT_COMPONENT_BITS
-        }
-    }
-    let vec3f_writer = libuasset.format.binary.Writer.new()
-    vec3f_writer.write_u8(TOKEN_VECTOR3F_CONST)
-    vec3f_writer.write_u32(FLOAT_COMPONENT_BITS)
-    vec3f_writer.write_u32(SECOND_FLOAT_BITS)
-    vec3f_writer.write_u32(THIRD_FLOAT_BITS)
-    let vec3f_archive = vec3f_writer.take_bytes().into_vec()
-    let vec3f_script = unwrap_script(decode_script(vec3f_archive.view_of(),
-        version_options(THIRTEEN_I32, vec3f_archive.len().to_i32(), PRE_LWC_UE5, false)))?
-    let vec3f_node = vec3f_script.nodes[vec3f_script.roots[0]]
-    assert vec3f_node.scalar32.len() == THREE_U32.to_u64()
-    assert vec3f_node.scalar32[0] == FLOAT_COMPONENT_BITS
-    assert vec3f_node.scalar32[1] == SECOND_FLOAT_BITS
-    assert vec3f_node.scalar32[2] == THIRD_FLOAT_BITS
-}
-
-test "AutoRTFM Assert BitField and remaining token families" {
-    let rtfm_writer = libuasset.format.binary.Writer.new()
-    rtfm_writer.write_u8(TOKEN_AUTO_RTFM_TRANSACT)
-    rtfm_writer.write_i32(SEVEN_I32)
-    rtfm_writer.write_u32(ZERO_U32)
-    rtfm_writer.write_u8(TOKEN_AUTO_RTFM_STOP_TRANSACT)
-    rtfm_writer.write_i32(SEVEN_I32)
-    rtfm_writer.write_u8(ONE_U8)
-    let rtfm_archive = rtfm_writer.take_bytes().into_vec()
-    let rtfm_script = unwrap_script(decode_script(rtfm_archive.view_of(),
-        modern_options(RTFM_SCRIPT_SIZE, rtfm_archive.len().to_i32())))?
-    let rtfm_node = rtfm_script.nodes[rtfm_script.roots[0]]
-    assert rtfm_node.scalar32[0] == SEVEN_U32
-    assert rtfm_node.code_offsets[0] == ZERO_U32
-    assert rtfm_node.children.len() == ONE_U32.to_u64()
-    let stop_node = rtfm_script.nodes[rtfm_node.children[0]]
-    assert stop_node.token == TOKEN_AUTO_RTFM_STOP_TRANSACT
-    assert stop_node.scalar32[0] == SEVEN_U32
-    assert stop_node.byte_value == ONE_U8
-    let unresolved_writer = libuasset.format.binary.Writer.new()
-    unresolved_writer.write_u8(TOKEN_AUTO_RTFM_TRANSACT)
-    unresolved_writer.write_i32(ONE_I32)
-    unresolved_writer.write_u32(UNRESOLVED_CODE_OFFSET)
-    unresolved_writer.write_u8(TOKEN_AUTO_RTFM_STOP_TRANSACT)
-    unresolved_writer.write_i32(ONE_I32)
-    unresolved_writer.write_u8(ZERO_U8)
-    let unresolved_archive = unresolved_writer.take_bytes().into_vec()
-    let unresolved_error = unwrap_error(decode_script(unresolved_archive.view_of(),
-        modern_options(RTFM_SCRIPT_SIZE, unresolved_archive.len().to_i32())))
-    assert unresolved_error.error_class == .BoundaryMismatch
-    let assert_writer = libuasset.format.binary.Writer.new()
-    assert_writer.write_u8(TOKEN_ASSERT)
-    assert_writer.write_u16(ASSERT_LINE)
-    assert_writer.write_u8(ASSERT_MODE)
-    assert_writer.write_u8(TOKEN_TRUE)
-    let assert_archive = assert_writer.take_bytes().into_vec()
-    let assert_script = unwrap_script(decode_script(assert_archive.view_of(),
-        modern_options(FIVE_I32, assert_archive.len().to_i32())))?
-    let assert_node = assert_script.nodes[assert_script.roots[0]]
-    assert assert_node.scalar32[0] == ASSERT_LINE.to_u32()
-    assert assert_node.byte_value == ASSERT_MODE
-    assert assert_node.children.len() == ONE_U32.to_u64()
-    let bitfield_writer = libuasset.format.binary.Writer.new()
-    bitfield_writer.write_u8(TOKEN_BIT_FIELD_CONST)
-    write_field_path(mut bitfield_writer, [TWO_I32], ZERO_I32, true)
-    bitfield_writer.write_u8(BITFIELD_VALUE)
-    let bitfield_archive = bitfield_writer.take_bytes().into_vec()
-    let bitfield_script = unwrap_script(decode_script(bitfield_archive.view_of(),
-        modern_options(TEN_I32, bitfield_archive.len().to_i32())))?
-    let bitfield_node = bitfield_script.nodes[bitfield_script.roots[0]]
-    assert bitfield_node.byte_value == BITFIELD_VALUE
-    assert bitfield_node.field_paths.len() == ONE_U32.to_u64()
-}
-
-test "delegates Let variants and structural wrappers" {
-    for token in [TOKEN_LET_BOOL, TOKEN_LET_MULTICAST_DELEGATE, TOKEN_LET_DELEGATE,
-        TOKEN_LET_OBJ, TOKEN_LET_WEAK_OBJ_PTR, TOKEN_ADD_MULTICAST_DELEGATE,
-        TOKEN_REMOVE_MULTICAST_DELEGATE, TOKEN_ARRAY_GET_BY_REF] {
-        let writer = libuasset.format.binary.Writer.new()
-        writer.write_u8(token)
-        writer.write_u8(TOKEN_INT_ZERO)
-        writer.write_u8(TOKEN_INT_ONE)
-        let archive = writer.take_bytes().into_vec()
-        let script = unwrap_script(decode_script(archive.view_of(),
-            modern_options(THREE_I32, archive.len().to_i32())))?
-        let node = script.nodes[script.roots[0]]
-        assert node.children.len() == TWO_U32.to_u64()
-        assert script.nodes[node.children[1]].token == TOKEN_INT_ONE
-    }
-    for token in [TOKEN_LET_VALUE_ON_PERSISTENT_FRAME, TOKEN_STRUCT_MEMBER_CONTEXT] {
-        let writer = libuasset.format.binary.Writer.new()
-        writer.write_u8(token)
-        write_field_path(mut writer, [TWO_I32], ZERO_I32, true)
-        writer.write_u8(TOKEN_INT_ZERO)
-        let archive = writer.take_bytes().into_vec()
-        let script = unwrap_script(decode_script(archive.view_of(),
-            modern_options(TEN_I32, archive.len().to_i32())))?
-        let node = script.nodes[script.roots[0]]
-        assert node.field_paths.len() == ONE_U32.to_u64()
-        assert node.children.len() == ONE_U32.to_u64()
-    }
-    for token in [TOKEN_POP_EXECUTION_FLOW_IF_NOT, TOKEN_CLEAR_MULTICAST_DELEGATE,
-        TOKEN_FIELD_PATH_CONST, TOKEN_SOFT_OBJECT_CONST, TOKEN_AUTO_RTFM_ABORT_IF_NOT] {
-        let writer = libuasset.format.binary.Writer.new()
-        writer.write_u8(token)
-        writer.write_u8(TOKEN_INT_ZERO)
-        let archive = writer.take_bytes().into_vec()
-        let script = unwrap_script(decode_script(archive.view_of(),
-            modern_options(TWO_I32, archive.len().to_i32())))?
-        assert script.nodes[script.roots[0]].children.len() == ONE_U32.to_u64()
-    }
-    for token in [TOKEN_NOTHING, TOKEN_END_PARM_VALUE, TOKEN_END_FUNCTION_PARMS, TOKEN_SELF,
-        TOKEN_INT_ZERO, TOKEN_INT_ONE, TOKEN_TRUE, TOKEN_FALSE, TOKEN_NO_OBJECT,
-        TOKEN_NO_INTERFACE, TOKEN_END_STRUCT_CONST, TOKEN_END_ARRAY, TOKEN_END_SET,
-        TOKEN_END_MAP, TOKEN_END_SET_CONST, TOKEN_END_MAP_CONST, TOKEN_DEPRECATED_OP4A,
-        TOKEN_POP_EXECUTION_FLOW, TOKEN_BREAKPOINT, TOKEN_END_OF_SCRIPT,
-        TOKEN_WIRE_TRACEPOINT, TOKEN_TRACEPOINT, TOKEN_END_ARRAY_CONST, TOKEN_AUTO_RTFM_ABORT] {
-        let writer = libuasset.format.binary.Writer.new()
-        writer.write_u8(token)
-        let archive = writer.take_bytes().into_vec()
-        let script = unwrap_script(decode_script(archive.view_of(),
-            modern_options(ONE_I32, archive.len().to_i32())))?
-        assert script.nodes[script.roots[0]].token == token
-        assert script.nodes[script.roots[0]].script_size == ONE_U32
-    }
-    let nothing_i32_writer = libuasset.format.binary.Writer.new()
-    nothing_i32_writer.write_u8(TOKEN_NOTHING_INT32)
-    nothing_i32_writer.write_i32(NEGATIVE_ONE_I32)
-    let nothing_i32_archive = nothing_i32_writer.take_bytes().into_vec()
-    let nothing_i32_script = unwrap_script(decode_script(nothing_i32_archive.view_of(),
-        modern_options(FIVE_I32, nothing_i32_archive.len().to_i32())))?
-    assert nothing_i32_script.nodes[nothing_i32_script.roots[0]].scalar32[0] ==
-        UNRESOLVED_CODE_OFFSET
-    let struct_writer = libuasset.format.binary.Writer.new()
-    struct_writer.write_u8(TOKEN_STRUCT_CONST)
-    struct_writer.write_i32(TWO_I32)
-    struct_writer.write_u32(TWO_U32)
-    struct_writer.write_u8(TOKEN_TRUE)
-    struct_writer.write_u8(TOKEN_END_STRUCT_CONST)
-    let struct_archive = struct_writer.take_bytes().into_vec()
-    let struct_script = unwrap_script(decode_script(struct_archive.view_of(),
-        modern_options(FIFTEEN_I32, struct_archive.len().to_i32())))?
-    let struct_node = struct_script.nodes[struct_script.roots[0]]
-    assert struct_node.object_refs[0] == TWO_I32
-    assert struct_node.scalar32[0] == TWO_U32
-    assert struct_node.children.len() == TWO_U32.to_u64()
-    let instance_writer = libuasset.format.binary.Writer.new()
-    instance_writer.write_u8(TOKEN_INSTANCE_DELEGATE)
-    instance_writer.write_i32(TWO_I32)
-    instance_writer.write_i32(ZERO_I32)
-    let instance_archive = instance_writer.take_bytes().into_vec()
-    let instance_script = unwrap_script(decode_script(instance_archive.view_of(),
-        modern_options(NINE_I32, instance_archive.len().to_i32())))?
-    assert instance_script.nodes[instance_script.roots[0]].name_refs[0].index ==
-        TWO_U32
-    let bind_writer = libuasset.format.binary.Writer.new()
-    bind_writer.write_u8(TOKEN_BIND_DELEGATE)
-    bind_writer.write_i32(TWO_I32)
-    bind_writer.write_i32(ZERO_I32)
-    bind_writer.write_u8(TOKEN_INT_ZERO)
-    bind_writer.write_u8(TOKEN_INT_ZERO)
-    let bind_archive = bind_writer.take_bytes().into_vec()
-    let bind_script = unwrap_script(decode_script(bind_archive.view_of(),
-        modern_options(ELEVEN_I32, bind_archive.len().to_i32())))?
-    let bind_node = bind_script.nodes[bind_script.roots[0]]
-    assert bind_node.name_refs.len() == ONE_U32.to_u64()
-    assert bind_node.children.len() == TWO_U32.to_u64()
-    let soft_writer = libuasset.format.binary.Writer.new()
-    soft_writer.write_u8(TOKEN_SOFT_OBJECT_CONST)
-    soft_writer.write_u8(TOKEN_STRING_CONST)
-    write_c_string(mut soft_writer, "x")
-    let soft_archive = soft_writer.take_bytes().into_vec()
-    let soft_script = unwrap_script(decode_script(soft_archive.view_of(),
-        modern_options(FOUR_I32, soft_archive.len().to_i32())))?
-    let soft_child = soft_script.nodes[soft_script.nodes[soft_script.roots[0]].children[0]]
-    assert soft_child.string_bytes.len() == TWO_U32.to_u64()
-    let math_writer = libuasset.format.binary.Writer.new()
-    math_writer.write_u8(TOKEN_CALL_MATH)
-    math_writer.write_i32(NEGATIVE_ONE_I32)
-    math_writer.write_u8(TOKEN_END_FUNCTION_PARMS)
-    let math_archive = math_writer.take_bytes().into_vec()
-    let math_script = unwrap_script(decode_script(math_archive.view_of(),
-        modern_options(TEN_I32, math_archive.len().to_i32())))?
-    assert math_script.nodes[math_script.roots[0]].children.len() == ONE_U32.to_u64()
-    let delegate_writer = libuasset.format.binary.Writer.new()
-    delegate_writer.write_u8(TOKEN_CALL_MULTICAST_DELEGATE)
-    delegate_writer.write_i32(NEGATIVE_ONE_I32)
-    delegate_writer.write_u8(TOKEN_INT_ZERO)
-    delegate_writer.write_u8(TOKEN_END_FUNCTION_PARMS)
-    let delegate_archive = delegate_writer.take_bytes().into_vec()
-    let delegate_script = unwrap_script(decode_script(delegate_archive.view_of(),
-        modern_options(ELEVEN_I32, delegate_archive.len().to_i32())))?
-    let delegate_node = delegate_script.nodes[delegate_script.roots[0]]
-    assert delegate_node.object_refs[0] == NEGATIVE_ONE_I32
-    assert delegate_node.children.len() == TWO_U32.to_u64()
-    assert delegate_script.nodes[delegate_node.children[0]].token == TOKEN_INT_ZERO
-    assert delegate_script.nodes[delegate_node.children[1]].token == TOKEN_END_FUNCTION_PARMS
-}
-
-test "InterfaceContext and byte-swapped owner field path" {
-    let interface_writer = libuasset.format.binary.Writer.new()
-    interface_writer.write_u8(TOKEN_INTERFACE_CONTEXT)
-    interface_writer.write_u8(TOKEN_SELF)
-    let interface_archive = interface_writer.take_bytes().into_vec()
-    let interface_script = unwrap_script(decode_script(interface_archive.view_of(),
-        modern_options(TWO_I32, interface_archive.len().to_i32())))?
-    let interface_node = interface_script.nodes[interface_script.roots[0]]
-    assert interface_node.token == TOKEN_INTERFACE_CONTEXT
-    assert interface_node.children.len() == ONE_U32.to_u64()
-    assert interface_node.context_skips.is_empty()
-    let owner_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
-    owner_writer.write_u8(TOKEN_LOCAL_VARIABLE)
-    write_field_path(mut owner_writer, [FIRST_SEGMENT_INDEX], NEGATIVE_FIVE_I32, true)
-    let owner_archive = owner_writer.take_bytes().into_vec()
-    let owner_options = version_options(NINE_I32, owner_archive.len().to_i32(), LWC_UE5, true)
-    let owner_script = unwrap_script(decode_script(owner_archive.view_of(), owner_options))?
-    let owner_node = owner_script.nodes[owner_script.roots[0]]
-    assert owner_node.field_paths[0][0].index == FIRST_SEGMENT_INDEX.to_u32()
-    assert owner_node.field_owners[0] == NEGATIVE_FIVE_I32
-    assert owner_node.script_size == NINE_U32
-    assert owner_node.archive_size == SEVENTEEN_U32
 }

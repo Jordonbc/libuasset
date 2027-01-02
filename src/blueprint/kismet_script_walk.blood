@@ -1,0 +1,622 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Walker state, bounded scalar reads and per-token operand layouts for the
+// Kismet script decoder. Sibling of src/blueprint/kismet_script.blood.
+
+namespace libuasset.blueprint.kismet_script
+
+/// Dual-position cursor over the archived expression stream and script buffer.
+struct Walker {
+    archive: Vec<u8>
+    archive_pos: u64 = 0
+    script_pos: u64 = 0
+    script_limit: u32 = 0
+    byte_swapped: bool = false
+    lwc: bool = false
+    owner_gate: bool = false
+    legacy_set_array: bool = false
+    buffer_image: bool = false
+    seen_archive_instrumentation: bool = false
+    export_count: i64 = -1
+    import_count: i64 = -1
+    depth: u64 = 0
+    limits: libuasset.core.parse_limits.ParseLimits = libuasset.core.parse_limits.ParseLimits {}
+    nodes: Vec<ExprNode> = []
+    roots: Vec<u32> = []
+}
+
+/// Builds a malformed error at the walker's current positions.
+priv fn malformed(walker: Walker, message: str) -> KismetError {
+    codec_error(.Malformed, message, walker.script_pos.to_u32(), walker.archive_pos.to_u32())
+}
+
+/// Ensures both the archive span and the script-buffer span can supply the read.
+priv fn require(mut walker: Walker, archive_count: u64, script_count: u64, what: str)
+    -> () fails { KismetError } {
+    if archive_count > walker.archive.len() - walker.archive_pos {
+        fail malformed(walker, "Truncated $what")
+    }
+    if script_count > walker.script_limit.to_u64() - walker.script_pos {
+        fail codec_error(.ScriptSizeMismatch,
+            "Expression walk exceeds ScriptBytecodeSize at $what",
+            walker.script_pos.to_u32(), walker.archive_pos.to_u32())
+    }
+}
+
+/// Reads a fixed-width scalar, advancing archive_pos and script_pos separately.
+priv fn read_scalar(mut walker: Walker, archive_count: u64, script_width: u64, what: str)
+    -> u64 fails { KismetError } {
+    require(mut walker, archive_count, script_width, what)?
+    let start = walker.archive_pos
+    let value: u64 = 0
+    for byte_index in 0..archive_count {
+        let shift = if walker.byte_swapped {
+            (archive_count - BYTE_BYTES - byte_index) * BITS_PER_BYTE
+        } else {
+            byte_index * BITS_PER_BYTE
+        }
+        value |= walker.archive[start + byte_index].to_u64() << shift
+    }
+    walker.archive_pos += archive_count
+    walker.script_pos += script_width
+    value
+}
+
+priv fn read_u8(mut walker: Walker, what: str) -> u8 fails { KismetError } {
+    read_scalar(mut walker, BYTE_BYTES, BYTE_BYTES, what)?.to_u8()
+}
+
+priv fn read_u16(mut walker: Walker, what: str) -> u16 fails { KismetError } {
+    read_scalar(mut walker, INT16_BYTES, INT16_BYTES, what)?.to_u16()
+}
+
+priv fn read_u32(mut walker: Walker, what: str) -> u32 fails { KismetError } {
+    read_scalar(mut walker, INT32_BYTES, INT32_BYTES, what)?.to_u32()
+}
+
+priv fn read_u64(mut walker: Walker, what: str) -> u64 fails { KismetError } {
+    read_scalar(mut walker, INT64_BYTES, INT64_BYTES, what)?
+}
+
+/// Reads an archive-only NameRef (two int32s) and advances script_pos by one slot.
+priv fn read_name_ref(mut walker: Walker, what: str)
+    -> libuasset.format.binary.NameRef fails { KismetError } {
+    require(mut walker, NAME_REF_BYTES, NAME_REF_BYTES, what)?
+    let index = read_scalar(mut walker, INT32_BYTES, 0, what)?.to_u32()
+    let number = read_scalar(mut walker, INT32_BYTES, 0, what)?.to_u32()
+    walker.script_pos += NAME_REF_BYTES
+    libuasset.format.binary.NameRef { index, number }
+}
+
+/// Reads an archive-only NameRef without consuming script-buffer slots.
+priv fn read_name_ref_archive(mut walker: Walker, what: str)
+    -> libuasset.format.binary.NameRef fails { KismetError } {
+    let index = read_scalar(mut walker, INT32_BYTES, 0, what)?.to_u32()
+    let number = read_scalar(mut walker, INT32_BYTES, 0, what)?.to_u32()
+    libuasset.format.binary.NameRef { index, number }
+}
+
+/// Validates a raw package index against supplied table counts, when provided.
+// shortcut: without export_count/import_count any raw index is accepted; pass table counts for bounds.
+priv fn validate_package_index(walker: Walker, raw: i32, what: str)
+    -> () fails { KismetError } {
+    if walker.export_count >= 0 && walker.import_count >= 0 {
+        let classification = libuasset.package.paths.classify_reference(raw,
+            walker.export_count, walker.import_count)
+        if !classification.valid {
+            fail malformed(walker, "$what package index $raw is outside the package tables")
+        }
+    }
+}
+
+/// Reads a package object reference (4 archive bytes, 8 script-buffer bytes).
+priv fn read_object_ref(mut walker: Walker, what: str) -> i32 fails { KismetError } {
+    let raw = read_scalar(mut walker, PACKAGE_INDEX_BYTES, POINTER_SLOT_BYTES, what)?
+        .to_u32().to_i32()
+    validate_package_index(walker, raw, what)?
+    raw
+}
+
+priv fn read_code_offset(mut walker: Walker, what: str) -> u32 fails { KismetError } {
+    read_scalar(mut walker, CODE_SKIP_SIZE_BYTES, CODE_SKIP_SIZE_BYTES, what)?.to_u32()
+}
+
+/// Reads an FFieldPath (int32 count, count archive NameRefs, optional owner).
+priv fn read_field_path(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    require(mut walker, INT32_BYTES, FIELD_PATH_SLOT_BYTES, "FieldPath reference slot")?
+    walker.script_pos += FIELD_PATH_SLOT_BYTES
+    let count = read_scalar(mut walker, INT32_BYTES, 0,
+        "FieldPath segment count")?.to_u32().to_i32()
+    if count < 0 {
+        fail malformed(walker, "FieldPath segment count is negative")
+    }
+    let segment_count = count.to_u64()
+    if segment_count > walker.limits.max_container_elements ||
+        segment_count > (walker.archive.len() - walker.archive_pos) / NAME_REF_BYTES {
+        fail malformed(walker, "FieldPath segment count exceeds remaining wire bounds")
+    }
+    let segments = Vec.with_capacity<libuasset.format.binary.NameRef>(segment_count)
+    for _segment_index in 0..segment_count {
+        segments.push(read_name_ref_archive(mut walker, "FieldPath segment name")?)
+    }
+    let owner: i32 = 0
+    if walker.owner_gate {
+        owner = read_scalar(mut walker, INT32_BYTES, 0,
+            "FieldPath owner package index")?.to_u32().to_i32()
+        validate_package_index(walker, owner, "FieldPath owner package index")?
+    }
+    node.field_paths.push(segments)
+    node.field_owners.push(owner)
+    node.operand_is_field_ref.push(true)
+}
+
+/// Reads a NUL-terminated inline string (uint8 or uint16 code units).
+priv fn read_string(mut walker: Walker, mut node: ExprNode, wide: bool)
+    -> () fails { KismetError } {
+    let unit_width = if wide { INT16_BYTES } else { BYTE_BYTES }
+    let what = if wide { "UnicodeStringConst" } else { "StringConst" }
+    let terminated = false
+    let collected = Vec.new<u8>()
+    for _unit_index in 0..walker.limits.max_string_characters {
+        require(mut walker, unit_width, unit_width, what)?
+        let start = walker.archive_pos
+        walker.archive_pos += unit_width
+        walker.script_pos += unit_width
+        if collected.len() + unit_width > walker.limits.max_string_characters {
+            fail malformed(walker, "Inline string exceeds configured limit")
+        }
+        let first_unit = walker.archive[start]
+        let second_unit = if wide { walker.archive[start + BYTE_BYTES] } else { 0 }
+        collected.push(first_unit)
+        if wide {
+            collected.push(second_unit)
+        }
+        if !wide && first_unit == 0 {
+            terminated = true
+            break
+        }
+        if wide && first_unit == 0 && second_unit == 0 {
+            terminated = true
+            break
+        }
+    }
+    if !terminated {
+        fail malformed(walker, "Inline string exceeds configured limit")
+    }
+    node.string_bytes = collected
+    node.string_is_wide = wide
+}
+
+/// Parses one nested expression, appending it to the node arena and returning its index.
+priv fn parse_expr(mut walker: Walker) -> u32 fails { KismetError } {
+    let max_depth = libuasset.core.parse_limits.effective_max_nesting_depth(walker.limits)
+    if walker.depth >= max_depth {
+        fail malformed(walker, "Expression nesting exceeds configured depth")
+    }
+    let node_index = walker.nodes.len().to_u32()
+    let script_offset = walker.script_pos.to_u32()
+    let archive_offset = walker.archive_pos.to_u32()
+    walker.nodes.push(ExprNode { script_offset, archive_offset })
+    let node = ExprNode { script_offset, archive_offset }
+    walker.depth += 1
+    let token = read_u8(mut walker, "expression token")?
+    if !is_supported_token(token) {
+        fail codec_error(.Malformed, "Unknown Kismet expression token ${hex_byte(token)}",
+            script_offset, archive_offset)
+    }
+    node.token = token
+    parse_operands(mut walker, mut node)?
+    walker.depth -= 1
+    node.script_size = walker.script_pos.to_u32() - node.script_offset
+    node.archive_size = walker.archive_pos.to_u32() - node.archive_offset
+    walker.nodes[node_index.to_u64()] = node
+    node_index
+}
+
+/// Parses one nested expression operand and appends its index to the parent.
+priv fn child_expr(mut walker: Walker, mut node: ExprNode) -> () fails { KismetError } {
+    let child_index = parse_expr(mut walker)?
+    node.children.push(child_index)
+    node.operand_is_field_ref.push(false)
+}
+
+/// Parses expressions until the given terminator token (inclusive), verifying
+/// the declared entry count when the sequence is counted.
+priv fn terminator_sequence(mut walker: Walker, mut node: ExprNode, terminator: u8,
+    shape: SequenceShape, count: i32, what: str) -> () fails { KismetError } {
+    if shape is .Counted { expressions_per_entry: e } {
+        if count < 0 {
+            fail malformed(walker, "Negative entry count for $what")
+        }
+        let declared = count.to_u64()
+        if declared > walker.limits.max_container_elements ||
+            declared * e > walker.archive.len() - walker.archive_pos {
+            fail malformed(walker, "Container count exceeds remaining wire bounds for $what")
+        }
+        let entries: u64 = 0
+        let terminated = false
+        while !terminated {
+            if walker.archive_pos >= walker.archive.len() {
+                fail malformed(walker, "Missing terminator for $what")
+            }
+            if walker.archive[walker.archive_pos] == terminator {
+                if entries != declared {
+                    fail malformed(walker,
+                        "Container count disagrees with parsed entries for $what")
+                }
+                child_expr(mut walker, mut node)?
+                terminated = true
+            } else {
+                for _entry_expr in 0..e {
+                    child_expr(mut walker, mut node)?
+                }
+                entries += 1
+            }
+        }
+        return
+    }
+    let found = for _position in 0..walker.limits.max_container_elements {
+        if walker.archive_pos >= walker.archive.len() {
+            fail malformed(walker, "Missing terminator for $what")
+        }
+        let is_terminator = walker.archive[walker.archive_pos] == terminator
+        child_expr(mut walker, mut node)?
+        if is_terminator { break true }
+    } else {
+        false
+    }
+    if !found {
+        fail malformed(walker, "Missing terminator for $what")
+    }
+}
+
+/// Parses the ClassContext/Context/Context_FailSilent layout.
+priv fn context_layout(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    child_expr(mut walker, mut node)?
+    let skip = read_code_offset(mut walker, "context skip length")?
+    node.code_offsets.push(skip)
+    read_field_path(mut walker, mut node)?
+    let body_start = walker.script_pos.to_u32()
+    node.context_skips.push(ContextSkip { body_start, length: skip })
+    child_expr(mut walker, mut node)?
+}
+
+/// Parses a TextConst literal-kind payload.
+priv fn text_const_payload(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    let kind = read_u8(mut walker, "TextConst kind")?
+    node.text_kind = kind
+    if kind == TEXT_KIND_EMPTY {
+        return
+    }
+    if kind == TEXT_KIND_LOCALIZED_TEXT {
+        for _text_expr in 0..LOCALIZED_TEXT_EXPR_COUNT {
+            child_expr(mut walker, mut node)?
+        }
+        return
+    }
+    if kind == TEXT_KIND_LOCALIZED_TEXT_WITH_NOTES {
+        for _text_expr in 0..LOCALIZED_TEXT_WITH_NOTES_EXPR_COUNT {
+            child_expr(mut walker, mut node)?
+        }
+        return
+    }
+    if kind == TEXT_KIND_INVARIANT_TEXT || kind == TEXT_KIND_LITERAL_STRING {
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if kind == TEXT_KIND_STRING_TABLE_ENTRY {
+        node.object_refs.push(read_object_ref(mut walker,
+            "TextConst StringTableEntry table")?)
+        for _text_expr in 0..STRING_TABLE_ENTRY_EXPR_COUNT {
+            child_expr(mut walker, mut node)?
+        }
+        return
+    }
+    fail malformed(walker, "Unknown TextConst literal kind ${decimal(kind.to_u32())}")
+}
+
+/// Parses Rotation/Vector/Transform geometry components under the LWC gate.
+priv fn geometry_layout(mut walker: Walker, mut node: ExprNode, component_count: u64,
+    rotation: bool) -> () fails { KismetError } {
+    for _component in 0..component_count {
+        if walker.lwc {
+            node.scalar64.push(read_u64(mut walker, "LWC geometry component")?)
+        } else if rotation {
+            node.scalar32.push(read_u32(mut walker, "RotationConst component")?)
+        } else {
+            node.scalar32.push(read_u32(mut walker, "geometry component")?)
+        }
+    }
+}
+
+/// Parses a SwitchValue layout.
+priv fn switch_layout(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    let cases = read_u16(mut walker, "SwitchValue NumCases")?.to_u64()
+    node.scalar32.push(cases.to_u32())
+    let to_end = read_code_offset(mut walker, "SwitchValue OffsetToEnd")?
+    node.code_offsets.push(to_end)
+    child_expr(mut walker, mut node)?
+    if cases * SWITCH_CASE_MINIMUM_OPERANDS >
+            walker.archive.len() - walker.archive_pos ||
+        cases * SWITCH_CASE_MINIMUM_OPERANDS >
+            walker.script_limit.to_u64() - walker.script_pos {
+        fail malformed(walker, "SwitchValue case count exceeds remaining wire bounds")
+    }
+    for _case_index in 0..cases {
+        child_expr(mut walker, mut node)?
+        let to_next = read_code_offset(mut walker, "SwitchValue OffsetToNextCase")?
+        node.code_offsets.push(to_next)
+        child_expr(mut walker, mut node)?
+    }
+    child_expr(mut walker, mut node)?
+}
+
+/// Parses an InstrumentationEvent token, including optional script-buffer image slots.
+priv fn instrumentation_layout(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    if !walker.buffer_image {
+        // shortcut: archive-form event kind is omitted by the serializer; raw bytes are preserved.
+        walker.seen_archive_instrumentation = true
+        require(mut walker, 0, BYTE_BYTES, "InstrumentationEvent script event slot")?
+        walker.script_pos += BYTE_BYTES
+        return
+    }
+    let event_type = read_u8(mut walker, "InstrumentationEvent event type")?
+    node.second_byte = event_type
+    if event_type == INSTRUMENTATION_INLINE_EVENT {
+        require(mut walker, SCRIPT_NAME_SLOT_BYTES, SCRIPT_NAME_SLOT_BYTES,
+            "InstrumentationEvent inline script name")?
+        walker.archive_pos += SCRIPT_NAME_SLOT_BYTES
+        walker.script_pos += SCRIPT_NAME_SLOT_BYTES
+        node.has_inline_script_name = true
+    }
+    if event_type == INSTRUMENTATION_SUSPEND_STATE {
+        let _suspend_skip = read_code_offset(mut walker,
+            "InstrumentationEvent SuspendState skip")?
+        node.has_suspend_skip = true
+    }
+}
+
+/// Parses operands of one supported token.
+priv fn parse_operands(mut walker: Walker, mut node: ExprNode)
+    -> () fails { KismetError } {
+    let token = node.token
+    if token == TOKEN_LOCAL_VARIABLE || token == TOKEN_INSTANCE_VARIABLE ||
+        token == TOKEN_DEFAULT_VARIABLE || token == TOKEN_PROPERTY_CONST ||
+        token == TOKEN_LOCAL_OUT_VARIABLE || token == TOKEN_CLASS_SPARSE_DATA_VARIABLE {
+        read_field_path(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_RETURN || token == TOKEN_INTERFACE_CONTEXT ||
+        token == TOKEN_COMPUTED_JUMP || token == TOKEN_POP_EXECUTION_FLOW_IF_NOT ||
+        token == TOKEN_CLEAR_MULTICAST_DELEGATE || token == TOKEN_FIELD_PATH_CONST ||
+        token == TOKEN_SOFT_OBJECT_CONST || token == TOKEN_AUTO_RTFM_ABORT_IF_NOT {
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_NOTHING || token == TOKEN_END_PARM_VALUE ||
+        token == TOKEN_END_FUNCTION_PARMS || token == TOKEN_SELF || token == TOKEN_INT_ZERO ||
+        token == TOKEN_INT_ONE || token == TOKEN_TRUE || token == TOKEN_FALSE ||
+        token == TOKEN_NO_OBJECT || token == TOKEN_NO_INTERFACE ||
+        token == TOKEN_END_STRUCT_CONST || token == TOKEN_END_ARRAY ||
+        token == TOKEN_END_SET || token == TOKEN_END_MAP || token == TOKEN_END_SET_CONST ||
+        token == TOKEN_END_MAP_CONST || token == TOKEN_DEPRECATED_OP4A ||
+        token == TOKEN_POP_EXECUTION_FLOW || token == TOKEN_BREAKPOINT ||
+        token == TOKEN_END_OF_SCRIPT || token == TOKEN_WIRE_TRACEPOINT ||
+        token == TOKEN_TRACEPOINT || token == TOKEN_END_ARRAY_CONST ||
+        token == TOKEN_AUTO_RTFM_ABORT {
+        return
+    }
+    if token == TOKEN_NOTHING_INT32 {
+        node.scalar32.push(read_u32(mut walker, "NothingInt32")?)
+        return
+    }
+    if token == TOKEN_ASSERT {
+        let line = read_u16(mut walker, "Assert line")?
+        node.scalar32.push(line.to_u32())
+        node.byte_value = read_u8(mut walker, "Assert mode")?
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_INT_CONST || token == TOKEN_FLOAT_CONST {
+        node.scalar32.push(read_u32(mut walker, "32-bit constant")?)
+        return
+    }
+    if token == TOKEN_BYTE_CONST || token == TOKEN_INT_CONST_BYTE {
+        node.byte_value = read_u8(mut walker, "byte constant")?
+        return
+    }
+    if token == TOKEN_INT64_CONST || token == TOKEN_UINT64_CONST || token == TOKEN_DOUBLE_CONST {
+        node.scalar64.push(read_u64(mut walker, "64-bit constant")?)
+        return
+    }
+    if token == TOKEN_NAME_CONST {
+        node.name_refs.push(read_name_ref(mut walker, "NameConst")?)
+        return
+    }
+    if token == TOKEN_OBJECT_CONST {
+        node.object_refs.push(read_object_ref(mut walker, "ObjectConst")?)
+        return
+    }
+    if token == TOKEN_JUMP || token == TOKEN_PUSH_EXECUTION_FLOW ||
+        token == TOKEN_SKIP_OFFSET_CONST {
+        node.code_offsets.push(read_code_offset(mut walker, "code offset")?)
+        return
+    }
+    if token == TOKEN_JUMP_IF_NOT || token == TOKEN_SKIP {
+        node.code_offsets.push(read_code_offset(mut walker, "code offset")?)
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_LET {
+        read_field_path(mut walker, mut node)?
+        child_expr(mut walker, mut node)?
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_BIT_FIELD_CONST {
+        read_field_path(mut walker, mut node)?
+        node.byte_value = read_u8(mut walker, "BitFieldConst")?
+        return
+    }
+    if token == TOKEN_LET_BOOL || token == TOKEN_LET_MULTICAST_DELEGATE ||
+        token == TOKEN_LET_DELEGATE || token == TOKEN_LET_OBJ ||
+        token == TOKEN_LET_WEAK_OBJ_PTR || token == TOKEN_ADD_MULTICAST_DELEGATE ||
+        token == TOKEN_REMOVE_MULTICAST_DELEGATE || token == TOKEN_ARRAY_GET_BY_REF {
+        child_expr(mut walker, mut node)?
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_LET_VALUE_ON_PERSISTENT_FRAME || token == TOKEN_STRUCT_MEMBER_CONTEXT {
+        read_field_path(mut walker, mut node)?
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_META_CAST || token == TOKEN_DYNAMIC_CAST ||
+        token == TOKEN_OBJ_TO_INTERFACE_CAST || token == TOKEN_CROSS_INTERFACE_CAST ||
+        token == TOKEN_INTERFACE_TO_OBJ_CAST {
+        node.object_refs.push(read_object_ref(mut walker, "cast class reference")?)
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_VIRTUAL_FUNCTION || token == TOKEN_LOCAL_VIRTUAL_FUNCTION {
+        node.name_refs.push(read_name_ref(mut walker, "function name")?)
+        terminator_sequence(mut walker, mut node, TOKEN_END_FUNCTION_PARMS, .Any, 0,
+            "EndFunctionParms")?
+        return
+    }
+    if token == TOKEN_FINAL_FUNCTION || token == TOKEN_LOCAL_FINAL_FUNCTION ||
+        token == TOKEN_CALL_MATH || token == TOKEN_CALL_MULTICAST_DELEGATE {
+        node.object_refs.push(read_object_ref(mut walker, "function reference")?)
+        terminator_sequence(mut walker, mut node, TOKEN_END_FUNCTION_PARMS, .Any, 0,
+            "EndFunctionParms")?
+        return
+    }
+    if token == TOKEN_CLASS_CONTEXT || token == TOKEN_CONTEXT ||
+        token == TOKEN_CONTEXT_FAIL_SILENT {
+        context_layout(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_CAST {
+        let kind = read_u8(mut walker, "Cast kind")?
+        if kind > MAX_CAST_KIND && kind != CAST_MAX_SENTINEL {
+            fail malformed(walker, "Unknown Cast kind ${decimal(kind.to_u32())}")
+        }
+        node.cast_kind = kind
+        child_expr(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_STRING_CONST {
+        read_string(mut walker, mut node, false)?
+        return
+    }
+    if token == TOKEN_UNICODE_STRING_CONST {
+        read_string(mut walker, mut node, true)?
+        return
+    }
+    if token == TOKEN_ROTATION_CONST {
+        geometry_layout(mut walker, mut node, VECTOR_COMPONENT_COUNT, true)?
+        return
+    }
+    if token == TOKEN_VECTOR_CONST {
+        geometry_layout(mut walker, mut node, VECTOR_COMPONENT_COUNT, false)?
+        return
+    }
+    if token == TOKEN_TRANSFORM_CONST {
+        geometry_layout(mut walker, mut node, TRANSFORM_COMPONENT_COUNT, false)?
+        return
+    }
+    if token == TOKEN_VECTOR3F_CONST {
+        for _component in 0..VECTOR_COMPONENT_COUNT {
+            node.scalar32.push(read_u32(mut walker, "Vector3fConst component")?)
+        }
+        return
+    }
+    if token == TOKEN_TEXT_CONST {
+        text_const_payload(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_STRUCT_CONST {
+        node.object_refs.push(read_object_ref(mut walker, "StructConst struct reference")?)
+        node.scalar32.push(read_u32(mut walker, "StructConst serialized size")?)
+        terminator_sequence(mut walker, mut node, TOKEN_END_STRUCT_CONST, .Any, 0,
+            "EndStructConst")?
+        return
+    }
+    if token == TOKEN_SET_SET || token == TOKEN_SET_MAP {
+        child_expr(mut walker, mut node)?
+        let count = read_u32(mut walker, "container count")?.to_i32()
+        node.scalar32.push(count.to_u32())
+        if token == TOKEN_SET_SET {
+            terminator_sequence(mut walker, mut node, TOKEN_END_SET,
+                .Counted { expressions_per_entry: 1 }, count, "container terminator")?
+        } else {
+            terminator_sequence(mut walker, mut node, TOKEN_END_MAP,
+                .Counted { expressions_per_entry: 2 }, count, "container terminator")?
+        }
+        return
+    }
+    if token == TOKEN_SET_CONST || token == TOKEN_ARRAY_CONST {
+        read_field_path(mut walker, mut node)?
+        let count = read_u32(mut walker, "const count")?.to_i32()
+        node.scalar32.push(count.to_u32())
+        let terminator = if token == TOKEN_SET_CONST { TOKEN_END_SET_CONST } else { TOKEN_END_ARRAY_CONST }
+        terminator_sequence(mut walker, mut node, terminator,
+            .Counted { expressions_per_entry: 1 }, count, "const terminator")?
+        return
+    }
+    if token == TOKEN_MAP_CONST {
+        read_field_path(mut walker, mut node)?
+        read_field_path(mut walker, mut node)?
+        let count = read_u32(mut walker, "MapConst count")?.to_i32()
+        node.scalar32.push(count.to_u32())
+        terminator_sequence(mut walker, mut node, TOKEN_END_MAP_CONST,
+            .Counted { expressions_per_entry: 2 }, count, "EndMapConst")?
+        return
+    }
+    if token == TOKEN_SET_ARRAY {
+        if walker.legacy_set_array {
+            read_field_path(mut walker, mut node)?
+        } else {
+            child_expr(mut walker, mut node)?
+        }
+        terminator_sequence(mut walker, mut node, TOKEN_END_ARRAY, .Any, 0, "EndArray")?
+        return
+    }
+    if token == TOKEN_INSTANCE_DELEGATE || token == TOKEN_BIND_DELEGATE {
+        node.name_refs.push(read_name_ref(mut walker, "delegate name")?)
+        if token == TOKEN_BIND_DELEGATE {
+            child_expr(mut walker, mut node)?
+            child_expr(mut walker, mut node)?
+        }
+        return
+    }
+    if token == TOKEN_SWITCH_VALUE {
+        switch_layout(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_INSTRUMENTATION_EVENT {
+        instrumentation_layout(mut walker, mut node)?
+        return
+    }
+    if token == TOKEN_AUTO_RTFM_TRANSACT {
+        let transaction = read_u32(mut walker, "AutoRtfmTransact id")?.to_i32()
+        node.scalar32.push(transaction.to_u32())
+        node.code_offsets.push(read_code_offset(mut walker,
+            "AutoRtfmTransact code offset")?)
+        terminator_sequence(mut walker, mut node, TOKEN_AUTO_RTFM_STOP_TRANSACT, .Any, 0,
+            "AutoRtfmStopTransact")?
+        return
+    }
+    if token == TOKEN_AUTO_RTFM_STOP_TRANSACT {
+        let transaction = read_u32(mut walker, "AutoRtfmStopTransact id")?.to_i32()
+        node.scalar32.push(transaction.to_u32())
+        node.byte_value = read_u8(mut walker, "AutoRtfmStopTransact stop mode")?
+        return
+    }
+    fail malformed(walker, "Unknown Kismet expression token ${hex_byte(token)}")
+}

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Shared synthetic fixture builders and error unwrappers for the Kismet script
+// test vectors. Sibling of src/blueprint/kismet_script_tests.blood.
+
+namespace libuasset.blueprint.kismet_script
+
+priv fn modern_options(script_size: i32, archive_size: i32) -> ScriptCodecOptions {
+    ScriptCodecOptions {
+        ue4: libuasset.core.versioning.CURRENT_UE4,
+        ue5: libuasset.core.versioning.CURRENT_UE5,
+        licensee: libuasset.core.versioning.CURRENT_LICENSEE,
+        owner_gate: true,
+        script_bytecode_size: script_size,
+        serialized_script_size: archive_size,
+        limits: libuasset.core.parse_limits.ParseLimits {},
+    }
+}
+
+priv fn version_options(script_size: i32, archive_size: i32, ue5: i32, swapped: bool)
+    -> ScriptCodecOptions {
+    let options = modern_options(script_size, archive_size)
+    options.ue5 = ue5
+    options.byte_swapped = swapped
+    options
+}
+
+priv fn unwrap_script(move result: Result<DecodedScript, KismetError>)
+    -> DecodedScript fails { KismetError } {
+    match result {
+        .Ok(script) => script
+        .Err(error) => fail error
+    }
+}
+
+priv fn unwrap_error(move result: Result<DecodedScript, KismetError>) -> KismetError {
+    match result {
+        .Ok(_) => {
+            assert false
+            KismetError {}
+        }
+        .Err(error) => error
+    }
+}
+
+priv fn write_field_path(mut writer: libuasset.format.binary.Writer, segments: [i32],
+    owner: i32, with_owner: bool) -> () {
+    writer.write_i32(segments.len().to_i32())
+    for segment in segments {
+        writer.write_i32(segment)
+        writer.write_i32(0)
+    }
+    if with_owner {
+        writer.write_i32(owner)
+    }
+}
+
+priv fn write_c_string(mut writer: libuasset.format.binary.Writer, text: str) -> () {
+    let bytes = std.bytes.of_str(text)
+    for value in bytes.view_of() {
+        writer.write_u8(value)
+    }
+    writer.write_u8(0)
+}
+
+priv fn write_wide_c_string(mut writer: libuasset.format.binary.Writer, text: str) -> () {
+    for codepoint in text.chars() {
+        writer.write_u16(codepoint.to_u16())
+    }
+    writer.write_u16(0)
+}

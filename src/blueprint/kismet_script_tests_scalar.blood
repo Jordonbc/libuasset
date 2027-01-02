@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Scalar, text, geometry and AutoRTFM test vectors for the Kismet script decoder.
+// Sibling of src/blueprint/kismet_script_tests.blood.
+
+namespace libuasset.blueprint.kismet_script
+
+test "TextConst all literal kinds decode with expected children" {
+    for kind_index in 0..TEXT_KIND_COUNT {
+        let kind = kind_index
+        let writer = libuasset.format.binary.Writer.new()
+        writer.write_u8(TOKEN_TEXT_CONST)
+        writer.write_u8(kind)
+        if kind == TEXT_KIND_LOCALIZED_TEXT {
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "src")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "key")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "ns")
+        } else if kind == TEXT_KIND_LOCALIZED_TEXT_WITH_NOTES {
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "src")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "key")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "ns")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "notes")
+        } else if kind == TEXT_KIND_INVARIANT_TEXT || kind == TEXT_KIND_LITERAL_STRING {
+            writer.write_u8(TOKEN_UNICODE_STRING_CONST)
+            write_wide_c_string(mut writer, "Hello")
+        } else if kind == TEXT_KIND_STRING_TABLE_ENTRY {
+            writer.write_i32(NEGATIVE_THREE_I32)
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "tableid")
+            writer.write_u8(TOKEN_STRING_CONST)
+            write_c_string(mut writer, "key")
+        }
+        let archive = writer.take_bytes().into_vec()
+        let script_size = archive.len().to_i32() +
+            (if kind == TEXT_KIND_STRING_TABLE_ENTRY { FOUR_I32 } else { ZERO_I32 })
+        let script = unwrap_script(decode_script(archive.view_of(),
+            modern_options(script_size, archive.len().to_i32())))?
+        assert script.roots.len() == ONE_U32.to_u64()
+        let node = script.nodes[script.roots[0]]
+        assert node.text_kind == kind
+        let expected_children: u64 = if kind == TEXT_KIND_EMPTY {
+            0
+        } else if kind == TEXT_KIND_LOCALIZED_TEXT {
+            LOCALIZED_TEXT_EXPR_COUNT
+        } else if kind == TEXT_KIND_LOCALIZED_TEXT_WITH_NOTES {
+            LOCALIZED_TEXT_WITH_NOTES_EXPR_COUNT
+        } else if kind == TEXT_KIND_STRING_TABLE_ENTRY {
+            STRING_TABLE_ENTRY_EXPR_COUNT
+        } else {
+            1
+        }
+        assert node.children.len() == expected_children
+        if kind == TEXT_KIND_STRING_TABLE_ENTRY {
+            assert node.object_refs.len() == ONE_U32.to_u64()
+            assert node.object_refs[0] == NEGATIVE_THREE_I32
+            assert archive.len().to_i32() + FOUR_I32 == script_size
+        }
+    }
+}
+
+test "TextConst truncation unknown kind and byte-swapped table refs" {
+    let bad_writer = libuasset.format.binary.Writer.new()
+    bad_writer.write_u8(TOKEN_TEXT_CONST)
+    bad_writer.write_u8(TEXT_BAD_KIND)
+    let bad_archive = bad_writer.take_bytes().into_vec()
+    let bad_error = unwrap_error(decode_script(bad_archive.view_of(),
+        modern_options(TWO_I32, TWO_I32)))
+    assert bad_error.error_class == .Malformed
+    assert bad_error.message == "Unknown TextConst literal kind ${decimal(TEXT_BAD_KIND.to_u32())}"
+    assert bad_error.script_offset == TWO_U32
+    assert bad_error.archive_offset == TWO_U32
+    let truncated_writer = libuasset.format.binary.Writer.new()
+    truncated_writer.write_u8(TOKEN_TEXT_CONST)
+    truncated_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
+    let truncated_prefix: [u8] = [0xFD, 0xFF]
+    for prefix_byte in truncated_prefix {
+        truncated_writer.write_u8(prefix_byte)
+    }
+    let truncated_archive = truncated_writer.take_bytes().into_vec()
+    let truncated_error = unwrap_error(decode_script(truncated_archive.view_of(),
+        modern_options(SIX_I32, FOUR_I32)))
+    assert truncated_error.error_class == .Malformed
+    assert truncated_error.message == "Truncated TextConst StringTableEntry table"
+    let missing_writer = libuasset.format.binary.Writer.new()
+    missing_writer.write_u8(TOKEN_TEXT_CONST)
+    missing_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
+    missing_writer.write_i32(ZERO_I32)
+    missing_writer.write_u8(TOKEN_STRING_CONST)
+    write_c_string(mut missing_writer, "tableid")
+    let missing_archive = missing_writer.take_bytes().into_vec()
+    let missing_script = missing_archive.len().to_i32() + FOUR_I32
+    let missing_error = unwrap_error(decode_script(missing_archive.view_of(),
+        modern_options(missing_script, missing_archive.len().to_i32())))
+    assert missing_error.error_class == .Malformed
+    for table_ref in [ZERO_I32, NEGATIVE_THREE_I32, TWO_I32] {
+        let swapped_writer = libuasset.format.binary.Writer.with_byte_swapped(true)
+        swapped_writer.write_u8(TOKEN_TEXT_CONST)
+        swapped_writer.write_u8(TEXT_KIND_STRING_TABLE_ENTRY)
+        swapped_writer.write_i32(table_ref)
+        swapped_writer.write_u8(TOKEN_STRING_CONST)
+        write_c_string(mut swapped_writer, "tableid")
+        swapped_writer.write_u8(TOKEN_STRING_CONST)
+        write_c_string(mut swapped_writer, "key")
+        let swapped_archive = swapped_writer.take_bytes().into_vec()
+        let swapped_script = swapped_archive.len().to_i32() + FOUR_I32
+        let options = version_options(swapped_script, swapped_archive.len().to_i32(),
+            LWC_UE5, true)
+        let script = unwrap_script(decode_script(swapped_archive.view_of(), options))?
+        let node = script.nodes[script.roots[0]]
+        assert node.object_refs[0] == table_ref
+        assert node.children.len() == TWO_U32.to_u64()
+        assert node.script_size == swapped_script.to_u32()
+        assert node.archive_size == swapped_archive.len().to_u32()
+    }
+}
+
+test "geometry constants honor the LWC gate" {
+    for ue5 in [PRE_LWC_UE5, LWC_UE5] {
+        let lwc = ue5 >= LARGE_WORLD_COORDINATES_UE5
+        for token in [TOKEN_ROTATION_CONST, TOKEN_VECTOR_CONST] {
+            let writer = libuasset.format.binary.Writer.new()
+            writer.write_u8(token)
+            for component_index in 0..VECTOR_COMPONENT_COUNT {
+                if lwc {
+                    writer.write_u64(LWC_COMPONENT_BITS)
+                } else if token == TOKEN_ROTATION_CONST {
+                    writer.write_i32((component_index + 1).to_i32())
+                } else {
+                    writer.write_u32(FLOAT_COMPONENT_BITS)
+                }
+            }
+            let archive = writer.take_bytes().into_vec()
+            let expected_size = if lwc {
+                GEOMETRY_LWC_VECTOR_SIZE
+            } else {
+                GEOMETRY_LEGACY_VECTOR_SIZE
+            }
+            let script = unwrap_script(decode_script(archive.view_of(),
+                version_options(expected_size, archive.len().to_i32(), ue5, false)))?
+            let node = script.nodes[script.roots[0]]
+            if lwc {
+                assert node.scalar64.len() == THREE_U32.to_u64()
+                assert node.scalar64[0] == LWC_COMPONENT_BITS
+                assert node.scalar32.is_empty()
+            } else {
+                assert node.scalar32.len() == THREE_U32.to_u64()
+                assert node.scalar64.is_empty()
+                if token == TOKEN_ROTATION_CONST {
+                    assert node.scalar32[0] == ONE_U32
+                } else {
+                    assert node.scalar32[0] == FLOAT_COMPONENT_BITS
+                }
+            }
+        }
+        let transform_writer = libuasset.format.binary.Writer.new()
+        transform_writer.write_u8(TOKEN_TRANSFORM_CONST)
+        for _component in 0..TRANSFORM_COMPONENT_COUNT {
+            if lwc {
+                transform_writer.write_u64(LWC_COMPONENT_BITS)
+            } else {
+                transform_writer.write_u32(FLOAT_COMPONENT_BITS)
+            }
+        }
+        let transform_archive = transform_writer.take_bytes().into_vec()
+        let transform_size = if lwc {
+            GEOMETRY_LWC_TRANSFORM_SIZE
+        } else {
+            GEOMETRY_LEGACY_TRANSFORM_SIZE
+        }
+        let transform_script = unwrap_script(decode_script(transform_archive.view_of(),
+            version_options(transform_size, transform_archive.len().to_i32(), ue5, false)))?
+        let transform_node = transform_script.nodes[transform_script.roots[0]]
+        if lwc {
+            assert transform_node.scalar64.len() == TEN_U32.to_u64()
+            assert transform_node.scalar64[0] == LWC_COMPONENT_BITS
+        } else {
+            assert transform_node.scalar32.len() == TEN_U32.to_u64()
+            assert transform_node.scalar32[0] == FLOAT_COMPONENT_BITS
+        }
+    }
+    let vec3f_writer = libuasset.format.binary.Writer.new()
+    vec3f_writer.write_u8(TOKEN_VECTOR3F_CONST)
+    vec3f_writer.write_u32(FLOAT_COMPONENT_BITS)
+    vec3f_writer.write_u32(SECOND_FLOAT_BITS)
+    vec3f_writer.write_u32(THIRD_FLOAT_BITS)
+    let vec3f_archive = vec3f_writer.take_bytes().into_vec()
+    let vec3f_script = unwrap_script(decode_script(vec3f_archive.view_of(),
+        version_options(THIRTEEN_I32, vec3f_archive.len().to_i32(), PRE_LWC_UE5, false)))?
+    let vec3f_node = vec3f_script.nodes[vec3f_script.roots[0]]
+    assert vec3f_node.scalar32.len() == THREE_U32.to_u64()
+    assert vec3f_node.scalar32[0] == FLOAT_COMPONENT_BITS
+    assert vec3f_node.scalar32[1] == SECOND_FLOAT_BITS
+    assert vec3f_node.scalar32[2] == THIRD_FLOAT_BITS
+}
+
+test "AutoRTFM Assert BitField and remaining token families" {
+    let rtfm_writer = libuasset.format.binary.Writer.new()
+    rtfm_writer.write_u8(TOKEN_AUTO_RTFM_TRANSACT)
+    rtfm_writer.write_i32(SEVEN_I32)
+    rtfm_writer.write_u32(ZERO_U32)
+    rtfm_writer.write_u8(TOKEN_AUTO_RTFM_STOP_TRANSACT)
+    rtfm_writer.write_i32(SEVEN_I32)
+    rtfm_writer.write_u8(ONE_U8)
+    let rtfm_archive = rtfm_writer.take_bytes().into_vec()
+    let rtfm_script = unwrap_script(decode_script(rtfm_archive.view_of(),
+        modern_options(RTFM_SCRIPT_SIZE, rtfm_archive.len().to_i32())))?
+    let rtfm_node = rtfm_script.nodes[rtfm_script.roots[0]]
+    assert rtfm_node.scalar32[0] == SEVEN_U32
+    assert rtfm_node.code_offsets[0] == ZERO_U32
+    assert rtfm_node.children.len() == ONE_U32.to_u64()
+    let stop_node = rtfm_script.nodes[rtfm_node.children[0]]
+    assert stop_node.token == TOKEN_AUTO_RTFM_STOP_TRANSACT
+    assert stop_node.scalar32[0] == SEVEN_U32
+    assert stop_node.byte_value == ONE_U8
+    let unresolved_writer = libuasset.format.binary.Writer.new()
+    unresolved_writer.write_u8(TOKEN_AUTO_RTFM_TRANSACT)
+    unresolved_writer.write_i32(ONE_I32)
+    unresolved_writer.write_u32(UNRESOLVED_CODE_OFFSET)
+    unresolved_writer.write_u8(TOKEN_AUTO_RTFM_STOP_TRANSACT)
+    unresolved_writer.write_i32(ONE_I32)
+    unresolved_writer.write_u8(ZERO_U8)
+    let unresolved_archive = unresolved_writer.take_bytes().into_vec()
+    let unresolved_error = unwrap_error(decode_script(unresolved_archive.view_of(),
+        modern_options(RTFM_SCRIPT_SIZE, unresolved_archive.len().to_i32())))
+    assert unresolved_error.error_class == .BoundaryMismatch
+    let assert_writer = libuasset.format.binary.Writer.new()
+    assert_writer.write_u8(TOKEN_ASSERT)
+    assert_writer.write_u16(ASSERT_LINE)
+    assert_writer.write_u8(ASSERT_MODE)
+    assert_writer.write_u8(TOKEN_TRUE)
+    let assert_archive = assert_writer.take_bytes().into_vec()
+    let assert_script = unwrap_script(decode_script(assert_archive.view_of(),
+        modern_options(FIVE_I32, assert_archive.len().to_i32())))?
+    let assert_node = assert_script.nodes[assert_script.roots[0]]
+    assert assert_node.scalar32[0] == ASSERT_LINE.to_u32()
+    assert assert_node.byte_value == ASSERT_MODE
+    assert assert_node.children.len() == ONE_U32.to_u64()
+    let bitfield_writer = libuasset.format.binary.Writer.new()
+    bitfield_writer.write_u8(TOKEN_BIT_FIELD_CONST)
+    write_field_path(mut bitfield_writer, [TWO_I32], ZERO_I32, true)
+    bitfield_writer.write_u8(BITFIELD_VALUE)
+    let bitfield_archive = bitfield_writer.take_bytes().into_vec()
+    let bitfield_script = unwrap_script(decode_script(bitfield_archive.view_of(),
+        modern_options(TEN_I32, bitfield_archive.len().to_i32())))?
+    let bitfield_node = bitfield_script.nodes[bitfield_script.roots[0]]
+    assert bitfield_node.byte_value == BITFIELD_VALUE
+    assert bitfield_node.field_paths.len() == ONE_U32.to_u64()
+}
