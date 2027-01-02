@@ -405,7 +405,7 @@ test "write package file leaves destination intact when serialization fails" {
         broken_parts.original_bytes = stray_package_bytes()
         let broken_edit = libuasset.package.Package.from_parts(broken_parts)
         let failed = try {
-            broken.write_file(destination, libuasset.package.WriteOptions.new())?
+            broken_edit.write_file(destination, libuasset.package.WriteOptions.new())?
             false
         } catch {
             libuasset.core.error.Error { .. } => true

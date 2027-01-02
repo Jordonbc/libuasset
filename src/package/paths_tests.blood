@@ -142,7 +142,7 @@ priv fn make_imports(names: libuasset.package.tables.NameTable)
         libuasset.package.tables.ImportTableReadOptions {
             count: entries.len().to_i32(), offset: TABLE_OFFSET,
             versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
-            header_limit: bytes.len(), names })?
+            header_limit: bytes.len(), names: names.clone() })?
 }
 
 priv fn export_entry(outer_index: i32, object_name_index: u32)
@@ -186,7 +186,7 @@ priv fn make_exports(names: libuasset.package.tables.NameTable, import_count: i6
         libuasset.package.tables.ExportTableReadOptions {
             count: entries.len().to_i32(), offset: TABLE_OFFSET,
             versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
-            header_limit: bytes.len(), names, import_count, file_size: FIXTURE_FILE_SIZE })?
+            header_limit: bytes.len(), names: names.clone(), import_count, file_size: FIXTURE_FILE_SIZE })?
 }
 
 priv fn make_cyclic_exports(names: libuasset.package.tables.NameTable, import_count: i64)
@@ -204,7 +204,7 @@ priv fn make_cyclic_exports(names: libuasset.package.tables.NameTable, import_co
         libuasset.package.tables.ExportTableReadOptions {
             count: entries.len().to_i32(), offset: TABLE_OFFSET,
             versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
-            header_limit: bytes.len(), names, import_count, file_size: FIXTURE_FILE_SIZE })?
+            header_limit: bytes.len(), names: names.clone(), import_count, file_size: FIXTURE_FILE_SIZE })?
 }
 
 priv fn make_fixture() -> PathFixture fails { libuasset.core.error.Error } {
@@ -383,7 +383,7 @@ test "outer chain depth is bounded" {
         libuasset.package.tables.ExportTableReadOptions {
             count: entries.len().to_i32(), offset: TABLE_OFFSET,
             versions: libuasset.package.tables.TableVersions { ue4: UE4_TEST, ue5: UE5_TEST },
-            header_limit: bytes.len(), names, import_count: imports.len().to_i64(),
+            header_limit: bytes.len(), names: names.clone(), import_count: imports.len().to_i64(),
             file_size: FIXTURE_FILE_SIZE })?
     let too_deep = derive_object_path(names, imports, exports, "/Game/Example", EXPORT_ASSET_REF)
     assert expect_derivation_error(too_deep, .MalformedStructure)

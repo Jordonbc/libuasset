@@ -455,13 +455,13 @@ priv fn build_fixture(config: FixtureConfig)
             libuasset.package.tables.ImportTableReadOptions {
                 count: parsed_summary.import_count,
                 offset: parsed_summary.import_offset.to_u64(),
-                versions: table_versions, header_limit, names: parsed_names })?
+                versions: table_versions, header_limit, names: parsed_names.clone() })?
         let parsed_exports = libuasset.package.tables.ExportTable.read(mut reader,
             libuasset.package.tables.ExportTableReadOptions {
                 count: parsed_summary.export_count,
                 offset: parsed_summary.export_offset.to_u64(),
                 versions: table_versions, header_limit, names: parsed_names,
-                import_count: parsed_summary.import_count.to_i64(), file_size })?
+                names: parsed_names.clone(), import_count: parsed_summary.import_count.to_i64(), file_size })?
         let byte_swapped = parsed_summary.byte_swapped
         let package = libuasset.package.Package.from_parts(
             libuasset.package.PackageParts {

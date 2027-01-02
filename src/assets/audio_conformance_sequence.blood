@@ -2,7 +2,7 @@
 namespace libuasset.assets.audio_conformance
 
 /// Derives audio/UMG/input native gates from package-wide version inputs.
-pub fn derive_gates(inputs: VersionInputs) -> ConformanceGates {
+pub fn ConformanceGates.from_versions(inputs: VersionInputs) -> ConformanceGates {
     let framework = libuasset.core.versioning.custom_version_gate_present(
         if inputs.framework_version >= 0 { .Some(inputs.framework_version) } else { .None },
         GATE_FRAMEWORK_REMOVE_COMPRESSION_NAME)
@@ -69,7 +69,7 @@ pub fn validate_nne_version(version: i32)
 }
 
 /// Validates SoundWave sequence options before decoding.
-pub fn validate_sequence_options(options: SoundWaveSequenceOptions)
+pub fn SoundWaveSequenceOptions.validate(options: SoundWaveSequenceOptions)
     -> () fails { libuasset.core.error.Error } {
     for index in 0..RESERVED_BYTE_COUNT {
         if options.reserved[index] != 0 {
@@ -86,9 +86,9 @@ priv fn read_format_container(mut reader: libuasset.format.binary.Reader, data: 
         fail audio_error(.MalformedStructure, "FFormatContainer NumFormats is invalid",
             reader.position())
     }
-    for ordinal in 0..count {
+    for _ordinal in 0..count {
         reader.read_fname()?
-        let (bulk, bulk_consumed) = decode_bulk_record(reader.byte_swapped(),
+        let (bulk, bulk_consumed) = BulkRecord.decode(reader.byte_swapped(),
             data[reader.position()..data.len()])?
         reader.skip(bulk_consumed)?
         let inline_payload = (bulk.flags & BULK_FLAG_FORCE_INLINE_PAYLOAD) != 0 &&
@@ -109,8 +109,8 @@ priv fn read_platform_data(mut reader: libuasset.format.binary.Reader, data: [u8
     let count = read_bounded_count(mut reader, 0,
         "FStreamedAudioPlatformData header is invalid")?
     reader.read_fname()?
-    for ordinal in 0..count {
-        let chunk = decode_streamed_chunk(reader.byte_swapped(),
+    for _ordinal in 0..count {
+        let chunk = StreamedChunk.decode(reader.byte_swapped(),
             data[reader.position()..data.len()])?
         reader.skip(chunk.consumed)?
     }
@@ -118,13 +118,13 @@ priv fn read_platform_data(mut reader: libuasset.format.binary.Reader, data: [u8
 }
 
 /// Decodes one USoundWave native sequence with explicit version/streaming gates.
-pub fn decode_sound_wave_sequence(swapped: bool, data: [u8], options: SoundWaveSequenceOptions)
+pub fn SoundWaveSequence.decode(swapped: bool, data: [u8], options: SoundWaveSequenceOptions)
     -> SoundWaveSequence fails { libuasset.core.error.Error } {
-    validate_sequence_options(options)?
+    options.validate()?
     let reader = libuasset.format.binary.Reader.from_bytes(data)
     libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
     let flags_raw = reader.read_u32()?
-    let flags = classify_audio_flags(flags_raw)
+    let flags = AudioFlagsInfo.classify(flags_raw)
     let cooked = flags.is_cooked
     let legacy_compression_name = if options.has_legacy_compression_name {
         reader.read_fname()?
@@ -138,7 +138,7 @@ pub fn decode_sound_wave_sequence(swapped: bool, data: [u8], options: SoundWaveS
     let cue_points: Vec<CuePoint> = []
     if options.serialize_cue_points {
         has_cue_points = true
-        let cues = decode_cue_points(swapped, data[reader.position()..data.len()])?
+        let cues = CuePointsInfo.decode(swapped, data[reader.position()..data.len()])?
         cue_point_count = cues.points.len()
         cue_points_size = cues.consumed
         cue_points = cues.points
@@ -197,7 +197,7 @@ pub fn decode_sound_wave_sequence(swapped: bool, data: [u8], options: SoundWaveS
 }
 
 /// Rejects cooked USoundWave native sequence metadata for uncooked-scope processing.
-pub fn validate_sound_wave_uncooked(sequence: SoundWaveSequence)
+pub fn SoundWaveSequence.validate_uncooked(sequence: SoundWaveSequence)
     -> () fails { libuasset.core.error.Error } {
     if sequence.flags.is_cooked {
         fail libuasset.core.error.Error.new(.UnsupportedCooked,
