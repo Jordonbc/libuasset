@@ -197,18 +197,18 @@ priv fn build_package(swapped: bool, class_name_index: u32, script: [u8], payloa
     is_cdo: bool) -> Result<libuasset.package.Package, libuasset.core.error.Error> {
     try {
         let name_entries = fixture_names()
+        let table_versions = libuasset.package.tables.TableVersions {}
         let names_probe = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_probe, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_probe,
+            name_entries.view_of(), table_versions)?
         let names_size = names_probe.len()
 
         let summary_probe = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut summary_probe,
-            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?;
+        libuasset.package.summary.PackageSummary.write(mut summary_probe,
+            libuasset.package.summary.PackageSummary { package_name: PACKAGE_NAME })?
         let summary_size = summary_probe.len()
 
-        let import_size = libuasset.package.tables.import_entry_minimum_size(UE4_CURRENT,
-            UE5_CURRENT)
+        let import_size = libuasset.package.tables.ImportEntry.minimum_size(table_versions)
         let export_size = libuasset.package.tables.export_entry_minimum_size(UE4_CURRENT,
             UE5_CURRENT)
         let names_offset = summary_size
@@ -237,10 +237,10 @@ priv fn build_package(swapped: bool, class_name_index: u32, script: [u8], payloa
             names_referenced_from_export_data_count: name_entries.len().to_i32(),
         }
         let out = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.summary.write_summary(mut out, summary)?
+        libuasset.package.summary.PackageSummary.write(mut out, summary)?
         let names_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_name_table(mut names_writer, name_entries.view_of(),
-            UE4_CURRENT)?
+        libuasset.package.tables.NameTable.write_entries(mut names_writer,
+            name_entries.view_of(), table_versions)?
         out.write_bytes(names_writer.view())
         let import_entry = libuasset.package.tables.ImportEntry {
             class_package: name_ref(NAME_CORE_OBJECT),
@@ -250,15 +250,14 @@ priv fn build_package(swapped: bool, class_name_index: u32, script: [u8], payloa
             package_name: name_ref(NAME_ENGINE),
             import_optional: false,
         }
-        libuasset.package.tables.write_import_entry(mut out, import_entry, UE4_CURRENT,
-            UE5_CURRENT)
+        libuasset.package.tables.ImportEntry.write(mut out, import_entry, table_versions)
         let export_writer = libuasset.format.binary.Writer.with_byte_swapped(swapped)
-        libuasset.package.tables.write_export_entry(mut export_writer, export_entry,
-            UE4_CURRENT, UE5_CURRENT)?
+        libuasset.package.tables.ExportEntry.write(mut export_writer, export_entry,
+            table_versions)?
         out.write_bytes(export_writer.view())
         out.write_bytes(payload)
         out.write_u32(PACKAGE_FILE_TAG)
-        let package = libuasset.package.open_package_memory(out.take_bytes().into_vec(),
+        let package = libuasset.package.Package.open_memory(out.take_bytes().into_vec(),
             libuasset.package.OpenOptions.new())?
         .Ok(package)
     } catch {
@@ -273,6 +272,11 @@ priv fn build_sequence_package(swapped: bool, class_name_index: u32, payload: [u
     build_package(swapped, class_name_index, script.view_of(), payload, is_cdo)
 }
 
+priv fn sequence_options(ddc_curve_names: bool, has_bulk_flag_gate: bool)
+    -> SequenceDecodeOptions {
+    SequenceDecodeOptions.new(false, ddc_curve_names, has_bulk_flag_gate)
+}
+
 test "decodes DDC compressed AnimSequence framing and tracks" {
     for swap in [false, true] {
         let block = build_ddc_block(swap, false, true, false)?
@@ -281,11 +285,11 @@ test "decodes DDC compressed AnimSequence framing and tracks" {
         assert block.len() == UNGATED_BLOCK_BYTES
         let package = build_sequence_package(swap, NAME_ANIM_SEQUENCE, payload.view_of(),
             false)?
-        let decoded = decode_anim_sequence_compressed(package, 0, true, false)?
-        assert decoded.info.has_compressed_data_flag && decoded.info.has_compressed_data
-        assert decoded.info.flag_offset == flag_offset
-        assert decoded.info.compressed_data_offset == data_offset
-        let info = decoded.info.header
+        let decoded = AnimationSequenceCompressed.decode(package, 0, sequence_options(true, false))?
+        assert decoded.info().has_compressed_data_flag() && decoded.info().has_compressed_data()
+        assert decoded.info().flag_offset() == flag_offset
+        assert decoded.info().compressed_data_offset() == data_offset
+        let info = decoded.info().header()
         assert info.compressed_raw_data_size == RAW_DATA_SIZE
         assert info.track_map_count == TRACK_COUNT.to_u32()
         assert info.curve_count == CURVE_COUNT.to_u32()
@@ -296,21 +300,26 @@ test "decodes DDC compressed AnimSequence framing and tracks" {
         assert info.header_end_offset == UNGATED_HEADER_BYTES
         assert info.byte_stream_offset == UNGATED_HEADER_BYTES
         assert !info.has_bulk_data_flag && !info.uses_bulk_data_for_load
-        match decoded.data {
+        match decoded.data() {
             .Some(data) => {
-                assert data.has_opaque_stream
-                assert data.opaque_stream_offset == UNGATED_HEADER_BYTES
-                assert data.opaque_stream_size == NUM_BYTES.to_u64()
-                assert data.tracks.len() == TRACK_COUNT.to_u64()
-                assert data.tracks[0].track_index == TRACK_INDEX
-                assert data.tracks[0].bone_tree_index == BONE_TREE_INDEX
-                assert data.curve_strings.len() == CURVE_COUNT.to_u64()
-                assert data.curve_strings[0] == CURVE_NAME_A
-                assert data.curve_strings[1] == CURVE_NAME_B
+                assert data.has_opaque_stream()
+                assert data.opaque_stream_offset() == UNGATED_HEADER_BYTES
+                assert data.opaque_stream_size() == NUM_BYTES.to_u64()
+                assert data.tracks().len() == TRACK_COUNT.to_u64()
+                assert data.tracks()[0].track_index == TRACK_INDEX
+                assert data.tracks()[0].bone_tree_index == BONE_TREE_INDEX
+                match data.curve_names() {
+                    .DdcFstrings(strings) => {
+                        assert strings.len() == CURVE_COUNT.to_u64()
+                        assert strings[0] == CURVE_NAME_A
+                        assert strings[1] == CURVE_NAME_B
+                    }
+                    .IndexedRefs(_) => assert false
+                }
             }
             .None => fail libuasset.core.error.Error.new(.Internal, "data handle missing")
         }
-        let bounds = inspect_anim_sequence_compressed_bounds(package, 0, true, false)?
+        let bounds = SequenceCompressedBounds.inspect(package, 0, sequence_options(true, false))?
         assert bounds.has_compressed_data_flag && bounds.has_compressed_data
         assert bounds.has_framing
         assert bounds.flag_offset == flag_offset
@@ -332,13 +341,13 @@ test "false bSerializeCompressedData reports flag without framing" {
         assert data_offset == flag_offset + 4
         let package = build_sequence_package(swap, NAME_ANIM_SEQUENCE, payload.view_of(),
             false)?
-        let decoded = decode_anim_sequence_compressed(package, 0, true, false)?
-        assert decoded.info.has_compressed_data_flag
-        assert !decoded.info.has_compressed_data
-        assert decoded.info.flag_offset == flag_offset
-        assert decoded.info.compressed_data_offset == 0
-        assert decoded.data is .None
-        let bounds = inspect_anim_sequence_compressed_bounds(package, 0, true, false)?
+        let decoded = AnimationSequenceCompressed.decode(package, 0, sequence_options(true, false))?
+        assert decoded.info().has_compressed_data_flag()
+        assert !decoded.info().has_compressed_data()
+        assert decoded.info().flag_offset() == flag_offset
+        assert decoded.info().compressed_data_offset() == 0
+        assert decoded.data() is .None
+        let bounds = SequenceCompressedBounds.inspect(package, 0, sequence_options(true, false))?
         assert bounds.has_compressed_data_flag && !bounds.has_compressed_data
         assert !bounds.has_framing && bounds.flags == 0
         assert bounds.flag_offset == flag_offset && bounds.compressed_data_offset == 0
@@ -352,13 +361,13 @@ test "gated framing includes bulk bool and opaque tail" {
         let (payload, _, _) = build_payload(swap, true, block.view_of(), true, BOOL32_FALSE)
         let package = build_sequence_package(swap, NAME_ANIM_SEQUENCE, payload.view_of(),
             false)?
-        let decoded = decode_anim_sequence_compressed(package, 0, true, true)?
-        assert decoded.info.header.has_bulk_data_flag
-        assert !decoded.info.header.uses_bulk_data_for_load
-        assert decoded.info.header.header_end_offset == GATED_HEADER_BYTES
-        assert decoded.info.header.byte_stream_offset == GATED_HEADER_BYTES
-        assert decoded.info.header.num_bytes == GATED_NUM_BYTES
-        let bounds = inspect_anim_sequence_compressed_bounds(package, 0, true, true)?
+        let decoded = AnimationSequenceCompressed.decode(package, 0, sequence_options(true, true))?
+        assert decoded.info().header().has_bulk_data_flag
+        assert !decoded.info().header().uses_bulk_data_for_load
+        assert decoded.info().header().header_end_offset == GATED_HEADER_BYTES
+        assert decoded.info().header().byte_stream_offset == GATED_HEADER_BYTES
+        assert decoded.info().header().num_bytes == GATED_NUM_BYTES
+        let bounds = SequenceCompressedBounds.inspect(package, 0, sequence_options(true, true))?
         assert bounds.flags == FLAG_INLINE_STREAM | FLAG_OPAQUE_TAIL_PRESENT
         assert bounds.framing.byte_stream_size == GATED_NUM_BYTES.to_u64()
         assert bounds.framing.opaque_tail_offset == GATED_HEADER_BYTES +
@@ -376,27 +385,31 @@ test "indexed FName curve names scan without DDC gate" {
         let (payload, _, _) = build_payload(swap, true, block.view_of(), true, BOOL32_FALSE)
         let package = build_sequence_package(swap, NAME_ANIM_SEQUENCE, payload.view_of(),
             false)?
-        let decoded = decode_anim_sequence_compressed(package, 0, false, false)?
-        let info = decoded.info.header
+        let decoded = AnimationSequenceCompressed.decode(package, 0, sequence_options(false, false))?
+        let info = decoded.info().header()
         assert info.curve_name_storage == .IndexedFname
         assert info.curve_names_offset == 16
         assert info.curve_names_size == INDEXED_CURVE_NAMES_BYTES
         assert info.header_end_offset == INDEXED_HEADER_BYTES
-        match decoded.data {
+        match decoded.data() {
             .Some(data) => {
-                assert data.curve_name_refs.len() == CURVE_COUNT.to_u64()
-                assert data.curve_name_refs[0].index == NAME_CURVE_REF_A
-                assert data.curve_name_refs[1].index == NAME_CURVE_REF_B
-                assert data.curve_name_refs[1].number == CURVE_REF_NUMBER_B
-                let resolved = libuasset.assets.animation_data.resolve_animation_curve_names(
-                    data, package.names)?
+                match data.curve_names() {
+                    .IndexedRefs(references) => {
+                        assert references.len() == CURVE_COUNT.to_u64()
+                        assert references[0].index == NAME_CURVE_REF_A
+                        assert references[1].index == NAME_CURVE_REF_B
+                        assert references[1].number == CURVE_REF_NUMBER_B
+                    }
+                    .DdcFstrings(_) => assert false
+                }
+                let resolved = data.resolve_curve_names(package.names)?
                 assert resolved.len() == CURVE_COUNT.to_u64()
                 assert resolved[0] == "curve1"
                 assert resolved[1] == "curve2_6"
             }
             .None => fail libuasset.core.error.Error.new(.Internal, "data handle missing")
         }
-        let bounds = inspect_anim_sequence_compressed_bounds(package, 0, false, false)?
+        let bounds = SequenceCompressedBounds.inspect(package, 0, sequence_options(false, false))?
         assert bounds.flags == FLAG_INLINE_STREAM
         assert bounds.framing.opaque_tail_offset == INDEXED_BLOCK_BYTES
         assert bounds.framing.opaque_tail_size == 0
@@ -416,11 +429,11 @@ test "class default object skips the lazy GUID annotation" {
     append_bytes(mut payload, block.view_of())
     let package = build_package(false, NAME_ANIM_SEQUENCE, script.view_of(),
         payload.view_of(), true)?
-    let decoded = decode_anim_sequence_compressed(package, 0, true, false)?
-    assert decoded.info.flag_offset == flag_offset
-    assert decoded.info.compressed_data_offset == flag_offset + 4
-    assert !decoded.info.header.has_bulk_data_flag
-    assert decoded.data.is_some()
+    let decoded = AnimationSequenceCompressed.decode(package, 0, sequence_options(true, false))?
+    assert decoded.info().flag_offset() == flag_offset
+    assert decoded.info().compressed_data_offset() == flag_offset + 4
+    assert !decoded.info().header().has_bulk_data_flag
+    assert decoded.data().is_some()
 }
 
 priv fn decode_error_code(result: Result<AnimationSequenceCompressed,
@@ -443,16 +456,16 @@ test "wrong class and out-of-range index fail closed" {
     let block = build_ddc_block(false, false, false, false)?
     let (payload, _, _) = build_payload(false, true, block.view_of(), true, BOOL32_FALSE)
     let package = build_sequence_package(false, NAME_ANIM_SEQUENCE, payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(package, WRONG_INDEX, true,
-        false)) == .InvalidArgument
-    assert bounds_error_code(inspect_anim_sequence_compressed_bounds(package, WRONG_INDEX,
-        true, false)) == .InvalidArgument
+    assert decode_error_code(AnimationSequenceCompressed.decode(package, WRONG_INDEX,
+        sequence_options(true, false))) == .InvalidArgument
+    assert bounds_error_code(SequenceCompressedBounds.inspect(package, WRONG_INDEX,
+        sequence_options(true, false))) == .InvalidArgument
     let wrong_class_package = build_sequence_package(false, NAME_DATA_ASSET,
         payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(wrong_class_package, 0, true,
-        false)) == .UnsupportedOperation
-    assert bounds_error_code(inspect_anim_sequence_compressed_bounds(wrong_class_package, 0,
-        true, false)) == .UnsupportedOperation
+    assert decode_error_code(AnimationSequenceCompressed.decode(wrong_class_package, 0,
+        sequence_options(true, false))) == .UnsupportedOperation
+    assert bounds_error_code(SequenceCompressedBounds.inspect(wrong_class_package, 0,
+        sequence_options(true, false))) == .UnsupportedOperation
 }
 
 test "truncated and invalid compressed gates report malformed structure" {
@@ -462,36 +475,36 @@ test "truncated and invalid compressed gates report malformed structure" {
         BOOL32_FALSE)
     let no_flag_package = build_sequence_package(false, NAME_ANIM_SEQUENCE,
         no_flag_payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(no_flag_package, 0, true,
-        false)) == .MalformedStructure
+    assert decode_error_code(AnimationSequenceCompressed.decode(no_flag_package, 0,
+        sequence_options(true, false))) == .MalformedStructure
     // Stored bool32 value outside 0/1.
     let (bad_flag_payload, _, _) = build_payload(false, false, empty_bytes().view_of(), true,
         INVALID_BOOL32)
     let bad_flag_package = build_sequence_package(false, NAME_ANIM_SEQUENCE,
         bad_flag_payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(bad_flag_package, 0, true,
-        false)) == .MalformedStructure
+    assert decode_error_code(AnimationSequenceCompressed.decode(bad_flag_package, 0,
+        sequence_options(true, false))) == .MalformedStructure
     // Framing block truncated inside the track map.
     let short_block = block[0..TRACK_MAP_OFFSET]
     let (short_payload, _, _) = build_payload(false, true, short_block, true, BOOL32_FALSE)
     let short_package = build_sequence_package(false, NAME_ANIM_SEQUENCE,
         short_payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(short_package, 0, true,
-        false)) == .MalformedStructure
+    assert decode_error_code(AnimationSequenceCompressed.decode(short_package, 0,
+        sequence_options(true, false))) == .MalformedStructure
     // Inline stream length exceeds the remaining bytes.
     let overlong_block = block[0..block.len() - NUM_BYTES.to_u64()]
     let (overlong_payload, _, _) = build_payload(false, true, overlong_block, true,
         BOOL32_FALSE)
     let overlong_package = build_sequence_package(false, NAME_ANIM_SEQUENCE,
         overlong_payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(overlong_package, 0, true,
-        false)) == .MalformedStructure
+    assert decode_error_code(AnimationSequenceCompressed.decode(overlong_package, 0,
+        sequence_options(true, false))) == .MalformedStructure
 }
 
 test "bulk-data framing flag fails closed as unsupported" {
     let block = build_ddc_block(false, true, false, true)?
     let (payload, _, _) = build_payload(false, true, block.view_of(), true, BOOL32_FALSE)
     let package = build_sequence_package(false, NAME_ANIM_SEQUENCE, payload.view_of(), false)?
-    assert decode_error_code(decode_anim_sequence_compressed(package, 0, true, true)) ==
-        .UnsupportedOperation
+    assert decode_error_code(AnimationSequenceCompressed.decode(package, 0,
+        sequence_options(true, true))) == .UnsupportedOperation
 }

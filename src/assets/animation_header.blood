@@ -11,7 +11,7 @@
 // lowercased FStrings or indexed FName references, NumBytes, optional
 // bUseBulkDataForLoad bool32 when gated, then the inline compressed stream.
 // Inline stream bytes are opaque and only bounds-checked; bytes after the
-// stream are an opaque tail. The bulk-record path is not implemented here.
+// stream are an opaque tail. The bulk-record path fails closed as unsupported.
 
 namespace libuasset.assets.animation_header
 
@@ -70,8 +70,21 @@ pub struct HeaderResult {
     pub opaque_stream_size: u64 = 0
 }
 
+/// Package-derived settings for decoding compressed animation framing.
+@derive(Copy, Eq)
+pub struct FramingOptions {
+    pub byte_swapped: bool = false
+    pub ddc_curve_names: bool = false
+    pub has_bulk_flag_gate: bool = false
+}
+
+pub fn FramingOptions.new(byte_swapped: bool, ddc_curve_names: bool, has_bulk_flag_gate: bool)
+    -> FramingOptions {
+    FramingOptions { byte_swapped, ddc_curve_names, has_bulk_flag_gate }
+}
+
 /// Returns the wire ordinal for a curve-name storage form.
-pub fn curve_name_storage_ordinal(storage: CurveNameStorage) -> u32 {
+pub fn CurveNameStorage.ordinal(storage: CurveNameStorage) -> u32 {
     match storage {
         .DdcFstring => CURVE_NAME_STORAGE_DDC_FSTRING
         .IndexedFname => CURVE_NAME_STORAGE_INDEXED_FNAME
@@ -96,11 +109,31 @@ priv fn require_remaining(reader: libuasset.format.binary.Reader, count: u64, me
     }
 }
 
-priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_names: bool,
-    has_bulk_flag_gate: bool)
+/// Decodes the framing header from bytes.
+/// Returns the header, consumed header bytes and the opaque inline stream extent.
+pub fn HeaderResult.decode(data: [u8], options: FramingOptions)
+    -> Result<HeaderResult, libuasset.core.error.Error> {
+    let reader = libuasset.format.binary.Reader.from_bytes(data)
+    libuasset.format.binary.Reader.set_byte_swapped(mut reader, options.byte_swapped)
+    try {
+        let info = decode_header(mut reader, options)?
+        let stream_size = if info.uses_bulk_data_for_load { 0 } else { info.num_bytes.to_u64() }
+        Result.Ok(HeaderResult {
+            info,
+            consumed: info.header_end_offset,
+            has_opaque_stream: stream_size != 0,
+            opaque_stream_offset: info.byte_stream_offset,
+            opaque_stream_size: stream_size,
+        })
+    } catch {
+        error => Result.Err(error)
+    }
+}
+
+priv fn decode_header(mut reader: libuasset.format.binary.Reader, options: FramingOptions)
     -> AnimationCompressedHeader fails { libuasset.core.error.Error } {
     let info = AnimationCompressedHeader {
-        curve_name_storage: if ddc_curve_names { .DdcFstring } else { .IndexedFname }
+        curve_name_storage: if options.ddc_curve_names { .DdcFstring } else { .IndexedFname }
     }
 
     require_remaining(reader, INT32_WIRE_BYTES, "CompressedRawDataSize is invalid")?
@@ -133,7 +166,7 @@ priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_name
         fail framing_error(.MalformedStructure, "Curve name count is invalid", 0, false)
     }
     info.curve_count = curve_count.to_u32()
-    let curve_name_entry_bytes = if ddc_curve_names {
+    let curve_name_entry_bytes = if options.ddc_curve_names {
         FSTRING_MINIMUM_WIRE_BYTES
     } else {
         FNAME_REF_WIRE_BYTES
@@ -143,7 +176,7 @@ priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_name
         fail framing_error(.MalformedStructure, "Curve name array is truncated",
             reader.position(), true)
     }
-    if ddc_curve_names {
+    if options.ddc_curve_names {
         for _curve_index in 0..info.curve_count.to_u64() {
             let _curve_name = libuasset.property.fstring.read_fstring(mut reader,
                 DEFAULT_MAX_STRING_CHARACTERS)?
@@ -163,7 +196,7 @@ priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_name
     }
 
     let use_bulk = false
-    if has_bulk_flag_gate {
+    if options.has_bulk_flag_gate {
         info.has_bulk_data_flag = true
         require_remaining(reader, BOOL32_WIRE_BYTES,
             "bUseBulkDataForLoad bool is truncated or invalid")?
@@ -178,7 +211,7 @@ priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_name
     info.header_end_offset = reader.position()
 
     if use_bulk {
-        // shortcut: FByteBulkData record decoding is not ported; fail closed until bulk record parsing is needed.
+        // FByteBulkData records are a separate format boundary; reject until parsed.
         fail framing_error(.UnsupportedOperation,
             "Animation bulk-data record decoding is unsupported", reader.position(), true)
     }
@@ -188,25 +221,4 @@ priv fn decode_header(mut reader: libuasset.format.binary.Reader, ddc_curve_name
             reader.position(), true)
     }
     info
-}
-
-/// Decodes the UAnimSequence compressed-data framing header.
-/// Returns the header, consumed header bytes and the opaque inline stream extent.
-pub fn decode_animation_compressed_header(swapped: bool, data: [u8], ddc_curve_names: bool,
-    has_bulk_flag_gate: bool) -> Result<HeaderResult, libuasset.core.error.Error> {
-    let reader = libuasset.format.binary.Reader.from_bytes(data)
-    libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-    try {
-        let info = decode_header(mut reader, ddc_curve_names, has_bulk_flag_gate)?
-        let stream_size = if info.uses_bulk_data_for_load { 0 } else { info.num_bytes.to_u64() }
-        Result.Ok(HeaderResult {
-            info,
-            consumed: info.header_end_offset,
-            has_opaque_stream: stream_size != 0,
-            opaque_stream_offset: info.byte_stream_offset,
-            opaque_stream_size: stream_size,
-        })
-    } catch {
-        error => Result.Err(error)
-    }
 }

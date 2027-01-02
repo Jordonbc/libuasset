@@ -23,17 +23,66 @@ pub struct TrackSkeletonPair {
 }
 
 /// Decoded framing plus semantic track pairs and curve names.
-/// curve_strings is populated for DDC FString storage; curve_name_refs is
-/// populated for indexed FName storage (header.curve_name_storage records which).
+/// Exactly one of curve_strings (DDC FString storage) or curve_name_refs
+/// (indexed FName storage) is populated, matching header.curve_name_storage.
 pub struct AnimationCompressedData {
-    pub header: libuasset.assets.animation_header.AnimationCompressedHeader =
+    header: libuasset.assets.animation_header.AnimationCompressedHeader =
         libuasset.assets.animation_header.AnimationCompressedHeader {}
-    pub has_opaque_stream: bool = false
-    pub opaque_stream_offset: u64 = 0
-    pub opaque_stream_size: u64 = 0
-    pub tracks: Vec<TrackSkeletonPair> = []
-    pub curve_strings: Vec<str> = []
-    pub curve_name_refs: Vec<libuasset.format.binary.NameRef> = []
+    has_opaque_stream: bool = false
+    opaque_stream_offset: u64 = 0
+    opaque_stream_size: u64 = 0
+    tracks: Vec<TrackSkeletonPair> = []
+    curves: CurveNames = .DdcFstrings([])
+}
+
+@derive(Eq, Show)
+pub enum CurveNames {
+    DdcFstrings(Vec<str>)
+    IndexedRefs(Vec<libuasset.format.binary.NameRef>)
+}
+
+
+pub fn AnimationCompressedData.header(data: AnimationCompressedData)
+    -> libuasset.assets.animation_header.AnimationCompressedHeader {
+    data.header
+}
+
+pub fn AnimationCompressedData.has_opaque_stream(data: AnimationCompressedData) -> bool {
+    data.has_opaque_stream
+}
+
+pub fn AnimationCompressedData.opaque_stream_offset(data: AnimationCompressedData) -> u64 {
+    data.opaque_stream_offset
+}
+
+pub fn AnimationCompressedData.opaque_stream_size(data: AnimationCompressedData) -> u64 {
+    data.opaque_stream_size
+}
+
+pub fn AnimationCompressedData.tracks(data: AnimationCompressedData) -> [TrackSkeletonPair] {
+    data.tracks.view_of()
+}
+
+pub fn AnimationCompressedData.curve_names(data: AnimationCompressedData) -> CurveNames {
+    data.curves.clone()
+}
+
+/// Resolves decoded curve names with a caller-supplied name table. DDC strings
+/// are returned verbatim; indexed FName references are resolved in stored
+/// order and fail if any index is out of range.
+pub fn AnimationCompressedData.resolve_curve_names(data: AnimationCompressedData,
+    names: libuasset.package.tables.NameTable) -> Result<Vec<str>,
+    libuasset.core.error.Error> {
+    match data.curves {
+        .DdcFstrings(strings) => .Ok(strings.clone())
+        .IndexedRefs(references) => {
+            let resolved: Vec<str> = Vec.with_capacity<str>(references.len())
+            for reference in references.view_of() {
+                resolved.push(names.resolve_name(reference)?)
+            }
+            .Ok(resolved)
+        }
+    }
 }
 
 priv fn section_error(code: libuasset.core.error.ErrorCode, message: str, offset: u64)
@@ -67,9 +116,23 @@ priv fn annotate_error(error: libuasset.core.error.Error, offset: u64)
     }
 }
 
-priv struct CurveEntries {
-    strings: Vec<str> = []
-    refs: Vec<libuasset.format.binary.NameRef> = []
+/// Decodes animation compressed-data framing and its semantic track pairs and
+/// curve names in one pass. Inline compressed bytes and codec payloads stay
+/// opaque; bulk-data records are rejected by the shared header decoder.
+pub fn AnimationCompressedData.decode(data: [u8],
+    options: libuasset.assets.animation_header.FramingOptions)
+    -> Result<AnimationCompressedData, libuasset.core.error.Error> {
+    let header = libuasset.assets.animation_header.HeaderResult.decode(data, options)?
+    let tracks = decode_tracks(data, header.info, options.byte_swapped)?
+    let curves = decode_curves(data, header.info, options.byte_swapped)?
+    .Ok(AnimationCompressedData {
+        header: header.info,
+        has_opaque_stream: header.has_opaque_stream,
+        opaque_stream_offset: header.opaque_stream_offset,
+        opaque_stream_size: header.opaque_stream_size,
+        tracks,
+        curves,
+    })
 }
 
 priv fn decode_tracks(data: [u8], info: libuasset.assets.animation_header.AnimationCompressedHeader,
@@ -101,7 +164,7 @@ priv fn decode_tracks(data: [u8], info: libuasset.assets.animation_header.Animat
 }
 
 priv fn decode_curves(data: [u8], info: libuasset.assets.animation_header.AnimationCompressedHeader,
-    swapped: bool) -> Result<CurveEntries, libuasset.core.error.Error> {
+    swapped: bool) -> Result<CurveNames, libuasset.core.error.Error> {
     let entries_offset = info.curve_names_offset + INT32_WIRE_BYTES
     let entry_bytes_start = entries_offset
     let entry_bytes_end = info.curve_names_offset + info.curve_names_size
@@ -115,10 +178,9 @@ priv fn decode_curves(data: [u8], info: libuasset.assets.animation_header.Animat
         let reader = libuasset.format.binary.Reader.from_bytes(
             data[entry_bytes_start .. entry_bytes_end])
         libuasset.format.binary.Reader.set_byte_swapped(mut reader, swapped)
-        let strings: Vec<str> = []
-        let refs: Vec<libuasset.format.binary.NameRef> = []
-        match info.curve_name_storage {
+        let curves: CurveNames = match info.curve_name_storage {
             .DdcFstring => {
+                let strings: Vec<str> = []
                 for _curve_index in 0..info.curve_count.to_u64() {
                     let curve_offset = entry_bytes_start + reader.position()
                     let curve = try {
@@ -129,8 +191,10 @@ priv fn decode_curves(data: [u8], info: libuasset.assets.animation_header.Animat
                     }
                     strings.push(curve.text)
                 }
+                .DdcFstrings(strings)
             }
             .IndexedFname => {
+                let refs: Vec<libuasset.format.binary.NameRef> = []
                 for _curve_index in 0..info.curve_count.to_u64() {
                     let curve_offset = entry_bytes_start + reader.position()
                     if reader.remaining() < FNAME_REF_WIRE_BYTES {
@@ -139,60 +203,15 @@ priv fn decode_curves(data: [u8], info: libuasset.assets.animation_header.Animat
                     }
                     refs.push(reader.read_fname()?)
                 }
+                .IndexedRefs(refs)
             }
         }
         if !reader.at_end() {
             fail section_error(.MalformedStructure, "Curve name array has trailing bytes",
                 entry_bytes_start + reader.position())
         }
-        .Ok(CurveEntries { strings, refs })
+        .Ok(curves)
     } catch {
         error => .Err(annotate_error(error, entry_bytes_start))
     }
-}
-
-/// Decodes animation compressed-data framing and its semantic track pairs and
-/// curve names in one pass. Inline compressed bytes and codec payloads stay
-/// opaque; bulk-data records are rejected by the shared header decoder.
-pub fn decode_animation_compressed_data(swapped: bool, data: [u8], ddc_curve_names: bool,
-    has_bulk_flag_gate: bool) -> Result<AnimationCompressedData,
-    libuasset.core.error.Error> {
-    let header = match libuasset.assets.animation_header.decode_animation_compressed_header(
-        swapped, data, ddc_curve_names, has_bulk_flag_gate) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
-    let tracks = match decode_tracks(data, header.info, swapped) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
-    let curves = match decode_curves(data, header.info, swapped) {
-        .Ok(value) => value
-        .Err(error) => return .Err(error)
-    }
-    .Ok(AnimationCompressedData {
-        header: header.info,
-        has_opaque_stream: header.has_opaque_stream,
-        opaque_stream_offset: header.opaque_stream_offset,
-        opaque_stream_size: header.opaque_stream_size,
-        tracks,
-        curve_strings: curves.strings,
-        curve_name_refs: curves.refs
-    })
-}
-
-/// Resolves decoded curve names with a caller-supplied name table. DDC strings
-/// are returned verbatim; indexed FName references are resolved in stored
-/// order and fail if any index is out of range.
-pub fn resolve_animation_curve_names(data: AnimationCompressedData,
-    names: libuasset.package.tables.NameTable) -> Result<Vec<str>,
-    libuasset.core.error.Error> {
-    if data.header.curve_name_storage == .DdcFstring {
-        return .Ok(data.curve_strings.clone())
-    }
-    let resolved: Vec<str> = Vec.with_capacity<str>(data.curve_name_refs.len())
-    for reference in data.curve_name_refs.view_of() {
-        resolved.push(names.resolve_name(reference)?)
-    }
-    .Ok(resolved)
 }
